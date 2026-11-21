@@ -87,3 +87,9 @@ This note records the operations of the session in order. New entries are added 
 * `scripts/run_coverage.py` -> `30_Run_Coverage.md` (which model x circuit x prompt-version runs exist, what is missing).
 * `29_Golden_Testbenches_and_Modular_RAG.md` (sources for golden testbenches, Modular RAG mapping).
 * `scripts/md_to_pdf.py` and `docs/pdf/tMAGE_LLM_Report_2026-11-20.pdf` (29 + 30 + 28). The PDF tool needs Python >= 3.10 and reportlab.
+
+## 2026-11-21 — gaps filled (chain `scripts/run_fill_gaps.sh`, 2026-11-20 00:57 to 20:36)
+
+* **Single-model, v3 prompts, all ten models (clean majorities of 9):** command-r7b 9, qwen3:4b-instruct Q4 9, qwen3:8b 7, qwen3:4b-instruct Q8 6, llama3.1:8b 6, glm4:9b 3, yi-coder:9b 2, deepseek-coder:6.7b 1, gemma4:e4b 0, nemotron-3-nano:4b 0. Earlier v2 results: command-r7b 8, Q4 9, Q8 8, deepseek 4.
+* **Random triples (clean majorities per circuit, of 3):** T1 llama3.1+qwen3:8b+deepseek DA 2 / FCO 1 / TSO 0; T2 deepseek+Q8+qwen3:8b 1 / 2 / 0; T3 qwen3:8b+command-r7b+Q8 3 / 3 / 1; T4 Q8+llama3.1+Q4 1 / 0 / 3.
+* **Infrastructure problems, not model quality:** (a) qwen3:4b-instruct-2507-q8_0 on FCO with v3 prompts: every LLM call answers `HTTP Error 400: Bad Request` within 1 s (9 calls per run, 3 runs) - the 0/3 and the 3 failed runs come from this, v2 FCO worked 3/3; same 400s hit the Q8 and Q4 candidates in T4 FCO. (b) T4 DA run 2: the script draft gave no open-loop gain (HSPICE returned no value), run 3 hit the 45-minute cap with no log. T4 DA 2-3 and T4 FCO need a rerun after the 400 cause is found.
