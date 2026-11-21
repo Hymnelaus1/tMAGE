@@ -33,6 +33,7 @@ def inline(t):
     t = escape(t)
     t = re.sub(r"`([^`]+)`", r'<font name="DVM" size="7">\1</font>', t)
     t = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", t)
+    t = re.sub(r"(?<![\w*])\*([^*\s][^*]*)\*(?![\w*])", r"<i>\1</i>", t)
     t = re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r'<font color="#1c7c74">\1</font>', t)
     return t
 
@@ -54,7 +55,8 @@ def convert(md, story):
             rows = [[c.strip() for c in r.strip().strip("|").split("|")] for r in lines[i:j] if not re.match(r"^\|[\s\-|:]+\|$", r)]
             n = max(len(r) for r in rows)
             data = [[Paragraph(inline(c), CELL) for c in r + [""] * (n - len(r))] for r in rows]
-            t = Table(data, repeatRows=1, colWidths=[(A4[0] - 30 * mm) / n] * n)
+            w = [min(max(max(len(re.sub(r'[`*]', '', (r + [''] * n)[k])) for r in rows), 9), 34) + 3 for k in range(n)]
+            t = Table(data, repeatRows=1, colWidths=[(A4[0] - 30 * mm) * x / sum(w) for x in w])
             t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#dcefe9")), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#9fc4bb")),
                                    ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]))
             story += [t, Spacer(1, 6)]
