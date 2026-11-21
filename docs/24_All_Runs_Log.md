@@ -1,6 +1,6 @@
 # All runs: consolidated log
 
-Generated 2026-11-20 00:24 by `scripts/collect_logs.py`. 166 distinct runs from `runs/` and `batch/`; 16234 log lines; 133 errors; 7003 warnings.
+Generated 2026-11-21 12:51 by `scripts/collect_logs.py`. 234 distinct runs from `runs/` and `batch/`; 21340 log lines; 231 errors; 8951 warnings.
 
 * Full text of every run: `docs/logs/all_runs_raw.log.gz` (`zcat docs/logs/all_runs_raw.log.gz | less`). License server and home path are scrubbed.
 * Logs of the first two days (2026-10-25) are Turkish, later ones English; they are kept as recorded.
@@ -16,7 +16,8 @@ Generated 2026-11-20 00:24 by `scripts/collect_logs.py`. 166 distinct runs from 
 | batch/model_bench_20261026 | 81 | 46 | 4070 | 78/81 |
 | batch/mixed_vote_20261027 | 9 | 5 | 339 | 9/9 |
 | batch/model_bench_new_20261028 | 54 | 78 | 2004 | 54/54 |
-| batch/random_triples_20261028 | 5 | 2 | 127 | 5/5 |
+| batch/random_triples_20261028 | 37 | 36 | 1082 | 36/37 |
+| batch/model_bench_v3_old4_20261120 | 36 | 64 | 993 | 36/36 |
 
 ## 2. Index of all runs
 
@@ -185,9 +186,77 @@ Generated 2026-11-20 00:24 by `scripts/collect_logs.py`. 166 distinct runs from 
 | 161 | 2026-10-29 18:45:24 | batch/random_triples_20261028 | T1/DA/DA/rep1 | DA | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 0 | 29 | 0 | [[0], [1], [2]] |
 | 162 | 2026-10-29 19:02:34 | batch/random_triples_20261028 | T1/DA/DA/rep2 | DA | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 0 | 29 | 0 | [[0, 2], [1]] |
 | 163 | 2026-10-29 19:21:14 | batch/random_triples_20261028 | T1/DA/DA/rep3 | DA | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 0 | 29 | 0 | [[0, 2], [1]] |
-| 164 | 2026-10-29 19:37:14 | batch/random_triples_20261028 | T1/FCO/FCO/rep1 | FCO | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 1 | 20 | 0 | [[0], [1]] |
-| 165 | 2026-10-29 19:59:54 | batch/random_triples_20261028 | T1/FCO/FCO/rep2 | FCO | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 1 | 20 | 0 | [[0], [1]] |
+| 164 | 2026-10-29 19:37:14 | batch/random_triples_20261028 | T1/FCO_interrupted_20261109/FCO/rep1 | FCO | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 1 | 20 | 0 | [[0], [1]] |
+| 165 | 2026-10-29 19:59:54 | batch/random_triples_20261028 | T1/FCO_interrupted_20261109/FCO/rep2 | FCO | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 1 | 20 | 0 | [[0], [1]] |
 | 166 | 2026-10-29 20:23:04 | runs | 20261029_202304_batch_FCO_r3 | FCO | llama3.1:8b, qwen3:8b | 0 | 8 | - | - |
+| 167 | 2026-11-20 00:57:10 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct/DA/rep1 | DA | qwen3:4b-instruct | 0 | 31 | 0 | [[0, 1], [2]] |
+| 168 | 2026-11-20 01:07:20 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct/DA/rep2 | DA | qwen3:4b-instruct | 0 | 31 | 1 | [[1, 2], [0]] |
+| 169 | 2026-11-20 01:19:00 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct/DA/rep3 | DA | qwen3:4b-instruct | 0 | 45 | 0 | [[0, 1, 2]] |
+| 170 | 2026-11-20 01:31:30 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct/FCO/rep1 | FCO | qwen3:4b-instruct | 0 | 32 | 0 | [[0, 1, 2]] |
+| 171 | 2026-11-20 01:42:50 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct/FCO/rep2 | FCO | qwen3:4b-instruct | 0 | 36 | 0 | [[0, 1, 2]] |
+| 172 | 2026-11-20 01:53:30 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct/FCO/rep3 | FCO | qwen3:4b-instruct | 0 | 29 | 0 | [[0, 1, 2]] |
+| 173 | 2026-11-20 02:05:10 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct/TSO/rep1 | TSO | qwen3:4b-instruct | 0 | 30 | 0 | [[0, 1, 2]] |
+| 174 | 2026-11-20 02:15:00 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct/TSO/rep2 | TSO | qwen3:4b-instruct | 0 | 28 | 0 | [[0, 1, 2]] |
+| 175 | 2026-11-20 02:25:20 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct/TSO/rep3 | TSO | qwen3:4b-instruct | 0 | 29 | 0 | [[0, 2], [1]] |
+| 176 | 2026-11-20 02:36:50 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct-2507-q8_0/DA/rep1 | DA | qwen3:4b-instruct-2507-q8_0 | 0 | 30 | 0 | [[0, 1, 2]] |
+| 177 | 2026-11-20 02:49:20 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct-2507-q8_0/DA/rep2 | DA | qwen3:4b-instruct-2507-q8_0 | 0 | 29 | 0 | [[0, 1, 2]] |
+| 178 | 2026-11-20 03:00:10 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct-2507-q8_0/DA/rep3 | DA | qwen3:4b-instruct-2507-q8_0 | 0 | 31 | 0 | [[0, 1, 2]] |
+| 179 | 2026-11-20 03:10:41 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct-2507-q8_0/FCO/rep1 | FCO | qwen3:4b-instruct-2507-q8_0 | 12 | 0 | None | [] |
+| 180 | 2026-11-20 03:11:21 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct-2507-q8_0/FCO/rep2 | FCO | qwen3:4b-instruct-2507-q8_0 | 12 | 0 | None | [] |
+| 181 | 2026-11-20 03:12:01 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct-2507-q8_0/FCO/rep3 | FCO | qwen3:4b-instruct-2507-q8_0 | 12 | 0 | None | [] |
+| 182 | 2026-11-20 03:12:41 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct-2507-q8_0/TSO/rep1 | TSO | qwen3:4b-instruct-2507-q8_0 | 0 | 27 | 0 | [[0, 2], [1]] |
+| 183 | 2026-11-20 03:24:21 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct-2507-q8_0/TSO/rep2 | TSO | qwen3:4b-instruct-2507-q8_0 | 0 | 29 | 0 | [[0, 2], [1]] |
+| 184 | 2026-11-20 03:35:51 | batch/model_bench_v3_old4_20261120 | qwen3_4b-instruct-2507-q8_0/TSO/rep3 | TSO | qwen3:4b-instruct-2507-q8_0 | 0 | 28 | 0 | [[0, 1, 2]] |
+| 185 | 2026-11-20 03:47:21 | batch/model_bench_v3_old4_20261120 | command-r7b_latest/DA/rep1 | DA | command-r7b:latest | 0 | 47 | 0 | [[0, 1, 2]] |
+| 186 | 2026-11-20 04:03:51 | batch/model_bench_v3_old4_20261120 | command-r7b_latest/DA/rep2 | DA | command-r7b:latest | 0 | 45 | 0 | [[0, 1, 2]] |
+| 187 | 2026-11-20 04:19:31 | batch/model_bench_v3_old4_20261120 | command-r7b_latest/DA/rep3 | DA | command-r7b:latest | 0 | 41 | 0 | [[0, 1, 2]] |
+| 188 | 2026-11-20 04:36:01 | batch/model_bench_v3_old4_20261120 | command-r7b_latest/FCO/rep1 | FCO | command-r7b:latest | 0 | 46 | 0 | [[0, 1, 2]] |
+| 189 | 2026-11-20 04:50:21 | batch/model_bench_v3_old4_20261120 | command-r7b_latest/FCO/rep2 | FCO | command-r7b:latest | 0 | 45 | 0 | [[0, 1, 2]] |
+| 190 | 2026-11-20 05:04:31 | batch/model_bench_v3_old4_20261120 | command-r7b_latest/FCO/rep3 | FCO | command-r7b:latest | 0 | 47 | 0 | [[0, 1, 2]] |
+| 191 | 2026-11-20 05:18:51 | batch/model_bench_v3_old4_20261120 | command-r7b_latest/TSO/rep1 | TSO | command-r7b:latest | 0 | 39 | 0 | [[0, 2], [1]] |
+| 192 | 2026-11-20 05:46:11 | batch/model_bench_v3_old4_20261120 | command-r7b_latest/TSO/rep2 | TSO | command-r7b:latest | 0 | 43 | 0 | [[0, 1, 2]] |
+| 193 | 2026-11-20 06:03:11 | batch/model_bench_v3_old4_20261120 | command-r7b_latest/TSO/rep3 | TSO | command-r7b:latest | 0 | 45 | 0 | [[0, 1, 2]] |
+| 194 | 2026-11-20 06:20:02 | batch/model_bench_v3_old4_20261120 | deepseek-coder_6.7b/DA/rep1 | DA | deepseek-coder:6.7b | 5 | 6 | None | [] |
+| 195 | 2026-11-20 06:43:02 | batch/model_bench_v3_old4_20261120 | deepseek-coder_6.7b/DA/rep2 | DA | deepseek-coder:6.7b | 4 | 0 | None | [] |
+| 196 | 2026-11-20 07:11:32 | batch/model_bench_v3_old4_20261120 | deepseek-coder_6.7b/DA/rep3 | DA | deepseek-coder:6.7b | 4 | 16 | 0 | [[0]] |
+| 197 | 2026-11-20 07:34:42 | batch/model_bench_v3_old4_20261120 | deepseek-coder_6.7b/FCO/rep1 | FCO | deepseek-coder:6.7b | 2 | 15 | 2 | [[2]] |
+| 198 | 2026-11-20 08:06:12 | batch/model_bench_v3_old4_20261120 | deepseek-coder_6.7b/FCO/rep2 | FCO | deepseek-coder:6.7b | 3 | 25 | 1 | [[1]] |
+| 199 | 2026-11-20 08:37:42 | batch/model_bench_v3_old4_20261120 | deepseek-coder_6.7b/FCO/rep3 | FCO | deepseek-coder:6.7b | 4 | 17 | 1 | [[1]] |
+| 200 | 2026-11-20 09:04:22 | batch/model_bench_v3_old4_20261120 | deepseek-coder_6.7b/TSO/rep1 | TSO | deepseek-coder:6.7b | 2 | 24 | 1 | [[1, 2]] |
+| 201 | 2026-11-20 09:16:52 | batch/model_bench_v3_old4_20261120 | deepseek-coder_6.7b/TSO/rep2 | TSO | deepseek-coder:6.7b | 2 | 13 | 2 | [[2]] |
+| 202 | 2026-11-20 09:49:32 | batch/model_bench_v3_old4_20261120 | deepseek-coder_6.7b/TSO/rep3 | TSO | deepseek-coder:6.7b | 2 | 14 | 1 | [[1]] |
+| 203 | 2026-11-20 10:27:23 | batch/random_triples_20261028 | T1/FCO/FCO/rep1 | FCO | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 1 | 52 | 0 | [[0]] |
+| 204 | 2026-11-20 10:57:43 | batch/random_triples_20261028 | T1/FCO/FCO/rep2 | FCO | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 0 | 33 | 0 | [[0, 2], [1]] |
+| 205 | 2026-11-20 11:18:03 | batch/random_triples_20261028 | T1/FCO/FCO/rep3 | FCO | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 1 | 49 | 1 | [[1]] |
+| 206 | 2026-11-20 11:45:23 | batch/random_triples_20261028 | T1/TSO/TSO/rep1 | TSO | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 0 | 33 | 0 | [[0], [1], [2]] |
+| 207 | 2026-11-20 12:03:53 | batch/random_triples_20261028 | T1/TSO/TSO/rep2 | TSO | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 0 | 29 | 0 | [[0], [1], [2]] |
+| 208 | 2026-11-20 12:23:33 | batch/random_triples_20261028 | T1/TSO/TSO/rep3 | TSO | deepseek-coder:6.7b, llama3.1:8b, qwen3:8b | 0 | 27 | 0 | [[0], [1], [2]] |
+| 209 | 2026-11-20 12:40:24 | batch/random_triples_20261028 | T2/DA/DA/rep1 | DA | deepseek-coder:6.7b, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 1 | 21 | 1 | [[1], [2]] |
+| 210 | 2026-11-20 13:02:04 | batch/random_triples_20261028 | T2/DA/DA/rep2 | DA | deepseek-coder:6.7b, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 30 | 0 | [[0, 1], [2]] |
+| 211 | 2026-11-20 13:25:24 | batch/random_triples_20261028 | T2/DA/DA/rep3 | DA | deepseek-coder:6.7b, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 2 | 42 | 1 | [[1]] |
+| 212 | 2026-11-20 13:59:44 | batch/random_triples_20261028 | T2/FCO/FCO/rep1 | FCO | deepseek-coder:6.7b, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 28 | 0 | [[0, 1], [2]] |
+| 213 | 2026-11-20 14:16:34 | batch/random_triples_20261028 | T2/FCO/FCO/rep2 | FCO | deepseek-coder:6.7b, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 1 | 19 | 1 | [[1, 2]] |
+| 214 | 2026-11-20 14:37:54 | batch/random_triples_20261028 | T2/FCO/FCO/rep3 | FCO | deepseek-coder:6.7b, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 1 | 20 | 1 | [[1], [2]] |
+| 215 | 2026-11-20 15:00:05 | batch/random_triples_20261028 | T2/TSO/TSO/rep1 | TSO | deepseek-coder:6.7b, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 1 | 20 | 1 | [[1], [2]] |
+| 216 | 2026-11-20 15:22:15 | batch/random_triples_20261028 | T2/TSO/TSO/rep2 | TSO | deepseek-coder:6.7b, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 35 | 0 | [[0], [1], [2]] |
+| 217 | 2026-11-20 15:40:15 | batch/random_triples_20261028 | T2/TSO/TSO/rep3 | TSO | deepseek-coder:6.7b, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 1 | 19 | 1 | [[1], [2]] |
+| 218 | 2026-11-20 16:03:15 | batch/random_triples_20261028 | T3/DA/DA/rep1 | DA | command-r7b:latest, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 36 | 1 | [[1, 2], [0]] |
+| 219 | 2026-11-20 16:19:05 | batch/random_triples_20261028 | T3/DA/DA/rep2 | DA | command-r7b:latest, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 37 | 1 | [[1, 2], [0]] |
+| 220 | 2026-11-20 16:34:45 | batch/random_triples_20261028 | T3/DA/DA/rep3 | DA | command-r7b:latest, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 35 | 1 | [[1, 2], [0]] |
+| 221 | 2026-11-20 16:52:45 | batch/random_triples_20261028 | T3/FCO/FCO/rep1 | FCO | command-r7b:latest, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 36 | 1 | [[1, 2], [0]] |
+| 222 | 2026-11-20 17:08:45 | batch/random_triples_20261028 | T3/FCO/FCO/rep2 | FCO | command-r7b:latest, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 36 | 0 | [[0, 1, 2]] |
+| 223 | 2026-11-20 17:24:15 | batch/random_triples_20261028 | T3/FCO/FCO/rep3 | FCO | command-r7b:latest, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 68 | 1 | [[1, 2]] |
+| 224 | 2026-11-20 17:47:16 | batch/random_triples_20261028 | T3/TSO/TSO/rep1 | TSO | command-r7b:latest, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 31 | 0 | [[0], [1], [2]] |
+| 225 | 2026-11-20 18:03:16 | batch/random_triples_20261028 | T3/TSO/TSO/rep2 | TSO | command-r7b:latest, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 35 | 1 | [[1, 2], [0]] |
+| 226 | 2026-11-20 18:18:16 | batch/random_triples_20261028 | T3/TSO/TSO/rep3 | TSO | command-r7b:latest, qwen3:4b-instruct-2507-q8_0, qwen3:8b | 0 | 36 | 0 | [[0], [1], [2]] |
+| 227 | 2026-11-20 18:33:26 | batch/random_triples_20261028 | T4/DA/DA/rep1 | DA | llama3.1:8b, qwen3:4b-instruct, qwen3:4b-instruct-2507-q8_0 | 0 | 30 | 0 | [[0, 1, 2]] |
+| 228 | 2026-11-20 18:47:06 | batch/random_triples_20261028 | T4/DA/DA/rep2 | DA |  | 1 | 0 | - | - |
+| 229 | 2026-11-20 19:34:36 | batch/random_triples_20261028 | T4/FCO/FCO/rep1 | FCO | llama3.1:8b, qwen3:4b-instruct, qwen3:4b-instruct-2507-q8_0 | 8 | 8 | 1 | [[1]] |
+| 230 | 2026-11-20 19:40:46 | batch/random_triples_20261028 | T4/FCO/FCO/rep2 | FCO | llama3.1:8b, qwen3:4b-instruct, qwen3:4b-instruct-2507-q8_0 | 8 | 18 | 1 | [[1]] |
+| 231 | 2026-11-20 19:51:17 | batch/random_triples_20261028 | T4/FCO/FCO/rep3 | FCO | llama3.1:8b, qwen3:4b-instruct, qwen3:4b-instruct-2507-q8_0 | 8 | 8 | 1 | [[1]] |
+| 232 | 2026-11-20 19:58:27 | batch/random_triples_20261028 | T4/TSO/TSO/rep1 | TSO | llama3.1:8b, qwen3:4b-instruct, qwen3:4b-instruct-2507-q8_0 | 0 | 28 | 0 | [[0, 1, 2]] |
+| 233 | 2026-11-20 20:10:47 | batch/random_triples_20261028 | T4/TSO/TSO/rep2 | TSO | llama3.1:8b, qwen3:4b-instruct, qwen3:4b-instruct-2507-q8_0 | 0 | 28 | 0 | [[0, 1, 2]] |
+| 234 | 2026-11-20 20:22:57 | batch/random_triples_20261028 | T4/TSO/TSO/rep3 | TSO | llama3.1:8b, qwen3:4b-instruct, qwen3:4b-instruct-2507-q8_0 | 0 | 28 | 0 | [[0, 1, 2]] |
 
 ## 3. Most frequent errors and warnings (all runs)
 
@@ -195,45 +264,47 @@ Numbers are normalised (digits → `#`).
 
 ### Errors
 
-* 117x `Candidate # could not be produced and was dropped: Stage '..' did not produce valid output in # attempts.`
-* 5x `LLM call failed: Remote end closed connection without response`
-* 5x `LLM call failed: <urlopen error [Errno #] Connection refused>`
-* 3x `LLM call failed: HTTP Error #: Internal Server Error`
+* 159x `Candidate # could not be produced and was dropped: Stage '..' did not produce valid output in # attempts.`
+* 45x `LLM call failed: HTTP Error #: Bad Request`
+* 8x `LLM call failed: Remote end closed connection without response`
+* 8x `LLM call failed: <urlopen error [Errno #] Connection refused>`
+* 6x `LLM call failed: HTTP Error #: Internal Server Error`
 * 2x `Koşu hatası: '..' aşaması # denemede geçerli çıktı üretemedi.`
-* 1x `Candidate # could not be produced and was dropped: '..'`
+* 2x `Candidate # could not be produced and was dropped: '..'`
+* 1x `DUT sanity precheck failed: the script's reference testbench gives open-loop gain None dB (HSPICE errors: []). The circuit itself is probably not bias`
 
 ### Warnings
 
-* 1032x `stimulus: testbench '..' was missing from the model output; completed from the script draft`
-* 893x `measure: model wrote no measurements for '..'; completed from the script draft`
-* 316x `cmrr: **warning** (p#:x#m# (cmrr.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 312x `power_area: **warning** (p#:x#m# (power_area.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 311x `vos_temp: **warning** (p#:x#m# (vos_temp.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 307x `offset: **warning** (p#:x#m# (offset.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 293x `psrr: **warning** (p#:x#m# (psrr.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 289x `cl_gain: **warning** (p#:x#m# (cl_gain.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 280x `ac_loop: **warning** (p#:x#m# (ac_loop.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 232x `tran_slew: **warning** (p#:x#m# (tran_slew.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 171x `vos_temp: **warning** (n#:x#m# (vos_temp.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 171x `power_area: **warning** (n#:x#m# (power_area.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 166x `cmrr: **warning** (n#:x#m# (cmrr.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 165x `psrr: **warning** (n#:x#m# (psrr.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 165x `cl_gain: **warning** (n#:x#m# (cl_gain.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 164x `offset: **warning** (n#:x#m# (offset.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 140x `ac_loop: **warning** (n#:x#m# (ac_loop.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 122x `tran_slew: model output failed (no measures); script draft used`
-* 113x `tran_slew: **warning** (n#:x#m# (tran_slew.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 87x `tran_slew: **warning** (p#:x#m# (tran_slew_taslak.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 74x `cmrr: **warning** (cmrr.sp:#) Undefined parameter or function definition "gain" for "cmrr". Please enter a defined name. .measure "cmrr" is ignored.`
-* 61x `tran_slew: **warning** (n#:x#m# (tran_slew_taslak.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 51x `ac_loop: **warning** (p#:x#m# (ac_loop_taslak.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 46x `ac_loop: model output failed (no measures); script draft used`
+* 1200x `measure: model wrote no measurements for '..'; completed from the script draft`
+* 1081x `stimulus: testbench '..' was missing from the model output; completed from the script draft`
+* 427x `cmrr: **warning** (p#:x#m# (cmrr.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 424x `power_area: **warning** (p#:x#m# (power_area.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 421x `vos_temp: **warning** (p#:x#m# (vos_temp.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 420x `offset: **warning** (p#:x#m# (offset.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 400x `psrr: **warning** (p#:x#m# (psrr.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 388x `cl_gain: **warning** (p#:x#m# (cl_gain.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 376x `ac_loop: **warning** (p#:x#m# (ac_loop.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 304x `tran_slew: **warning** (p#:x#m# (tran_slew.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 226x `vos_temp: **warning** (n#:x#m# (vos_temp.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 226x `power_area: **warning** (n#:x#m# (power_area.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 223x `cmrr: **warning** (n#:x#m# (cmrr.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 219x `psrr: **warning** (n#:x#m# (psrr.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 218x `cl_gain: **warning** (n#:x#m# (cl_gain.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 217x `offset: **warning** (n#:x#m# (offset.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 182x `tran_slew: model output failed (no measures); script draft used`
+* 176x `ac_loop: **warning** (n#:x#m# (ac_loop.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 146x `tran_slew: **warning** (n#:x#m# (tran_slew.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 128x `tran_slew: **warning** (p#:x#m# (tran_slew_taslak.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 104x `cmrr: **warning** (cmrr.sp:#) Undefined parameter or function definition "gain" for "cmrr". Please enter a defined name. .measure "cmrr" is ignored.`
+* 83x `tran_slew: **warning** (n#:x#m# (tran_slew_taslak.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 73x `ac_loop: model output failed (no measures); script draft used`
+* 68x `ac_loop: **warning** (p#:x#m# (ac_loop_taslak.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 58x `ac_loop: **warning** (ac_loop.sp:#) Undefined parameter or function definition "bw_#db" for "phase_margin". Please enter a defined name. .measure "pha`
+* 53x `ac_loop: **warning** (n#:x#m# (ac_loop_taslak.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 47x `cl_gain: **warning** (p#:x#m# (cl_gain_taslak.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
+* 42x `ac_loop: **warning** (ac_loop.sp:#) measure result bw redefined, ignored the previous.`
+* 42x `cl_gain: model output failed (no measures); script draft used`
 * 42x `candidate N attempt N failed: cl_gain=# is outside the plausible range (#, #); cl_gain_err=# is outside the plausible range (#, #)`
-* 34x `ac_loop: **warning** (n#:x#m# (ac_loop_taslak.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 33x `cl_gain: **warning** (p#:x#m# (cl_gain_taslak.sp:#)) Warning:  Acde = # may be too small in BSIM# model with w=# l=#.`
-* 33x `candidate N attempt N failed: vos=# is outside the plausible range (#, #)`
-* 32x `offset: **warning** (offset.sp:#) Measurement time value specified exceeds analysis limit in measure variable vos. .measure has been ignored. Enter a `
-* 31x `ac_loop: **warning** (ac_loop.sp:#) Undefined parameter or function definition "bw_#db" for "phase_margin". Please enter a defined name. .measure "pha`
 
 ## 4. Errors and fixes (all phases)
 

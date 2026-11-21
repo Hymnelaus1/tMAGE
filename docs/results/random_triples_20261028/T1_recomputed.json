@@ -1,0 +1,205 @@
+{
+ "DA": {
+  "DA": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 1029,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 4,
+    "dropped": []
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 1118,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 2,
+    "winner": "cand0",
+    "acc": [
+     6,
+     6
+    ],
+    "fallback_tests": 4,
+    "dropped": []
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 952,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 2,
+    "winner": "cand0",
+    "acc": [
+     6,
+     6
+    ],
+    "fallback_tests": 4,
+    "dropped": []
+   }
+  ]
+ },
+ "FCO": {
+  "FCO": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 1816,
+    "n_cands": 3,
+    "n_ok": 1,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 2,
+    "dropped": [
+     [
+      "cl_gain_err out of range"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 1211,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 2,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 4,
+    "dropped": []
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 1634,
+    "n_cands": 3,
+    "n_ok": 1,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 3,
+    "dropped": [
+     [
+      "cmrr out of range"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   }
+  ]
+ },
+ "FCO_interrupted_20261109": {
+  "FCO": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 1352,
+    "n_cands": 3,
+    "n_ok": 2,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 3,
+    "dropped": [
+     [
+      "no measurements"
+     ]
+    ]
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 1387,
+    "n_cands": 3,
+    "n_ok": 2,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 3,
+    "dropped": [
+     [
+      "no measurements"
+     ]
+    ]
+   }
+  ]
+ },
+ "TSO": {
+  "TSO": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 1100,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 3,
+    "dropped": []
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 1177,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 3,
+    "dropped": []
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 1001,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 2,
+    "dropped": []
+   }
+  ]
+ }
+}
