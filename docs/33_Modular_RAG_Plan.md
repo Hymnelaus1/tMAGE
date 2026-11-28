@@ -47,7 +47,9 @@ Switches (environment, all default to today's behaviour): `TMAGE_PROMPT=v3|v4`, 
 | C2 | v4 | no | cards (LOO) | effect of golden cards |
 | C3 | v4 | no | cards + books (LOO) | effect of textbook definitions |
 
-3 models x 3 circuits x 3 runs x 3 candidates per config (C0-C3: 108 runs, about 27 h on the Jetson). `num_ctx` stays 8192 in all four so only RAG changes; a 16K run is a later separate row.
+3 models x 3 circuits x 3 runs x 3 candidates per config (C0-C3: 108 runs, about 27 h on the Jetson).
+
+**Decision 2026-11-28 (user):** old prompts are not run any more; the ablation runs **C1, C2, C3 only** (81 runs). C0 was stopped after 8 runs of command-r7b (kept in `batch/rag_ablation_20261128/C0_stopped_old_prompts/` as a reference: the model's own metrics within golden tolerance were DA90 1/81, TSO90 8/81, FCO90 4/45; the correct values came from the script drafts). `num_ctx` stays 8192 in all four so only RAG changes; a 16K run is a later separate row.
 
 Primary score = metrics within golden tolerance **produced by the model itself** (tests that fell back to a script draft count as failed). Secondary: clean majority, calls cut at the token limit, prompt tokens, time.
 
