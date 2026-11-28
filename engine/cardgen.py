@@ -147,7 +147,11 @@ def logical_lines(text):
     out = []
     for ln in lines:
         ln = re.sub(r"\s*=\s*", "=", ln)
-        out.append(ln.lower())
+        head, _, rest = ln.partition(" ")
+        if head.lower() in (".inc", ".include", ".lib"):
+            out.append(head.lower() + " " + rest.strip())   # file paths are case-sensitive on Linux
+        else:
+            out.append(ln.lower())
     return out
 
 
