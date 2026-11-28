@@ -1,0 +1,232 @@
+{
+  "spec": {
+    "port_roles": {
+      "inp": "differential input (+), NMOS input-pair gate",
+      "inn": "differential input (-)",
+      "clk": "clock: low = reset/precharge, high = evaluate",
+      "outp": "SR-latch output, 1 when inp>inn after rising clk",
+      "outn": "SR-latch complement output",
+      "vdd": "supply 1.2 V",
+      "vss": "ground"
+    },
+    "pin_order": [
+      "inp",
+      "inn",
+      "clk",
+      "outp",
+      "outn",
+      "vdd",
+      "vss"
+    ],
+    "circuit_summary": "Textbook StrongARM dynamic latch comparator: clocked NMOS tail, NMOS input pair, NMOS and PMOS cross-coupled pairs, four precharge PMOS (outputs dn/dp and internal P/Q), followed by a NAND SR latch that holds the decision. Optional subckt parameter dwin (default 0).",
+    "assumptions": [
+      "VDD 1.2 V, 500 MHz clock, 20 ps edges, 50 % duty (nominal; the 0.1 ns delay is only a testbench phase)",
+      "Input common mode VCM = 0.7 V",
+      "All devices L = 0.1 um; sizes in dut.inc",
+      "Output nodes of the SR latch are unloaded; mismatch/Monte-Carlo not available in the SAED90 library, so only the systematic offset is measured (0 within 10 uV resolution)",
+      "Decision metrics are sweep results: expect ranges cover all sweep points, dec_v sign follows sign(Vid)"
+    ],
+    "open_questions": [
+      "Output load of the SR latch not specified",
+      "Random offset (mismatch) not specified / not simulable with this PDK"
+    ]
+  },
+  "scenario": {
+    "tests": [
+      {
+        "id": "comp_tran",
+        "analysis_id": "comp_tran",
+        "purpose": "Decision correctness and clk-to-output delay vs |Vid| (logarithmic law, tau = C/Gm)",
+        "connections": {
+          "inp": "VCM+Vid/2",
+          "inn": "VCM-Vid/2",
+          "clk": "pulse 0/1.2 V 500 MHz 20 ps edges",
+          "vdd": "1.2 V",
+          "vss": "0"
+        },
+        "sweep": "Vid = +/-0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100 mV (.tran sweep)",
+        "metrics": [
+          "td_s",
+          "dec_v",
+          "dec_hold_v"
+        ]
+      },
+      {
+        "id": "comp_offset",
+        "analysis_id": "comp_offset",
+        "purpose": "Systematic input-referred offset: Vid sweep, find decision flip (resolution 10 uV)",
+        "connections": {
+          "inp": "VCM+Vid/2",
+          "inn": "VCM-Vid/2",
+          "clk": "pulse 500 MHz"
+        },
+        "sweep": "Vid = -1..+1 mV step 10 uV",
+        "metrics": [
+          "dec_v"
+        ]
+      },
+      {
+        "id": "comp_kickback",
+        "analysis_id": "comp_kickback",
+        "purpose": "Peak disturbance at the inputs when each input is driven through 1 kOhm",
+        "connections": {
+          "inp": "source via 1k",
+          "inn": "source via 1k",
+          "clk": "pulse 500 MHz"
+        },
+        "sweep": "Vid = 1, 10, 100 mV",
+        "metrics": [
+          "kb_p_max_v",
+          "kb_p_min_v",
+          "kb_n_max_v",
+          "kb_n_min_v",
+          "kb_d_max_v",
+          "kb_d_min_v"
+        ]
+      },
+      {
+        "id": "power_area",
+        "analysis_id": "power_area",
+        "purpose": "Energy per comparison and average power at 500 MHz",
+        "connections": {
+          "clk": "pulse 500 MHz",
+          "inputs": "sign toggles every period"
+        },
+        "sweep": "Vid = 0.1..500 mV",
+        "metrics": [
+          "e_j",
+          "pavg_w"
+        ]
+      }
+    ],
+    "order": [
+      "comp_tran",
+      "comp_offset",
+      "comp_kickback",
+      "power_area"
+    ]
+  },
+  "stimulus": {
+    "testbenches": [
+      {
+        "test_id": "comp_tran",
+        "file": "tb_comp_tran.sp",
+        "netlist_text": "* comp_tran: decisions and clk->dynamic-output delay vs differential input, 500 MHz clock\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7 accurate=1\n.temp 25\n.param vdd_v=1.2 vcm=0.7 vid=10m\nvdd vdd 0 'vdd_v'\nvss vss 0 0\n* clock 500 MHz (2 ns), 20 ps edges, low first (reset), rising 50 % point at t = 0.11 ns\nvclk clk 0 pulse(0 'vdd_v' 0.1n 20p 20p 0.98n 2n)\nvinp inp 0 'vcm+vid/2'\nvinn inn 0 'vcm-vid/2'\nxdut inp inn clk outp outn vdd vss comp\n* |dp-dn| : becomes large once regeneration has developed, whichever side wins\nedd dd 0 vol='abs(v(xdut.dp)-v(xdut.dn))'\n.tran 1p 2.5n sweep vid poi 18 -100m -30m -10m -3m -1m -0.3m -0.1m -0.03m -0.01m 0.01m 0.03m 0.1m 0.3m 1m 3m 10m 30m 100m\n.meas tran td_s trig v(clk) val=0.6 rise=1 targ v(dd) val=0.6 rise=1\n.meas tran dec_v find par('v(outp)-v(outn)') at=0.95n\n.meas tran dec_hold_v find par('v(outp)-v(outn)') at=2.05n\n.end\n"
+      },
+      {
+        "test_id": "comp_offset",
+        "file": "tb_comp_offset.sp",
+        "netlist_text": "* comp_offset: systematic input offset by Vid sweep (decision sign vs Vid), resolution = sweep step (0.01 mV)\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7 accurate=1 reltol=1e-5 vntol=1n\n.temp 25\n.param vdd_v=1.2 vcm=0.7 vid=0\nvdd vdd 0 'vdd_v'\nvss vss 0 0\nvclk clk 0 pulse(0 'vdd_v' 0.1n 20p 20p 0.98n 2n)\nvinp inp 0 'vcm+vid/2'\nvinn inn 0 'vcm-vid/2'\nxdut inp inn clk outp outn vdd vss comp\n* decision (+1.2 V => outp high => inp > inn) latched after the evaluation edge\n.tran 1p 1.2n sweep vid -1m 1m 10u\n.meas tran dec_v find par('v(outp)-v(outn)') at=0.95n\n.end\n"
+      },
+      {
+        "test_id": "comp_kickback",
+        "file": "tb_comp_kickback.sp",
+        "netlist_text": "* comp_kickback: input kickback with source resistance Rs = 1 kOhm in series with each input\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7 accurate=1\n.temp 25\n.param vdd_v=1.2 vcm=0.7 vid=10m rs=1k\nvdd vdd 0 'vdd_v'\nvss vss 0 0\nvclk clk 0 pulse(0 'vdd_v' 0.1n 20p 20p 0.98n 2n)\nvsp sp 0 'vcm+vid/2'\nvsn sn 0 'vcm-vid/2'\nrsp sp inp 'rs'\nrsn sn inn 'rs'\nxdut inp inn clk outp outn vdd vss comp\n.tran 1p 2n sweep vid poi 3 1m 10m 100m\n* disturbance = deviation of the DUT input pin from the ideal source value (0 for an ideal, kickback-free comparator)\n.meas tran kb_p_max_v max par('v(inp)-v(sp)') from=0.05n to=2n\n.meas tran kb_p_min_v min par('v(inp)-v(sp)') from=0.05n to=2n\n.meas tran kb_n_max_v max par('v(inn)-v(sn)') from=0.05n to=2n\n.meas tran kb_n_min_v min par('v(inn)-v(sn)') from=0.05n to=2n\n* differential kickback seen by the next stage\n.meas tran kb_d_max_v max par('(v(inp)-v(inn))-(v(sp)-v(sn))') from=0.05n to=2n\n.meas tran kb_d_min_v min par('(v(inp)-v(inn))-(v(sp)-v(sn))') from=0.05n to=2n\n.meas tran dec_v find par('v(outp)-v(outn)') at=0.95n\n.end\n"
+      },
+      {
+        "test_id": "power_area",
+        "file": "tb_power_area.sp",
+        "netlist_text": "* power_area: energy per comparison (integral of supply current over one clock period) and average power at 500 MHz\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7 accurate=1\n.temp 25\n.param vdd_v=1.2 vcm=0.7 vid=10m\nvdd vdd 0 'vdd_v'\nvss vss 0 0\nvclk clk 0 pulse(0 'vdd_v' 0.1n 20p 20p 0.98n 2n)\n* data toggles sign every clock period (flip placed in the reset phase): worst-case SR-latch activity\nvinp inp 0 pulse('vcm+vid/2' 'vcm-vid/2' 1.6n 20p 20p 1.98n 4n)\nvinn inn 0 pulse('vcm-vid/2' 'vcm+vid/2' 1.6n 20p 20p 1.98n 4n)\nxdut inp inn clk outp outn vdd vss comp\n* 5 clock periods; the 2nd..5th are steady-state (decision alternates every period)\n.tran 1p 10.1n sweep vid poi 8 0.1m 1m 3m 10m 30m 100m 300m 500m\n* one full clock period = rising 50 % point of clk #3 to #4\n.meas tran t_a_s when v(clk)=0.6 rise=3\n.meas tran t_b_s when v(clk)=0.6 rise=4\n.meas tran qint_c integ i(vdd) from=t_a_s to=t_b_s\n.meas tran dec3_v find par('v(outp)-v(outn)') at=5.5n\n.meas tran e_j param='-qint_c*vdd_v'\n.meas tran pavg_w param='e_j/(t_b_s-t_a_s)'\n\n* neighbouring periods (consistency check of the steady-state assumption)\n.meas tran t_p2_s when v(clk)=0.6 rise=2\n.meas tran t_p5_s when v(clk)=0.6 rise=5\n.meas tran e_prev_j param='-vdd_v*integ_prev'\n.meas tran integ_prev integ i(vdd) from=t_p2_s to=t_a_s\n.meas tran integ_next integ i(vdd) from=t_b_s to=t_p5_s\n.meas tran e_next_j param='-vdd_v*integ_next'\n.end\n"
+      }
+    ]
+  },
+  "measure": {
+    "measurements": [
+      {
+        "test_id": "comp_tran",
+        "name": "td_s",
+        "statement": ".meas tran td_s trig v(clk) val=0.6 rise=1 targ v(dd) val=0.6 rise=1",
+        "expect": {
+          "min": 3.31026455e-11,
+          "max": 1.3661644500000002e-10,
+          "unit": "s"
+        }
+      },
+      {
+        "test_id": "comp_tran",
+        "name": "dec_v",
+        "statement": ".meas tran dec_v find par('v(outp)-v(outn)') at=0.95n",
+        "expect": {
+          "min": -1.212,
+          "max": 1.212,
+          "unit": "V"
+        }
+      },
+      {
+        "test_id": "comp_tran",
+        "name": "dec_hold_v",
+        "statement": ".meas tran dec_hold_v find par('v(outp)-v(outn)') at=2.05n",
+        "expect": {
+          "min": -1.212,
+          "max": 1.212,
+          "unit": "V"
+        }
+      },
+      {
+        "test_id": "comp_offset",
+        "name": "dec_v",
+        "statement": ".meas tran dec_v find par('v(outp)-v(outn)') at=0.95n",
+        "expect": {
+          "min": -1.212,
+          "max": 1.212,
+          "unit": "V"
+        }
+      },
+      {
+        "test_id": "comp_kickback",
+        "name": "kb_p_min_v",
+        "statement": ".meas tran kb_p_min_v min par('v(inp)-v(sp)') from=0.05n to=2n",
+        "expect": {
+          "min": -0.12543168000000002,
+          "max": -0.088658271,
+          "unit": "V"
+        }
+      },
+      {
+        "test_id": "comp_kickback",
+        "name": "kb_d_max_v",
+        "statement": ".meas tran kb_d_max_v max par('(v(inp)-v(inn))-(v(sp)-v(sn))') from=0.05n to=2n",
+        "expect": {
+          "min": 0.009967212,
+          "max": 0.017880126000000003,
+          "unit": "V"
+        }
+      },
+      {
+        "test_id": "power_area",
+        "name": "e_j",
+        "statement": ".meas tran e_j param='-qint_c*vdd_v'",
+        "expect": {
+          "min": 3.8438757e-14,
+          "max": 6.480584000000001e-14,
+          "unit": "J"
+        }
+      },
+      {
+        "test_id": "power_area",
+        "name": "pavg_w",
+        "statement": ".meas tran pavg_w param='e_j/(t_b_s-t_a_s)'",
+        "expect": {
+          "min": 1.9219383e-05,
+          "max": 3.240292e-05,
+          "unit": "W"
+        }
+      }
+    ]
+  },
+  "golden_meta": {
+    "topology": "StrongARM latch comparator",
+    "tech": "SAED90 TT_12",
+    "simulator": "HSPICE X-2025.06-SP2",
+    "vdd": 1.2,
+    "temp": 25,
+    "bias": "no bias pins; VCM = 0.7 V",
+    "ideal_elements": [
+      "vclk",
+      "vinp",
+      "vinn (ideal sources)"
+    ],
+    "book_coverage": "full",
+    "status": "golden_candidate"
+  }
+}

@@ -39,12 +39,12 @@ def _cli_chat(model, messages, timeout, json_mode):
         return {"text": p.stdout, "ms": int((time.time() - t0) * 1000), "prompt_tokens": None, "output_tokens": None, "model": model, "done_reason": None}
 
 
-def chat(url, model, messages, temperature=0.2, timeout=600, json_mode=True, schema=None, num_predict=None):
+def chat(url, model, messages, temperature=0.2, timeout=600, json_mode=True, schema=None, num_predict=None, num_ctx=8192):
     if str(model).startswith("cli:"):
         return _cli_chat(model, messages, timeout, json_mode)
     base = re.sub(r"/v1/?$", "", url.rstrip("/"))
     body = {"model": model, "messages": messages, "stream": False, "think": False,
-            "options": {"temperature": temperature, "num_ctx": 8192}}
+            "options": {"temperature": temperature, "num_ctx": num_ctx}}
     if schema:
         body["format"] = schema  # yapılandırılmış çıktı: model şemaya uymak zorunda
     elif json_mode:

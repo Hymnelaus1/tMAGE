@@ -1,0 +1,80 @@
+[
+  {
+    "metric": "ring frequency f = 1/(2 N tpd), tpd = inverter FO1 delay driven by an identical inverter (inv_tpd)",
+    "formula": "f = 1/(2*N*tpd_fo1)",
+    "book": "Weste/Harris 4.4 Example 4.11 (PDF p.185-186): T = 2 x 2N stage delays; Sedra/Smith 18.4.1 Eq. 18.34 (PDF p.1259): f = 1/(2 N tP)",
+    "section": "4.4 / 18.4.1",
+    "pdf_page": 186,
+    "predicted": 9993226091.693747,
+    "simulated": 9768451200.0,
+    "unit": "Hz",
+    "verdict": "agree",
+    "note": "Sedra eq 18.34 with tP = average of tpHL, tpLH (50 %-50 %), stage loaded by one identical inverter and driven by a realistic edge (driver sees exactly one load, like in the ring).",
+    "err_pct": -2.2492725535408113
+  },
+  {
+    "metric": "same formula with tpd from a 1 ps step input (no driver)",
+    "formula": "f = 1/(2*N*tpd_fo1step)",
+    "book": "Weste/Harris 4.4 Example 4.11 (PDF p.185-186): T = 2 x 2N stage delays; Sedra/Smith 18.4.1 Eq. 18.34 (PDF p.1259): f = 1/(2 N tP)",
+    "section": "4.4 / 18.4.1",
+    "pdf_page": 186,
+    "predicted": 12970976648.519361,
+    "simulated": 9768451200.0,
+    "unit": "Hz",
+    "verdict": "explainable_deviation",
+    "note": "step-driven tpd = 7.71 ps vs ring stage delay 1/(2Nf) = 10.24 ps (inverter-driven: 10.01 ps). Gate delay depends on input slope (ring edges ~15-19 ps 10-90 %, tf=14.7 ps, tr=18.6 ps); ideal-step tpd underestimates by 25 % -> explainable (Sedra 18.4.1 itself idealizes zero rise/fall times).",
+    "err_pct": -24.689933035111356
+  },
+  {
+    "metric": "logical-effort estimate f = 1/(4 N tau), tau = FO4/5",
+    "formula": "d = g h + p = 2 (h=1, p_inv=1) -> T = 2 N * 2 tau; FO4 = 5 tau",
+    "book": "Weste/Harris 4.4 Example 4.10/4.11 (PDF p.185-186), FO4 = 5 tau (p.179, p.185)",
+    "section": "4.4",
+    "pdf_page": 185,
+    "predicted": 11405845197.286697,
+    "simulated": 9768451200.0,
+    "unit": "Hz",
+    "verdict": "agree",
+    "note": "FO4 tpd = 21.92 ps -> tau = 4.38 ps. WH assumes p_inv = 1; see next row.",
+    "err_pct": -14.35574452366066
+  },
+  {
+    "metric": "parasitic delay p_inv from FO1/FO4 pair (d = h + p)",
+    "formula": "tau=(tpd_FO4-tpd_FO1)/3; p = tpd_FO1/tau - 1",
+    "book": "Weste/Harris 4.4 (p_inv ~ 1, d = h + 1, PDF p.179, p.185)",
+    "section": "4.4",
+    "pdf_page": 179,
+    "predicted": 1.0,
+    "simulated": 1.5202166210273576,
+    "unit": "-",
+    "verdict": "explainable_deviation",
+    "note": "tau=3.97 ps (vs FO4/5 = 4.38 ps). Linear delay model holds (2 points only); intercept p*tau = 6.0 ps is above p_inv=1 because the model ignores input-slope dependence (step-driven FO1 is 7.71 ps, i.e. p=0.94) (verified: the step-driven value gives p~1); WH also states p_inv ~ 1 only approximately (0.8-1.2). Note that op-based Cdiff/Cgate = 0.49 from .op predicts p < 1 on capacitance alone, so the excess is a slope effect, not a capacitance effect.",
+    "err_pct": 52.02166210273575
+  },
+  {
+    "metric": "11-stage ring frequency f11 = f5 * 5/11",
+    "formula": "f ~ 1/N",
+    "book": "Weste/Harris 4.4 Example 4.11 (PDF p.185-186): T = 2 x 2N stage delays; Sedra/Smith 18.4.1 Eq. 18.34 (PDF p.1259): f = 1/(2 N tP)",
+    "section": "4.4 / 18.4.1",
+    "pdf_page": 186,
+    "predicted": 4440205090.909091,
+    "simulated": 4431722200.0,
+    "unit": "Hz",
+    "verdict": "agree",
+    "note": "Eq. 18.34: f = 1/(2 N tP) with unchanged tP.",
+    "err_pct": -0.19104727676788916
+  },
+  {
+    "metric": "energy per cycle E = N C VDD^2",
+    "formula": "C = cdtot(m0,m1 own) + cgtot(m0,m1 next) + cgd(next) (Miller, 2nd time), from .op at the .ic bias point",
+    "book": "Weste/Harris 5.2 Eq. 5.9 (PDF p.211): P = C VDD^2 f; each node charges/discharges once per cycle",
+    "section": "5.2",
+    "pdf_page": 211,
+    "predicted": 3.333217752e-14,
+    "simulated": 3.7193928000000003e-14,
+    "unit": "J",
+    "verdict": "agree",
+    "note": "C per stage = 4.63 fF (self+load 3.98 + Miller 0.65); sim - pred difference = short-circuit current and bias dependence of caps (op taken at 0.6 V).",
+    "err_pct": 11.58565316557213
+  }
+]

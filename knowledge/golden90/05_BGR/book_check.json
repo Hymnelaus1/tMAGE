@@ -1,0 +1,67 @@
+[
+ {
+  "metric": "delta_vbe_mv",
+  "formula": "DeltaVBE = VT ln(N*Ic1/Ic2), VT=kT/q",
+  "book": "Sedra/Smith",
+  "section": "thermal voltage VT=kT/q (Eq. 3.x) and BJT exponential i_C-v_BE",
+  "pdf_page": "PDF p.180 (VT=kT/q, 25.9 mV @300 K), p.338/351 (BJT, VT)",
+  "predicted": 53.45013517483769,
+  "simulated": 53.81781829999993,
+  "unit": "mV",
+  "err_pct": 0.688,
+  "verdict": "agree",
+  "note": "N=8, Ic1=7.200 uA, Ic2=7.194 uA from op table; sim = V(A)-V(emitter of Q2)"
+ },
+ {
+  "metric": "dvbe1_dT_mv_k",
+  "formula": "dVBE/dT ~ -2 mV/K (book rule of thumb)",
+  "book": "Sedra/Smith",
+  "section": "temperature dependence of VBE (approx. -2 mV/degC, ch.6 cited in ch.15)",
+  "pdf_page": "PDF p.937 (text), p.1130 (problem)",
+  "predicted": -2.0,
+  "simulated": -2.1717998090909085,
+  "unit": "mV/K",
+  "err_pct": 8.59,
+  "verdict": "agree",
+  "note": "sim: (VBE1(125C)-VBE1(-40C))/165 at ~7 uA; book value is the generic -2 mV/K"
+ },
+ {
+  "metric": "dDeltaVBE_dT_uv_k",
+  "formula": "d(VT ln N)/dT = (k/q) ln N",
+  "book": "Sedra/Smith",
+  "section": "VT = kT/q (PTAT: VT proportional to T)",
+  "pdf_page": "PDF p.180",
+  "predicted": 179.19240763502208,
+  "simulated": 180.50584705685034,
+  "unit": "uV/K",
+  "err_pct": 0.733,
+  "verdict": "agree",
+  "note": "sim: DeltaVBE(25C)/298.15 K (PTAT => DeltaVBE/T is its slope)"
+ },
+ {
+  "metric": "vref_banba_v",
+  "formula": "Vref = R3 (VBE1/R2 + DeltaVBE/R1)  [Banba 1999, external]",
+  "book": "Banba et al. JSSC 1999 (not in books)",
+  "section": "-",
+  "pdf_page": "n/a",
+  "predicted": 0.6137572320989179,
+  "simulated": 0.6196514853999999,
+  "unit": "V",
+  "err_pct": 0.96,
+  "verdict": "agree",
+  "note": "uses simulated VBE1 and predicted DeltaVBE; deviation = M3/M1 current-mirror Vds mismatch + amp offset (VB-VA = 0.69 mV)"
+ },
+ {
+  "metric": "vref_mean_slope_uv_k",
+  "formula": "dVref/dT = R3 (dVBE1/dT / R2 + (k/q) ln N / R1) ; zero-TC when R2/R1 = -dVBE/dT / ((k/q) ln N)",
+  "book": "Sedra/Smith + Banba",
+  "section": "PTAT + CTAT cancellation (follows from -2 mV/K and VT=kT/q; bandgap design itself not in the books)",
+  "pdf_page": "PDF p.180, p.937; Weste/Harris PDF p.153 (vertical pnp for bandgap)",
+  "predicted": 108.716146354693,
+  "simulated": 21.907861818181935,
+  "unit": "uV/K",
+  "err_pct": -79.849,
+  "verdict": "explainable_deviation",
+  "note": "two-point mean slope; both terms are ~ +/-1.19 mV/K and cancel to ~109 uV/K, so a relative error is meaningless. Zero-TC R2/R1 predicted = 12.12 vs used 13.33. Residual causes (not separated): current-mirror Vds mismatch/offset varying with T, VBE curvature. Residual TC is (box TC 63 ppm/C)"
+ }
+]

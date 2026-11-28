@@ -1,0 +1,182 @@
+{
+  "freq_hz": {
+    "value": 9768451200.0,
+    "unit": "Hz",
+    "test_id": "osc_tran",
+    "tb": "tb_osc_tran.sp",
+    "tol": "5 %",
+    "definition": "mean over 20 periods, 50 % rising crossings #21..#41 of v(out) (cycles after startup), VDD 1.2 V, 25 C",
+    "book_ref": "Weste/Harris Ex. 4.11 (PDF p.185-186); Sedra/Smith 18.4.1 Eq. 18.34 (PDF p.1259)"
+  },
+  "period_s": {
+    "value": 1.023703738e-10,
+    "unit": "s",
+    "test_id": "osc_tran",
+    "tb": "tb_osc_tran.sp",
+    "tol": "5 %",
+    "definition": "same window, period = t(20 cycles)/20",
+    "book_ref": "Weste/Harris Ex. 4.11 (PDF p.185-186); Sedra/Smith 18.4.1 Eq. 18.34 (PDF p.1259)"
+  },
+  "duty_pct": {
+    "value": 49.7176313,
+    "unit": "%",
+    "test_id": "osc_tran",
+    "tb": "tb_osc_tran.sp",
+    "tol": "2 % abs",
+    "definition": "high time (50 %-50 %) / period, cycle #30",
+    "book_ref": ""
+  },
+  "vswing_v": {
+    "value": 1.2999775,
+    "unit": "V",
+    "test_id": "osc_tran",
+    "tb": "tb_osc_tran.sp",
+    "tol": "1 % (min 2 mV)",
+    "definition": "max - min of v(out) over 3..8 ns; max 1.2685 V, min -0.0315 V (overshoot beyond rails from gate-drain coupling)",
+    "book_ref": ""
+  },
+  "tstart_s": {
+    "value": 5.74116955e-11,
+    "unit": "s",
+    "test_id": "osc_tran",
+    "tb": "tb_osc_tran.sp",
+    "tol": "5 %",
+    "definition": "time until v(out) first reaches 0.9*VDD from a .ic imbalance of 50 mV on n1 (startup time depends on the .ic; not a physical startup)",
+    "book_ref": ""
+  },
+  "kvdd_hz_per_v": {
+    "value": 6431528333.333331,
+    "unit": "Hz/V",
+    "test_id": "osc_supply",
+    "tb": "tb_osc_supply.sp",
+    "tol": "10 %",
+    "definition": "least-squares slope of f vs VDD, 1.08..1.32 V, 5 points (endpoint slope 6.413 GHz/V); f = 1.08 V: 8.927 GHz, 1.14 V: 9.362 GHz, 1.2 V: 9.768 GHz, 1.26 V: 10.143 GHz, 1.32 V: 10.466 GHz",
+    "book_ref": ""
+  },
+  "freq_vdd_1p08_hz": {
+    "value": 8927304000.0,
+    "unit": "Hz",
+    "test_id": "osc_supply",
+    "tb": "tb_osc_supply.sp",
+    "tol": "5 %",
+    "definition": "f at VDD = 1.08 V",
+    "book_ref": ""
+  },
+  "freq_vdd_1p32_hz": {
+    "value": 10466320000.0,
+    "unit": "Hz",
+    "test_id": "osc_supply",
+    "tb": "tb_osc_supply.sp",
+    "tol": "5 %",
+    "definition": "f at VDD = 1.32 V",
+    "book_ref": ""
+  },
+  "freq_tm40_hz": {
+    "value": 14249910000.0,
+    "unit": "Hz",
+    "test_id": "osc_temp",
+    "tb": "tb_osc_temp.sp",
+    "tol": "5 %",
+    "definition": "f at -40 C, VDD 1.2 V (same window as osc_tran)",
+    "book_ref": ""
+  },
+  "freq_t25_hz": {
+    "value": 9768451000.0,
+    "unit": "Hz",
+    "test_id": "osc_temp",
+    "tb": "tb_osc_temp.sp",
+    "tol": "5 %",
+    "definition": "f at 25 C, VDD 1.2 V (same window as osc_tran)",
+    "book_ref": ""
+  },
+  "freq_t125_hz": {
+    "value": 5640415000.0,
+    "unit": "Hz",
+    "test_id": "osc_temp",
+    "tb": "tb_osc_temp.sp",
+    "tol": "5 %",
+    "definition": "f at 125 C, VDD 1.2 V (same window as osc_tran)",
+    "book_ref": ""
+  },
+  "tphl_fo1_s": {
+    "value": 1.0003194e-11,
+    "unit": "s",
+    "test_id": "inv_tpd",
+    "tb": "tb_inv_tpd.sp",
+    "tol": "5 %",
+    "definition": "inverter driven by identical inverter, loaded by 1 identical inverter, 50 %-50 %, 2nd edge",
+    "book_ref": ""
+  },
+  "tplh_fo1_s": {
+    "value": 1.00103629e-11,
+    "unit": "s",
+    "test_id": "inv_tpd",
+    "tb": "tb_inv_tpd.sp",
+    "tol": "5 %",
+    "definition": "same, rising output",
+    "book_ref": ""
+  },
+  "tpd_fo1_s": {
+    "value": 1.00067785e-11,
+    "unit": "s",
+    "test_id": "inv_tpd",
+    "tb": "tb_inv_tpd.sp",
+    "tol": "5 %",
+    "definition": "(tpHL+tpLH)/2, FO1",
+    "book_ref": "Weste/Harris Ex. 4.11 (PDF p.185-186); Sedra/Smith 18.4.1 Eq. 18.34 (PDF p.1259)"
+  },
+  "tpd_fo4_s": {
+    "value": 2.1918586099999998e-11,
+    "unit": "s",
+    "test_id": "inv_tpd",
+    "tb": "tb_inv_tpd.sp",
+    "tol": "5 %",
+    "definition": "(tpHL+tpLH)/2, FO4 (DUT drives 4 identical inverters)",
+    "book_ref": "Weste/Harris 4.3.2 FO4 (PDF p.178-179)"
+  },
+  "tpd_fo1_step_s": {
+    "value": 7.7095197e-12,
+    "unit": "s",
+    "test_id": "inv_tpd",
+    "tb": "tb_inv_tpd.sp",
+    "tol": "5 %",
+    "definition": "FO1 with a 1 ps edge input (no driver); shown for the input-slope effect",
+    "book_ref": ""
+  },
+  "pavg_w": {
+    "value": 0.00036332707,
+    "unit": "W",
+    "test_id": "power_area",
+    "tb": "tb_power_area.sp",
+    "tol": "10 %",
+    "definition": "VDD * mean(-i(vdd)) over 20 periods, 5-stage ring, 1.2 V",
+    "book_ref": "Weste/Harris Eq. 5.9 (PDF p.211)"
+  },
+  "energy_per_cycle_j": {
+    "value": 3.7193928000000003e-14,
+    "unit": "J",
+    "test_id": "power_area",
+    "tb": "tb_power_area.sp",
+    "tol": "10 %",
+    "definition": "average power * period",
+    "book_ref": "Weste/Harris Eq. 5.9"
+  },
+  "freq_11stage_hz": {
+    "value": 4431722200.0,
+    "unit": "Hz",
+    "test_id": "osc_tran",
+    "tb": "tb_osc_scaling.sp",
+    "tol": "5 %",
+    "definition": "11-stage variant (osc11), same method",
+    "book_ref": "Weste/Harris Ex. 4.11 (PDF p.185-186); Sedra/Smith 18.4.1 Eq. 18.34 (PDF p.1259)"
+  },
+  "gate_area_um2": {
+    "value": 0.7500000000000001,
+    "unit": "um^2",
+    "test_id": "power_area",
+    "tb": "inverter_hw2.inc",
+    "tol": "0",
+    "definition": "5 x (1.0u*0.1u + 0.5u*0.1u); no AD/AS/PD/PS in the netlist -> junction caps are model defaults",
+    "book_ref": ""
+  }
+}

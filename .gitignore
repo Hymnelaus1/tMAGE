@@ -31,3 +31,6 @@ knowledge/inputs/*.lis
 knowledge/inputs/*.[a-z][a-z]0
 knowledge/inputs/*.print*
 knowledge/inputs/*.dump0*
+
+# Golden90 textbook text (copyrighted, never commit)
+knowledge/golden90/books/

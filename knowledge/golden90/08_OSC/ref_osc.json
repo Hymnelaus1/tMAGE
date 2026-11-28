@@ -1,0 +1,259 @@
+{
+  "spec": {
+    "port_roles": {
+      "out": "oscillator output = output of the 5th inverter (also fed back to stage 1)",
+      "vdd": "supply 1.2 V",
+      "vss": "ground"
+    },
+    "pin_order": [
+      "out",
+      "vdd",
+      "vss"
+    ],
+    "circuit_summary": "5-stage ring oscillator of the user's HW2 inverter (p12 W=1u / n12 W=0.5u, L=0.1u, no AD/AS/PD/PS), odd inverter count closed in a loop. An 11-stage variant osc11 (same pins) is provided for a scaling check.",
+    "assumptions": [
+      "No bias pins; startup via .ic imbalance (50 mV on n1) because a DC solve gives the symmetric metastable point",
+      "f measured over cycles 21..41 of 50 % rising crossings",
+      "Junction caps are SAED90 model defaults (no AD/AS/PD/PS in the Custom Compiler netlist)",
+      "Output not loaded (buffer-free)",
+      "Output overshoots the rails by ~70 mV above VDD and ~30 mV below ground (Cgd coupling), so vswing > VDD"
+    ],
+    "open_questions": [
+      "Phase noise (HB) not run: see NOTES.md"
+    ]
+  },
+  "scenario": {
+    "tests": [
+      {
+        "id": "osc_tran",
+        "analysis_id": "osc_tran",
+        "purpose": "Frequency, period, duty, swing and startup of the 5-stage ring",
+        "connections": {
+          "out": "out",
+          "vdd": "1.2 V",
+          "vss": "0"
+        },
+        "sweep": "none (.tran 8 ns)",
+        "metrics": [
+          "freq_hz",
+          "period_s",
+          "duty_pct",
+          "vswing_v",
+          "tstart_s"
+        ]
+      },
+      {
+        "id": "osc_supply",
+        "analysis_id": "osc_supply",
+        "purpose": "Frequency vs VDD, Kvdd",
+        "connections": {
+          "out": "out",
+          "vdd": "vddv",
+          "vss": "0"
+        },
+        "sweep": "vddv = 1.08, 1.14, 1.2, 1.26, 1.32 V",
+        "metrics": [
+          "freq_hz"
+        ]
+      },
+      {
+        "id": "osc_temp",
+        "analysis_id": "osc_temp",
+        "purpose": "Frequency vs temperature",
+        "connections": {
+          "out": "out",
+          "vdd": "1.2 V",
+          "vss": "0"
+        },
+        "sweep": "temp = -40, 25, 125 C",
+        "metrics": [
+          "freq_hz"
+        ]
+      },
+      {
+        "id": "inv_tpd",
+        "analysis_id": "inv_tpd",
+        "purpose": "tpHL / tpLH / tpd of one HW2 inverter, FO1 and FO4, with realistic input edge",
+        "connections": {
+          "in": "pulse 0/1.2 V, 2 ns period, 20 ps edges"
+        },
+        "sweep": "none",
+        "metrics": [
+          "tphl_fo1_s",
+          "tplh_fo1_s",
+          "tpd_fo1_s",
+          "tpd_fo4_s"
+        ]
+      },
+      {
+        "id": "power_area",
+        "analysis_id": "power_area",
+        "purpose": "Average power and energy per cycle",
+        "connections": {
+          "out": "out",
+          "vdd": "1.2 V"
+        },
+        "sweep": "none",
+        "metrics": [
+          "pavg_w",
+          "eavg_j"
+        ]
+      }
+    ],
+    "order": [
+      "osc_tran",
+      "osc_supply",
+      "osc_temp",
+      "inv_tpd",
+      "power_area"
+    ]
+  },
+  "stimulus": {
+    "testbenches": [
+      {
+        "test_id": "osc_tran",
+        "file": "tb_osc_tran.sp",
+        "netlist_text": "* osc_tran: 5-stage ring oscillator (HW2 inverter), f / period / duty / swing / startup\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7\n.temp 25\nvdd vdd 0 1.2\nvss vss 0 0\nxdut out vdd vss osc\n* deterministic startup: small imbalance (not numerical noise): n1 slightly off the 0.6 V metastable point\n.ic v(xdut.n1)=0.55 v(xdut.n2)=0.6 v(xdut.n3)=0.6 v(xdut.n4)=0.6 v(out)=0.6\n.op\n.tran 1p 8n\n* cycles 21..41 (well after startup), 20 periods averaged\n.meas tran t20_s trig v(out) val=0.6 rise=21 targ v(out) val=0.6 rise=41\n.meas tran period_s param='t20_s/20'\n.meas tran freq_hz param='1/period_s'\n.meas tran vmax_v max v(out) from=3n to=8n\n.meas tran vmin_v min v(out) from=3n to=8n\n.meas tran vswing_v param='vmax_v-vmin_v'\n* duty: high time of one cycle (50 % to 50 %) / period\n.meas tran thigh_s trig v(out) val=0.6 rise=30 targ v(out) val=0.6 fall=30\n.meas tran duty_pct param='100*thigh_s/period_s'\n* startup: first time out reaches 90 % of final high level (1.08 V) / reaches within 10 % of rail\n.meas tran tstart_s when v(out)=1.08 rise=1\n.end\n"
+      },
+      {
+        "test_id": "osc_supply",
+        "file": "tb_osc_supply.sp",
+        "netlist_text": "* osc_supply: f vs VDD (1.08..1.32 V), Kvdd = df/dVDD\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7\n.param vddv=1.2\n.temp 25\nvdd vdd 0 'vddv'\nvss vss 0 0\nxdut out vdd vss osc\n.ic v(xdut.n1)='0.5*vddv-0.05' v(xdut.n2)='0.5*vddv' v(xdut.n3)='0.5*vddv' v(xdut.n4)='0.5*vddv' v(out)='0.5*vddv'\n.op\n.tran 1p 8n sweep vddv poi 5 1.08 1.14 1.2 1.26 1.32\n.meas tran t20_s trig v(out) val='0.5*vddv' rise=21 targ v(out) val='0.5*vddv' rise=41\n.meas tran period_s param='t20_s/20'\n.meas tran freq_hz param='1/period_s'\n.meas tran vmax_v max v(out) from=3n to=8n\n.meas tran vmin_v min v(out) from=3n to=8n\n\n.end\n"
+      },
+      {
+        "test_id": "osc_temp",
+        "file": "tb_osc_temp.sp",
+        "netlist_text": "* osc_temp: f vs temperature (-40/25/125 C)\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7\n.param vddv=1.2\n.temp 25\nvdd vdd 0 'vddv'\nvss vss 0 0\nxdut out vdd vss osc\n.ic v(xdut.n1)='0.5*vddv-0.05' v(xdut.n2)='0.5*vddv' v(xdut.n3)='0.5*vddv' v(xdut.n4)='0.5*vddv' v(out)='0.5*vddv'\n.op\n.tran 1p 8n sweep temp poi 3 -40 25 125\n.meas tran t20_s trig v(out) val='0.5*vddv' rise=21 targ v(out) val='0.5*vddv' rise=41\n.meas tran period_s param='t20_s/20'\n.meas tran freq_hz param='1/period_s'\n.meas tran vmax_v max v(out) from=3n to=8n\n.meas tran vmin_v min v(out) from=3n to=8n\n\n.end\n"
+      },
+      {
+        "test_id": "inv_tpd",
+        "file": "tb_inv_tpd.sp",
+        "netlist_text": "* inv_tpd: tpHL/tpLH of one HW2 inverter, FO1 and FO4, realistic input edge from an identical driver inverter\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include '../common/inverter_hw2.inc'\n.option post=2 measdgt=7\n.temp 25\nvdd vdd 0 1.2\n* input pulse: period 2 ns, 20 ps edges, 50 % duty\nvin in 0 pulse(0 1.2 0.5n 20p 20p 0.98n 2n)\n* identical driver per chain (each driver sees exactly ONE DUT inverter as load, like in the ring)\nxdrv1 vdd in a1 vss inverter\nxdrv4 vdd in a4 vss inverter\n* FO1: DUT 'b1' drives one identical inverter\nx1  vdd a1 b1 vss inverter\nxl1 vdd b1 c1 vss inverter\n* FO4: DUT 'b4' drives four identical inverters\nx4  vdd a4 b4 vss inverter\nxl4a vdd b4 c4a vss inverter\nxl4b vdd b4 c4b vss inverter\nxl4c vdd b4 c4c vss inverter\nxl4d vdd b4 c4d vss inverter\n* FO1 with an (almost) ideal step input (1 ps edges, no driver) - isolates the input-slope contribution\nvstp a0 0 pulse(0 1.2 0.5n 1p 1p 0.98n 2n)\nx0  vdd a0 b0 vss inverter\nxl0 vdd b0 c0 vss inverter\nvss vss 0 0\n.op\n.tran 1p 4n\n* a rises -> b falls (tpHL); a falls -> b rises (tpLH). 50 % = 0.6 V, 2nd pulse used (settled)\n.meas tran tphl_fo1_s trig v(a1) val=0.6 rise=2 targ v(b1) val=0.6 fall=2\n.meas tran tplh_fo1_s trig v(a1) val=0.6 fall=2 targ v(b1) val=0.6 rise=2\n.meas tran tpd_fo1_s param='(tphl_fo1_s+tplh_fo1_s)/2'\n.meas tran tphl_fo4_s trig v(a4) val=0.6 rise=2 targ v(b4) val=0.6 fall=2\n.meas tran tplh_fo4_s trig v(a4) val=0.6 fall=2 targ v(b4) val=0.6 rise=2\n.meas tran tpd_fo4_s param='(tphl_fo4_s+tplh_fo4_s)/2'\n.meas tran tphl_fo1step_s trig v(a0) val=0.6 rise=2 targ v(b0) val=0.6 fall=2\n.meas tran tplh_fo1step_s trig v(a0) val=0.6 fall=2 targ v(b0) val=0.6 rise=2\n.meas tran tpd_fo1step_s param='(tphl_fo1step_s+tplh_fo1step_s)/2'\n* 10-90 % edge times of the FO1 output (input slope realism check)\n.meas tran tf_fo1_s trig v(b1) val=1.08 fall=2 targ v(b1) val=0.12 fall=2\n.meas tran tr_fo1_s trig v(b1) val=0.12 rise=2 targ v(b1) val=1.08 rise=2\n.end\n"
+      },
+      {
+        "test_id": "power_area",
+        "file": "tb_power_area.sp",
+        "netlist_text": "* power_area: average supply power and energy per oscillation cycle of the 5-stage ring\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7\n.temp 25\nvdd vdd 0 1.2\nvss vss 0 0\nxdut out vdd vss osc\n.ic v(xdut.n1)=0.55 v(xdut.n2)=0.6 v(xdut.n3)=0.6 v(xdut.n4)=0.6 v(out)=0.6\n.op\n.tran 1p 8n\n* integrate over exactly 20 cycles (rise 21..41, same window as osc_tran)\n.meas tran t_a_s when v(out)=0.6 rise=21\n.meas tran t_b_s when v(out)=0.6 rise=41\n.meas tran e20_j integ i(vdd) from=t_a_s to=t_b_s\n.meas tran eavg_j param='-1.2*e20_j/20'\n.meas tran pavg_w param='-1.2*e20_j/(t_b_s-t_a_s)'\n.meas tran iavg_a avg i(vdd) from=t_a_s to=t_b_s\n.end\n"
+      }
+    ]
+  },
+  "measure": {
+    "measurements": [
+      {
+        "test_id": "osc_tran",
+        "name": "freq_hz",
+        "statement": ".meas tran freq_hz param='1/period_s'",
+        "expect": {
+          "min": 9280028640.0,
+          "max": 10256873760.0,
+          "unit": "Hz"
+        }
+      },
+      {
+        "test_id": "osc_tran",
+        "name": "period_s",
+        "statement": ".meas tran period_s param='t20_s/20'",
+        "expect": {
+          "min": 9.725185511e-11,
+          "max": 1.0748889248999999e-10,
+          "unit": "s"
+        }
+      },
+      {
+        "test_id": "osc_tran",
+        "name": "duty_pct",
+        "statement": ".meas tran duty_pct param='100*thigh_s/period_s'",
+        "expect": {
+          "min": 47.7176313,
+          "max": 51.7176313,
+          "unit": "%"
+        }
+      },
+      {
+        "test_id": "osc_tran",
+        "name": "vswing_v",
+        "statement": ".meas tran vswing_v param='vmax_v-vmin_v'",
+        "expect": {
+          "min": 1.286977725,
+          "max": 1.312977275,
+          "unit": "V"
+        }
+      },
+      {
+        "test_id": "osc_supply",
+        "name": "freq_hz",
+        "statement": ".meas tran freq_hz param='1/period_s'",
+        "expect": {
+          "min": 8480938800.0,
+          "max": 10989636000.0,
+          "unit": "Hz"
+        }
+      },
+      {
+        "test_id": "osc_temp",
+        "name": "freq_hz",
+        "statement": ".meas tran freq_hz param='1/period_s'",
+        "expect": {
+          "min": 5358394250.0,
+          "max": 14962405500.0,
+          "unit": "Hz"
+        }
+      },
+      {
+        "test_id": "inv_tpd",
+        "name": "tpd_fo1_s",
+        "statement": ".meas tran tpd_fo1_s param='(tphl_fo1_s+tplh_fo1_s)/2'",
+        "expect": {
+          "min": 9.506439574999999e-12,
+          "max": 1.0507117425e-11,
+          "unit": "s"
+        }
+      },
+      {
+        "test_id": "inv_tpd",
+        "name": "tpd_fo4_s",
+        "statement": ".meas tran tpd_fo4_s param='(tphl_fo4_s+tplh_fo4_s)/2'",
+        "expect": {
+          "min": 2.0822656794999998e-11,
+          "max": 2.3014515405e-11,
+          "unit": "s"
+        }
+      },
+      {
+        "test_id": "power_area",
+        "name": "pavg_w",
+        "statement": ".meas tran pavg_w param='-1.2*e20_j/(t_b_s-t_a_s)'",
+        "expect": {
+          "min": 0.000326994363,
+          "max": 0.000399659777,
+          "unit": "W"
+        }
+      },
+      {
+        "test_id": "power_area",
+        "name": "eavg_j",
+        "statement": ".meas tran eavg_j param='-1.2*e20_j/20'",
+        "expect": {
+          "min": 3.3474535200000005e-14,
+          "max": 4.091332080000001e-14,
+          "unit": "J"
+        }
+      }
+    ]
+  },
+  "golden_meta": {
+    "topology": "5-stage ring oscillator (HW2 inverter)",
+    "tech": "SAED90 TT_12",
+    "simulator": "HSPICE X-2025.06-SP2",
+    "vdd": 1.2,
+    "temp": 25,
+    "bias": "none",
+    "ideal_elements": [
+      "vdd",
+      "vss",
+      "vin pulse (inv_tpd)"
+    ],
+    "book_coverage": "full",
+    "status": "golden_candidate"
+  }
+}

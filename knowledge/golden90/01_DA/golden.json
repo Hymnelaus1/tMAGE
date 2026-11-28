@@ -1,0 +1,416 @@
+{
+ "vcm_golden_v": {
+  "value": 0.9,
+  "unit": "V",
+  "test_id": "icmr",
+  "tb": "tb_icmr.sp / sweep_icmr.py",
+  "tol": "n/a",
+  "definition": "ICMR (all five devices saturated, 10 mV steps) = 0.65..1.15 V, midpoint 0.900 -> 0.90 V",
+  "book_ref": "Sedra 9.1.2, 13.1.2"
+ },
+ "icmr_low_v": {
+  "value": 0.65,
+  "unit": "V",
+  "test_id": "icmr",
+  "tb": "sweep_icmr.py (per-VCM .op)",
+  "tol": "+-10 mV",
+  "definition": "lowest VCM (10 mV grid) with m0,m2,m4,m5,m6 all Saturation",
+  "book_ref": "Sedra Eq 9.8"
+ },
+ "icmr_high_v": {
+  "value": 1.15,
+  "unit": "V",
+  "test_id": "icmr",
+  "tb": "sweep_icmr.py (per-VCM .op)",
+  "tol": "+-10 mV",
+  "definition": "highest VCM (10 mV grid) with all devices Saturation",
+  "book_ref": "Sedra Eq 13.3"
+ },
+ "vout_v": {
+  "value": 0.6746759297,
+  "unit": "V",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "1 %",
+  "definition": "Vout (balanced inputs, VCM=0.9) ",
+  "book_ref": ""
+ },
+ "itail_a": {
+  "value": 0.0001629377482,
+  "unit": "A",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "2 %",
+  "definition": "tail current",
+  "book_ref": ""
+ },
+ "p_w": {
+  "value": 0.0001955252978,
+  "unit": "W",
+  "test_id": "power_area",
+  "tb": "tb_power_area.sp",
+  "tol": "2 %",
+  "definition": "static power VDD*I(VDD)",
+  "book_ref": ""
+ },
+ "ad_db": {
+  "value": 36.4985012,
+  "unit": "dB",
+  "test_id": "ac_loop",
+  "tb": "tb_ac_loop.sp",
+  "tol": "0.5 dB",
+  "definition": "vdb(vout) at 10 Hz, differential +-0.5 V AC (1 V differential)",
+  "book_ref": "Sedra Eq 9.111"
+ },
+ "ad_v_v": {
+  "value": 66.8228599,
+  "unit": "V/V",
+  "test_id": "ac_loop",
+  "tb": "tb_ac_loop.sp",
+  "tol": "0.5 dB",
+  "definition": "vm(vout)/vm(vinp,vinn) at 10 Hz",
+  "book_ref": "Sedra Eq 9.111"
+ },
+ "bw3db_hz": {
+  "value": 2235791.7,
+  "unit": "Hz",
+  "test_id": "ac_loop",
+  "tb": "tb_ac_loop.sp",
+  "tol": "5 %",
+  "definition": "frequency where vdb(vout)=Ad-3.01 dB",
+  "book_ref": "Sedra 10.5"
+ },
+ "ugf_hz": {
+  "value": 148806444.5,
+  "unit": "Hz",
+  "test_id": "ac_loop",
+  "tb": "tb_ac_loop.sp",
+  "tol": "5 %",
+  "definition": "first 0 dB crossing of vdb(vout) (beta=1 loop gain = Ad)",
+  "book_ref": "Sedra 10.5"
+ },
+ "pm_deg": {
+  "value": 87.768186,
+  "unit": "deg",
+  "test_id": "stb",
+  "tb": "tb_stb.sp",
+  "tol": "2 deg",
+  "definition": ".lstb follower PM (primary); open-loop 180+phase(UGF) = 86.64 deg",
+  "book_ref": "Razavi 12.8.4 / Sedra 11.9.1 definition"
+ },
+ "pm_deg_open_loop": {
+  "value": 86.6394727,
+  "unit": "deg",
+  "test_id": "ac_loop",
+  "tb": "tb_ac_loop.sp",
+  "tol": "2 deg",
+  "definition": "180 + vp(vout) at UGF, open loop balanced op point",
+  "book_ref": "Sedra 11.9.1"
+ },
+ "loopgain_follower_db": {
+  "value": 29.7572872,
+  "unit": "dB",
+  "test_id": "stb",
+  "tb": "tb_stb.sp",
+  "tol": "0.5 dB",
+  "definition": ".lstb loop gain at 10 Hz in the follower (Vout=0.9)",
+  "book_ref": ""
+ },
+ "ugf_follower_hz": {
+  "value": 143786111.29999998,
+  "unit": "Hz",
+  "test_id": "stb",
+  "tb": "tb_stb.sp",
+  "tol": "5 %",
+  "definition": ".lstb unity-loop-gain frequency",
+  "book_ref": ""
+ },
+ "acm_10hz_db": {
+  "value": -38.0455236,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "Acm = vdb(vout) with 1 V AC on both inputs; CMRR = Ad - Acm (Ad from identical DUT xi1 in the same deck)",
+  "book_ref": "Sedra Eq 2.14, 9.137, 9.139"
+ },
+ "acm_1khz_db": {
+  "value": -38.0455244,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "Acm = vdb(vout) with 1 V AC on both inputs; CMRR = Ad - Acm (Ad from identical DUT xi1 in the same deck)",
+  "book_ref": "Sedra Eq 2.14, 9.137, 9.139"
+ },
+ "acm_1mhz_db": {
+  "value": -38.8315721,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "Acm = vdb(vout) with 1 V AC on both inputs; CMRR = Ad - Acm (Ad from identical DUT xi1 in the same deck)",
+  "book_ref": "Sedra Eq 2.14, 9.137, 9.139"
+ },
+ "cmrr_10hz_db": {
+  "value": 74.5440247,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "Acm = vdb(vout) with 1 V AC on both inputs; CMRR = Ad - Acm (Ad from identical DUT xi1 in the same deck)",
+  "book_ref": "Sedra Eq 2.14, 9.137, 9.139"
+ },
+ "cmrr_1khz_db": {
+  "value": 74.5440247,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "Acm = vdb(vout) with 1 V AC on both inputs; CMRR = Ad - Acm (Ad from identical DUT xi1 in the same deck)",
+  "book_ref": "Sedra Eq 2.14, 9.137, 9.139"
+ },
+ "cmrr_1mhz_db": {
+  "value": 74.5380873,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "Acm = vdb(vout) with 1 V AC on both inputs; CMRR = Ad - Acm (Ad from identical DUT xi1 in the same deck)",
+  "book_ref": "Sedra Eq 2.14, 9.137, 9.139"
+ },
+ "avdd_10hz_db": {
+  "value": -0.0009297465253999999,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "A_vdd = vdb(vout) for 1 V AC on VDD; PSRR = Ad - A_vdd (positive-supply PSRR)",
+  "book_ref": ""
+ },
+ "avdd_1khz_db": {
+  "value": -0.0009306150434999999,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "A_vdd = vdb(vout) for 1 V AC on VDD; PSRR = Ad - A_vdd (positive-supply PSRR)",
+  "book_ref": ""
+ },
+ "avdd_1mhz_db": {
+  "value": -0.7927238073,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "A_vdd = vdb(vout) for 1 V AC on VDD; PSRR = Ad - A_vdd (positive-supply PSRR)",
+  "book_ref": ""
+ },
+ "psrr_10hz_db": {
+  "value": 36.4994309,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "A_vdd = vdb(vout) for 1 V AC on VDD; PSRR = Ad - A_vdd (positive-supply PSRR)",
+  "book_ref": ""
+ },
+ "psrr_1khz_db": {
+  "value": 36.4994309,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "A_vdd = vdb(vout) for 1 V AC on VDD; PSRR = Ad - A_vdd (positive-supply PSRR)",
+  "book_ref": ""
+ },
+ "psrr_1mhz_db": {
+  "value": 36.499239,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "A_vdd = vdb(vout) for 1 V AC on VDD; PSRR = Ad - A_vdd (positive-supply PSRR)",
+  "book_ref": ""
+ },
+ "sr_pos_vus": {
+  "value": 148.9540493,
+  "unit": "V/us",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "max dVout/dt rising (primary, Sedra 2.8.3)",
+  "book_ref": "Sedra 2.8.3, 13.1.6"
+ },
+ "sr_neg_vus": {
+  "value": 141.5639394,
+  "unit": "V/us",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "max |dVout/dt| falling (primary)",
+  "book_ref": "Sedra 2.8.3, 13.1.6"
+ },
+ "sr_pos_2080_vus": {
+  "value": 100.392061,
+  "unit": "V/us",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "20-80 % slope of rising step (tMAGE F6 def)",
+  "book_ref": "Sedra 2.8.3, 13.1.6"
+ },
+ "sr_neg_2080_vus": {
+  "value": 111.2435334,
+  "unit": "V/us",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "20-80 % slope falling step",
+  "book_ref": "Sedra 2.8.3, 13.1.6"
+ },
+ "ts_rise_s": {
+  "value": 4.9110270000000004e-09,
+  "unit": "s",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "1 % of step (3 mV) settling, rising 0.7->1.0 V from input 50 % crossing",
+  "book_ref": "Sedra 2.8.3, 13.1.6"
+ },
+ "ts_fall_s": {
+  "value": 4.9028588e-09,
+  "unit": "s",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "1 % settling, falling",
+  "book_ref": "Sedra 2.8.3, 13.1.6"
+ },
+ "vos_follower_v": {
+  "value": -0.0039809139,
+  "unit": "V",
+  "test_id": "offset",
+  "tb": "tb_offset.sp",
+  "tol": "1 % (min 2 mV)",
+  "definition": "Vout - Vin in unity follower at Vin=0.9 V (systematic, no mismatch)",
+  "book_ref": "Sedra 9.6.1 p.674"
+ },
+ "vos_follower_vcm070_v": {
+  "value": -0.0002441126849,
+  "unit": "V",
+  "test_id": "offset",
+  "tb": "tb_offset.sp",
+  "tol": "2 mV",
+  "definition": "Vout - Vin at Vin=0.7 V",
+  "book_ref": ""
+ },
+ "vout_swing_v": {
+  "value": 0.9663645963,
+  "unit": "V",
+  "test_id": "dc_transfer",
+  "tb": "tb_dc_transfer.sp",
+  "tol": "1 %",
+  "definition": "Vout max - min, open loop, Vid -0.3..+0.3 V",
+  "book_ref": ""
+ },
+ "vout_max_v": {
+  "value": 1.1981391,
+  "unit": "V",
+  "test_id": "dc_transfer",
+  "tb": "tb_dc_transfer.sp",
+  "tol": "1 %",
+  "definition": "max Vout",
+  "book_ref": ""
+ },
+ "vout_min_v": {
+  "value": 0.23177454800000002,
+  "unit": "V",
+  "test_id": "dc_transfer",
+  "tb": "tb_dc_transfer.sp",
+  "tol": "1 %",
+  "definition": "min Vout",
+  "book_ref": ""
+ },
+ "vid_for_vout_eq_vcm_v": {
+  "value": 0.0041276018,
+  "unit": "V",
+  "test_id": "dc_transfer",
+  "tb": "tb_dc_transfer.sp",
+  "tol": "2 mV",
+  "definition": "open-loop Vid that brings Vout to VCM (input-referred systematic offset)",
+  "book_ref": "Sedra 9.6.1"
+ },
+ "vn_in_1khz_v_rthz": {
+  "value": 4.089458173e-07,
+  "unit": "V/rtHz",
+  "test_id": "noise",
+  "tb": "tb_noise.sp",
+  "tol": "10 %",
+  "definition": "input-referred (to vinp = differential input); integral = sqrt(int inoise^2 df) 1 Hz..100 kHz",
+  "book_ref": "none (book coverage partial)"
+ },
+ "vn_in_100khz_v_rthz": {
+  "value": 4.14157963e-08,
+  "unit": "V/rtHz",
+  "test_id": "noise",
+  "tb": "tb_noise.sp",
+  "tol": "10 %",
+  "definition": "input-referred (to vinp = differential input); integral = sqrt(int inoise^2 df) 1 Hz..100 kHz",
+  "book_ref": "none (book coverage partial)"
+ },
+ "vn_in_10mhz_v_rthz": {
+  "value": 7.7495342e-09,
+  "unit": "V/rtHz",
+  "test_id": "noise",
+  "tb": "tb_noise.sp",
+  "tol": "10 %",
+  "definition": "input-referred (to vinp = differential input); integral = sqrt(int inoise^2 df) 1 Hz..100 kHz",
+  "book_ref": "none (book coverage partial)"
+ },
+ "vn_int_1_100khz_vrms": {
+  "value": 4.39712758e-05,
+  "unit": "Vrms",
+  "test_id": "noise",
+  "tb": "tb_noise.sp",
+  "tol": "10 %",
+  "definition": "input-referred (to vinp = differential input); integral = sqrt(int inoise^2 df) 1 Hz..100 kHz",
+  "book_ref": "none (book coverage partial)"
+ },
+ "gate_area_um2": {
+  "value": 9.6,
+  "unit": "um^2",
+  "test_id": "power_area",
+  "tb": "01_DA/dut.inc (netlist-derived, not simulated)",
+  "tol": "0 %",
+  "definition": "sum W*L over 5 devices (W = total width as written, nf only splits it)",
+  "book_ref": ""
+ },
+ "user_bias_cmrr_10hz_db": {
+  "value": 47.1891689,
+  "unit": "dB",
+  "test_id": "user_bias_cmrr",
+  "tb": "tb_user_bias_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "CMRR at the user VCM=0.6 V (tail m2 Linear, F1)",
+  "book_ref": ""
+ },
+ "user_bias_ad_db": {
+  "value": 38.7941746,
+  "unit": "dB",
+  "test_id": "user_bias_op",
+  "tb": "tb_user_bias_op.sp",
+  "tol": "0.5 dB",
+  "definition": "Ad at user VCM=0.6 V",
+  "book_ref": ""
+ },
+ "user_bias_m2_vds_v": {
+  "value": 0.0944075,
+  "unit": "V",
+  "test_id": "user_bias_op",
+  "tb": "tb_user_bias_op.sp",
+  "tol": "2 mV",
+  "definition": "tail Vds at VCM=0.6 (Vdsat = 0.1234 V -> Linear)",
+  "book_ref": "F1"
+ }
+}

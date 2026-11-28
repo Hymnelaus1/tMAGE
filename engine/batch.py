@@ -37,6 +37,11 @@ TOPOS = {
     "BGR": ("bgr_llm.sp", ["temp_sweep", "supply_sweep", "psrr", "power_area"]),
     "LNA": ("lna.sp", ["rf_sparam", "power_area"]),
 }
+# Golden90 topologies: netlist = knowledge/golden90/<dir>/dut.inc (already SAED90, no adaptation); analyses and metrics fixed
+GOLDEN_DIR = ROOT / "knowledge" / "golden90"
+GOLDEN = ["DA90", "TSO90", "FCO90"]
+GOLDEN_ANALYSES = {"ac_loop": ["gain", "bw", "ugf", "phase_margin"], "cmrr": ["cmrr"], "psrr": ["psrr"],
+                    "tran_slew": ["slewrate"], "offset": ["vos"], "power_area": ["power"]}
 SKIPPED = {
     "COMP": "comparator.sp is a flat netlist (no .subckt). Pipeline v0 instantiates the circuit as a subcircuit; a .subckt wrapper is needed first.",
     "OSC": "cmos_osc.sp is a flat netlist (no .subckt) and uses harmonic-balance (HB) analysis, which v0 does not support.",
@@ -74,6 +79,39 @@ def make_job(topo, fname, aids, name, n):
            "llm": {"backend": "ollama", "url": JETSON, "voters": VOTERS[:n],
                    "agents": {k: STAGE_AGENT_MODEL for k in ("spec", "scenario", "stimulus", "measure", "judge")}}}
     return job, parsed0["tech"]
+
+
+def make_job_golden(topo, name, n):
+    """Job for a golden topology: card in the job, DUT = dut.inc as is, card metric lists."""
+    cat = api("/api/config")
+    card = json.loads((GOLDEN_DIR / "circuits" / f"{topo}.json").read_text())
+    dut = ROOT / card["dut_file"]
+    text = dut.read_text()
+    parsed = api("/api/parse", {"text": text, "name": dut.name})
+    sub = (parsed["parsed"].get("subckts") or [{}])[0]
+    if sub.get("name") != card["subckt"] or list(sub.get("ports", [])) != list(card["pins"]):
+        raise RuntimeError(f"parsed subckt {sub.get('name')} {sub.get('ports')} differs from the card {card['subckt']} {card['pins']}")
+    b = card["bias"]
+    an = []
+    for x in cat["analyses"]:
+        if x["id"] not in GOLDEN_ANALYSES:
+            continue
+        params = {p["k"]: str(p["d"]) for p in x["params"]}
+        if "cl" in params:
+            params["cl"] = f"{b['cl'] * 1e12:g}"
+        if "vcm" in params:
+            params["vcm"] = f"{b['vcm']:g}"
+        an.append({"id": x["id"], "label": x["label"], "spice": x["spice"], "metrics": GOLDEN_ANALYSES[x["id"]], "params": params})
+    job = {"name": name, "topology": topo,
+           "technology": {"id": "saed90", "simulator": "hspice", "vdd": f"{b['vdd']:g}", "pdk": "/opt/synopsys/edk/SAED90nm_PDK_10222017", "temps": "27", "corners": ["TT"]},
+           "circuit": {"path": str(dut), "name": dut.name, "parsed": parsed["parsed"]},
+           "netlist_text": text, "netlist_original": text,
+           "analyses": an, "golden_card": card,
+           "rag": {"prompt": ARGS.prompt, "rag": ARGS.rag, "loo": bool(ARGS.loo), "drafts": bool(ARGS.drafts), "num_ctx": ARGS.num_ctx},
+           "verification": {"method": "voting", "n": n, "tolerance_pct": 5},
+           "llm": {"backend": "ollama", "url": JETSON, "voters": VOTERS[:n],
+                   "agents": {k: STAGE_AGENT_MODEL for k in ("spec", "scenario", "stimulus", "measure", "judge")}}}
+    return job, "saed90 (golden pack)"
 
 
 def wait_done(run_dir, logf):
@@ -182,26 +220,30 @@ def main():
         return 3
     digests = {m["name"]: {"digest": m["digest"][:16], "params": m["details"].get("parameter_size"), "quant": m["details"].get("quantization_level")} for m in tags}
     only = ARGS.only.split(",") if ARGS.only else list(TOPOS)
+    golden_on = [t for t in only if t in GOLDEN]
     manifest = {"started": time.strftime("%Y-%m-%d %H:%M:%S"), "reps": ARGS.reps, "n": ARGS.n, "voters": VOTERS[:ARGS.n],
                 "agent_model": STAGE_AGENT_MODEL, "models": {m: digests.get(m) for m in set(VOTERS + [STAGE_AGENT_MODEL])},
                 "technology": "SAED90nm TT_12, HSPICE X-2025.06-SP2, VDD 1.2 V", "mode": "improved (script-first, drafts, RAG, schema)",
                 "topologies": {t: {"netlist": TOPOS[t][0], "analyses": TOPOS[t][1]} for t in only if t in TOPOS}, "skipped": SKIPPED}
+    if golden_on:
+        manifest["topologies"].update({t: {"netlist": f"golden90 {t} dut.inc", "analyses": list(GOLDEN_ANALYSES)} for t in golden_on})
+        manifest["rag"] = {"prompt": ARGS.prompt, "rag": ARGS.rag, "loo": bool(ARGS.loo), "drafts": bool(ARGS.drafts), "num_ctx": ARGS.num_ctx}
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
     snap = out / "code_snapshot"
     shutil.copytree(ROOT / "engine", snap / "engine", ignore=shutil.ignore_patterns("__pycache__"), dirs_exist_ok=True)
     shutil.copytree(ROOT / "config", snap / "config", ignore=shutil.ignore_patterns("*.bak", "ui_state.json", "env.sh", "jetson.env"), dirs_exist_ok=True)
     results = {}
     for topo in only:
-        if topo not in TOPOS:
+        if topo not in TOPOS and topo not in GOLDEN:
             continue
-        fname, aids = TOPOS[topo]
+        fname, aids = TOPOS[topo] if topo in TOPOS else (f"{topo} dut.inc", list(GOLDEN_ANALYSES))
         results[topo] = []
         for rep in range(1, ARGS.reps + 1):
             name = f"batch_{topo}_r{rep}"
             say(logf, f"== {topo} run {rep}/{ARGS.reps}  ({fname}, {len(aids)} analyses)")
             dst = out / topo / f"rep{rep}"
             try:
-                job, src_tech = make_job(topo, fname, aids, name, ARGS.n)
+                job, src_tech = make_job_golden(topo, name, ARGS.n) if topo in GOLDEN else make_job(topo, fname, aids, name, ARGS.n)
                 r = api("/api/jobs", job)
                 rid = Path(r["dir"]).name
                 run_dir = ROOT / "runs" / rid
@@ -233,6 +275,11 @@ if __name__ == "__main__":
     ap.add_argument("--out", default="")
     ap.add_argument("--voters", default="", help="comma-separated voter models (default: the mixed-family set)")
     ap.add_argument("--agent", default="", help="model for spec/scenario/stimulus/measure agents")
+    ap.add_argument("--prompt", default="v3", choices=["v3", "v4"], help="golden topologies only: prompt version")
+    ap.add_argument("--rag", default="off", choices=["off", "cards", "cards_books"], help="golden topologies only: retrieval mode")
+    ap.add_argument("--loo", type=int, default=1, help="golden topologies only: leave-one-out retrieval (1/0)")
+    ap.add_argument("--drafts", type=int, default=1, help="golden topologies only: script drafts in the prompt (1/0)")
+    ap.add_argument("--num-ctx", dest="num_ctx", type=int, default=8192, help="golden topologies only: Ollama num_ctx")
     ap.add_argument("--summarize", default="", help="rebuild SUMMARY.md from an existing batch folder")
     ARGS = ap.parse_args()
     if ARGS.voters:

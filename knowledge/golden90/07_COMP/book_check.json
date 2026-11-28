@@ -1,0 +1,67 @@
+[
+  {
+    "metric": "regeneration time constant tau (slope -d(delay)/d ln|Vid|, |Vid| 0.01..3 mV)",
+    "formula": "tau = C/Gm, Gm = gm_n + gm_p of the cross-coupled inverter, C = node cap from op (each Cgd once), metastable op (clk=1.2 V, Vid=0)",
+    "book": "Sedra/Smith, 18.4.2 Sense Amplifier, Eq. 18.35 (v_B = VDD/2 + dV e^{(Gm/C_B) t})",
+    "section": "18.4.2",
+    "pdf_page": 1263,
+    "predicted": 6.114805995092521e-12,
+    "simulated": 1.0204292054200663e-11,
+    "unit": "s",
+    "verdict": "explainable_deviation",
+    "note": "Gm=1798 uS (gmn 1038 + gmp 760), C=10.99 fF. Sedra assumes sources of the n-pair grounded; here they sit on P/Q.",
+    "err_pct": 66.87842692622115
+  },
+  {
+    "metric": "regeneration time constant tau, refined for source-node degeneration and differential Miller (Cgd twice)",
+    "formula": "tau = (Cd+Cx)/(gm_p + gm_n(1-a) - gds terms), a = gm_n/(gm_n+gds_n+gds_input) (half-circuit of the same Sedra loop)",
+    "book": "Sedra/Smith 18.4.2 Eq. 18.35 with the half-circuit extension (own derivation, not in the book)",
+    "section": "18.4.2",
+    "pdf_page": 1263,
+    "predicted": 9.825185458315254e-12,
+    "simulated": 1.0204292054200663e-11,
+    "unit": "s",
+    "verdict": "agree",
+    "note": "a=0.236, Gm_eff=1381 uS, C_diff=13.57 fF (Cx=2.58 fF). Convention: Eq. 18.35 grows v_B and v_B-bar with the same e^{t/tau}, so the differential output grows with tau as well (no factor 2); delay = tau*ln(Vtarget/(dV0)) -> slope vs ln|Vid| = -tau exactly.",
+    "err_pct": 3.85851847269268
+  },
+  {
+    "metric": "systematic offset of the calibration deck (mi2 1 % wider): Vos",
+    "formula": "Vos = (Id/gm)*(dk/k), dk/k = dW/W = 1 %; Id/gm of input pair at t=0.115 ns from .op (first instant it is saturated). Sedra: Id/gm = Vov/2 under square law",
+    "book": "Sedra/Smith 9.4.1 Input Offset Voltage of the MOS Differential Amplifier, Eq. 9.98 (Vos proportional to (Vov/2)(dk/k); equation glyphs garbled in extraction, form per text p.652)",
+    "section": "9.4.1",
+    "pdf_page": 652,
+    "predicted": 0.0010014567544113393,
+    "simulated": 0.0010500000000000002,
+    "unit": "V",
+    "verdict": "agree",
+    "note": "sim = midpoint of flip interval 1.000..1.100 mV (resolution 100 uV). Id/gm=0.100 V. Caveat: the instant (0.115 ns) was picked after scanning Id/gm(t) = 0.10 V (115 ps, saturated) ... 0.37 V (>=160 ps, triode); the Sedra static formula applies only while the input pair is saturated, i.e. at the very start of evaluation. A later instant would predict up to 3.7x more.",
+    "err_pct": 4.847263286690271
+  },
+  {
+    "metric": "same, literal square-law form Vos = (Vov/2)(dk/k) with Vov = Vgs-Vth from the same op",
+    "formula": "Vos = 0.5*(Vgs-Vth)*dW/W",
+    "book": "Sedra/Smith 9.4.1 Eq. 9.98",
+    "section": "9.4.1",
+    "pdf_page": 652,
+    "predicted": 0.0005262985000000001,
+    "simulated": 0.0010500000000000002,
+    "unit": "V",
+    "verdict": "explainable_deviation",
+    "note": "Vov=0.105 V gives Id/gm=Vov/2=0.053 V but true Id/gm=0.100 V (~2x): short-channel (velocity saturation) device has Id ~ Vov^~1, not Vov^2, so gm=2Id/Vov overestimates gm. Offset still scales with (Id/gm)*dk/k.",
+    "err_pct": 99.506553790292
+  },
+  {
+    "metric": "delay increase per decade of |Vid| (1 mV -> 10 mV)",
+    "formula": "delta_t = tau_pred*ln(10) with tau_pred from refined row",
+    "book": "Sedra/Smith 18.4.2 Eq. 18.35 solved for t",
+    "section": "18.4.2",
+    "pdf_page": 1263,
+    "predicted": 2.2623325572218576e-11,
+    "simulated": 2.440322000000001e-11,
+    "unit": "s",
+    "verdict": "agree",
+    "note": "uses tau of the refined row; naive Sedra tau would give 14.1 ps. Increments per decade are almost constant (22.8..24.6 ps over 0.01..100 mV) = logarithmic law confirmed",
+    "err_pct": 7.867518955600165
+  }
+]

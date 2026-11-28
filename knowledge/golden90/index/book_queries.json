@@ -1,0 +1,222 @@
+{
+ "gain": [
+  {
+   "regex": "open-loop gain",
+   "hits": {
+    "razavi_fundamentals.txt": 23,
+    "sedra_smith_microelectronic.txt": 71
+   },
+   "total": 94
+  },
+  {
+   "regex": "differential gain",
+   "hits": {
+    "razavi_fundamentals.txt": 10,
+    "sedra_smith_microelectronic.txt": 53
+   },
+   "total": 63
+  },
+  {
+   "regex": "voltage gain",
+   "hits": {
+    "razavi_fundamentals.txt": 199,
+    "sedra_smith_microelectronic.txt": 246
+   },
+   "total": 445
+  }
+ ],
+ "bw": [
+  {
+   "regex": "3-dB frequency",
+   "hits": {
+    "sedra_smith_microelectronic.txt": 84
+   },
+   "total": 84
+  },
+  {
+   "regex": "bandwidth",
+   "hits": {
+    "razavi_fundamentals.txt": 49,
+    "sedra_smith_microelectronic.txt": 104,
+    "weste_harris_cmos_vlsi.txt": 30
+   },
+   "total": 183
+  }
+ ],
+ "ugf": [
+  {
+   "regex": "unity-gain frequency",
+   "hits": {
+    "razavi_fundamentals.txt": 1,
+    "sedra_smith_microelectronic.txt": 29
+   },
+   "total": 30
+  },
+  {
+   "regex": "unity-gain bandwidth",
+   "hits": {
+    "razavi_fundamentals.txt": 5,
+    "sedra_smith_microelectronic.txt": 11
+   },
+   "total": 16
+  }
+ ],
+ "phase_margin": [
+  {
+   "regex": "phase margin",
+   "hits": {
+    "razavi_fundamentals.txt": 10,
+    "sedra_smith_microelectronic.txt": 26
+   },
+   "total": 36
+  }
+ ],
+ "cmrr": [
+  {
+   "regex": "common-mode rejection",
+   "hits": {
+    "razavi_fundamentals.txt": 7,
+    "sedra_smith_microelectronic.txt": 25
+   },
+   "total": 32
+  }
+ ],
+ "psrr": [
+  {
+   "regex": "power.supply rejection",
+   "hits": {
+    "sedra_smith_microelectronic.txt": 5
+   },
+   "total": 5
+  }
+ ],
+ "slewrate": [
+  {
+   "regex": "slew rate",
+   "hits": {
+    "razavi_fundamentals.txt": 6,
+    "sedra_smith_microelectronic.txt": 21,
+    "weste_harris_cmos_vlsi.txt": 4
+   },
+   "total": 31
+  },
+  {
+   "regex": "slew-rate",
+   "hits": {
+    "sedra_smith_microelectronic.txt": 8
+   },
+   "total": 8
+  }
+ ],
+ "vos": [
+  {
+   "regex": "input offset voltage",
+   "hits": {
+    "sedra_smith_microelectronic.txt": 32
+   },
+   "total": 32
+  },
+  {
+   "regex": "offset voltage",
+   "hits": {
+    "razavi_fundamentals.txt": 3,
+    "sedra_smith_microelectronic.txt": 44,
+    "weste_harris_cmos_vlsi.txt": 4
+   },
+   "total": 51
+  }
+ ],
+ "power": [
+  {
+   "regex": "power dissipation",
+   "hits": {
+    "razavi_fundamentals.txt": 30,
+    "sedra_smith_microelectronic.txt": 63,
+    "weste_harris_cmos_vlsi.txt": 36
+   },
+   "total": 129
+  },
+  {
+   "regex": "power consumption",
+   "hits": {
+    "razavi_fundamentals.txt": 7,
+    "sedra_smith_microelectronic.txt": 11,
+    "weste_harris_cmos_vlsi.txt": 67
+   },
+   "total": 85
+  }
+ ],
+ "noise": [
+  {
+   "regex": "thermal noise",
+   "hits": {
+    "weste_harris_cmos_vlsi.txt": 2
+   },
+   "total": 2
+  }
+ ],
+ "icmr": [
+  {
+   "regex": "input common-mode range",
+   "hits": {
+    "sedra_smith_microelectronic.txt": 39
+   },
+   "total": 39
+  }
+ ],
+ "current_mirror": [
+  {
+   "regex": "output resistance of the current mirror",
+   "hits": {
+    "sedra_smith_microelectronic.txt": 2
+   },
+   "total": 2
+  },
+  {
+   "regex": "current mirror",
+   "hits": {
+    "razavi_fundamentals.txt": 43,
+    "sedra_smith_microelectronic.txt": 80,
+    "weste_harris_cmos_vlsi.txt": 2
+   },
+   "total": 125
+  }
+ ],
+ "bandgap": [
+  {
+   "regex": "bandgap",
+   "hits": {
+    "razavi_fundamentals.txt": 8,
+    "sedra_smith_microelectronic.txt": 6,
+    "weste_harris_cmos_vlsi.txt": 2
+   },
+   "total": 16
+  },
+  {
+   "regex": "temperature coefficient",
+   "hits": {
+    "razavi_fundamentals.txt": 1,
+    "sedra_smith_microelectronic.txt": 10
+   },
+   "total": 11
+  }
+ ],
+ "ldo": [
+  {
+   "regex": "line regulation",
+   "hits": {
+    "razavi_fundamentals.txt": 2,
+    "sedra_smith_microelectronic.txt": 5
+   },
+   "total": 7
+  },
+  {
+   "regex": "load regulation",
+   "hits": {
+    "razavi_fundamentals.txt": 2,
+    "sedra_smith_microelectronic.txt": 5
+   },
+   "total": 7
+  }
+ ]
+}

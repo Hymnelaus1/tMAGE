@@ -1,0 +1,1299 @@
+[
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "ac_loop",
+  "purpose": "Ad, BW_3dB, UGF, PM.",
+  "setup_rules": [
+   "Instance line must follow pin order: `xi0 vbias vdd vinn vinp vout vss diffamp_basic` (vinp = non-inverting, m0 side).",
+   "vinp AC +0.5, vinn AC -0.5 (1 V differential) so vdb(vout) = Ad directly; AC 1 on one input only gives the same number, AC 1 on both in phase gives Acm",
+   "measure at 10 Hz, not 1 Hz-1 MHz band"
+  ],
+  "analysis_pattern": ".ac dec 20 10 10g\n.meas ac ad_db find vdb(vout) at=10\n.meas ac ad_v_v find par('vm(vout)/vm(vinp,vinn)') at=10\n.meas ac bw3db_hz when vdb(vout)='ad_db-3.0103' cross=1\n.meas ac ugf_hz when vdb(vout)=0 cross=1\n.meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 cross=1\n.meas ac pm_deg param='180+phase_ugf_deg'\n.meas ac gbw_hz param='ad_v_v*bw3db_hz'",
+  "pitfalls": [
+   "HSPICE prints UGF as `148.8x` (x = 1e6): parsers must decode.",
+   "PM = 180 + vp(vout) at UGF; vp is differential-referred here, phase starts at 0 deg.",
+   "The 0 dB crossing needs `cross=1` and `when vdb(vout)=0`."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_ac_loop.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "cmrr",
+  "purpose": "Acm and CMRR.",
+  "setup_rules": [
+   "AC 1 V on BOTH inputs in phase (source on the common node), identical second DUT xi1 driven +-0.5 V for Ad in the same deck",
+   "CMRR = Ad(dB) - Acm(dB) (Sedra Eq 2.14)"
+  ],
+  "analysis_pattern": ".ac dec 20 10 1g\n.meas ac ad_db find vdb(vout2) at=10\n.meas ac acm_10hz_db find vdb(vout) at=10\n.meas ac acm_1khz_db find vdb(vout) at=1k\n.meas ac acm_1mhz_db find vdb(vout) at=1meg\n.meas ac ad_1khz_db find vdb(vout2) at=1k\n.meas ac ad_1mhz_db find vdb(vout2) at=1meg\n.meas ac cmrr_10hz_db param='ad_db-acm_10hz_db'\n.meas ac cmrr_1khz_db param='ad_1khz_db-acm_1khz_db'\n.meas ac cmrr_1mhz_db param='ad_1mhz_db-acm_1mhz_db'",
+  "pitfalls": [
+   "Applying 0.5 V AC on both inputs gives Acm 6 dB too low (CMRR 6 dB too high) - finding F7.",
+   "Measuring CMRR at the user VCM 0.6 V gives 47.2 dB (tail in triode): 27 dB loss."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_cmrr.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "dc_transfer",
+  "purpose": "Open-loop Vout vs Vid (swing, input-referred systematic offset).",
+  "setup_rules": [
+   "Vid via two VCVS (+-0.5*vd) around VCM 0.9 V; sweep vd -0.3..0.3 V in 0.5 mV",
+   "Do not use a follower here"
+  ],
+  "analysis_pattern": ".dc vid -0.3 0.3 0.5m\n.meas dc vout_max_v max v(vout)\n.meas dc vout_min_v min v(vout)\n.meas dc vout_at_vid0_v find v(vout) at=0\n.meas dc vid_for_vout_eq_vcm_v when v(vout)=0.9 cross=1\n.meas dc vout_swing_v param='vout_max_v-vout_min_v'",
+  "pitfalls": [
+   "Fine .dc step needed: transition region is ~ 20 mV wide (Ad 67 V/V).",
+   "Swing limit is a large-signal triode limit, not the saturation edge (0.48..0.97 V)."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_dc_transfer.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "icmr",
+  "purpose": "ICMR: Ad versus VCM; saturation-region limits come from per-VCM .op (sweep_icmr.py).",
+  "setup_rules": [
+   "sweep a .param VCM with .ac ... sweep, 10 mV steps",
+   "report region of ALL five devices, not only gain"
+  ],
+  "analysis_pattern": ".ac dec 1 10 10 sweep vcmp 0.3 1.2 0.01\n.meas ac ad_db find vdb(vout) at=10",
+  "pitfalls": [
+   "Taking the VCM of maximum gain (0.4 V): tail is Linear there.",
+   "Using VCM = VDD/2 = 0.6 V by habit."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_icmr.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "noise",
+  "purpose": "Input-referred noise.",
+  "setup_rules": [
+   ".ac decade sweep AND `.noise v(vout) vinp 1`; vinp carries AC 1",
+   ".meas must be `.meas ac ... find inoise at=...` (no `noise` meas type); avoid names starting with inoise_"
+  ],
+  "analysis_pattern": ".ac dec 20 1 1g\n.noise v(vout) vinp 1\n.meas ac vn_in_1khz_v_rthz find inoise at=1k\n.meas ac vn_in_100khz_v_rthz find inoise at=100k\n.meas ac vn_in_10mhz_v_rthz find inoise at=10meg\n.meas ac vn_out_1khz_v_rthz find onoise at=1k\n.meas ac vn_sq_int_v2 integ par('inoise*inoise') from=1 to=100k\n.meas ac vn_int_1_100khz_vrms param='sqrt(vn_sq_int_v2)'",
+  "pitfalls": [
+   "`.noise` with a `dec` sweep keyword is a syntax error in HSPICE.",
+   "Integral uses 20 pt/dec trapezoid; refine the .ac grid for better accuracy.",
+   "Books give no MOS noise formula (partial coverage)."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_noise.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "offset",
+  "purpose": "Follower systematic offset.",
+  "setup_rules": [
+   "follower, DC sweep Vin 0.7..1.05 V",
+   "Vos = Vout - Vin"
+  ],
+  "analysis_pattern": ".dc vin 0.7 1.05 0.01\n.meas dc vos_vcm090_v find par('v(vout)-v(vinp)') at=0.9\n.meas dc vos_vcm070_v find par('v(vout)-v(vinp)') at=0.7\n.meas dc vos_vcm100_v find par('v(vout)-v(vinp)') at=1.0",
+  "pitfalls": [
+   "Offset is VCM dependent (mirror Vsd mismatch grows when Vout leaves the balanced 0.675 V).",
+   "No mismatch/MC in this nominal model: zero random offset."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_offset.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "op",
+  "purpose": "Bias point at golden VCM = 0.90 V; all five devices must be Saturation.",
+  "setup_rules": [
+   "Instance line must follow pin order: `xi0 vbias vdd vinn vinp vout vss diffamp_basic` (vinp = non-inverting, m0 side).",
+   "VDD 1.2, VBIAS 0.5 V (tail gate), CL 1 pF, VCM 0.9 V (NOT 0.6 V)",
+   "check region of m2 (tail) first"
+  ],
+  "analysis_pattern": ".dc vcm 0.9 0.9 0.1\n.meas dc vout_v find v(vout) at=0.9\n.meas dc net34_v find v(xi0.net34) at=0.9\n.meas dc net37_v find v(xi0.net37) at=0.9\n.meas dc itail_a find par('abs(i(vdd))') at=0.9\n.meas dc p_w find par('abs(v(vdd)*i(vdd))') at=0.9",
+  "pitfalls": [
+   "Using VCM = 0.6 V puts tail m2 in triode (Vds 94 mV < Vdsat 123 mV, see user_bias_op) - Ad still looks fine but CMRR/ICMR are wrong.",
+   "Reading Vout = VCM: balanced open-loop Vout is set by the PMOS mirror, not by VCM."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_op.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "power_area",
+  "purpose": "Static power; area from netlist.",
+  "setup_rules": [
+   "P = |V(vdd)*I(vdd)|, .dc single point",
+   "area = sum W*L = 9.6 um^2 (netlist-derived)"
+  ],
+  "analysis_pattern": ".dc vcm 0.9 0.9 0.1\n.meas dc idd_a find par('abs(i(vdd))') at=0.9\n.meas dc ibias_a find par('abs(i(vbias))') at=0.9\n.meas dc p_w find par('abs(v(vdd)*i(vdd))') at=0.9",
+  "pitfalls": [
+   "VBIAS source carries no current (gate)."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_power_area.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "psrr",
+  "purpose": "Positive-supply PSRR.",
+  "setup_rules": [
+   "AC 1 V on VDD only (inputs DC), reference DUT on quiet supply for Ad",
+   "PSRR = Ad - A_vdd"
+  ],
+  "analysis_pattern": ".ac dec 20 10 1g\n.meas ac ad_db find vdb(vout2) at=10\n.meas ac avdd_10hz_db find vdb(vout) at=10\n.meas ac avdd_1khz_db find vdb(vout) at=1k\n.meas ac avdd_1mhz_db find vdb(vout) at=1meg\n.meas ac ad_1khz_db find vdb(vout2) at=1k\n.meas ac ad_1mhz_db find vdb(vout2) at=1meg\n.meas ac psrr_10hz_db param='ad_db-avdd_10hz_db'\n.meas ac psrr_1khz_db param='ad_1khz_db-avdd_1khz_db'\n.meas ac psrr_1mhz_db param='ad_1mhz_db-avdd_1mhz_db'",
+  "pitfalls": [
+   "A_vdd of ~0 dB is physical, not a bug: m4/m5 gates track VDD.",
+   "Do not AC-drive VSS in the same run."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_psrr.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "stb",
+  "purpose": "Unity-gain follower stability with .lstb (primary PM).",
+  "setup_rules": [
+   "vprobe between vout and vinn (the loop break), AC 1 on the probe, `.lstb mode=single vsource=vprobe`",
+   "lstb(db)/lstb(ph) can be measured with .meas ac and par('lstb(ph)')"
+  ],
+  "analysis_pattern": ".ac dec 20 10 10g\n.lstb mode=single vsource=vprobe\n.meas ac loopgain_10hz_db find par('lstb(db)') at=10\n.meas ac ugf_hz when par('lstb(db)')=0 cross=1\n.meas ac pm_deg find par('lstb(ph)') when par('lstb(db)')=0 cross=1",
+  "pitfalls": [
+   "Open-loop Ad at balanced Vout is NOT the follower loop gain.",
+   "Both meas forms work in HSPICE X-2025.06: `.meas lstb <name> phase_margin|unity_gain_freq|gain_margin` (e.g. `.meas lstb pm_deg phase_margin`) and `.meas ac ... par('lstb(db)')` / `par('lstb(ph)')`."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_stb.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "tran_slew",
+  "purpose": "Slew rate, 20-80 % rate, 1 % settling.",
+  "setup_rules": [
+   "follower: vout tied to vinn, step 0.7 -> 1.0 V (inside ICMR, follower error stays < 12 mV)",
+   "derivative sensor: 1 fF cap + 0 V source, i(vder)/1e-15 = dVout/dt",
+   "SR = max |dVout/dt| (Sedra 2.8.3) is primary; 20-80 % (tMAGE def, F6) reported too"
+  ],
+  "analysis_pattern": ".tran 5p 350n\n.meas tran sr_pos_vus param='sr_pos_raw*1e-6'\n.meas tran sr_pos_raw max par('i(vder)/1e-15') from=20n to=100n\n.meas tran sr_neg_raw min par('i(vder)/1e-15') from=170n to=250n\n.meas tran sr_neg_vus param='abs(sr_neg_raw)*1e-6'\n.meas tran t_r2080_s trig v(vout) val=0.76 rise=1 targ v(vout) val=0.94 rise=1\n.meas tran sr_pos_2080_vus param='0.18/t_r2080_s*1e-6'\n.meas tran t_f2080_s trig v(vout) val=0.94 fall=1 targ v(vout) val=0.76 fall=1\n.meas tran sr_neg_2080_vus param='0.18/t_f2080_s*1e-6'\n.meas tran vfin_rise_v find v(vout) at=160n\n.meas tran ts_rise_s trig v(vinp) val=0.85 rise=1 targ v(vout) val='vfin_rise_v-0.003' rise=1\n.meas tran vfin_fall_v find v(vout) at=340n\n.meas tran ts_fall_s trig v(vinp) val=0.85 fall=1 targ v(vout) val='vfin_fall_v+0.003' fall=1\n.meas tran itail_rise_a max par('abs(i(vss))') from=20n to=100n\n.meas tran itail_fall_a max par('abs(i(vss))') from=170n to=250n\n.meas tran itail_idle_a find par('abs(i(vss))') at=15n\n.meas tran vos_rise_v param='vfin_rise_v-1.0'\n.meas tran vos_fall_v param='vfin_fall_v-0.7'",
+  "pitfalls": [
+   "A 1.1 V step leaves ICMR: follower final value 37 mV off, settling band meaningless.",
+   "20-80 % of a 0.3 V step under-reads SR by 21-33 % because exponential tail is inside the window.",
+   "Settling window must be relative to measured final value, not the ideal step."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_tran_slew.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "user_bias_cmrr",
+  "purpose": "CMRR penalty of the triode tail.",
+  "setup_rules": [
+   "same as cmrr at VCM 0.6 V"
+  ],
+  "analysis_pattern": ".ac dec 20 10 1g\n.meas ac ad_db find vdb(vout2) at=10\n.meas ac acm_10hz_db find vdb(vout) at=10\n.meas ac acm_1khz_db find vdb(vout) at=1k\n.meas ac acm_1mhz_db find vdb(vout) at=1meg\n.meas ac ad_1khz_db find vdb(vout2) at=1k\n.meas ac ad_1mhz_db find vdb(vout2) at=1meg\n.meas ac cmrr_10hz_db param='ad_db-acm_10hz_db'\n.meas ac cmrr_1khz_db param='ad_1khz_db-acm_1khz_db'\n.meas ac cmrr_1mhz_db param='ad_1mhz_db-acm_1mhz_db'",
+  "pitfalls": [
+   "Triode tail: Rss = 1/gds = 1.6 kOhm instead of 57 kOhm."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_user_bias_cmrr.sp"
+ },
+ {
+  "topology": "01_DA",
+  "family": "OTA",
+  "test_id": "user_bias_op",
+  "purpose": "Evidence of finding F1.",
+  "setup_rules": [
+   "user values VCM 0.6 V, VBIAS 0.5 V, CL 1 pF"
+  ],
+  "analysis_pattern": ".ac dec 20 10 1g\n.meas ac ad_db find vdb(vout) at=10\n.meas ac ugf_hz when vdb(vout)=0 cross=1\n.meas ac bw3db_hz when vdb(vout)='ad_db-3.0103' cross=1\n.meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 cross=1",
+  "pitfalls": [
+   "Do not copy this bias; EXPECT_SAT omits m2 on purpose."
+  ],
+  "tb_file": "knowledge/golden90/01_DA/tb_user_bias_op.sp"
+ },
+ {
+  "topology": "02_CM",
+  "family": "CM",
+  "test_id": "cm_ac_rout_basic",
+  "purpose": "Rout by AC.",
+  "setup_rules": [
+   "AC 1 V on the output voltage source; Iref DC only",
+   "Rout = 1/im(vo) (current of the source)"
+  ],
+  "analysis_pattern": ".ac dec 10 10 1g\n.meas ac im_1khz_a find im(vo) at=1k\n.meas ac rout_ohm param='1/im_1khz_a'\n.meas ac im_100khz_a find im(vo) at=100k\n.meas ac rout_100khz_ohm param='1/im_100khz_a'\n.meas ac im_10meg_a find im(vo) at=10meg\n.meas ac rout_10meg_ohm param='1/im_10meg_a'",
+  "pitfalls": [
+   "`im(i(vo))` is a syntax error: use `im(vo)`.",
+   "Do not put AC on the Iref source."
+  ],
+  "tb_file": "knowledge/golden90/02_CM/tb_cm_ac_rout_basic.sp"
+ },
+ {
+  "topology": "02_CM",
+  "family": "CM",
+  "test_id": "cm_ac_rout_casc",
+  "purpose": "Rout by AC (cascode).",
+  "setup_rules": [
+   "as basic, Vout bias 1.0 V"
+  ],
+  "analysis_pattern": ".ac dec 10 10 1g\n.meas ac im_1khz_a find im(vo) at=1k\n.meas ac rout_ohm param='1/im_1khz_a'\n.meas ac im_100khz_a find im(vo) at=100k\n.meas ac rout_100khz_ohm param='1/im_100khz_a'\n.meas ac im_10meg_a find im(vo) at=10meg\n.meas ac rout_10meg_ohm param='1/im_10meg_a'",
+  "pitfalls": [
+   "Pick a frequency well below the cap pole (<100 kHz)."
+  ],
+  "tb_file": "knowledge/golden90/02_CM/tb_cm_ac_rout_casc.sp"
+ },
+ {
+  "topology": "02_CM",
+  "family": "CM",
+  "test_id": "cm_dc_basic",
+  "purpose": "Ratio, DC Rout, compliance (basic).",
+  "setup_rules": [
+   ".dc Vout 0..1.25 V, 2 mV",
+   "compliance = lowest Vout with Iout >= 0.99*Iout(0.6 V); Rout = 0.1 V/(I(0.65)-I(0.55))"
+  ],
+  "analysis_pattern": ".dc vo 0 1.25 2m\n.meas dc vref_node_v find v(din) at=0.6\n.meas dc iout_ref_a find par('-i(vo)') at=0.6\n.meas dc ratio_at_vref_node_v_v find par('-i(vo)/20u') at=vref_node_v\n.meas dc ratio_at_plateau_v_v param='iout_ref_a/20u'\n.meas dc i_plus_a find par('-i(vo)') at=.65\n.meas dc i_minus_a find par('-i(vo)') at=.55\n.meas dc rout_dc_ohm param='0.1/(i_plus_a-i_minus_a)'\n.meas dc vcomp_v when par('-i(vo)')='0.99*iout_ref_a' cross=1",
+  "pitfalls": [
+   "1 % band compliance (0.40 V) is not Vov (0.16 V); state which one."
+  ],
+  "tb_file": "knowledge/golden90/02_CM/tb_cm_dc_basic.sp"
+ },
+ {
+  "topology": "02_CM",
+  "family": "CM",
+  "test_id": "cm_dc_casc",
+  "purpose": "Ratio, DC Rout, compliance (cascode).",
+  "setup_rules": [
+   "plateau reference at Vout 1.0 V; sweep to 1.25 V"
+  ],
+  "analysis_pattern": ".dc vo 0 1.25 2m\n.meas dc vref_node_v find v(din) at=1.0\n.meas dc iout_ref_a find par('-i(vo)') at=1.0\n.meas dc ratio_at_vref_node_v_v find par('-i(vo)/20u') at=vref_node_v\n.meas dc ratio_at_plateau_v_v param='iout_ref_a/20u'\n.meas dc i_plus_a find par('-i(vo)') at=1.05\n.meas dc i_minus_a find par('-i(vo)') at=.95\n.meas dc rout_dc_ohm param='0.1/(i_plus_a-i_minus_a)'\n.meas dc vcomp_v when par('-i(vo)')='0.99*iout_ref_a' cross=1",
+  "pitfalls": [
+   "Using 0.6 V as reference gives a meaningless plateau.",
+   "1 % band lies far below the saturation compliance."
+  ],
+  "tb_file": "knowledge/golden90/02_CM/tb_cm_dc_casc.sp"
+ },
+ {
+  "topology": "02_CM",
+  "family": "CM",
+  "test_id": "cm_iref_sweep_basic",
+  "purpose": "Ratio error vs Iref.",
+  "setup_rules": [
+   ".dc iin 2u 100u 2u; branch xi0 with VCVS-tracked Vout (mismatch-free), xi1 at fixed Vout"
+  ],
+  "analysis_pattern": ".dc iin 2u 100u 2u\n.meas dc ratio_trk_20u_v_v find par('i(vt)/iin') at=20u\n.meas dc ratio_trk_2u_v_v find par('i(vt)/iin') at=2u\n.meas dc ratio_trk_100u_v_v find par('i(vt)/iin') at=100u\n.meas dc ratio_fix_20u_v_v find par('-i(vo2src)/iin') at=20u\n.meas dc ratio_fix_2u_v_v find par('-i(vo2src)/iin') at=2u\n.meas dc ratio_fix_100u_v_v find par('-i(vo2src)/iin') at=100u\n.meas dc err_trk_max_ppm max par('abs(i(vt)/iin-1)*1e6')\n.meas dc err_fix_max_ppm max par('abs(-i(vo2src)/iin-1)*1e6')",
+  "pitfalls": [
+   "Fixed Vout error is lambda*(Vout-Vgs) and flips sign as Vgs grows with Iref."
+  ],
+  "tb_file": "knowledge/golden90/02_CM/tb_cm_iref_sweep_basic.sp"
+ },
+ {
+  "topology": "02_CM",
+  "family": "CM",
+  "test_id": "cm_iref_sweep_casc",
+  "purpose": "Ratio error vs Iref (cascode).",
+  "setup_rules": [
+   "same with Vout fixed at 1.0 V"
+  ],
+  "analysis_pattern": ".dc iin 2u 100u 2u\n.meas dc ratio_trk_20u_v_v find par('i(vt)/iin') at=20u\n.meas dc ratio_trk_2u_v_v find par('i(vt)/iin') at=2u\n.meas dc ratio_trk_100u_v_v find par('i(vt)/iin') at=100u\n.meas dc ratio_fix_20u_v_v find par('-i(vo2src)/iin') at=20u\n.meas dc ratio_fix_2u_v_v find par('-i(vo2src)/iin') at=2u\n.meas dc ratio_fix_100u_v_v find par('-i(vo2src)/iin') at=100u\n.meas dc err_trk_max_ppm max par('abs(i(vt)/iin-1)*1e6')\n.meas dc err_fix_max_ppm max par('abs(-i(vo2src)/iin-1)*1e6')",
+  "pitfalls": [],
+  "tb_file": "knowledge/golden90/02_CM/tb_cm_iref_sweep_casc.sp"
+ },
+ {
+  "topology": "02_CM",
+  "family": "CM",
+  "test_id": "op_basic",
+  "purpose": "Basic mirror bias.",
+  "setup_rules": [
+   "ideal Iref 20 uA INTO din pin; Vout source holds iout pin; `xi0 din vo 0 cm_basic` (pin order iref iout vss)"
+  ],
+  "analysis_pattern": ".dc vo 0.6 0.6 0.1\n.meas dc iout_a find par('-i(vo)') at=0.6\n.meas dc ratio_v_v param='iout_a/20u'\n.meas dc vref_node_v find v(din) at=0.6",
+  "pitfalls": [
+   "Current source direction: `iref 0 din dc 20u` pushes into the node.",
+   "Iout is -i(vo)."
+  ],
+  "tb_file": "knowledge/golden90/02_CM/tb_op_basic.sp"
+ },
+ {
+  "topology": "02_CM",
+  "family": "CM",
+  "test_id": "op_casc",
+  "purpose": "Cascode mirror bias.",
+  "setup_rules": [
+   "same pins; Vout 1.0 V (0.6 V would put m4 in triode)"
+  ],
+  "analysis_pattern": ".dc vo 1.0 1.0 0.1\n.meas dc iout_a find par('-i(vo)') at=1.0\n.meas dc ratio_v_v param='iout_a/20u'\n.meas dc vref_node_v find v(din) at=1.0",
+  "pitfalls": [
+   "Stack node 0.997 V <= VDD-0.2 V (real PMOS source fits); sizing 3u/4u gives low Vov (0.05-0.06 V)."
+  ],
+  "tb_file": "knowledge/golden90/02_CM/tb_op_casc.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "ac_loop",
+  "purpose": "open-loop gain via DC servo (L=1 MH, C=1 MF): A0, 3 dB bandwidth, unity-gain frequency, PM from open-loop phase",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   "servo L from vout to vinn + C from vinn to ground, AC source on vinp only; use huge values (1MH/1MF). Devices that must be saturated: `xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.ac dec 40 1 10g\n.meas ac a0_db find vdb(vout) at=10\n.meas ac ugf_hz when vdb(vout)=0 fall=1\n.meas ac bw3db_hz when vdb(vout)='a0_db-3.0103' fall=1\n.meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 fall=1\n.meas ac pm_deg param='180+phase_ugf_deg'\n.meas ac phase_dc_deg find vp(vout) at=10",
+  "pitfalls": [
+   "A 1 kH/1 kF servo is not large enough in HSPICE .ac (gain at 1 Hz reads 59.7 dB instead of 85.9 dB); PM = 180 + phase(vp) at the 0 dB crossing, not -phase; do not break the feedback and leave the DC point floating."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_ac_loop.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "cl_gain",
+  "purpose": "non-inverting gain of 2 (Rf=Rg=20k): gain error and closed-loop bandwidth",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   "Rg to ground, vinp at VCM=0.4 V -> vout DC = 0.8 V (inside the output swing). Devices that must be saturated: `xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.ac dec 40 1 10g\n.meas ac gain_lf_db find vdb(vout) at=1k\n.meas ac gain_err_db param='gain_lf_db-6.0205999'\n.meas ac bw3db_hz when vdb(vout)='gain_lf_db-3.0103' fall=1\n.meas ac peaking_db max vdb(vout)\n.meas ac ugf_hz when vdb(vout)=0 fall=1\n.meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 fall=1",
+  "pitfalls": [
+   "Choosing VCM so that 2*VCM exceeds the output swing; reporting gain error in percent from dB with a wrong formula."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_cl_gain.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "cmrr",
+  "purpose": "Ad and Acm from identical DC-servo copies (1 V AC), CMRR = Ad/Acm",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   "one copy drives vinp only (Ad), the other drives vinp AND vinn (Acm); each copy has its own Ibias source. Devices that must be saturated: `xd.m1,xd.m2,xd.m3,xd.m4,xd.m5,xd.m6,xd.m7,xd.m8,xc.m1,xc.m2,xc.m3,xc.m4,xc.m5,xc.m6,xc.m7,xc.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.ac dec 20 1 1g\n.meas ac ad_db find vdb(vod) at=100\n.meas ac acm_100_db find vdb(voc) at=100\n.meas ac cmrr_100hz_db param='ad_db-acm_100_db'\n.meas ac ad_1k_db find vdb(vod) at=1k\n.meas ac acm_1k_db find vdb(voc) at=1k\n.meas ac cmrr_1khz_db param='ad_1k_db-acm_1k_db'\n.meas ac ad_10_db find vdb(vod) at=10\n.meas ac acm_10_db find vdb(voc) at=10\n.meas ac cmrr_10hz_db param='ad_10_db-acm_10_db'\n.meas ac ad_100k_db find vdb(vod) at=100k",
+  "pitfalls": [
+   "Sharing one Ibias source between copies halves the bias current (cost: wrong Ad); exciting 0.5 V instead of 1 V per input gives a 6 dB error; CMRR = Ad(dB) - Acm(dB), not their sum."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_cmrr.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "dc_swing",
+  "purpose": "inverting -1 amplifier (50k/50k) DC sweep: output swing with the inputs fixed at VCM",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   "vinp = VCM, vin swept -0.4..0.8 V -> ideal vout = 0.8 - vin. Devices that must be saturated: `none`."
+  ],
+  "analysis_pattern": ".temp 25\n.dc vin -0.4 0.8 0.005\n.meas dc vout_max_v max v(vout)\n.meas dc vout_min_v min v(vout)\n.meas dc vout_hi_v find v(vout) when par('v(vout)-(2*vcm-v(vin))')=-10m cross=1\n.meas dc vout_lo_v find v(vout) when par('v(vout)-(2*vcm-v(vin))')=10m cross=last",
+  "pitfalls": [
+   "Defining swing by saturation edges vs by a 10 mV accuracy criterion gives different numbers (book edge 1.04 V vs 1.18 V)."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_dc_swing.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "dc_transfer",
+  "purpose": "follower DC sweep 0..1.2 V: ICMR edges (tracking error 100 uV; m1 and m5 saturation edges)",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   ".dc vin 0 1.2 5 mV; error = vout - vin. Devices that must be saturated: `none`."
+  ],
+  "analysis_pattern": ".temp 25\n.dc vin 0 1.2 0.005\n.meas dc vos_at_vcm_v find par('v(vo)-v(vin)') at=0.4\n.meas dc icmr_lo_v when par('v(vo)-v(vin)')=100u fall=1\n.meas dc icmr_hi_v when par('v(vo)-v(vin)')=100u rise=1\n.meas dc icmr_hi_m5sat_v when par('v(vdd)-v(xf.tail)')=0.1733 cross=1\n.meas dc icmr_lo_m1sat_v when par('v(xf.tail)-v(xf.d1)')=0.1371 rise=1",
+  "pitfalls": [
+   "The follower couples input and output limits; use tb_dc_swing for output swing."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_dc_transfer.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "noise",
+  "purpose": "input-referred noise density (spot) and 1 Hz-100 kHz integral",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   "DC-servo open loop; .noise v(vout) vin; input-referred = onoise/gain = inoise. Devices that must be saturated: `xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.ac dec 20 1 1meg\n.noise v(vout) vin 10\n.meas ac vn_in_1hz_v_rthz find par('inoise') at=1\n.meas ac vn_in_100hz_v_rthz find par('inoise') at=100\n.meas ac vn_in_1khz_v_rthz find par('inoise') at=1k\n.meas ac vn_in_10khz_v_rthz find par('inoise') at=10k\n.meas ac vn_in_100khz_v_rthz find par('inoise') at=100k\n.meas ac vint2_v2 integ par('inoise*inoise') from=1 to=100k\n.meas ac vn_in_int_vrms param='sqrt(vint2_v2)'\n.meas ac vint2_1_10k integ par('inoise*inoise') from=1 to=10k\n.meas ac vn_in_int_10k_vrms param='sqrt(vint2_1_10k)'",
+  "pitfalls": [
+   "HSPICE has no .meas noise; use .meas ac ... par(inoise); integrate inoise^2, then sqrt."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_noise.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "offset",
+  "purpose": "follower systematic offset Vos = Vout - Vin at VCM",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   "DC only; Vos = v(vout) - v(vin) in unity-gain feedback (A0 = 20000: error ~ Vos). Devices that must be saturated: `xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.dc vin 0.4 0.4 0.1\n.meas dc vos_v find par('v(vout)-v(vin)') at=0.4\n.meas dc vn1_v find v(xota.n1) at=0.4\n.meas dc vd1_v find v(xota.d1) at=0.4\n.meas dc i6_a find par('-i(vdd)') at=0.4",
+  "pitfalls": [
+   "Using an open-loop sweep with A=20000 where the offset is below the sweep resolution."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_offset.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "op",
+  "purpose": "unity-gain follower DC operating point at VCM=0.4 V; all 8 devices saturated",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   "Ibias=20 uA sunk from the ibias pin to vss; follower; .op; require all devices Saturation. Devices that must be saturated: `xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.dc vin 0.4 0.4 0.1\n.meas dc vout_v find v(vout) at=0.4\n.meas dc vtail_v find v(xota.tail) at=0.4\n.meas dc vn1_v find v(xota.n1) at=0.4\n.meas dc itot_a find par('-i(vdd)') at=0.4",
+  "pitfalls": [
+   "Putting the Ibias source to the wrong pin (it must pull current OUT of the m8 diode node); VCM above ~0.6 V pushes the tail m5 into triode."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_op.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "power_area",
+  "purpose": "quiescent supply current / power at VCM=0.4 V; gate area from netlist",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   "-i(vdd) includes the Ibias branch. Devices that must be saturated: `xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.dc vin 0.4 0.4 0.1\n.meas dc itot_a find par('-i(vdd)') at=0.4\n.meas dc ptot_w find par('-i(vdd)*1.2') at=0.4\n.meas dc area_um2 param='gate_area_um2'",
+  "pitfalls": [
+   "Forgetting that Ibias flows through the DUT supply (itot = Ibias + I5 + I7)."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_power_area.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "psrr",
+  "purpose": "PSRR+ and PSRR- from three open-loop copies (signal / ripple on VDD / ripple on VSS)",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   "ripple source in series with the supply of a separate copy, input DC only; Ibias referenced to the local VSS rail. Devices that must be saturated: `xd.m1,xd.m2,xd.m3,xd.m4,xd.m5,xd.m6,xd.m7,xd.m8,xp.m1,xp.m2,xp.m3,xp.m4,xp.m5,xp.m6,xp.m7,xp.m8,xn.m1,xn.m2,xn.m3,xn.m4,xn.m5,xn.m6,xn.m7,xn.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.ac dec 20 1 1g\n.meas ac ad_db find vdb(vod) at=100\n.meas ac avdd_100_db find vdb(vop) at=100\n.meas ac avss_100_db find vdb(von) at=100\n.meas ac psrr_p_100hz_db param='ad_db-avdd_100_db'\n.meas ac psrr_n_100hz_db param='ad_db-avss_100_db'\n.meas ac ad_1k_db find vdb(vod) at=1k\n.meas ac avdd_1k_db find vdb(vop) at=1k\n.meas ac avss_1k_db find vdb(von) at=1k\n.meas ac psrr_p_1khz_db param='ad_1k_db-avdd_1k_db'\n.meas ac psrr_n_1khz_db param='ad_1k_db-avss_1k_db'",
+  "pitfalls": [
+   "Referencing the ripple to the output of a closed-loop follower (gain 1) instead of dividing Ad by A_supply; forgetting that Ibias must follow VSS or the diode bias shifts."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_psrr.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "stb",
+  "purpose": ".lstb loop gain of the unity-gain follower: PM, GM, UGF (primary stability metric)",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   "zero-volt vbrk between vout and vinn, .ac then .lstb mode=single vsource=vbrk. Devices that must be saturated: `xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.ac dec 40 1 10g\n.lstb mode=single vsource=vbrk\n.meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq\n.meas lstb gm_db gain_margin\n.meas lstb lg0_db loop_gain_minifreq",
+  "pitfalls": [
+   "Measuring PM from the closed-loop |Vout/Vin| peaking instead of the loop gain; forgetting the .ac card needed by .lstb; reading GM as positive when no -180 crossing exists below 10 GHz."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_stb.sp"
+ },
+ {
+  "topology": "03_TSO",
+  "family": "OTA",
+  "test_id": "tran_slew",
+  "purpose": "unity-gain follower, 0.25 -> 0.60 V step: SR+/- as max dV/dt, 20-80 % slope, 1 % settling",
+  "setup_rules": [
+   "`.include '../03_TSO/dut.inc'`; pin order `vinp vinn vout vdd vss ibias` (X line: `xota vinp vinn vout vdd vss ibias tso`). VDD 1.2 V, Ibias 20 uA from `ibias` to vss, CL 1 pF.",
+   "step inside ICMR (0.16..0.62 V); SR from an ideal buffer + 1 F cap (i = dV/dt) and the window starting 2 ns after the edge. Devices that must be saturated: `none`."
+  ],
+  "analysis_pattern": ".temp 25\n.tran 0.02n 420n\n.meas tran sr_pos_vus max par('i(vdiff)*1e-6') from=22n to=100n\n.meas tran sr_neg_vus min par('i(vdiff)*1e-6') from=222n to=300n\n.meas tran t20r_s when v(vout)=0.32 rise=1\n.meas tran t80r_s when v(vout)=0.53 rise=1\n.meas tran sr_pos_2080_vus param='0.6*0.35/(t80r_s-t20r_s)*1e-6'\n.meas tran t80f_s when v(vout)=0.32 fall=1\n.meas tran t20f_s when v(vout)=0.53 fall=1\n.meas tran sr_neg_2080_vus param='-0.6*0.35/(t80f_s-t20f_s)*1e-6'\n.meas tran tset_pos_s when par('abs(v(vout)-0.60)')=3.5m fall=last from=20n to=220n\n.meas tran settle_pos_s param='tset_pos_s-20n'",
+  "pitfalls": [
+   "A step beyond ICMR makes the tail leave saturation; the max derivative at the input edge is Cgd/Cc feedthrough (54 V/us) and not slewing; 20-80 % under-reads the sustained slew rate."
+  ],
+  "tb_file": "knowledge/golden90/03_TSO/tb_tran_slew.sp"
+ },
+ {
+  "topology": "04_FCO",
+  "family": "OTA",
+  "test_id": "ac_loop",
+  "purpose": "open-loop A0, BW_3dB, UGF, PM.",
+  "setup_rules": [
+   "Servo: `lfb vout nx 1g` + `cfb nx 0 1g`, vinn = nx, AC 1 on vinp. DC = follower, AC = open loop.",
+   "L/C must be so large that |wL| >> Ro (1.6 Mohm) down to the first AC point: 1 kH/1 kF gives only 33 dB at 10 Hz because L (63 kohm @10 Hz) loads the output; 1 GH/1 GF + start at 0.1-1 Hz gives 62 dB.",
+   "PM = 180 + vp(vout) at UGF (phase starts at 0 deg for non-inverting drive). Secondary to `.lstb`."
+  ],
+  "analysis_pattern": ".ac dec 20 0.1 10g\n.meas ac a0_db find vdb(vout) at=1\n.meas ac bw3db_hz when vdb(vout)='a0_db-3' fall=1\n.meas ac ugf_hz when vdb(vout)=0 fall=1\n.meas ac ph_ugf_deg find vp(vout) at=ugf_hz\n.meas ac pm_deg param='180+ph_ugf_deg'",
+  "pitfalls": [
+   "UGF is printed `115.9x` by HSPICE (x = 1e6): decode it.",
+   "Do not measure A0 at 1 kHz-1 MHz: dominant pole is only ~92 kHz.",
+   "No -180 deg crossing below 10 GHz: do not request gain margin from the open-loop phase."
+  ],
+  "tb_file": "knowledge/golden90/04_FCO/tb_ac_loop.sp"
+ },
+ {
+  "topology": "04_FCO",
+  "family": "OTA",
+  "test_id": "cmrr",
+  "purpose": "Ad, Acm, CMRR.",
+  "setup_rules": [
+   "Two identical DUT instances in one deck: xd with vid = 1 V (vinp +0.5, vinn -0.5 via series sources), xc with both inputs +1 V ac (same phase).",
+   "Both biased at VCM 0.75 V DC by the series-source + 1 GH/1 GF servo; CMRR = Ad(dB) - Acm(dB), normalised to the applied amplitude (1 V each).",
+   "Using vdb(vout) of the CM run alone, or 0.5 V on one input, mis-normalises by 6 dB (F7)."
+  ],
+  "analysis_pattern": ".ac dec 10 1 1g\n.meas ac ad_1k_db find vdb(vod) at=1k\n.meas ac acm_1k_db find vdb(voc) at=1k\n.meas ac cmrr_1k_db param='ad_1k_db-acm_1k_db'",
+  "pitfalls": [
+   "Referring parameter measures before their dependencies are defined still works in HSPICE (last value) but keep order tidy."
+  ],
+  "tb_file": "knowledge/golden90/04_FCO/tb_cmrr.sp"
+ },
+ {
+  "topology": "04_FCO",
+  "family": "OTA",
+  "test_id": "dc_transfer",
+  "purpose": "ICMR and output swing.",
+  "setup_rules": [
+   "Three DUTs in one .dc sweep (vsw 0-1.8 V): (A) follower; (B) inverting gain -1 with inputs pinned at 0.75 V -> output swing; (C) inverting amp with output held at 0.6 V while vc is swept -> ICMR with the output fixed.",
+   "Resistors 2 MOhm: 100 kOhm loads the 1.6 MOhm output (gain error 3 %), 20 MOhm gives 10 mV offset (gate leakage of BSIM4).",
+   "ICMR (book) = saturation criterion via `lv10(xc.mq11)` (Vdsat) and `lv10(xc.mq1)`; the 5 mV output-error criterion gives a wider range.",
+   "Do not use a `.meas` expression that references another `.meas` result (not yet known during the sweep): use E-source error nodes."
+  ],
+  "analysis_pattern": ".meas dc icmr_sat_lo_v when par('v(xc.ns)-lv10(xc.mq11)')=0 rise=1\n.meas dc icmr_sat_hi_v when par('v(xc.n1)-v(xc.ns)-lv10(xc.mq1)')=0 fall=1\n.meas dc vsw_at_vomax_v when v(ei)=-0.005 rise=1",
+  "pitfalls": [
+   "A follower sweep alone mixes ICMR and swing (0.346-1.005 V)."
+  ],
+  "tb_file": "knowledge/golden90/04_FCO/tb_dc_transfer.sp"
+ },
+ {
+  "topology": "04_FCO",
+  "family": "OTA",
+  "test_id": "noise",
+  "purpose": "input-referred noise.",
+  "setup_rules": [
+   "`.ac dec 20 1 100meg` then `.noise v(vout) vinp 20`; measure with `.meas ac x find inoise at=...` (`.meas noise` is invalid in HSPICE).",
+   "Open loop with servo so inoise = onoise/|Ad|. Integral of PSD: `integ par('inoise*inoise')` then sqrt - integrating inoise itself is wrong."
+  ],
+  "analysis_pattern": ".ac dec 20 1 100meg\n.noise v(vout) vinp 20\n.meas ac inoise_1k_v_rthz find inoise at=1k\n.meas ac inpsd_int_100k_v2 integ par('inoise*inoise') from=1 to=100k\n.meas ac inoise_int_100k_vrms param='sqrt(inpsd_int_100k_v2)'",
+  "pitfalls": [
+   "1/f noise dominates up to ~1 MHz: a single thermal-noise formula will be 40x off at 1 kHz."
+  ],
+  "tb_file": "knowledge/golden90/04_FCO/tb_noise.sp"
+ },
+ {
+  "topology": "04_FCO",
+  "family": "OTA",
+  "test_id": "op",
+  "purpose": "operating point (VCM=0.75 V) + devices saturated.",
+  "setup_rules": [
+   "X line follows pin order: `xota vdd vss vinn vinp vout fco_sedra`.",
+   "Close the loop at DC with `lfb vout vinn 1g` (unity follower; L is a short at DC) so Vout settles at VCM without offset-induced saturation.",
+   "VCM must lie inside ICMR (0.58-1.55 V sat. criterion): 0.6 V would put the tail Q11 at the triode edge.",
+   "All of mq1..mq11 must be Saturation (`--expect-sat xota.mq1,...`). Element names must start with `m` (HSPICE: `q*` = BJT)."
+  ],
+  "analysis_pattern": ".op\n.dc vcm 0.75 0.75 0.1\n.meas dc vout_v find v(vout) at=0.75\n.meas dc vos_v param='vout_v-0.75'",
+  "pitfalls": [
+   "`.meas ... at=0` on a `.op`-only deck fails: add a degenerate `.dc` for dc measures.",
+   "A 2-pin `lfb` of 1 kH (instead of huge) is fine for .op but not for ac."
+  ],
+  "tb_file": "knowledge/golden90/04_FCO/tb_op.sp"
+ },
+ {
+  "topology": "04_FCO",
+  "family": "OTA",
+  "test_id": "power_area",
+  "purpose": "static power and area.",
+  "setup_rules": [
+   "Supply current is the sum over the OTA and its bias network (Ibias branch + 4 mirror branches = 82 uA); Sedra counts only 2 IB.",
+   "Area = sum W*L*m from netlist (W in HSPICE BSIM4 is the total width with nf fingers)."
+  ],
+  "analysis_pattern": ".dc vcm 0.75 0.75 0.1\n.meas dc i_vdd find i(vdd) at=0.75\n.meas dc power_w param='1.2*idd_a'",
+  "pitfalls": [
+   "`i(vdd)` is negative (current flows out of the source): use `-i(vdd)` for power."
+  ],
+  "tb_file": "knowledge/golden90/04_FCO/tb_power_area.sp"
+ },
+ {
+  "topology": "04_FCO",
+  "family": "OTA",
+  "test_id": "psrr",
+  "purpose": "PSRR+ and PSRR-.",
+  "setup_rules": [
+   "Three instances: xd (signal Ad), xp (VDD pin driven by a 1.2 V dc + 1 V ac source, inputs ac 0), xn (VSS pin driven by 0 V dc + 1 V ac).",
+   "PSRR = Ad(dB) - Aps(dB); CL tied to AC ground (not to VSS) in all instances so vout is measured to ground.",
+   "VDD/VSS of the signal instances are plain DC."
+  ],
+  "analysis_pattern": ".meas ac psrr_p_1k_db param='ad_1k_db-aps_p_1k_db'\n.meas ac psrr_n_1k_db param='ad_1k_db-aps_n_1k_db'",
+  "pitfalls": [
+   "Putting CL to VSS in the VSS-PSRR run makes Vout follow VSS at HF (PSRR- -> 41 dB at 1 MHz): a tb artifact."
+  ],
+  "tb_file": "knowledge/golden90/04_FCO/tb_psrr.sp"
+ },
+ {
+  "topology": "04_FCO",
+  "family": "OTA",
+  "test_id": "stb",
+  "purpose": "unity-gain follower stability (primary PM).",
+  "setup_rules": [
+   "Follower: `vbrk vout vinn 0` (0 V source in the loop), AC 1 on vinp, `.lstb mode=single vsource=vbrk` after `.ac`.",
+   "`.meas lstb pm_deg phase_margin`, `ugf_hz unity_gain_freq`, `gm_db gain_margin` (these three names work in HSPICE X-2025.06)."
+  ],
+  "analysis_pattern": ".ac dec 20 1k 10g\n.lstb mode=single vsource=vbrk\n.meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq\n.meas lstb gm_db gain_margin",
+  "pitfalls": [
+   "Agrees with the open-loop PM within 0.15 deg here because the feedback network is a wire (no loading)."
+  ],
+  "tb_file": "knowledge/golden90/04_FCO/tb_stb.sp"
+ },
+ {
+  "topology": "04_FCO",
+  "family": "OTA",
+  "test_id": "tran_slew",
+  "purpose": "SR+/-, 20-80 %, 1 % settling.",
+  "setup_rules": [
+   "Unity-gain follower, step 0.5->0.9 V (inside both ICMR and output swing; 0.7->1.1 V would leave ICMR).",
+   "Primary SR = max dVout/dt: CL carries all the output current, so `i(cl)/CL` is the exact derivative (`.meas tran icl_max max i(cl)`).",
+   "20-80 % slope reported as secondary (tMAGE definition, F6); 1 % settling = 4 mV band, first crossing (overshoot checked: < 20 uV)."
+  ],
+  "analysis_pattern": ".tran 20p 200n\n.meas tran icl_max_a max i(cl) from=20n to=100n\n.meas tran sr_pos_vus param='icl_max_a/1p*1e-6'\n.meas tran ts_pos_s trig v(vinp) val=0.7 rise=1 targ v(vout) val='vfin_hi_v-0.004' rise=1",
+  "pitfalls": [
+   "SR = IB/CL (current of Q9/Q10), NOT the tail current I = 117 uA.",
+   "A 20-80 % window under-estimates the slewing rate by ~11 %."
+  ],
+  "tb_file": "knowledge/golden90/04_FCO/tb_tran_slew.sp"
+ },
+ {
+  "topology": "05_BGR",
+  "family": "REF",
+  "test_id": "op",
+  "purpose": "Vref, VBE1, VB-VA offset, besleme akımı; tüm MOS doyumda.",
+  "setup_rules": [
+   "`xbgr vdd 0 vbias vref bgr_banba` (pin sırası dut.inc başlığında)",
+   "vbias=0.8 V declared bias pini, VDD=1.2 V",
+   "`--expect-sat`: m1,m2,m3 ve op-amp 5 cihazı",
+   "`.dc vdd 1.2 1.2 1` + `.meas dc ... find ... at=1.2` ile .op değerlerini .meas olarak al"
+  ],
+  "analysis_pattern": ".meas dc vref_v find v(vref) at=1.2\n.meas dc va_v find v(xbgr.na) at=1.2\n.meas dc vb_v find v(xbgr.nb) at=1.2\n.meas dc ve_v find v(xbgr.ne) at=1.2\n.meas dc vg_v find v(xbgr.vg) at=1.2\n.meas dc idd_a find i(vdd) at=1.2",
+  "pitfalls": [
+   "vbias=0.6 V seçersen op-amp tail (mt) triode olur (denendi: vds -0.18 < vdsat -0.31).",
+   "Op-amp polaritesi: vinp=B düğümü (R1 kolu), vinn=A (Q1 kolu); ters bağlarsan pozitif geri besleme.",
+   "Q2 area=8 unutulursa ΔVBE=0."
+  ],
+  "tb_file": "knowledge/golden90/05_BGR/tb_op.sp"
+ },
+ {
+  "topology": "05_BGR",
+  "family": "REF",
+  "test_id": "op_cold",
+  "purpose": "Soğukta (VBE≈0.65 V) bölge kontrolü.",
+  "setup_rules": [
+   "`.temp -40`"
+  ],
+  "analysis_pattern": ".meas dc vref_v find v(vref) at=1.2\n.meas dc va_v find v(xbgr.na) at=1.2\n.meas dc vb_v find v(xbgr.nb) at=1.2\n.meas dc idd_a find i(vdd) at=1.2",
+  "pitfalls": [
+   "Soğukta VA yükselir; PMOS çift tail headroomu azalır."
+  ],
+  "tb_file": "knowledge/golden90/05_BGR/tb_op_cold.sp"
+ },
+ {
+  "topology": "05_BGR",
+  "family": "REF",
+  "test_id": "op_hot",
+  "purpose": "Sıcakta (VBE≈0.3 V) hiçbir cihazın doyumdan çıkmadığını göstermek.",
+  "setup_rules": [
+   "`.temp 125`, aynı devre"
+  ],
+  "analysis_pattern": ".meas dc vref_v find v(vref) at=1.2\n.meas dc va_v find v(xbgr.na) at=1.2\n.meas dc vb_v find v(xbgr.nb) at=1.2\n.meas dc idd_a find i(vdd) at=1.2",
+  "pitfalls": [
+   "Sadece 25 C op bakmak yetmez: PMOS çift sıcakta triode eşiğine yaklaşır (ilk tasarımda mpb Vsd 0.09 V ~ vdsat, offset 35 mV oldu)."
+  ],
+  "tb_file": "knowledge/golden90/05_BGR/tb_op_hot.sp"
+ },
+ {
+  "topology": "05_BGR",
+  "family": "REF",
+  "test_id": "power_area",
+  "purpose": "IDD ve P=VDD·IDD.",
+  "setup_rules": [
+   "`.dc vdd 1.2 1.2 1`",
+   "i(vdd) negatif işaretli; abs al"
+  ],
+  "analysis_pattern": ".meas dc idd_a find i(vdd) at=1.2\n.meas dc pwr_w param='-idd_a*1.2'\n.meas dc vref_v find v(vref) at=1.2",
+  "pitfalls": [
+   "Alan dut.inc'ten W·L toplamı (ideal dirençler hariç)."
+  ],
+  "tb_file": "knowledge/golden90/05_BGR/tb_power_area.sp"
+ },
+ {
+  "topology": "05_BGR",
+  "family": "REF",
+  "test_id": "psrr",
+  "purpose": "|vref/vdd| 1 kHz ve 1 MHz.",
+  "setup_rules": [
+   "VDD kaynağına `ac 1`; vbias DC sabit",
+   "CL=1 pF",
+   "PSRR = -vdb(vref)"
+  ],
+  "analysis_pattern": ".meas ac psrr_dc_db param='-vdb_dc'\n.meas ac vdb_dc find vdb(vref) at=1\n.meas ac psrr_1k_db param='-vdb_1k'\n.meas ac vdb_1k find vdb(vref) at=1k\n.meas ac psrr_1m_db param='-vdb_1m'\n.meas ac vdb_1m find vdb(vref) at=1meg",
+  "pitfalls": [
+   "AC'yi vbias'a koymak yanlış.",
+   "1 MHz için `1meg` (`1m` = milli!)."
+  ],
+  "tb_file": "knowledge/golden90/05_BGR/tb_psrr.sp"
+ },
+ {
+  "topology": "05_BGR",
+  "family": "REF",
+  "test_id": "stb",
+  "purpose": "Op-amp çıkışında döngüyü kır.",
+  "setup_rules": [
+   "`vbrk` dut içinde 0 V kaynak",
+   "`.lstb mode=single vsource=xbgr.vbrk` + ayrı `.ac`",
+   "PM>0 → negatif geri besleme"
+  ],
+  "analysis_pattern": ".meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq\n.meas lstb gm_db gain_margin",
+  "pitfalls": [
+   "Yanlış düğümde kırmak PM'yi anlamsız yapar.",
+   "Faz -180'i geçmiyorsa `gain_margin` .meas \"failed\" olur."
+  ],
+  "tb_file": "knowledge/golden90/05_BGR/tb_stb.sp"
+ },
+ {
+  "topology": "05_BGR",
+  "family": "REF",
+  "test_id": "supply_sweep",
+  "purpose": "Vref(VDD) 1.08-1.32 V; Vref'in %99 olduğu VDD.",
+  "setup_rules": [
+   "`.dc vdd 0.6 1.4 0.01` (aşağıdan yukarı)",
+   "vdd_min: `when v(vref)=0.99*vref_nom cross=1`"
+  ],
+  "analysis_pattern": ".meas dc vref_nom_v find v(vref) at=1.2\n.meas dc vref_lo_v find v(vref) at=1.08\n.meas dc vref_hi_v find v(vref) at=1.32\n.meas dc line_reg_mv_v param='(vref_hi_v-vref_lo_v)/0.24*1e3'\n.meas dc line_reg_pct_v param='(vref_hi_v-vref_lo_v)/vref_nom_v/0.24*100'\n.meas dc vdd_min_v when v(vref)='0.99*vref_nom_v' cross=1\n.meas dc vref_at_0p6_v find v(vref) at=0.6",
+  "pitfalls": [
+   "mV/V ve %/V ayrı birim.",
+   "Min besleme tanımı (%99) yazılmazsa belirsiz."
+  ],
+  "tb_file": "knowledge/golden90/05_BGR/tb_supply_sweep.sp"
+ },
+ {
+  "topology": "05_BGR",
+  "family": "REF",
+  "test_id": "temp_sweep",
+  "purpose": "Vref(T), TC ppm/C.",
+  "setup_rules": [
+   "`.dc temp -40 125 5`",
+   "TC=(Vmax-Vmin)/(Vref(25C)·165)·1e6"
+  ],
+  "analysis_pattern": ".meas dc vref_max_v max v(vref)\n.meas dc vref_min_v min v(vref)\n.meas dc vref_25c_v find v(vref) at=25\n.meas dc vref_m40c_v find v(vref) at=-40\n.meas dc vref_125c_v find v(vref) at=125\n.meas dc vref_tc_ppm_c param='(vref_max_v-vref_min_v)/(vref_25c_v*165)*1e6'\n.meas dc vbe1_25c_v find v(xbgr.na) at=25\n.meas dc vbe1_m40c_v find v(xbgr.na) at=-40\n.meas dc vbe1_125c_v find v(xbgr.na) at=125\n.meas dc vref_tmin_c when v(vref)=vref_min_v\n.meas dc vref_tmax_c when v(vref)=vref_max_v",
+  "pitfalls": [
+   "Dirençler ideal (TC=0); poly direnç TC'yi değiştirir.",
+   "Tepe ~80 C (parabolik); sadece uç noktalara bakma, min/max .meas kullan."
+  ],
+  "tb_file": "knowledge/golden90/05_BGR/tb_temp_sweep.sp"
+ },
+ {
+  "topology": "05_BGR",
+  "family": "REF",
+  "test_id": "tran_start",
+  "purpose": "VDD 0→1.2 V / 10 µs; Vref final ve settling.",
+  "setup_rules": [
+   "vdd ve vbias birlikte PWL ramp",
+   "settle = max(last cross 0.99·Vfinal, last cross 1.01·Vfinal)",
+   "Ramp sırasında Vref ~250 mV aşıyor (VDD ile birlikte yükselir)"
+  ],
+  "analysis_pattern": ".meas tran vref_final_v find v(vref) at=390u\n.meas tran vref_max_v max v(vref) from=10u to=400u\n.meas tran overshoot_mv param='(vref_max_v-vref_final_v)*1e3'\n.meas tran t99_s when v(vref)='0.99*vref_final_v' cross=1\n.meas tran t_hi_s when v(vref)='1.01*vref_final_v' cross=last\n.meas tran t_lo_s when v(vref)='0.99*vref_final_v' cross=last\n.meas tran t_settle_s param='max(t_lo_s,t_hi_s)'\n.meas tran idd_final_a find i(vdd) at=390u",
+  "pitfalls": [
+   "İlk geçiş (t99) ile settling aynı değil; `cross=last` kullan."
+  ],
+  "tb_file": "knowledge/golden90/05_BGR/tb_tran_start.sp"
+ },
+ {
+  "topology": "05_BGR",
+  "family": "REF",
+  "test_id": "tran_zero_state",
+  "purpose": ".ic ile sıfır-akım durumuna zorla; devre kendi başlamalı.",
+  "setup_rules": [
+   "`.tran ... uic`, `.ic v(vg)=1.2 ...`"
+  ],
+  "analysis_pattern": ".meas tran vref_final_v find v(vref) at=290u",
+  "pitfalls": [
+   "uic olmadan .ic etkisiz kalabilir."
+  ],
+  "tb_file": "knowledge/golden90/05_BGR/tb_tran_zero_state.sp"
+ },
+ {
+  "topology": "05_BGR",
+  "family": "REF",
+  "test_id": "tran_zero_state_nostart",
+  "purpose": "Startup devresi (msu) devre dışı (`su_m=1e-6`).",
+  "setup_rules": [
+   "subckt parametresi `su_m`"
+  ],
+  "analysis_pattern": ".meas tran vref_final_v find v(vref) at=290u",
+  "pitfalls": [
+   "Bu devrede startup olmadan da başlıyor (bulgu); gerçek donanımda sıfır nokta kaçak/gürültüyle ayrılır, startup yine de tutuldu."
+  ],
+  "tb_file": "knowledge/golden90/05_BGR/tb_tran_zero_state_nostart.sp"
+ },
+ {
+  "topology": "06_LNA",
+  "family": "RF",
+  "test_id": "ft",
+  "purpose": "transit frequency of M1 (supports book check).",
+  "setup_rules": [
+   "Gate driven by 1 uA ac current through a large L for DC bias (`lg g0 g 1g`), drain at ac ground (0 V source), measure |i(vd)| = 1 uA crossing (Razavi Fig 11.27)."
+  ],
+  "analysis_pattern": ".ac dec 40 1g 300g\n.meas ac ft_hz when im(vd)=1u",
+  "pitfalls": [
+   "`im(vd)` is the ac current magnitude; `abs(i(vd))` is not accepted in `.meas`."
+  ],
+  "tb_file": "knowledge/golden90/06_LNA/tb_ft.sp"
+ },
+ {
+  "topology": "06_LNA",
+  "family": "RF",
+  "test_id": "op",
+  "purpose": "DC operating point.",
+  "setup_rules": [
+   "X line follows pin order: `xlna vdd vss rfin rfout lna_cs_casc`; RF ports are DC-blocked inside the DUT, terminate them with 50 ohm to ground for .op.",
+   "M1,M2,M3 must be Saturation. Mirror: Id1 = 20 x 330 uA x (1 + CLM correction) = 8.1 mA (not 6.6 mA)."
+  ],
+  "analysis_pattern": ".op\n.dc vdd 1.2 1.2 0.1\n.meas dc vg1_v find v(xlna.g1) at=1.2",
+  "pitfalls": [
+   "Hierarchical node names for a .meas: `v(xlna.g1)`."
+  ],
+  "tb_file": "knowledge/golden90/06_LNA/tb_op.sp"
+ },
+ {
+  "topology": "06_LNA",
+  "family": "RF",
+  "test_id": "p1db",
+  "purpose": "1 dB compression (single tone).",
+  "setup_rules": [
+   "12 LNA instances in one deck driven at -40...-10 dBm available power: Vs_pk = sqrt(8*50*Pavs), source resistor 50 ohm, load 50 ohm.",
+   "Fundamental amplitude from `.meas integ` of v*sin and v*cos over 24 whole cycles; G = 20 log(2A/Vs_pk) (same as S21).",
+   "`.option accurate=1 reltol=1e-5` and `.tran 1p` are required: default tolerances give 19.2 dB instead of 19.8 dB.",
+   "P1dB found by linear interpolation of the 12 gain points (script)."
+  ],
+  "analysis_pattern": ".option accurate=1 reltol=1e-5\n.tran 1p 30n\n.meas tran is0_v integ par('v(out0)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a0_v param='2/10n*sqrt(is0_v*is0_v+ic0_v*ic0_v)'",
+  "pitfalls": [
+   "HB (.hb with sin source) returned zero output in this setup and was not used.",
+   "IIP3 (two-tone) was not done."
+  ],
+  "tb_file": "knowledge/golden90/06_LNA/tb_p1db.sp"
+ },
+ {
+  "topology": "06_LNA",
+  "family": "RF",
+  "test_id": "power_area",
+  "purpose": "DC power and area.",
+  "setup_rules": [
+   "Supply current includes Iref (330 uA) and the M1/M2 branch.",
+   "A damping resistor must be AC-coupled (series 10 pF) or it draws 11 mA from the tank node."
+  ],
+  "analysis_pattern": ".dc vdd 1.2 1.2 0.1\n.meas dc i_vdd find i(vdd) at=1.2\n.meas dc power_w param='1.2*idd_a'",
+  "pitfalls": [
+   "`i(vdd)` is negative: use -i(vdd)."
+  ],
+  "tb_file": "knowledge/golden90/06_LNA/tb_power_area.sp"
+ },
+ {
+  "topology": "06_LNA",
+  "family": "RF",
+  "test_id": "rf_sparam",
+  "purpose": "S-parameters, NF, stability.",
+  "setup_rules": [
+   "Port elements: `p1 rfin 0 port=1 z0=50 dc=0`, `p2 rfout 0 port=2 z0=50 dc=0`; NO separate 50 ohm source resistor.",
+   "`.ac dec 400 100meg 10g` followed by `.lin noisecalc=1 sparcalc=1`; use a fine grid (400 pts/dec) for minima/peaks.",
+   "Measures are `.meas ac ... find s11(db) at=2.4g`, `find nf at=2.4g`, `nfmin`, `k_stability_factor`. Built-in `mu_stability_factor` does not match the standard mu: compute mu from s11(r),s11(i),... in a `par()` expression (see tb)."
+  ],
+  "analysis_pattern": ".ac dec 400 100meg 10g\n.lin noisecalc=1 sparcalc=1\n.meas ac s11_db find s11(db) at=2.4g\n.meas ac nf_db find nf at=2.4g\n.meas ac k_min min k_stability_factor from=100meg to=10g",
+  "pitfalls": [
+   "Do NOT add Rs/RL in addition to the ports (double termination).",
+   "mu_stability_factor of HSPICE returned 0.009 (< 1) for a design with K = 6.5 and |Delta| < 1: using it would wrongly call the LNA unstable.",
+   "S21 peak (2.23 GHz) is not at 2.4 GHz: the loaded output tank has Q < 1; the match (S11 min) is at 2.43 GHz."
+  ],
+  "tb_file": "knowledge/golden90/06_LNA/tb_rf_sparam.sp"
+ },
+ {
+  "topology": "07_COMP",
+  "family": "COMP",
+  "test_id": "comp_kickback",
+  "purpose": "Girişler 1 kΩ kaynak direnciyle sürülürken clk kenarı sonrası girişte oluşan tepe bozulma.",
+  "setup_rules": [
+   "`rsp sp inp 1k`, `rsn sn inn 1k` (kaynak düğümü sp/sn ideal). Ölçüm: `.meas tran kb_p_max_v max par('v(inp)-v(sp)') from=0.05n to=2n` (+min, inn için de, ve diferansiyel `(v(inp)-v(inn))-(v(sp)-v(sn))`)."
+  ],
+  "analysis_pattern": ".temp 25\n.tran 1p 2n sweep vid poi 3 1m 10m 100m\n.meas tran kb_p_max_v max par('v(inp)-v(sp)') from=0.05n to=2n",
+  "pitfalls": [
+   "(1) kaynağı direnç olmadan ideal sürmek → kickback 0 görünür; (2) v(inp) mutlak değerine bakmak, kaynak düğümüyle farkı almamak; (3) sadece diferansiyel veya sadece tek-uç raporlamak; hangisi olduğu belirtilmeli."
+  ],
+  "tb_file": "knowledge/golden90/07_COMP/tb_comp_kickback.sp"
+ },
+ {
+  "topology": "07_COMP",
+  "family": "COMP",
+  "test_id": "comp_offset",
+  "purpose": "Kararın işaret değiştirdiği Vid'i bul (input-referred offset).",
+  "setup_rules": [
+   "Vid'i −1…+1 mV, adım 10 µV tara (`.tran … sweep vid -1m 1m 10u`), her noktada `dec_v = v(outp)-v(outn)` at=0.95n; flip aralığının ortası = Vos, çözünürlük = adım. `.option accurate=1 reltol=1e-5 vntol=1n`."
+  ],
+  "analysis_pattern": "",
+  "pitfalls": [
+   "(1) Vid'i tek tek elle deneyip çözünürlüğü belirtmemek; (2) “offset = çıkış DC farkı” — çıkış dijital, offset karar eşiğidir; (3) gevşek reltol ile sayısal gürültü offseti; (4) reset sonrası SR latch başlangıç durumu: karar `find at` ile clk yüksekken (0.95 ns) okunmalı."
+  ],
+  "tb_file": "knowledge/golden90/07_COMP/tb_comp_offset.sp"
+ },
+ {
+  "topology": "07_COMP",
+  "family": "COMP",
+  "test_id": "comp_tran",
+  "purpose": "Vid = ±0.01…100 mV için doğru karar + clk->çıkış gecikmesinin log|Vid| ile değişimi (tau = C/Gm).",
+  "setup_rules": [
+   "clk 500 MHz, 0/1.2 V, 20 ps kenar; clk düşükken reset (dp, dn, P, Q = VDD). İlk clk yükselişinden ÖNCE inputlar oturmuş olmalı (DC kaynaklar).",
+   "VCM = 0.7 V (çalışma aralığı ~0.5–1.0 V; 0.4 V'ta 1 mV'ta yanlış karar). inp = VCM+Vid/2, inn = VCM−Vid/2 (simetrik; sadece bir girişi oynatmak CM'yi de kaydırır).",
+   "Gecikme **dinamik düğümlerden** ölçülür (|v(dp)−v(dn)| = 0.6 V), SR latch çıkışından değil (NAND gecikmesi ve glitch'i karışır).",
+   "**Çalışan .meas kalıbı** `edd dd 0 vol='abs(v(xdut.dp)-v(xdut.dn))'` ve `.meas tran td_s trig v(clk) val=0.6 rise=1 targ v(dd) val=0.6 rise=1` `.meas tran dec_v find par('v(outp)-v(outn)') at=0.95n`"
+  ],
+  "analysis_pattern": ".temp 25\n.tran 1p 2.5n sweep vid poi 18 -100m -30m -10m -3m -1m -0.3m -0.1m -0.03m -0.01m 0.01m 0.03m 0.1m 0.3m 1m 3m 10m 30m 100m\n.meas tran td_s trig v(clk) val=0.6 rise=1 targ v(dd) val=0.6 rise=1\n.meas tran dec_v find par('v(outp)-v(outn)') at=0.95n",
+  "pitfalls": [
+   "(1) çıkışı clk'ın ilk 50 %'sinde ölçmek (SR latch'te iki çıkış da 1 → erken “karar”); (2) `rise=1` yerine `fall` / yanlış sinyal, hold fazında ölçmek; (3) Vid'i sadece inp'ye uygulayıp VCM'yi bozmak; (4) tek Vid ile “gecikme” raporlamak — gecikme Vid'e logaritmik bağlı, Vid belirtilmeli; (5) ±1 mV'ta .tran reltol gevşekse yanlış karar (accurate=1 kullan)."
+  ],
+  "tb_file": "knowledge/golden90/07_COMP/tb_comp_tran.sp"
+ },
+ {
+  "topology": "07_COMP",
+  "family": "COMP",
+  "test_id": "power_area",
+  "purpose": "E = VDD·∫(−i(vdd))dt tek clk periyodu (rise 3 → rise 4); P = E·500 MHz; alan = ΣW·L.",
+  "setup_rules": [
+   "Girişin işareti her periyotta değişir (flip reset fazına yerleştirilmiş, 1.6 n + k·2 n) → SR latch toggle eder (en kötü aktivite). Vid = 10 mV golden; Vid sweep 0.1…500 mV. **Meas:** `.meas tran qint_c integ i(vdd) from=t_a_s to=t_b_s` ; `.meas tran e_j param='-qint_c*vdd_v'` (HSPICE'ta kaynak akımı VDD'den akan akım için negatif)."
+  ],
+  "analysis_pattern": ".temp 25\n.tran 1p 10.1n sweep vid poi 8 0.1m 1m 3m 10m 30m 100m 300m 500m\n.meas tran qint_c integ i(vdd) from=t_a_s to=t_b_s\n.meas tran e_j param='-qint_c*vdd_v'",
+  "pitfalls": [
+   "(1) i(vdd) işaretini unutmak (negatif enerji); (2) ilk periyodu (başlangıç koşulları) almak; (3) clk kaynağının gücünü saymak/saymamak (burada sayılmaz — DUT clk sürücüsü ideal); (4) integrasyon penceresi periyodun tam katı değil."
+  ],
+  "tb_file": "knowledge/golden90/07_COMP/tb_power_area.sp"
+ },
+ {
+  "topology": "08_OSC",
+  "family": "OSC",
+  "test_id": "inv_tpd",
+  "purpose": "tek inverter tpHL/tpLH, FO1 ve FO4",
+  "setup_rules": [
+   "DUT inverter, **kendisiyle aynı bir inverter tarafından sürülür** ve FO1 için 1, FO4 için 4 aynı inverter yükler. Her zincirin sürücüsü yalnızca TEK DUT'u yüklemeli (paylaşılan sürücü FO2 görür → kenar yavaşlar, tpd %15 şişer; ilk denemede 11.5 ps, düzeltilince 10.0 ps). `vin pulse(0 1.2 0.5n 20p 20p 0.98n 2n)`; ölçüm 2. kenar: `.meas tran tphl_fo1_s trig v(a1) val=0.6 rise=2 targ v(b1) val=0.6 fall=2` ve tplh için fall/rise; tpd = ortalama."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.tran 1p 4n\n.meas tran tphl_fo1_s trig v(a1) val=0.6 rise=2 targ v(b1) val=0.6 fall=2",
+  "pitfalls": [
+   "girişi doğrudan ideal kaynakla sürmek (≈%23 küçük tpd — ring'in gerçek kenarlarını temsil etmez); 1. kenarı ölçmek; %10–90 ile 50 % karıştırmak; yükü olmayan inverter."
+  ],
+  "tb_file": "knowledge/golden90/08_OSC/tb_inv_tpd.sp"
+ },
+ {
+  "topology": "08_OSC",
+  "family": "OSC",
+  "test_id": "osc_supply",
+  "purpose": "f vs VDD, Kvdd",
+  "setup_rules": [],
+  "analysis_pattern": "",
+  "pitfalls": [
+   "sabit 0.6 V eşik (VDD=1.32'de duty/ölçüm kayar); .ic'in VDD'den bağımsız olması; sweep sonucunu tek sayı sanmak."
+  ],
+  "tb_file": "knowledge/golden90/08_OSC/tb_osc_supply.sp"
+ },
+ {
+  "topology": "08_OSC",
+  "family": "OSC",
+  "test_id": "osc_temp",
+  "purpose": "f vs T",
+  "setup_rules": [],
+  "analysis_pattern": "",
+  "pitfalls": [],
+  "tb_file": "knowledge/golden90/08_OSC/tb_osc_temp.sp"
+ },
+ {
+  "topology": "08_OSC",
+  "family": "OSC",
+  "test_id": "osc_tran",
+  "purpose": "5-stage ring (HW2 inverter), frekans / period / duty / swing / startup",
+  "setup_rules": [
+   "DC çözüm simetrik metastable noktayı verir (tüm düğümler ≈0.6 V); osilasyon sayısal gürültüye BIRAKILMAZ: `.ic v(xdut.n1)=0.55 v(xdut.n2)=0.6 … v(out)=0.6` (küçük, belirli dengesizlik). Internal düğüm adları dut.inc'te n1..n4, out.",
+   "`.tran 1p 8n`; ölçüm startup'tan sonraki döngülerde: 50 % yükselen kesişim #21 → #41, period = t20/20.",
+   "VDD = 1.2 V sabit, .temp 25."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.tran 1p 8n\n.meas tran t20_s trig v(out) val=0.6 rise=21 targ v(out) val=0.6 rise=41",
+  "pitfalls": [
+   "(1) .ic olmadan osilasyon başlamaz (veya sadece solver gürültüsüyle başlar); (2) 1. döngüyü ölçmek (startup, 2–3× yavaş/hızlı); (3) 0.6 V yerine 0.5·VDD kullanılmazsa VDD sweep'te eşik yanlış; (4) tek periyot ölçüp ortalamamak; (5) swing'i VDD sanmak — aşım var; (6) çok kısa/uzun .tran."
+  ],
+  "tb_file": "knowledge/golden90/08_OSC/tb_osc_tran.sp"
+ },
+ {
+  "topology": "08_OSC",
+  "family": "OSC",
+  "test_id": "power_area",
+  "purpose": "ring gücü ve döngü enerjisi",
+  "setup_rules": [],
+  "analysis_pattern": "",
+  "pitfalls": [
+   "i(vdd) işareti (negatif); pencerenin tam döngü katı olmaması; startup'ı dahil etmek."
+  ],
+  "tb_file": "knowledge/golden90/08_OSC/tb_power_area.sp"
+ },
+ {
+  "topology": "09_LDO",
+  "family": "OTA",
+  "test_id": "ldo_dropout",
+  "purpose": "Vout nominalin %1 altına indiğinde Vin-Vout, 5 mA.",
+  "setup_rules": [
+   "Vout_nom=Vout(Vin=1.2 V,5 mA); Vin aşağıdan yukarı süpürülür, `cross=1`"
+  ],
+  "analysis_pattern": ".meas dc vout_nom_v find v(vout) at=1.2\n.meas dc vin_do_v when v(vout)='0.99*vout_nom_v' cross=1\n.meas dc vdropout_v param='vin_do_v-0.99*vout_nom_v'",
+  "pitfalls": [
+   "Tanım (%1, yük akımı) yazılmazsa \"dropout\" belirsiz."
+  ],
+  "tb_file": "knowledge/golden90/09_LDO/tb_ldo_dropout.sp"
+ },
+ {
+  "topology": "09_LDO",
+  "family": "OTA",
+  "test_id": "ldo_line",
+  "purpose": "Vin 1.1-1.32 V, ILOAD=1 mA.",
+  "setup_rules": [
+   "5 mA'de 1.1 V dropout'a girer; bu yüzden 1 mA"
+  ],
+  "analysis_pattern": ".meas dc vout_nom_v find v(vout) at=1.2\n.meas dc vout_1p1_v find v(vout) at=1.1\n.meas dc vout_1p32_v find v(vout) at=1.32\n.meas dc vg_1p1_v find v(xl.vg) at=1.1\n.meas dc vg_1p32_v find v(xl.vg) at=1.32\n.meas dc line_reg_mv_v param='(vout_1p32_v-vout_1p1_v)/0.22*1e3'\n.meas dc line_reg_pct_v param='(vout_1p32_v-vout_1p1_v)/vout_nom_v/0.22*100'",
+  "pitfalls": [
+   "5 mA seçilirse 1.1 V'ta dropout nedeniyle yanlış büyük line reg çıkar."
+  ],
+  "tb_file": "knowledge/golden90/09_LDO/tb_ldo_line.sp"
+ },
+ {
+  "topology": "09_LDO",
+  "family": "OTA",
+  "test_id": "ldo_load",
+  "purpose": "ILOAD 0..5 mA.",
+  "setup_rules": [
+   "`.dc iload 0 5m 0.1m`",
+   "0 mA'de bile ~80 µA (bleeder+divider)"
+  ],
+  "analysis_pattern": ".meas dc vout_0ma_v find v(vout) at=0\n.meas dc vout_1ma_v find v(vout) at=1m\n.meas dc vout_5ma_v find v(vout) at=5m\n.meas dc vout_4ma_v find v(vout) at=4m\n.meas dc vout_0p2ma_v find v(vout) at=0.2m\n.meas dc rout_5ma_ohm param='(vout_4ma_v-vout_5ma_v)/1m'\n.meas dc rout_0ma_ohm param='(vout_0ma_v-vout_0p2ma_v)/0.2m'\n.meas dc load_reg_mv_ma param='(vout_5ma_v-vout_0ma_v)/5*1e3'\n.meas dc load_reg_pct param='(vout_5ma_v-vout_0ma_v)/vout_1ma_v*100'\n.meas dc rout_cl_ohm param='abs(vout_5ma_v-vout_0ma_v)/5m'",
+  "pitfalls": [
+   "İç bleeder olmadan 0 mA'de pass cihaz kapanamaz, Vout yükselir.",
+   "Load reg. doğrusal değil (0-0.2 mA ≈ 29 ohm, 4-5 mA ≈ 1 ohm)."
+  ],
+  "tb_file": "knowledge/golden90/09_LDO/tb_ldo_load.sp"
+ },
+ {
+  "topology": "09_LDO",
+  "family": "OTA",
+  "test_id": "ldo_tran_load",
+  "purpose": "0.1↔5 mA, 1 µs kenar.",
+  "setup_rules": [
+   "pwl yük akımı",
+   "Tepki monoton; settling ±1 mV bandına girişle ölçülür"
+  ],
+  "analysis_pattern": ".meas tran v_lo_pre_v find v(vout) at=99u\n.meas tran v_hi_v find v(vout) at=299u\n.meas tran v_lo_post_v find v(vout) at=599u\n.meas tran vmin_v min v(vout) from=100u to=300u\n.meas tran vmax_v max v(vout) from=300u to=600u\n.meas tran undershoot_mv param='(v_hi_v-vmin_v)*1e3'\n.meas tran undershoot_vs_pre_mv param='(v_lo_pre_v-vmin_v)*1e3'\n.meas tran overshoot_mv param='(vmax_v-v_lo_post_v)*1e3'\n.meas tran t_us_s when v(vout)='v_hi_v+0.001' cross=last from=100u to=300u\n.meas tran t_settle_up_s param='t_us_s-101u'\n.meas tran t_os_s when v(vout)='v_lo_post_v-0.001' cross=last from=300u to=600u\n.meas tran t_settle_dn_s param='t_os_s-301u'",
+  "pitfalls": [
+   "\"%1 settling\" burada anlamsız (dip 8.8 mV < 10 mV); band tanımını yaz.",
+   "`cross=last` ve from/to pencereleri kullan."
+  ],
+  "tb_file": "knowledge/golden90/09_LDO/tb_ldo_tran_load.sp"
+ },
+ {
+  "topology": "09_LDO",
+  "family": "OTA",
+  "test_id": "op",
+  "purpose": "Vout ve bölgeler, ILOAD=1 mA.",
+  "setup_rules": [
+   "vref=0.75 V, vbias=0.5 V, Vin=1.2 V",
+   "`xl vin 0 vbias vref vout ldo_pmos`",
+   "EXPECT_SAT: EA m0,m2,m5,m6 (m4 hafif yükte triode kenarı; pass cihaz 5 mA'de triode kenarı)"
+  ],
+  "analysis_pattern": ".meas dc vout_v find v(vout) at=1.2\n.meas dc vg_v find v(xl.vg) at=1.2\n.meas dc iin_a find i(vin) at=1.2",
+  "pitfalls": [
+   "Feedback düğümünü vinn'e bağlamak pozitif geri besleme (PMOS pass tersler): fb → vinp.",
+   "dut zaten `../01_DA/dut.inc` include eder."
+  ],
+  "tb_file": "knowledge/golden90/09_LDO/tb_op.sp"
+ },
+ {
+  "topology": "09_LDO",
+  "family": "OTA",
+  "test_id": "power_area",
+  "purpose": "Yüksüz besleme akımı.",
+  "setup_rules": [
+   "`.dc vin 1.2 1.2 1`; Iq=-i(vin)"
+  ],
+  "analysis_pattern": ".meas dc iq_a param='-iin_a'\n.meas dc iin_a find i(vin) at=1.2\n.meas dc pwr_w param='iq_a*1.2'\n.meas dc vout_v find v(vout) at=1.2",
+  "pitfalls": [
+   "Iq: EA tail (~136 µA) + bleeder (~67 µA) + divider (12.5 µA) dahil."
+  ],
+  "tb_file": "knowledge/golden90/09_LDO/tb_power_area.sp"
+ },
+ {
+  "topology": "09_LDO",
+  "family": "OTA",
+  "test_id": "psrr",
+  "purpose": "1 kHz / 100 kHz / 1 MHz, ILOAD=1 mA.",
+  "setup_rules": [
+   "Vin'e `ac 1`",
+   "1 MHz = `1meg`"
+  ],
+  "analysis_pattern": ".meas ac vdb_1k find vdb(vout) at=1k\n.meas ac vdb_100k find vdb(vout) at=100k\n.meas ac vdb_1m find vdb(vout) at=1meg\n.meas ac psrr_1k_db param='-vdb_1k'\n.meas ac psrr_100k_db param='-vdb_100k'\n.meas ac psrr_1m_db param='-vdb_1m'",
+  "pitfalls": [
+   "Vref/vbias DC ideal kaynak olmalı (AC 0)."
+  ],
+  "tb_file": "knowledge/golden90/09_LDO/tb_psrr.sp"
+ },
+ {
+  "topology": "09_LDO",
+  "family": "OTA",
+  "test_id": "stb_max",
+  "purpose": "ILOAD=5 mA.",
+  "setup_rules": [
+   "aynı, iload=5 mA"
+  ],
+  "analysis_pattern": ".meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq",
+  "pitfalls": [
+   "Tek yükte PM bakmak yetmez: UGF 1.7 kHz (0 mA) → 149 kHz (5 mA)."
+  ],
+  "tb_file": "knowledge/golden90/09_LDO/tb_stb_max.sp"
+ },
+ {
+  "topology": "09_LDO",
+  "family": "OTA",
+  "test_id": "stb_min",
+  "purpose": "ILOAD=0.",
+  "setup_rules": [
+   "`.lstb mode=single vsource=xl.vbrk`, `.ac dec 20 0.01 1g`",
+   "DC loop gain HSPICE .lis'te `loop_gain_at_min_freq(dB)`"
+  ],
+  "analysis_pattern": ".meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq",
+  "pitfalls": [
+   "100 pF cap-less: PM ~0-5° (1-5 mA) kararsız; 1 µF harici ile PM>90°.",
+   "`.alter` run_tb ile uyumsuz → min/max ayrı tb."
+  ],
+  "tb_file": "knowledge/golden90/09_LDO/tb_stb_min.sp"
+ },
+ {
+  "topology": "10_BIO",
+  "family": "OTA",
+  "test_id": "bio_band",
+  "purpose": "differential frequency response 1 mHz-10 MHz: midband gain, HPF and LPF corners",
+  "setup_rules": [
+   "`.include 'dut.inc'` (10_BIO; includes ../03_TSO/dut.inc and the HVT lib); pin order `elecp elecn vout vdd vss vref ibias`; X line `xb elecp elecn vout vdd vss vref ibias bio`. VDD 1.2 V, VREF 0.4 V, Ibias 20 uA to vss, CL 1 pF.",
+   "balanced +-0.5 V ac on the electrodes (Vid = 1 V), outputs referenced to VREF. Required options: `.option abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500`. Saturation check: `xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.ac dec 20 1m 10meg\n.meas ac gain_100hz_db find vdb(vout) at=100\n.meas ac gain_1khz_db find vdb(vout) at=1k\n.meas ac gain_10hz_db find vdb(vout) at=10\n.meas ac gain_1hz_db find vdb(vout) at=1\n.meas ac fhp_hz when vdb(vout)='gain_1khz_db-3.0103' rise=1\n.meas ac flp_hz when vdb(vout)='gain_1khz_db-3.0103' fall=1\n.meas ac gain_phase_1khz_deg find vp(vout) at=1k",
+  "pitfalls": [
+   "Single-ended ac drive of one electrode gives the wrong gain (the other electrode path is non-inverting and different); define corners relative to the 1 kHz gain, not to the ideal 40 dB."
+  ],
+  "tb_file": "knowledge/golden90/10_BIO/tb_bio_band.sp"
+ },
+ {
+  "topology": "10_BIO",
+  "family": "OTA",
+  "test_id": "bio_offset_tol",
+  "purpose": "+-300 mV electrode DC offset step with a 10 Hz differential test tone: clipping, recovery time, tone gain after recovery",
+  "setup_rules": [
+   "`.include 'dut.inc'` (10_BIO; includes ../03_TSO/dut.inc and the HVT lib); pin order `elecp elecn vout vdd vss vref ibias`; X line `xb elecp elecn vout vdd vss vref ibias bio`. VDD 1.2 V, VREF 0.4 V, Ibias 20 uA to vss, CL 1 pF.",
+   "tran 0-50 s; step at 25 s; tone gain by sin/cos synchronous detection; judged against a no-offset reference copy. Required options: `.option abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500`. Saturation check: `xdp.xota.m1,xdp.xota.m2,xdp.xota.m3,xdp.xota.m4,xdp.xota.m5,xdp.xota.m6,xdp.xota.m7,xdp.xota.m8,xdn.xota.m1,xdn.xota.m2,xdn.xota.m3,xdn.xota...`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.tran 2m 50\n.meas tran vmin_post_dp_v min v(vodp) from=47 to=50\n.meas tran vmax_post_dp_v max v(vodp) from=47 to=50\n.meas tran vmean_post_dp_v avg v(vodp) from=47 to=50\n.meas tran vmin_step_dp_v min v(vodp) from=25 to=50\n.meas tran vmax_step_dp_v max v(vodp) from=25 to=50\n.meas tran vmin_post_dn_v min v(vodn) from=47 to=50\n.meas tran vmax_post_dn_v max v(vodn) from=47 to=50\n.meas tran vmean_post_dn_v avg v(vodn) from=47 to=50\n.meas tran vmin_step_dn_v min v(vodn) from=25 to=50\n.meas tran vmax_step_dn_v max v(vodn) from=25 to=50",
+  "pitfalls": [
+   "pk-pk is unusable (slow mV wobble of the TOhm nodes); an uninitialised short tran never reaches the true DC state; a 300 mV DIFFERENTIAL offset saturates the output (gain 100) - only recovery is tested."
+  ],
+  "tb_file": "knowledge/golden90/10_BIO/tb_bio_offset_tol.sp"
+ },
+ {
+  "topology": "10_BIO",
+  "family": "OTA",
+  "test_id": "bio_zin",
+  "purpose": "input impedance per electrode at 10 Hz and 1 kHz",
+  "setup_rules": [
+   "`.include 'dut.inc'` (10_BIO; includes ../03_TSO/dut.inc and the HVT lib); pin order `elecp elecn vout vdd vss vref ibias`; X line `xb elecp elecn vout vdd vss vref ibias bio`. VDD 1.2 V, VREF 0.4 V, Ibias 20 uA to vss, CL 1 pF.",
+   "drive one electrode with 1 V ac, hold the other at VREF; Zin = 1/|i(vsrc)|. Required options: `.option abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500`. Saturation check: `xp.xota.m1,xp.xota.m2,xp.xota.m3,xp.xota.m4,xp.xota.m5,xp.xota.m6,xp.xota.m7,xp.xota.m8,xn.xota.m1,xn.xota.m2,xn.xota.m3,xn.xota.m4,xn.xota....`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.ac dec 10 1 100k\n.meas ac zin_elecp_10hz_ohm find par('1/im(vepp)') at=10\n.meas ac zin_elecp_1khz_ohm find par('1/im(vepp)') at=1k\n.meas ac zin_elecn_10hz_ohm find par('1/im(venn)') at=10\n.meas ac zin_elecn_1khz_ohm find par('1/im(venn)') at=1k",
+  "pitfalls": [
+   "The two electrodes are NOT symmetric: elecp ~1/(wC1) (virtual ground), elecn ~ C1 in series with C2||Cin (80x higher at 10 Hz)."
+  ],
+  "tb_file": "knowledge/golden90/10_BIO/tb_bio_zin.sp"
+ },
+ {
+  "topology": "10_BIO",
+  "family": "OTA",
+  "test_id": "cmrr",
+  "purpose": "CMRR at 50 Hz, 60 Hz, 1 kHz: symmetric (mis=0, unrealistic) and 1 % C1 mismatch (realistic) variants",
+  "setup_rules": [
+   "`.include 'dut.inc'` (10_BIO; includes ../03_TSO/dut.inc and the HVT lib); pin order `elecp elecn vout vdd vss vref ibias`; X line `xb elecp elecn vout vdd vss vref ibias bio`. VDD 1.2 V, VREF 0.4 V, Ibias 20 uA to vss, CL 1 pF.",
+   "three copies: differential drive, CM drive (mis=0), CM drive (mis=0.01), each with its own Ibias. Required options: `.option abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500`. Saturation check: `xd.xota.m1,xd.xota.m2,xd.xota.m3,xd.xota.m4,xd.xota.m5,xd.xota.m6,xd.xota.m7,xd.xota.m8,xc0.xota.m1,xc0.xota.m2,xc0.xota.m3,xc0.xota.m4,xc0....`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.ac dec 20 1 100k\n.meas ac ad_50hz_db find vdb(vod) at=50\n.meas ac ad_60hz_db find vdb(vod) at=60\n.meas ac ad_1khz_db find vdb(vod) at=1k\n.meas ac acm_sym_50hz_db find vdb(voc0) at=50\n.meas ac acm_sym_60hz_db find vdb(voc0) at=60\n.meas ac acm_sym_1khz_db find vdb(voc0) at=1k\n.meas ac acm_mis_50hz_db find vdb(voc1) at=50\n.meas ac acm_mis_60hz_db find vdb(voc1) at=60\n.meas ac acm_mis_1khz_db find vdb(voc1) at=1k\n.meas ac cmrr_sym_50hz_db param='ad_50hz_db-acm_sym_50hz_db'",
+  "pitfalls": [
+   "Reporting only the symmetric number (93 dB) hides that capacitor mismatch limits CMRR to ~77 dB; the CM Cin must exclude the bootstrapped Cgs."
+  ],
+  "tb_file": "knowledge/golden90/10_BIO/tb_cmrr.sp"
+ },
+ {
+  "topology": "10_BIO",
+  "family": "OTA",
+  "test_id": "gate_leak",
+  "purpose": "finding F9: DC gate leakage of the frozen TSO input m2 vs VCM (2.2 pA at 0.4 V)",
+  "setup_rules": [
+   "`.include 'dut.inc'` (10_BIO; includes ../03_TSO/dut.inc and the HVT lib); pin order `elecp elecn vout vdd vss vref ibias`; X line `xb elecp elecn vout vdd vss vref ibias bio`. VDD 1.2 V, VREF 0.4 V, Ibias 20 uA to vss, CL 1 pF.",
+   "follower with swept vin, i(vin) read. Required options: `.option abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500`. Saturation check: `xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.dc vin 0.1 0.8 0.05\n.meas dc ileak_040_a find i(vin) at=0.4\n.meas dc ileak_035_a find i(vin) at=0.35\n.meas dc ileak_045_a find i(vin) at=0.45\n.meas dc ileak_010_a find i(vin) at=0.1\n.meas dc ileak_070_a find i(vin) at=0.7\n.meas dc gleak_s param='(ileak_035_a-ileak_045_a)/0.1'",
+  "pitfalls": [
+   "Ignoring leakage: TOhm pseudo-resistors then bias the OTA input at ~0.75 V (outside ICMR)."
+  ],
+  "tb_file": "knowledge/golden90/10_BIO/tb_gate_leak.sp"
+ },
+ {
+  "topology": "10_BIO",
+  "family": "OTA",
+  "test_id": "noise",
+  "purpose": "differential input-referred noise: spot 10 Hz-10 kHz, 1 Hz-10 kHz integral, NEF",
+  "setup_rules": [
+   "`.include 'dut.inc'` (10_BIO; includes ../03_TSO/dut.inc and the HVT lib); pin order `elecp elecn vout vdd vss vref ibias`; X line `xb elecp elecn vout vdd vss vref ibias bio`. VDD 1.2 V, VREF 0.4 V, Ibias 20 uA to vss, CL 1 pF.",
+   "vid source with two E sources (+-0.5) so inoise is per volt of Vid; NEF from the supply current. Required options: `.option abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500`. Saturation check: `xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.dc vref 0.4 0.4 0.1\n.ac dec 20 1 1meg\n.noise v(vout) vid 10\n.meas dc itot_a find par('-i(vdd)') at=0.4\n.meas ac vn_in_10hz_v_rthz find par('inoise') at=10\n.meas ac vn_in_100hz_v_rthz find par('inoise') at=100\n.meas ac vn_in_1khz_v_rthz find par('inoise') at=1k\n.meas ac vn_in_10khz_v_rthz find par('inoise') at=10k\n.meas ac vint2_v2 integ par('inoise*inoise') from=1 to=10k\n.meas ac vn_in_int_vrms param='sqrt(vint2_v2)'\n.meas ac nef param='vn_in_int_vrms*sqrt(2*itot_a/(3.14159265*ut*4*kt*bw))'",
+  "pitfalls": [
+   "HSPICE has no .meas noise (use .meas ac par(inoise)); NEF uses total supply current incl. Ibias and the band 1 Hz-10 kHz."
+  ],
+  "tb_file": "knowledge/golden90/10_BIO/tb_noise.sp"
+ },
+ {
+  "topology": "10_BIO",
+  "family": "OTA",
+  "test_id": "op",
+  "purpose": "DC operating point, both electrodes and VREF at 0.4 V; all 8 OTA devices saturated, input nodes at VREF",
+  "setup_rules": [
+   "`.include 'dut.inc'` (10_BIO; includes ../03_TSO/dut.inc and the HVT lib); pin order `elecp elecn vout vdd vss vref ibias`; X line `xb elecp elecn vout vdd vss vref ibias bio`. VDD 1.2 V, VREF 0.4 V, Ibias 20 uA to vss, CL 1 pF.",
+   "electrodes tied to DC 0.4 V; ibias 20 uA sink. Required options: `.option abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500`. Saturation check: `xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.dc vref 0.4 0.4 0.1\n.meas dc vout_v find v(vout) at=0.4\n.meas dc vninn_v find v(xb.ninn) at=0.4\n.meas dc vninp_v find v(xb.ninp) at=0.4\n.meas dc itot_a find par('-i(vdd)') at=0.4",
+  "pitfalls": [
+   "Using tight convergence options is mandatory: with default abstol/reltol HSPICE returns a wrong DC state for the TOhm input nodes (0.42 V instead of the true state)."
+  ],
+  "tb_file": "knowledge/golden90/10_BIO/tb_op.sp"
+ },
+ {
+  "topology": "10_BIO",
+  "family": "OTA",
+  "test_id": "power_area",
+  "purpose": "quiescent supply current / power; gate area of active devices",
+  "setup_rules": [
+   "`.include 'dut.inc'` (10_BIO; includes ../03_TSO/dut.inc and the HVT lib); pin order `elecp elecn vout vdd vss vref ibias`; X line `xb elecp elecn vout vdd vss vref ibias bio`. VDD 1.2 V, VREF 0.4 V, Ibias 20 uA to vss, CL 1 pF.",
+   "Itot includes Ibias. Required options: `.option abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500`. Saturation check: `xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.dc vref 0.4 0.4 0.1\n.meas dc itot_a find par('-i(vdd)') at=0.4\n.meas dc ptot_w find par('-i(vdd)*1.2') at=0.4\n.meas dc area_um2 param='gate_area_um2'",
+  "pitfalls": [
+   "Forgetting that C1/C2 area (40 pF) dominates the die in a real layout; area here counts only gate area."
+  ],
+  "tb_file": "knowledge/golden90/10_BIO/tb_power_area.sp"
+ },
+ {
+  "topology": "10_BIO",
+  "family": "OTA",
+  "test_id": "psrr",
+  "purpose": "PSRR+ and PSRR- at 100 Hz, 1 kHz, 10 kHz",
+  "setup_rules": [
+   "`.include 'dut.inc'` (10_BIO; includes ../03_TSO/dut.inc and the HVT lib); pin order `elecp elecn vout vdd vss vref ibias`; X line `xb elecp elecn vout vdd vss vref ibias bio`. VDD 1.2 V, VREF 0.4 V, Ibias 20 uA to vss, CL 1 pF.",
+   "ripple 1 V ac on VDD (or VSS) of a separate copy, inputs held at VREF; PSRR = Ad(dB) - Asupply(dB). Required options: `.option abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500`. Saturation check: `xd.xota.m1,xd.xota.m2,xd.xota.m3,xd.xota.m4,xd.xota.m5,xd.xota.m6,xd.xota.m7,xd.xota.m8,xp.xota.m1,xp.xota.m2,xp.xota.m3,xp.xota.m4,xp.xota....`."
+  ],
+  "analysis_pattern": ".temp 25\n.op\n.ac dec 20 1 100k\n.meas ac ad_100hz_db find vdb(vod) at=100\n.meas ac avdd_100hz_db find vdb(vop) at=100\n.meas ac avss_100hz_db find vdb(von) at=100\n.meas ac psrr_p_100hz_db param='ad_100hz_db-avdd_100hz_db'\n.meas ac psrr_n_100hz_db param='ad_100hz_db-avss_100hz_db'\n.meas ac ad_1khz_db find vdb(vod) at=1k\n.meas ac avdd_1khz_db find vdb(vop) at=1k\n.meas ac avss_1khz_db find vdb(von) at=1k\n.meas ac psrr_p_1khz_db param='ad_1khz_db-avdd_1khz_db'\n.meas ac psrr_n_1khz_db param='ad_1khz_db-avss_1khz_db'",
+  "pitfalls": [
+   "Letting VREF or Ibias ripple with the supply (they are ideal references here)."
+  ],
+  "tb_file": "knowledge/golden90/10_BIO/tb_psrr.sp"
+ }
+]

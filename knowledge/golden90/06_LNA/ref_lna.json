@@ -1,0 +1,511 @@
+{
+ "spec": {
+  "port_roles": {
+   "vdd": "supply_pos (1.2 V)",
+   "vss": "supply_neg (0 V)",
+   "rfin": "RF input (DC-blocked inside, 50 ohm source)",
+   "rfout": "RF output (DC-blocked inside, 50 ohm load)"
+  },
+  "pin_order": [
+   "vdd",
+   "vss",
+   "rfin",
+   "rfout"
+  ],
+  "circuit_summary": "lna_cs_casc: inductively-degenerated common-source cascode LNA for 2.4 GHz. Input: DC-block Cin 10 pF, gate inductor Lg 11.5 nH (series R for Q=10), M1 n12 W=240 um/L=0.1 um, source inductor Ls 0.2 nH; cascode M2 (gate to VDD); bias Iref 330 uA ideal -> diode M3 (1/20 of M1) -> Rb 10 kohm to the gate of M1; load: Ld 3 nH (Q=10) to VDD in parallel with Cd 0.9 pF and an AC-coupled 100 ohm damping resistor; output DC block 10 pF.",
+  "assumptions": [
+   "VDD=1.2 V, T=25 C, TT_12, 50 ohm ports",
+   "ideal inductors with series R = w*L/Q at 2.4 GHz (Q=10); ideal caps and resistors",
+   "X line pin order: xlna vdd vss rfin rfout lna_cs_casc",
+   "HSPICE .lin with port elements P1/P2 (z0=50, dc=0), .ac dec 400 100meg 10g",
+   "stability: mu from S-parameters computed in .meas expressions; HSPICE built-in MU_STABILITY_FACTOR is NOT used (does not match the standard definition)",
+   "P1dB by .tran single tone requires .option accurate=1 reltol=1e-5 (else small-signal gain is 0.6 dB low)"
+  ],
+  "open_questions": [
+   "IIP3/two-tone not done",
+   "NF theory (Friis, van der Ziel) is not in the supplied books: NF golden is simulation-only",
+   "the 100 ohm damping resistor sets S22 < -10 dB at the cost of ~3 dB gain: is a high-Q load preferred?"
+  ]
+ },
+ "scenario": {
+  "tests": [
+   {
+    "id": "op",
+    "analysis_id": "op",
+    "purpose": "DC operating point; M1,M2,M3 saturated",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "rfin": "port 1 / 50 ohm source",
+     "rfout": "port 2 / 50 ohm load"
+    },
+    "sweep": {},
+    "metrics": [
+     "vg1_v",
+     "vd1_v",
+     "vout_dc_v"
+    ]
+   },
+   {
+    "id": "rf_sparam",
+    "analysis_id": "rf_sparam",
+    "purpose": "S11, S21, S12, S22, NF, NFmin at 2.4 GHz; S21 -3 dB band; K, mu, delta over 0.1-10 GHz",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "rfin": "port 1 / 50 ohm source",
+     "rfout": "port 2 / 50 ohm load"
+    },
+    "sweep": {},
+    "metrics": [
+     "s11_db",
+     "s21_db",
+     "s12_db",
+     "s22_db",
+     "nf_db",
+     "nfmin_db",
+     "mu_min",
+     "k_min"
+    ]
+   },
+   {
+    "id": "ft",
+    "analysis_id": "ac_loop",
+    "purpose": "M1 transit frequency at the LNA bias (supports book check)",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "rfin": "port 1 / 50 ohm source",
+     "rfout": "port 2 / 50 ohm load"
+    },
+    "sweep": {},
+    "metrics": [
+     "ft_hz"
+    ]
+   },
+   {
+    "id": "p1db",
+    "analysis_id": "p1db",
+    "purpose": "single-tone 2.4 GHz compression, 12 instances, tran; P1dB by interpolation",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "rfin": "port 1 / 50 ohm source",
+     "rfout": "port 2 / 50 ohm load"
+    },
+    "sweep": {},
+    "metrics": [
+     "a0_v"
+    ]
+   },
+   {
+    "id": "power_area",
+    "analysis_id": "power_area",
+    "purpose": "DC supply current and power; area from netlist",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "rfin": "port 1 / 50 ohm source",
+     "rfout": "port 2 / 50 ohm load"
+    },
+    "sweep": {},
+    "metrics": [
+     "idd_a",
+     "power_w"
+    ]
+   }
+  ],
+  "order": [
+   "op",
+   "rf_sparam",
+   "ft",
+   "p1db",
+   "power_area"
+  ]
+ },
+ "stimulus": {
+  "testbenches": [
+   {
+    "test_id": "op",
+    "file": "tb_op.sp",
+    "netlist_text": "* 06_LNA op: DC operating point (RF ports at 0 V DC through the DC-block caps), M1/M2/M3 saturated\n* EXPECT_SAT: xlna.m1,xlna.m2,xlna.m3\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nrs rfin 0 50\nrl rfout 0 50\nxlna vdd 0 rfin rfout lna_cs_casc\n.op\n.dc vdd 1.2 1.2 0.1\n.meas dc vg1_v find v(xlna.g1) at=1.2\n.meas dc vd1_v find v(xlna.d1) at=1.2\n.meas dc vout_dc_v find v(xlna.vo) at=1.2\n.end\n"
+   },
+   {
+    "test_id": "rf_sparam",
+    "file": "tb_rf_sparam.sp",
+    "netlist_text": "* 06_LNA rf_sparam: S-parameters, NF, stability with HSPICE .lin\n* EXPECT_SAT: xlna.m1,xlna.m2,xlna.m3\n* 2-port S-parameters with HSPICE .lin (port elements P1/P2, z0=50, dc=0); NF/NFmin from noisecalc=1.\n* Stability: K from HSPICE k_stability_factor (verified vs hand calc). mu / mu' / |Delta| computed from S(r),S(i) in .meas expressions,\n* because the built-in mu_stability_factor does NOT match the standard Edwards-Sinsky mu (reported as mu_hspice_min, not used).\n* Re/Im{Zin} = 50*(1-|S11|^2)/|1-S11|^2 and 100*Im(S11)/|1-S11|^2.\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\np1 rfin 0 port=1 z0=50 dc=0\np2 rfout 0 port=2 z0=50 dc=0\nxlna vdd 0 rfin rfout lna_cs_casc\n.op\n.ac dec 400 100meg 10g\n.lin noisecalc=1 sparcalc=1\n.meas ac s11_db find s11(db) at=2.4g\n.meas ac s21_db find s21(db) at=2.4g\n.meas ac s12_db find s12(db) at=2.4g\n.meas ac s22_db find s22(db) at=2.4g\n.meas ac nf_db find nf at=2.4g\n.meas ac nfmin_db find nfmin at=2.4g\n.meas ac s21_pk_db max s21(db)\n.meas ac f_s21_pk_hz when s21(db)=s21_pk_db\n.meas ac s11_min_db min s11(db)\n.meas ac f_s11_min_hz when s11(db)=s11_min_db\n.meas ac mu_min min par('(1-(s11(r)**2+s11(i)**2))/(sqrt((s22(r)-((s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s11(r)+(s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s11(i)))**2+(s22(i)-((s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s11(r)-(s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s11(i)))**2)+s12(m)*s21(m))') from=100meg to=10g\n.meas ac mup_min min par('(1-(s22(r)**2+s22(i)**2))/(sqrt((s11(r)-((s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s22(r)+(s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s22(i)))**2+(s11(i)-((s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s22(r)-(s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s22(i)))**2)+s12(m)*s21(m))') from=100meg to=10g\n.meas ac delta_max max par('sqrt((s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))**2+(s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))**2)') from=100meg to=10g\n.meas ac mu_hspice_min min mu_stability_factor from=100meg to=10g\n.meas ac rezin_ohm find par('50*(1-(s11(r)**2+s11(i)**2))/((1-s11(r))**2+s11(i)**2)') at=2.4g\n.meas ac imzin_ohm find par('50*2*s11(i)/((1-s11(r))**2+s11(i)**2)') at=2.4g\n.meas ac rezin_res_ohm find par('50*(1-(s11(r)**2+s11(i)**2))/((1-s11(r))**2+s11(i)**2)') at=f_s11_min_hz\n.meas ac f_3db_lo_hz when s21(db)='s21_pk_db-3' rise=1\n.meas ac f_3db_hi_hz when s21(db)='s21_pk_db-3' fall=1\n.meas ac bw_3db_hz param='f_3db_hi_hz-f_3db_lo_hz'\n.meas ac f_zout_res_hz when par('100*s22(i)/((1-s22(r))**2+s22(i)**2)')=0 fall=1\n.meas ac k_min min k_stability_factor from=100meg to=10g\n.end\n"
+   },
+   {
+    "test_id": "ft",
+    "file": "tb_ft.sp",
+    "netlist_text": "* 06_LNA ft: M1 transit frequency (Razavi Fig 11.27 setup: gate driven by ac current, drain at ac ground), biased as in the LNA (Vgs, Vds from tb_op)\n* EXPECT_SAT: m1\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\nvg g0 0 dc 0.393\nlg g0 g 1g\nib 0 g dc 0 ac 1u\nvd d 0 0.66 ac 0\nm1 d g 0 0 n12 w=240u l=0.1u nf=120\n.op\n.ac dec 40 1g 300g\n.meas ac ft_hz when im(vd)=1u\n.meas ac h21_lf find im(vd) at=1g\n.end\n"
+   },
+   {
+    "test_id": "p1db",
+    "file": "tb_p1db.sp",
+    "netlist_text": "* 06_LNA p1db: single-tone 2.4 GHz compression, 12 parallel LNA instances at different available input powers (.tran)\n* EXPECT_SAT: none\n* Pavs = Vs_pk^2/(8*50) -> Vs_pk = sqrt(8*50*Pavs). Output fundamental amplitude from .meas integrals (Is, Ic) of v(rfout)*sin/cos over\n* (accurate=1 reltol=1e-5 is REQUIRED: default tolerances under-estimate the small-signal gain by 0.6 dB vs .lin S21)\n* 24 whole cycles (20-30 ns, after start-up): A = (2/T)*sqrt(Is^2+Ic^2).  Transducer gain G = 20log10(2A/Vs_pk) (same definition as S21).\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\n* ---- instance 0: Pavs = -40 dBm, Vs_pk = 0.00632456 V\nvs0 src0 0 dc 0 sin(0 0.00632456 2.4g)\nrs0 src0 in0 50\nrl0 out0 0 50\nx0 vdd 0 in0 out0 lna_cs_casc\n* ---- instance 1: Pavs = -30 dBm, Vs_pk = 0.02 V\nvs1 src1 0 dc 0 sin(0 0.02 2.4g)\nrs1 src1 in1 50\nrl1 out1 0 50\nx1 vdd 0 in1 out1 lna_cs_casc\n* ---- instance 2: Pavs = -24 dBm, Vs_pk = 0.0399052 V\nvs2 src2 0 dc 0 sin(0 0.0399052 2.4g)\nrs2 src2 in2 50\nrl2 out2 0 50\nx2 vdd 0 in2 out2 lna_cs_casc\n* ---- instance 3: Pavs = -20 dBm, Vs_pk = 0.0632456 V\nvs3 src3 0 dc 0 sin(0 0.0632456 2.4g)\nrs3 src3 in3 50\nrl3 out3 0 50\nx3 vdd 0 in3 out3 lna_cs_casc\n* ---- instance 4: Pavs = -18 dBm, Vs_pk = 0.0796214 V\nvs4 src4 0 dc 0 sin(0 0.0796214 2.4g)\nrs4 src4 in4 50\nrl4 out4 0 50\nx4 vdd 0 in4 out4 lna_cs_casc\n* ---- instance 5: Pavs = -16 dBm, Vs_pk = 0.100237 V\nvs5 src5 0 dc 0 sin(0 0.100237 2.4g)\nrs5 src5 in5 50\nrl5 out5 0 50\nx5 vdd 0 in5 out5 lna_cs_casc\n* ---- instance 6: Pavs = -15 dBm, Vs_pk = 0.112468 V\nvs6 src6 0 dc 0 sin(0 0.112468 2.4g)\nrs6 src6 in6 50\nrl6 out6 0 50\nx6 vdd 0 in6 out6 lna_cs_casc\n* ---- instance 7: Pavs = -14 dBm, Vs_pk = 0.126191 V\nvs7 src7 0 dc 0 sin(0 0.126191 2.4g)\nrs7 src7 in7 50\nrl7 out7 0 50\nx7 vdd 0 in7 out7 lna_cs_casc\n* ---- instance 8: Pavs = -13 dBm, Vs_pk = 0.141589 V\nvs8 src8 0 dc 0 sin(0 0.141589 2.4g)\nrs8 src8 in8 50\nrl8 out8 0 50\nx8 vdd 0 in8 out8 lna_cs_casc\n* ---- instance 9: Pavs = -12 dBm, Vs_pk = 0.158866 V\nvs9 src9 0 dc 0 sin(0 0.158866 2.4g)\nrs9 src9 in9 50\nrl9 out9 0 50\nx9 vdd 0 in9 out9 lna_cs_casc\n* ---- instance 10: Pavs = -11 dBm, Vs_pk = 0.17825 V\nvs10 src10 0 dc 0 sin(0 0.17825 2.4g)\nrs10 src10 in10 50\nrl10 out10 0 50\nx10 vdd 0 in10 out10 lna_cs_casc\n* ---- instance 11: Pavs = -10 dBm, Vs_pk = 0.2 V\nvs11 src11 0 dc 0 sin(0 0.2 2.4g)\nrs11 src11 in11 50\nrl11 out11 0 50\nx11 vdd 0 in11 out11 lna_cs_casc\n.option accurate=1 reltol=1e-5\n.tran 1p 30n\n.meas tran is0_v integ par('v(out0)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic0_v integ par('v(out0)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a0_v param='2/10n*sqrt(is0_v*is0_v+ic0_v*ic0_v)'\n.meas tran is1_v integ par('v(out1)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic1_v integ par('v(out1)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a1_v param='2/10n*sqrt(is1_v*is1_v+ic1_v*ic1_v)'\n.meas tran is2_v integ par('v(out2)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic2_v integ par('v(out2)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a2_v param='2/10n*sqrt(is2_v*is2_v+ic2_v*ic2_v)'\n.meas tran is3_v integ par('v(out3)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic3_v integ par('v(out3)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a3_v param='2/10n*sqrt(is3_v*is3_v+ic3_v*ic3_v)'\n.meas tran is4_v integ par('v(out4)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic4_v integ par('v(out4)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a4_v param='2/10n*sqrt(is4_v*is4_v+ic4_v*ic4_v)'\n.meas tran is5_v integ par('v(out5)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic5_v integ par('v(out5)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a5_v param='2/10n*sqrt(is5_v*is5_v+ic5_v*ic5_v)'\n.meas tran is6_v integ par('v(out6)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic6_v integ par('v(out6)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a6_v param='2/10n*sqrt(is6_v*is6_v+ic6_v*ic6_v)'\n.meas tran is7_v integ par('v(out7)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic7_v integ par('v(out7)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a7_v param='2/10n*sqrt(is7_v*is7_v+ic7_v*ic7_v)'\n.meas tran is8_v integ par('v(out8)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic8_v integ par('v(out8)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a8_v param='2/10n*sqrt(is8_v*is8_v+ic8_v*ic8_v)'\n.meas tran is9_v integ par('v(out9)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic9_v integ par('v(out9)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a9_v param='2/10n*sqrt(is9_v*is9_v+ic9_v*ic9_v)'\n.meas tran is10_v integ par('v(out10)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic10_v integ par('v(out10)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a10_v param='2/10n*sqrt(is10_v*is10_v+ic10_v*ic10_v)'\n.meas tran is11_v integ par('v(out11)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic11_v integ par('v(out11)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a11_v param='2/10n*sqrt(is11_v*is11_v+ic11_v*ic11_v)'\n.end\n"
+   },
+   {
+    "test_id": "power_area",
+    "file": "tb_power_area.sp",
+    "netlist_text": "* 06_LNA power_area: supply current and power at VDD = 1.2 V, area from dut.inc (book_check.py / make_outputs.py)\n* EXPECT_SAT: xlna.m1,xlna.m2,xlna.m3\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nrs rfin 0 50\nrl rfout 0 50\nxlna vdd 0 rfin rfout lna_cs_casc\n.op\n.dc vdd 1.2 1.2 0.1\n.meas dc idd_a param='-i_vdd'\n.meas dc i_vdd find i(vdd) at=1.2\n.meas dc power_w param='1.2*idd_a'\n.end\n"
+   }
+  ]
+ },
+ "measure": {
+  "measurements": [
+   {
+    "test_id": "op",
+    "name": "vg1_v",
+    "statement": ".meas dc vg1_v find v(xlna.g1) at=1.2",
+    "expect": {
+     "min": 0.391691973024,
+     "max": 0.399604942176,
+     "unit": "V"
+    },
+    "golden": 0.3956484576
+   },
+   {
+    "test_id": "op",
+    "name": "vd1_v",
+    "statement": ".meas dc vd1_v find v(xlna.d1) at=1.2",
+    "expect": {
+     "min": 0.655588956429,
+     "max": 0.668833177771,
+     "unit": "V"
+    },
+    "golden": 0.6622110671000001
+   },
+   {
+    "test_id": "op",
+    "name": "vout_dc_v",
+    "statement": ".meas dc vout_dc_v find v(xlna.vo) at=1.2",
+    "expect": {
+     "min": 1.151884404,
+     "max": 1.175154796,
+     "unit": "V"
+    },
+    "golden": 1.1635196
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "s11_db",
+    "statement": ".meas ac s11_db find s11(db) at=2.4g",
+    "expect": {
+     "min": -19.1343049,
+     "max": -18.1343049,
+     "unit": "dB"
+    },
+    "golden": -18.6343049
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "s21_db",
+    "statement": ".meas ac s21_db find s21(db) at=2.4g",
+    "expect": {
+     "min": 19.3121506,
+     "max": 20.3121506,
+     "unit": "dB"
+    },
+    "golden": 19.8121506
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "s12_db",
+    "statement": ".meas ac s12_db find s12(db) at=2.4g",
+    "expect": {
+     "min": -44.1814543,
+     "max": -43.1814543,
+     "unit": "dB"
+    },
+    "golden": -43.6814543
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "s22_db",
+    "statement": ".meas ac s22_db find s22(db) at=2.4g",
+    "expect": {
+     "min": -14.8924376,
+     "max": -13.8924376,
+     "unit": "dB"
+    },
+    "golden": -14.3924376
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "nf_db",
+    "statement": ".meas ac nf_db find nf at=2.4g",
+    "expect": {
+     "min": 1.0826065,
+     "max": 2.0826065,
+     "unit": "dB"
+    },
+    "golden": 1.5826065
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "nfmin_db",
+    "statement": ".meas ac nfmin_db find nfmin at=2.4g",
+    "expect": {
+     "min": 0.0163913823,
+     "max": 1.0163913823,
+     "unit": "dB"
+    },
+    "golden": 0.5163913823
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "s21_pk_db",
+    "statement": ".meas ac s21_pk_db max s21(db)",
+    "expect": {
+     "min": 19.5379814,
+     "max": 20.5379814,
+     "unit": "dB"
+    },
+    "golden": 20.0379814
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "f_s21_pk_hz",
+    "statement": ".meas ac f_s21_pk_hz when s21(db)=s21_pk_db",
+    "expect": {
+     "min": 2114577450.0,
+     "max": 2337164550.0,
+     "unit": "Hz"
+    },
+    "golden": 2225871000.0
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "s11_min_db",
+    "statement": ".meas ac s11_min_db min s11(db)",
+    "expect": {
+     "min": -19.5099945,
+     "max": -18.5099945,
+     "unit": "dB"
+    },
+    "golden": -19.0099945
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "f_s11_min_hz",
+    "statement": ".meas ac f_s11_min_hz when s11(db)=s11_min_db",
+    "expect": {
+     "min": 2305279595.0,
+     "max": 2547940605.0,
+     "unit": "Hz"
+    },
+    "golden": 2426610100.0
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "mu_min",
+    "statement": ".meas ac mu_min min par('(1-(s11(r)**2+s11(i)**2))/(sqrt((s22(r)-((s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s11(r)+(s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s11(i)))**2+(s22(i)-((s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s11(r)-(s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s11(i)))**2)+s12(m)*s21(m))') from=100meg to=10g",
+    "expect": {
+     "min": 0.96585322,
+     "max": 1.06752198,
+     "unit": ""
+    },
+    "golden": 1.0166876
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "mup_min",
+    "statement": ".meas ac mup_min min par('(1-(s22(r)**2+s22(i)**2))/(sqrt((s11(r)-((s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s22(r)+(s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s22(i)))**2+(s11(i)-((s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s22(r)-(s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s22(i)))**2)+s12(m)*s21(m))') from=100meg to=10g",
+    "expect": {
+     "min": 0.958956315,
+     "max": 1.059899085,
+     "unit": ""
+    },
+    "golden": 1.0094277
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "delta_max",
+    "statement": ".meas ac delta_max max par('sqrt((s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))**2+(s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))**2)') from=100meg to=10g",
+    "expect": {
+     "min": 0.92561223935,
+     "max": 1.02304510665,
+     "unit": ""
+    },
+    "golden": 0.974328673
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "mu_hspice_min",
+    "statement": ".meas ac mu_hspice_min min mu_stability_factor from=100meg to=10g",
+    "expect": {
+     "min": 0.0085701571,
+     "max": 0.0094722789,
+     "unit": ""
+    },
+    "golden": 0.009021218
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "rezin_ohm",
+    "statement": ".meas ac rezin_ohm find par('50*(1-(s11(r)**2+s11(i)**2))/((1-s11(r))**2+s11(i)**2)') at=2.4g",
+    "expect": {
+     "min": 59.48405487,
+     "max": 65.74553433,
+     "unit": "ohm"
+    },
+    "golden": 62.6147946
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "imzin_ohm",
+    "statement": ".meas ac imzin_ohm find par('50*2*s11(i)/((1-s11(r))**2+s11(i)**2)') at=2.4g",
+    "expect": {
+     "min": -3.996475245,
+     "max": -3.615858555,
+     "unit": "ohm"
+    },
+    "golden": -3.8061669
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "rezin_res_ohm",
+    "statement": ".meas ac rezin_res_ohm find par('50*(1-(s11(r)**2+s11(i)**2))/((1-s11(r))**2+s11(i)**2)') at=f_s11_min_hz",
+    "expect": {
+     "min": 59.49068207,
+     "max": 65.75285913,
+     "unit": "ohm"
+    },
+    "golden": 62.6217706
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "f_3db_lo_hz",
+    "statement": ".meas ac f_3db_lo_hz when s21(db)='s21_pk_db-3' rise=1",
+    "expect": {
+     "min": 1455787125.0,
+     "max": 1609027875.0,
+     "unit": "Hz"
+    },
+    "golden": 1532407500.0
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "f_3db_hi_hz",
+    "statement": ".meas ac f_3db_hi_hz when s21(db)='s21_pk_db-3' fall=1",
+    "expect": {
+     "min": 2767624740.0,
+     "max": 3058953660.0,
+     "unit": "Hz"
+    },
+    "golden": 2913289200.0
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "bw_3db_hz",
+    "statement": ".meas ac bw_3db_hz param='f_3db_hi_hz-f_3db_lo_hz'",
+    "expect": {
+     "min": 1311837615.0,
+     "max": 1449925785.0,
+     "unit": "Hz"
+    },
+    "golden": 1380881700.0
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "f_zout_res_hz",
+    "statement": ".meas ac f_zout_res_hz when par('100*s22(i)/((1-s22(r))**2+s22(i)**2)')=0 fall=1",
+    "expect": {
+     "min": 2368250060.0,
+     "max": 2617539540.0,
+     "unit": "Hz"
+    },
+    "golden": 2492894800.0
+   },
+   {
+    "test_id": "rf_sparam",
+    "name": "k_min",
+    "statement": ".meas ac k_min min k_stability_factor from=100meg to=10g",
+    "expect": {
+     "min": 6.166098405,
+     "max": 6.815161395,
+     "unit": ""
+    },
+    "golden": 6.4906299
+   },
+   {
+    "test_id": "ft",
+    "name": "ft_hz",
+    "statement": ".meas ac ft_hz when im(vd)=1u",
+    "expect": {
+     "min": 60156654680.0,
+     "max": 66488934120.0,
+     "unit": "Hz"
+    },
+    "golden": 63322794400.0
+   },
+   {
+    "test_id": "ft",
+    "name": "h21_lf",
+    "statement": ".meas ac h21_lf find im(vd) at=1g",
+    "expect": {
+     "min": 5.5692041e-05,
+     "max": 6.1554362e-05,
+     "unit": ""
+    },
+    "golden": 5.86232015e-05
+   },
+   {
+    "test_id": "power_area",
+    "name": "idd_a",
+    "statement": ".meas dc idd_a param='-i_vdd'",
+    "expect": {
+     "min": 0.00826803901,
+     "max": 0.00860550999,
+     "unit": "A"
+    },
+    "golden": 0.0084367745
+   },
+   {
+    "test_id": "power_area",
+    "name": "i_vdd",
+    "statement": ".meas dc i_vdd find i(vdd) at=1.2",
+    "expect": {
+     "min": -0.008858613225,
+     "max": -0.008014935775,
+     "unit": ""
+    },
+    "golden": -0.0084367745
+   },
+   {
+    "test_id": "power_area",
+    "name": "power_w",
+    "statement": ".meas dc power_w param='1.2*idd_a'",
+    "expect": {
+     "min": 0.00992164691,
+     "max": 0.01032661209,
+     "unit": "W"
+    },
+    "golden": 0.0101241295
+   }
+  ]
+ },
+ "golden_meta": {
+  "topology": "06_LNA inductively-degenerated cascode CS LNA, 2.4 GHz",
+  "tech": "SAED90 TT_12",
+  "simulator": "HSPICE X-2025.06-SP2",
+  "vdd": 1.2,
+  "temp": 25,
+  "bias": {
+   "iref_a": 0.00033,
+   "mirror_ratio": 20,
+   "rb_ohm": 10000.0
+  },
+  "ideal_elements": [
+   "Iref 330 uA ideal current source (inside subckt)",
+   "Lg, Ls, Ld ideal inductors with series R (Q=10 @ 2.4 GHz)",
+   "Cin, Cout (10 pF), Cd 0.9 pF, Cdmp 10 pF ideal caps",
+   "Rb 10 kohm, Rd 100 ohm (AC-coupled) ideal resistors",
+   "Rlg 17.3 / Rls 0.3 / Rld 4.5 ohm inductor series resistances"
+  ],
+  "book_coverage": "partial",
+  "book_coverage_note": "only MOS small-signal (Razavi 11.2.2 model, fT Eq 11.49, Miller 11.1.5) and Sedra 8.2.2 mirror are checked; no LNA/NF/stability-factor theory in the three books (F8)",
+  "status": "golden_candidate"
+ }
+}

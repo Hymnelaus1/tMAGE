@@ -1,0 +1,1257 @@
+{
+ "spec": {
+  "port_roles": {
+   "vbias": "bias_input (tail gate, 0.5 V)",
+   "vdd": "supply_pos",
+   "vinn": "input_neg (inverting, m6 gate)",
+   "vinp": "input_pos (non-inverting, m0 gate)",
+   "vout": "output (single-ended, drain of m6/m4)",
+   "vss": "supply_neg"
+  },
+  "pin_order": [
+   "vbias",
+   "vdd",
+   "vinn",
+   "vinp",
+   "vout",
+   "vss"
+  ],
+  "circuit_summary": "diffamp_basic: 5T NMOS-input differential pair (m0,m6) with PMOS current-mirror (active) load (m5 diode, m4) and NMOS tail m2 biased by an external VBIAS pin. NOT diode-loaded and NOT PMOS-input (catalog F4).",
+  "assumptions": [
+   "VDD=1.2 V, VSS=0, VBIAS=0.5 V (ideal bias source = bias spec), CL=1 pF ideal",
+   "golden VCM = 0.90 V = midpoint of the saturation ICMR 0.65..1.15 V (user VCM 0.6 V puts tail m2 in triode: F1)",
+   "X line pin order MUST follow pin_order: xi0 vbias vdd vinn vinp vout vss diffamp_basic",
+   "balanced differential drive +-0.5 V AC gives Vid=1 V so vdb(vout)=Ad",
+   "temperature 25 C, TT_12 corner, no mismatch"
+  ],
+  "open_questions": [
+   "positive-supply PSRR is 0 dB gain (Avdd~1) so PSRR+ ~ Ad: intended?",
+   "noise book coverage: none of the three books derives MOS thermal/flicker noise"
+  ]
+ },
+ "scenario": {
+  "tests": [
+   {
+    "id": "op",
+    "analysis_id": "op",
+    "purpose": "operating point at golden VCM = 0.90 V; all five devices saturated",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "vout",
+     "itail"
+    ]
+   },
+   {
+    "id": "icmr",
+    "analysis_id": "dc_transfer",
+    "purpose": "Ad versus VCM (10 mV steps); saturation-region ICMR from per-VCM .op sweep",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "ad_vs_vcm"
+    ]
+   },
+   {
+    "id": "dc_transfer",
+    "analysis_id": "dc_transfer",
+    "purpose": "open-loop Vout versus Vid: output swing and input-referred systematic offset",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "vout_max",
+     "vout_min",
+     "swing"
+    ]
+   },
+   {
+    "id": "ac_loop",
+    "analysis_id": "ac_loop",
+    "purpose": "differential gain, 3 dB bandwidth, unity-gain frequency, phase margin (balanced +-0.5 V AC)",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "ad",
+     "bw3db",
+     "ugf",
+     "pm"
+    ]
+   },
+   {
+    "id": "stb",
+    "analysis_id": "stb",
+    "purpose": ".lstb unity-gain follower stability (primary PM)",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "pm",
+     "ugf"
+    ]
+   },
+   {
+    "id": "cmrr",
+    "analysis_id": "cmrr",
+    "purpose": "common-mode gain and CMRR (1 V AC on both inputs, identical reference DUT for Ad)",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "acm",
+     "cmrr"
+    ]
+   },
+   {
+    "id": "psrr",
+    "analysis_id": "psrr",
+    "purpose": "positive-supply gain and PSRR",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "avdd",
+     "psrr"
+    ]
+   },
+   {
+    "id": "tran_slew",
+    "analysis_id": "tran_slew",
+    "purpose": "unity-gain follower step: SR+/- (max dV/dt and 20-80 %), 1 % settling",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "sr_pos",
+     "sr_neg",
+     "settling"
+    ]
+   },
+   {
+    "id": "offset",
+    "analysis_id": "offset",
+    "purpose": "unity-gain follower systematic offset",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "vos"
+    ]
+   },
+   {
+    "id": "noise",
+    "analysis_id": "noise",
+    "purpose": "input-referred noise density and 1 Hz-100 kHz integral",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "vn_in_1khz",
+     "vn_in_100khz",
+     "vn_int"
+    ]
+   },
+   {
+    "id": "power_area",
+    "analysis_id": "power_area",
+    "purpose": "static power (area is netlist-derived: 9.6 um2)",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "p"
+    ]
+   },
+   {
+    "id": "user_bias_op",
+    "analysis_id": "op",
+    "purpose": "finding F1: user VCM=0.6 V puts tail m2 in triode",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "ad"
+    ]
+   },
+   {
+    "id": "user_bias_cmrr",
+    "analysis_id": "cmrr",
+    "purpose": "finding F1: CMRR at user VCM=0.6 V",
+    "connections": {
+     "vbias": "0.5 V",
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vinn/vinp": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "cmrr"
+    ]
+   }
+  ],
+  "order": [
+   "op",
+   "icmr",
+   "dc_transfer",
+   "ac_loop",
+   "stb",
+   "cmrr",
+   "psrr",
+   "tran_slew",
+   "offset",
+   "noise",
+   "power_area",
+   "user_bias_op",
+   "user_bias_cmrr"
+  ]
+ },
+ "stimulus": {
+  "testbenches": [
+   {
+    "test_id": "op",
+    "file": "tb_op.sp",
+    "netlist_text": "* 01_DA op : golden bias point VCM=0.90 V (ICMR midpoint), VBIAS=0.5 V, CL=1p\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvinp vinp cm dc 0\nvinn vinn cm dc 0\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.dc vcm 0.9 0.9 0.1\n.meas dc vout_v find v(vout) at=0.9\n.meas dc net34_v find v(xi0.net34) at=0.9\n.meas dc net37_v find v(xi0.net37) at=0.9\n.meas dc itail_a find par('abs(i(vdd))') at=0.9\n.meas dc p_w find par('abs(v(vdd)*i(vdd))') at=0.9\n.end\n"
+   },
+   {
+    "test_id": "icmr",
+    "file": "tb_icmr.sp",
+    "netlist_text": "* 01_DA icmr : Ad vs VCM (10 mV steps, open loop, VID = 0 DC). Saturation-region ICMR is from sweep_icmr.py (per-VCM .op); here: gain-based ICMR\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\n.param vcmp=0.9\nvcm cm 0 vcmp\nvinp vinp cm dc 0 ac 0.5\nvinn vinn cm dc 0 ac -0.5\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.ac dec 1 10 10 sweep vcmp 0.3 1.2 0.01\n.meas ac ad_db find vdb(vout) at=10\n.end\n"
+   },
+   {
+    "test_id": "dc_transfer",
+    "file": "tb_dc_transfer.sp",
+    "netlist_text": "* 01_DA dc_transfer : open-loop Vout vs Vid (swing, systematic offset, max dc slope) at VCM=0.9\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvid vd 0 dc 0\nep vinp cm vd 0 0.5\nen vinn cm vd 0 -0.5\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.dc vid -0.3 0.3 0.5m\n.meas dc vout_max_v max v(vout)\n.meas dc vout_min_v min v(vout)\n.meas dc vout_at_vid0_v find v(vout) at=0\n.meas dc vid_for_vout_eq_vcm_v when v(vout)=0.9 cross=1\n.meas dc vout_swing_v param='vout_max_v-vout_min_v'\n.end\n"
+   },
+   {
+    "test_id": "ac_loop",
+    "file": "tb_ac_loop.sp",
+    "netlist_text": "* 01_DA ac_loop : balanced differential drive (+0.5/-0.5 V AC => 1 V differential) so vdb(vout)=Ad; beta=1 loop gain = Ad (same CL)\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvinp vinp cm dc 0 ac 0.5\nvinn vinn cm dc 0 ac -0.5\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.ac dec 20 10 10g\n.meas ac ad_db find vdb(vout) at=10\n.meas ac ad_v_v find par('vm(vout)/vm(vinp,vinn)') at=10\n.meas ac bw3db_hz when vdb(vout)='ad_db-3.0103' cross=1\n.meas ac ugf_hz when vdb(vout)=0 cross=1\n.meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 cross=1\n.meas ac pm_deg param='180+phase_ugf_deg'\n.meas ac gbw_hz param='ad_v_v*bw3db_hz'\n.end\n"
+   },
+   {
+    "test_id": "stb",
+    "file": "tb_stb.sp",
+    "netlist_text": "* 01_DA stb : unity-gain follower stability with .lstb (loop broken at vout->vinn by probe source)\n* NOTE: .lstb reports lstb(ph) at the unity-gain freq = phase margin directly (checked against the lis \"phase_margin(deg)\" line)\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm vinp 0 dc 0.9\nvprobe vfb vout dc 0 ac 1\nxi0 vbias vdd vfb vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.ac dec 20 10 10g\n.lstb mode=single vsource=vprobe\n.probe ac lstb(db) lstb(ph)\n.meas ac loopgain_10hz_db find par('lstb(db)') at=10\n.meas ac ugf_hz when par('lstb(db)')=0 cross=1\n.meas ac pm_deg find par('lstb(ph)') when par('lstb(db)')=0 cross=1\n.end\n"
+   },
+   {
+    "test_id": "cmrr",
+    "file": "tb_cmrr.sp",
+    "netlist_text": "* 01_DA cmrr : xi0 = common-mode drive (AC 1 on both inputs in phase), xi1 = differential drive (+-0.5) with identical DUT/load; CMRR = Ad - Acm\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5,xi1.m2,xi1.m0,xi1.m6,xi1.m4,xi1.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 dc 0.9 ac 1\nvinp vinp cm dc 0\nvinn vinn cm dc 0\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\nvcm2 cm2 0 0.9\nvinp2 vinp2 cm2 dc 0 ac 0.5\nvinn2 vinn2 cm2 dc 0 ac -0.5\nxi1 vbias vdd vinn2 vinp2 vout2 vss diffamp_basic\ncl2 vout2 0 1p\n.op\n.ac dec 20 10 1g\n.meas ac ad_db find vdb(vout2) at=10\n.meas ac acm_10hz_db find vdb(vout) at=10\n.meas ac acm_1khz_db find vdb(vout) at=1k\n.meas ac acm_1mhz_db find vdb(vout) at=1meg\n.meas ac ad_1khz_db find vdb(vout2) at=1k\n.meas ac ad_1mhz_db find vdb(vout2) at=1meg\n.meas ac cmrr_10hz_db param='ad_db-acm_10hz_db'\n.meas ac cmrr_1khz_db param='ad_1khz_db-acm_1khz_db'\n.meas ac cmrr_1mhz_db param='ad_1mhz_db-acm_1mhz_db'\n.end\n"
+   },
+   {
+    "test_id": "psrr",
+    "file": "tb_psrr.sp",
+    "netlist_text": "* 01_DA psrr : xi0 supply carries AC 1 (inputs at DC VCM), xi1 on a quiet supply is differentially driven for Ad; PSRR = Ad - Avdd\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5,xi1.m2,xi1.m0,xi1.m6,xi1.m4,xi1.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvinp vinp cm dc 0\nvinn vinn cm dc 0\nvddn vddn 0 dc 1.2 ac 1\nxi0 vbias vddn vinn vinp vout vss diffamp_basic\ncl vout 0 1p\nvcm2 cm2 0 0.9\nvinp2 vinp2 cm2 dc 0 ac 0.5\nvinn2 vinn2 cm2 dc 0 ac -0.5\nxi1 vbias vdd vinn2 vinp2 vout2 vss diffamp_basic\ncl2 vout2 0 1p\n.op\n.ac dec 20 10 1g\n.meas ac ad_db find vdb(vout2) at=10\n.meas ac avdd_10hz_db find vdb(vout) at=10\n.meas ac avdd_1khz_db find vdb(vout) at=1k\n.meas ac avdd_1mhz_db find vdb(vout) at=1meg\n.meas ac ad_1khz_db find vdb(vout2) at=1k\n.meas ac ad_1mhz_db find vdb(vout2) at=1meg\n.meas ac psrr_10hz_db param='ad_db-avdd_10hz_db'\n.meas ac psrr_1khz_db param='ad_1khz_db-avdd_1khz_db'\n.meas ac psrr_1mhz_db param='ad_1mhz_db-avdd_1mhz_db'\n.end\n"
+   },
+   {
+    "test_id": "tran_slew",
+    "file": "tb_tran_slew.sp",
+    "netlist_text": "* 01_DA tran_slew : unity-gain follower (vout -> vinn), 0.7 -> 1.0 -> 0.7 V step (inside ICMR 0.65-1.15 V; Ad stays > 33 dB so follower error is small), CL = 1 pF\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvin vinp 0 pulse 0.7 1.0 20n 100p 100p 150n 400n\nxi0 vbias vdd vout vinp vout vss diffamp_basic\ncl vout 0 1p\n* 1 fF derivative sensor: i(vder) = 1f * dVout/dt  (0.1 % of CL, negligible)\ncder vout dsn 1e-15\nvder dsn 0 0\n.op\n.tran 5p 350n\n* primary (Sedra 2.8.3 / Razavi): max |dVout/dt| during slewing\n.meas tran sr_pos_vus param='sr_pos_raw*1e-6'\n.meas tran sr_pos_raw max par('i(vder)/1e-15') from=20n to=100n\n.meas tran sr_neg_raw min par('i(vder)/1e-15') from=170n to=250n\n.meas tran sr_neg_vus param='abs(sr_neg_raw)*1e-6'\n* tMAGE convention (F6): 20-80 % of the step\n.meas tran t_r2080_s trig v(vout) val=0.76 rise=1 targ v(vout) val=0.94 rise=1\n.meas tran sr_pos_2080_vus param='0.18/t_r2080_s*1e-6'\n.meas tran t_f2080_s trig v(vout) val=0.94 fall=1 targ v(vout) val=0.76 fall=1\n.meas tran sr_neg_2080_vus param='0.18/t_f2080_s*1e-6'\n* 1 % (of the 0.3 V step = 3 mV) settling\n.meas tran vfin_rise_v find v(vout) at=160n\n.meas tran ts_rise_s trig v(vinp) val=0.85 rise=1 targ v(vout) val='vfin_rise_v-0.003' rise=1\n.meas tran vfin_fall_v find v(vout) at=340n\n.meas tran ts_fall_s trig v(vinp) val=0.85 fall=1 targ v(vout) val='vfin_fall_v+0.003' fall=1\n.meas tran itail_rise_a max par('abs(i(vss))') from=20n to=100n\n.meas tran itail_fall_a max par('abs(i(vss))') from=170n to=250n\n.meas tran itail_idle_a find par('abs(i(vss))') at=15n\n.meas tran vos_rise_v param='vfin_rise_v-1.0'\n.meas tran vos_fall_v param='vfin_fall_v-0.7'\n.end\n"
+   },
+   {
+    "test_id": "offset",
+    "file": "tb_offset.sp",
+    "netlist_text": "* 01_DA offset : unity-gain follower DC, systematic Vos = Vout - Vin (no mismatch in the nominal model)\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvin vinp 0 dc 0.9\nxi0 vbias vdd vout vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.dc vin 0.7 1.05 0.01\n.meas dc vos_vcm090_v find par('v(vout)-v(vinp)') at=0.9\n.meas dc vos_vcm070_v find par('v(vout)-v(vinp)') at=0.7\n.meas dc vos_vcm100_v find par('v(vout)-v(vinp)') at=1.0\n.end\n"
+   },
+   {
+    "test_id": "noise",
+    "file": "tb_noise.sp",
+    "netlist_text": "* 01_DA noise : input-referred (to vinp = differential input since vout=Ad*(vinp-vinn)), VCM=0.9\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvinp vinp cm dc 0 ac 1\nvinn vinn cm dc 0\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.ac dec 20 1 1g\n.noise v(vout) vinp 1\n.meas ac vn_in_1khz_v_rthz find inoise at=1k\n.meas ac vn_in_100khz_v_rthz find inoise at=100k\n.meas ac vn_in_10mhz_v_rthz find inoise at=10meg\n.meas ac vn_out_1khz_v_rthz find onoise at=1k\n.meas ac vn_sq_int_v2 integ par('inoise*inoise') from=1 to=100k\n.meas ac vn_int_1_100khz_vrms param='sqrt(vn_sq_int_v2)'\n\n.end\n"
+   },
+   {
+    "test_id": "power_area",
+    "file": "tb_power_area.sp",
+    "netlist_text": "* 01_DA power_area : static power at golden bias (area is derived from dut.inc, see golden.json)\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvinp vinp cm dc 0\nvinn vinn cm dc 0\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.dc vcm 0.9 0.9 0.1\n.meas dc idd_a find par('abs(i(vdd))') at=0.9\n.meas dc ibias_a find par('abs(i(vbias))') at=0.9\n.meas dc p_w find par('abs(v(vdd)*i(vdd))') at=0.9\n.end\n"
+   },
+   {
+    "test_id": "user_bias_op",
+    "file": "tb_user_bias_op.sp",
+    "netlist_text": "* 01_DA user_bias_op : the user's own CC bias (VCM=0.6 V, VBIAS=0.5 V) -> finding F1 (tail m2 in triode)\n* EXPECT_SAT: xi0.m0,xi0.m6,xi0.m4,xi0.m5   (m2 deliberately NOT listed: it is Linear here = finding F1)\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.6\nvinp vinp cm dc 0 ac 0.5\nvinn vinn cm dc 0 ac -0.5\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.ac dec 20 10 1g\n.meas ac ad_db find vdb(vout) at=10\n.meas ac ugf_hz when vdb(vout)=0 cross=1\n.meas ac bw3db_hz when vdb(vout)='ad_db-3.0103' cross=1\n.meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 cross=1\n.end\n"
+   },
+   {
+    "test_id": "user_bias_cmrr",
+    "file": "tb_user_bias_cmrr.sp",
+    "netlist_text": "* 01_DA user_bias_cmrr : same as tb_cmrr but at the user VCM = 0.6 V (tail m2 in triode, F1) to quantify the CMRR penalty\n* EXPECT_SAT: xi0.m0,xi0.m6,xi0.m4,xi0.m5,xi1.m0,xi1.m6,xi1.m4,xi1.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 dc 0.6 ac 1\nvinp vinp cm dc 0\nvinn vinn cm dc 0\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\nvcm2 cm2 0 0.6\nvinp2 vinp2 cm2 dc 0 ac 0.5\nvinn2 vinn2 cm2 dc 0 ac -0.5\nxi1 vbias vdd vinn2 vinp2 vout2 vss diffamp_basic\ncl2 vout2 0 1p\n.op\n.ac dec 20 10 1g\n.meas ac ad_db find vdb(vout2) at=10\n.meas ac acm_10hz_db find vdb(vout) at=10\n.meas ac acm_1khz_db find vdb(vout) at=1k\n.meas ac acm_1mhz_db find vdb(vout) at=1meg\n.meas ac ad_1khz_db find vdb(vout2) at=1k\n.meas ac ad_1mhz_db find vdb(vout2) at=1meg\n.meas ac cmrr_10hz_db param='ad_db-acm_10hz_db'\n.meas ac cmrr_1khz_db param='ad_1khz_db-acm_1khz_db'\n.meas ac cmrr_1mhz_db param='ad_1mhz_db-acm_1mhz_db'\n.end\n"
+   }
+  ]
+ },
+ "measure": {
+  "measurements": [
+   {
+    "test_id": "op",
+    "name": "vout_v",
+    "statement": ".meas dc vout_v find v(vout) at=0.9",
+    "expect": {
+     "min": 0.667929170403,
+     "max": 0.681422688997,
+     "unit": "V"
+    },
+    "golden": 0.6746759297
+   },
+   {
+    "test_id": "op",
+    "name": "net34_v",
+    "statement": ".meas dc net34_v find v(xi0.net34) at=0.9",
+    "expect": {
+     "min": 0.324069656625,
+     "max": 0.330616518375,
+     "unit": "V"
+    },
+    "golden": 0.3273430875
+   },
+   {
+    "test_id": "op",
+    "name": "net37_v",
+    "statement": ".meas dc net37_v find v(xi0.net37) at=0.9",
+    "expect": {
+     "min": 0.667929442851,
+     "max": 0.681422966949,
+     "unit": "V"
+    },
+    "golden": 0.6746762049
+   },
+   {
+    "test_id": "op",
+    "name": "itail_a",
+    "statement": ".meas dc itail_a find par('abs(i(vdd))') at=0.9",
+    "expect": {
+     "min": 0.000159678993,
+     "max": 0.000166196503,
+     "unit": "A"
+    },
+    "golden": 0.0001629377482
+   },
+   {
+    "test_id": "op",
+    "name": "p_w",
+    "statement": ".meas dc p_w find par('abs(v(vdd)*i(vdd))') at=0.9",
+    "expect": {
+     "min": 0.000191614792,
+     "max": 0.000199435804,
+     "unit": "W"
+    },
+    "golden": 0.0001955252978
+   },
+   {
+    "test_id": "icmr",
+    "name": "ad_db",
+    "statement": ".meas ac ad_db find vdb(vout) at=10",
+    "expect": {
+     "min": 6.4575192,
+     "max": 7.4575192,
+     "unit": "dB"
+    },
+    "golden": 6.9575192
+   },
+   {
+    "test_id": "dc_transfer",
+    "name": "vout_max_v",
+    "statement": ".meas dc vout_max_v max v(vout)",
+    "expect": {
+     "min": 1.186157709,
+     "max": 1.210120491,
+     "unit": "V"
+    },
+    "golden": 1.1981391
+   },
+   {
+    "test_id": "dc_transfer",
+    "name": "vout_min_v",
+    "statement": ".meas dc vout_min_v min v(vout)",
+    "expect": {
+     "min": 0.22945680252,
+     "max": 0.23409229348,
+     "unit": "V"
+    },
+    "golden": 0.23177454800000002
+   },
+   {
+    "test_id": "dc_transfer",
+    "name": "vout_at_vid0_v",
+    "statement": ".meas dc vout_at_vid0_v find v(vout) at=0",
+    "expect": {
+     "min": 0.667929170403,
+     "max": 0.681422688997,
+     "unit": "V"
+    },
+    "golden": 0.6746759297
+   },
+   {
+    "test_id": "dc_transfer",
+    "name": "vid_for_vout_eq_vcm_v",
+    "statement": ".meas dc vid_for_vout_eq_vcm_v when v(vout)=0.9 cross=1",
+    "expect": {
+     "min": 0.0021276018,
+     "max": 0.0061276018,
+     "unit": "V"
+    },
+    "golden": 0.0041276018
+   },
+   {
+    "test_id": "dc_transfer",
+    "name": "vout_swing_v",
+    "statement": ".meas dc vout_swing_v param='vout_max_v-vout_min_v'",
+    "expect": {
+     "min": 0.956700950337,
+     "max": 0.976028242263,
+     "unit": "V"
+    },
+    "golden": 0.9663645963
+   },
+   {
+    "test_id": "ac_loop",
+    "name": "ad_db",
+    "statement": ".meas ac ad_db find vdb(vout) at=10",
+    "expect": {
+     "min": 35.9985012,
+     "max": 36.9985012,
+     "unit": "dB"
+    },
+    "golden": 36.4985012
+   },
+   {
+    "test_id": "ac_loop",
+    "name": "ad_v_v",
+    "statement": ".meas ac ad_v_v find par('vm(vout)/vm(vinp,vinn)') at=10",
+    "expect": {
+     "min": 66.154631301,
+     "max": 67.491088499,
+     "unit": "V/V"
+    },
+    "golden": 66.8228599
+   },
+   {
+    "test_id": "ac_loop",
+    "name": "bw3db_hz",
+    "statement": ".meas ac bw3db_hz when vdb(vout)='ad_db-3.0103' cross=1",
+    "expect": {
+     "min": 2124002.115,
+     "max": 2347581.285,
+     "unit": "Hz"
+    },
+    "golden": 2235791.7
+   },
+   {
+    "test_id": "ac_loop",
+    "name": "ugf_hz",
+    "statement": ".meas ac ugf_hz when vdb(vout)=0 cross=1",
+    "expect": {
+     "min": 141366122.275,
+     "max": 156246766.725,
+     "unit": "Hz"
+    },
+    "golden": 148806444.5
+   },
+   {
+    "test_id": "ac_loop",
+    "name": "phase_ugf_deg",
+    "statement": ".meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 cross=1",
+    "expect": {
+     "min": -95.3605273,
+     "max": -91.3605273,
+     "unit": "deg"
+    },
+    "golden": -93.3605273
+   },
+   {
+    "test_id": "ac_loop",
+    "name": "pm_deg",
+    "statement": ".meas ac pm_deg param='180+phase_ugf_deg'",
+    "expect": {
+     "min": 84.6394727,
+     "max": 88.6394727,
+     "unit": "deg"
+    },
+    "golden": 86.6394727
+   },
+   {
+    "test_id": "ac_loop",
+    "name": "gbw_hz",
+    "statement": ".meas ac gbw_hz param='ad_v_v*bw3db_hz'",
+    "expect": {
+     "min": 141931898.1,
+     "max": 156872097.9,
+     "unit": "Hz"
+    },
+    "golden": 149401998.0
+   },
+   {
+    "test_id": "stb",
+    "name": "loopgain_10hz_db",
+    "statement": ".meas ac loopgain_10hz_db find par('lstb(db)') at=10",
+    "expect": {
+     "min": 29.2572872,
+     "max": 30.2572872,
+     "unit": "dB"
+    },
+    "golden": 29.7572872
+   },
+   {
+    "test_id": "stb",
+    "name": "ugf_hz",
+    "statement": ".meas ac ugf_hz when par('lstb(db)')=0 cross=1",
+    "expect": {
+     "min": 136596805.73499998,
+     "max": 150975416.86499998,
+     "unit": "Hz"
+    },
+    "golden": 143786111.29999998
+   },
+   {
+    "test_id": "stb",
+    "name": "pm_deg",
+    "statement": ".meas ac pm_deg find par('lstb(ph)') when par('lstb(db)')=0 cross=1",
+    "expect": {
+     "min": 85.768186,
+     "max": 89.768186,
+     "unit": "deg"
+    },
+    "golden": 87.768186
+   },
+   {
+    "test_id": "cmrr",
+    "name": "ad_db",
+    "statement": ".meas ac ad_db find vdb(vout2) at=10",
+    "expect": {
+     "min": 35.9985012,
+     "max": 36.9985012,
+     "unit": "dB"
+    },
+    "golden": 36.4985012
+   },
+   {
+    "test_id": "cmrr",
+    "name": "acm_10hz_db",
+    "statement": ".meas ac acm_10hz_db find vdb(vout) at=10",
+    "expect": {
+     "min": -38.5455236,
+     "max": -37.5455236,
+     "unit": "dB"
+    },
+    "golden": -38.0455236
+   },
+   {
+    "test_id": "cmrr",
+    "name": "acm_1khz_db",
+    "statement": ".meas ac acm_1khz_db find vdb(vout) at=1k",
+    "expect": {
+     "min": -38.5455244,
+     "max": -37.5455244,
+     "unit": "dB"
+    },
+    "golden": -38.0455244
+   },
+   {
+    "test_id": "cmrr",
+    "name": "acm_1mhz_db",
+    "statement": ".meas ac acm_1mhz_db find vdb(vout) at=1meg",
+    "expect": {
+     "min": -39.3315721,
+     "max": -38.3315721,
+     "unit": "dB"
+    },
+    "golden": -38.8315721
+   },
+   {
+    "test_id": "cmrr",
+    "name": "ad_1khz_db",
+    "statement": ".meas ac ad_1khz_db find vdb(vout2) at=1k",
+    "expect": {
+     "min": 35.9985003,
+     "max": 36.9985003,
+     "unit": "dB"
+    },
+    "golden": 36.4985003
+   },
+   {
+    "test_id": "cmrr",
+    "name": "ad_1mhz_db",
+    "statement": ".meas ac ad_1mhz_db find vdb(vout2) at=1meg",
+    "expect": {
+     "min": 35.2065152,
+     "max": 36.2065152,
+     "unit": "dB"
+    },
+    "golden": 35.7065152
+   },
+   {
+    "test_id": "cmrr",
+    "name": "cmrr_10hz_db",
+    "statement": ".meas ac cmrr_10hz_db param='ad_db-acm_10hz_db'",
+    "expect": {
+     "min": 74.0440247,
+     "max": 75.0440247,
+     "unit": "dB"
+    },
+    "golden": 74.5440247
+   },
+   {
+    "test_id": "cmrr",
+    "name": "cmrr_1khz_db",
+    "statement": ".meas ac cmrr_1khz_db param='ad_1khz_db-acm_1khz_db'",
+    "expect": {
+     "min": 74.0440247,
+     "max": 75.0440247,
+     "unit": "dB"
+    },
+    "golden": 74.5440247
+   },
+   {
+    "test_id": "cmrr",
+    "name": "cmrr_1mhz_db",
+    "statement": ".meas ac cmrr_1mhz_db param='ad_1mhz_db-acm_1mhz_db'",
+    "expect": {
+     "min": 74.0380873,
+     "max": 75.0380873,
+     "unit": "dB"
+    },
+    "golden": 74.5380873
+   },
+   {
+    "test_id": "psrr",
+    "name": "ad_db",
+    "statement": ".meas ac ad_db find vdb(vout2) at=10",
+    "expect": {
+     "min": 35.9985012,
+     "max": 36.9985012,
+     "unit": "dB"
+    },
+    "golden": 36.4985012
+   },
+   {
+    "test_id": "psrr",
+    "name": "avdd_10hz_db",
+    "statement": ".meas ac avdd_10hz_db find vdb(vout) at=10",
+    "expect": {
+     "min": -0.500929746525,
+     "max": 0.499070253475,
+     "unit": "dB"
+    },
+    "golden": -0.0009297465253999999
+   },
+   {
+    "test_id": "psrr",
+    "name": "avdd_1khz_db",
+    "statement": ".meas ac avdd_1khz_db find vdb(vout) at=1k",
+    "expect": {
+     "min": -0.500930615044,
+     "max": 0.499069384956,
+     "unit": "dB"
+    },
+    "golden": -0.0009306150434999999
+   },
+   {
+    "test_id": "psrr",
+    "name": "avdd_1mhz_db",
+    "statement": ".meas ac avdd_1mhz_db find vdb(vout) at=1meg",
+    "expect": {
+     "min": -1.2927238073,
+     "max": -0.2927238073,
+     "unit": "dB"
+    },
+    "golden": -0.7927238073
+   },
+   {
+    "test_id": "psrr",
+    "name": "ad_1khz_db",
+    "statement": ".meas ac ad_1khz_db find vdb(vout2) at=1k",
+    "expect": {
+     "min": 35.9985003,
+     "max": 36.9985003,
+     "unit": "dB"
+    },
+    "golden": 36.4985003
+   },
+   {
+    "test_id": "psrr",
+    "name": "ad_1mhz_db",
+    "statement": ".meas ac ad_1mhz_db find vdb(vout2) at=1meg",
+    "expect": {
+     "min": 35.2065152,
+     "max": 36.2065152,
+     "unit": "dB"
+    },
+    "golden": 35.7065152
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_10hz_db",
+    "statement": ".meas ac psrr_10hz_db param='ad_db-avdd_10hz_db'",
+    "expect": {
+     "min": 35.9994309,
+     "max": 36.9994309,
+     "unit": "dB"
+    },
+    "golden": 36.4994309
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_1khz_db",
+    "statement": ".meas ac psrr_1khz_db param='ad_1khz_db-avdd_1khz_db'",
+    "expect": {
+     "min": 35.9994309,
+     "max": 36.9994309,
+     "unit": "dB"
+    },
+    "golden": 36.4994309
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_1mhz_db",
+    "statement": ".meas ac psrr_1mhz_db param='ad_1mhz_db-avdd_1mhz_db'",
+    "expect": {
+     "min": 35.999239,
+     "max": 36.999239,
+     "unit": "dB"
+    },
+    "golden": 36.499239
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "sr_pos_vus",
+    "statement": ".meas tran sr_pos_vus param='sr_pos_raw*1e-6'",
+    "expect": {
+     "min": 141.506346835,
+     "max": 156.401751765,
+     "unit": "V/us"
+    },
+    "golden": 148.9540493
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "sr_pos_raw",
+    "statement": ".meas tran sr_pos_raw max par('i(vder)/1e-15') from=20n to=100n",
+    "expect": {
+     "min": 141506346.835,
+     "max": 156401751.76500002,
+     "unit": ""
+    },
+    "golden": 148954049.3
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "sr_neg_raw",
+    "statement": ".meas tran sr_neg_raw min par('i(vder)/1e-15') from=170n to=250n",
+    "expect": {
+     "min": -148642136.37,
+     "max": -134485742.43,
+     "unit": ""
+    },
+    "golden": -141563939.4
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "sr_neg_vus",
+    "statement": ".meas tran sr_neg_vus param='abs(sr_neg_raw)*1e-6'",
+    "expect": {
+     "min": 134.48574243,
+     "max": 148.64213637,
+     "unit": "V/us"
+    },
+    "golden": 141.5639394
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "t_r2080_s",
+    "statement": ".meas tran t_r2080_s trig v(vout) val=0.76 rise=1 targ v(vout) val=0.94 rise=1",
+    "expect": {
+     "min": 1.703e-09,
+     "max": 1.883e-09,
+     "unit": "s"
+    },
+    "golden": 1.7929705000000002e-09
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "sr_pos_2080_vus",
+    "statement": ".meas tran sr_pos_2080_vus param='0.18/t_r2080_s*1e-6'",
+    "expect": {
+     "min": 95.37245795,
+     "max": 105.41166405,
+     "unit": "V/us"
+    },
+    "golden": 100.392061
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "t_f2080_s",
+    "statement": ".meas tran t_f2080_s trig v(vout) val=0.94 fall=1 targ v(vout) val=0.76 fall=1",
+    "expect": {
+     "min": 1.537e-09,
+     "max": 1.699e-09,
+     "unit": "s"
+    },
+    "golden": 1.6180716e-09
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "sr_neg_2080_vus",
+    "statement": ".meas tran sr_neg_2080_vus param='0.18/t_f2080_s*1e-6'",
+    "expect": {
+     "min": 105.68135673,
+     "max": 116.80571007,
+     "unit": "V/us"
+    },
+    "golden": 111.2435334
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "vfin_rise_v",
+    "statement": ".meas tran vfin_rise_v find v(vout) at=160n",
+    "expect": {
+     "min": 0.97850576043,
+     "max": 0.99827355357,
+     "unit": "V"
+    },
+    "golden": 0.988389657
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "ts_rise_s",
+    "statement": ".meas tran ts_rise_s trig v(vinp) val=0.85 rise=1 targ v(vout) val='vfin_rise_v-0.003' rise=1",
+    "expect": {
+     "min": 4.665e-09,
+     "max": 5.157e-09,
+     "unit": "s"
+    },
+    "golden": 4.9110270000000004e-09
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "vfin_fall_v",
+    "statement": ".meas tran vfin_fall_v find v(vout) at=340n",
+    "expect": {
+     "min": 0.69275842812,
+     "max": 0.70675354788,
+     "unit": "V"
+    },
+    "golden": 0.699755988
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "ts_fall_s",
+    "statement": ".meas tran ts_fall_s trig v(vinp) val=0.85 fall=1 targ v(vout) val='vfin_fall_v+0.003' fall=1",
+    "expect": {
+     "min": 4.658e-09,
+     "max": 5.148e-09,
+     "unit": "s"
+    },
+    "golden": 4.9028588e-09
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "itail_rise_a",
+    "statement": ".meas tran itail_rise_a max par('abs(i(vss))') from=20n to=100n",
+    "expect": {
+     "min": 0.000188862377,
+     "max": 0.000196571046,
+     "unit": "A"
+    },
+    "golden": 0.00019271671129999997
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "itail_fall_a",
+    "statement": ".meas tran itail_fall_a max par('abs(i(vss))') from=170n to=250n",
+    "expect": {
+     "min": 0.000160855698,
+     "max": 0.000167421237,
+     "unit": "A"
+    },
+    "golden": 0.0001641384678
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "itail_idle_a",
+    "statement": ".meas tran itail_idle_a find par('abs(i(vss))') at=15n",
+    "expect": {
+     "min": 0.000153699501,
+     "max": 0.00015997295,
+     "unit": "A"
+    },
+    "golden": 0.0001568362253
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "vos_rise_v",
+    "statement": ".meas tran vos_rise_v param='vfin_rise_v-1.0'",
+    "expect": {
+     "min": -0.013610343,
+     "max": -0.009610343,
+     "unit": "V"
+    },
+    "golden": -0.011610343
+   },
+   {
+    "test_id": "tran_slew",
+    "name": "vos_fall_v",
+    "statement": ".meas tran vos_fall_v param='vfin_fall_v-0.7'",
+    "expect": {
+     "min": -0.00224401201,
+     "max": 0.00175598799,
+     "unit": "V"
+    },
+    "golden": -0.0002440120096
+   },
+   {
+    "test_id": "offset",
+    "name": "vos_vcm090_v",
+    "statement": ".meas dc vos_vcm090_v find par('v(vout)-v(vinp)') at=0.9",
+    "expect": {
+     "min": -0.0059809139,
+     "max": -0.0019809139,
+     "unit": "V"
+    },
+    "golden": -0.0039809139
+   },
+   {
+    "test_id": "offset",
+    "name": "vos_vcm070_v",
+    "statement": ".meas dc vos_vcm070_v find par('v(vout)-v(vinp)') at=0.7",
+    "expect": {
+     "min": -0.002244112685,
+     "max": 0.001755887315,
+     "unit": "V"
+    },
+    "golden": -0.0002441126849
+   },
+   {
+    "test_id": "offset",
+    "name": "vos_vcm100_v",
+    "statement": ".meas dc vos_vcm100_v find par('v(vout)-v(vinp)') at=1.0",
+    "expect": {
+     "min": -0.0136103427,
+     "max": -0.0096103427,
+     "unit": "V"
+    },
+    "golden": -0.0116103427
+   },
+   {
+    "test_id": "noise",
+    "name": "vn_in_1khz_v_rthz",
+    "statement": ".meas ac vn_in_1khz_v_rthz find inoise at=1k",
+    "expect": {
+     "min": 3.68051e-07,
+     "max": 4.4984e-07,
+     "unit": "V/rtHz"
+    },
+    "golden": 4.089458173e-07
+   },
+   {
+    "test_id": "noise",
+    "name": "vn_in_100khz_v_rthz",
+    "statement": ".meas ac vn_in_100khz_v_rthz find inoise at=100k",
+    "expect": {
+     "min": 3.7274e-08,
+     "max": 4.5557e-08,
+     "unit": "V/rtHz"
+    },
+    "golden": 4.14157963e-08
+   },
+   {
+    "test_id": "noise",
+    "name": "vn_in_10mhz_v_rthz",
+    "statement": ".meas ac vn_in_10mhz_v_rthz find inoise at=10meg",
+    "expect": {
+     "min": 6.975e-09,
+     "max": 8.524e-09,
+     "unit": "V/rtHz"
+    },
+    "golden": 7.7495342e-09
+   },
+   {
+    "test_id": "noise",
+    "name": "vn_out_1khz_v_rthz",
+    "statement": ".meas ac vn_out_1khz_v_rthz find onoise at=1k",
+    "expect": {
+     "min": 2.4591929e-05,
+     "max": 3.0056802e-05,
+     "unit": "V/rtHz"
+    },
+    "golden": 2.73243656e-05
+   },
+   {
+    "test_id": "noise",
+    "name": "vn_sq_int_v2",
+    "statement": ".meas ac vn_sq_int_v2 integ par('inoise*inoise') from=1 to=100k",
+    "expect": {
+     "min": 1.74e-09,
+     "max": 2.127e-09,
+     "unit": ""
+    },
+    "golden": 1.9334731e-09
+   },
+   {
+    "test_id": "noise",
+    "name": "vn_int_1_100khz_vrms",
+    "statement": ".meas ac vn_int_1_100khz_vrms param='sqrt(vn_sq_int_v2)'",
+    "expect": {
+     "min": 3.9574148e-05,
+     "max": 4.8368403e-05,
+     "unit": "Vrms"
+    },
+    "golden": 4.39712758e-05
+   },
+   {
+    "test_id": "power_area",
+    "name": "idd_a",
+    "statement": ".meas dc idd_a find par('abs(i(vdd))') at=0.9",
+    "expect": {
+     "min": 0.000159678993,
+     "max": 0.000166196503,
+     "unit": "A"
+    },
+    "golden": 0.0001629377482
+   },
+   {
+    "test_id": "power_area",
+    "name": "ibias_a",
+    "statement": ".meas dc ibias_a find par('abs(i(vbias))') at=0.9",
+    "expect": {
+     "min": 9.98e-10,
+     "max": 1.038e-09,
+     "unit": "A"
+    },
+    "golden": 1.0181244000000002e-09
+   },
+   {
+    "test_id": "power_area",
+    "name": "p_w",
+    "statement": ".meas dc p_w find par('abs(v(vdd)*i(vdd))') at=0.9",
+    "expect": {
+     "min": 0.000191614792,
+     "max": 0.000199435804,
+     "unit": "W"
+    },
+    "golden": 0.0001955252978
+   },
+   {
+    "test_id": "user_bias_op",
+    "name": "ad_db",
+    "statement": ".meas ac ad_db find vdb(vout) at=10",
+    "expect": {
+     "min": 38.2941746,
+     "max": 39.2941746,
+     "unit": "dB"
+    },
+    "golden": 38.7941746
+   },
+   {
+    "test_id": "user_bias_op",
+    "name": "ugf_hz",
+    "statement": ".meas ac ugf_hz when vdb(vout)=0 cross=1",
+    "expect": {
+     "min": 129346339.80499999,
+     "max": 142961743.995,
+     "unit": "Hz"
+    },
+    "golden": 136154041.9
+   },
+   {
+    "test_id": "user_bias_op",
+    "name": "bw3db_hz",
+    "statement": ".meas ac bw3db_hz when vdb(vout)='ad_db-3.0103' cross=1",
+    "expect": {
+     "min": 1491872.875,
+     "max": 1648912.125,
+     "unit": "Hz"
+    },
+    "golden": 1570392.5
+   },
+   {
+    "test_id": "user_bias_op",
+    "name": "phase_ugf_deg",
+    "statement": ".meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 cross=1",
+    "expect": {
+     "min": -95.4454258,
+     "max": -91.4454258,
+     "unit": "deg"
+    },
+    "golden": -93.4454258
+   },
+   {
+    "test_id": "user_bias_cmrr",
+    "name": "ad_db",
+    "statement": ".meas ac ad_db find vdb(vout2) at=10",
+    "expect": {
+     "min": 38.2941746,
+     "max": 39.2941746,
+     "unit": "dB"
+    },
+    "golden": 38.7941746
+   },
+   {
+    "test_id": "user_bias_cmrr",
+    "name": "acm_10hz_db",
+    "statement": ".meas ac acm_10hz_db find vdb(vout) at=10",
+    "expect": {
+     "min": -8.8949943,
+     "max": -7.8949943,
+     "unit": "dB"
+    },
+    "golden": -8.3949943
+   },
+   {
+    "test_id": "user_bias_cmrr",
+    "name": "acm_1khz_db",
+    "statement": ".meas ac acm_1khz_db find vdb(vout) at=1k",
+    "expect": {
+     "min": -8.894996,
+     "max": -7.894996,
+     "unit": "dB"
+    },
+    "golden": -8.394996
+   },
+   {
+    "test_id": "user_bias_cmrr",
+    "name": "acm_1mhz_db",
+    "statement": ".meas ac acm_1mhz_db find vdb(vout) at=1meg",
+    "expect": {
+     "min": -10.361599,
+     "max": -9.361599,
+     "unit": "dB"
+    },
+    "golden": -9.861599
+   },
+   {
+    "test_id": "user_bias_cmrr",
+    "name": "ad_1khz_db",
+    "statement": ".meas ac ad_1khz_db find vdb(vout2) at=1k",
+    "expect": {
+     "min": 38.2941728,
+     "max": 39.2941728,
+     "unit": "dB"
+    },
+    "golden": 38.7941728
+   },
+   {
+    "test_id": "user_bias_cmrr",
+    "name": "ad_1mhz_db",
+    "statement": ".meas ac ad_1mhz_db find vdb(vout2) at=1meg",
+    "expect": {
+     "min": 36.8159263,
+     "max": 37.8159263,
+     "unit": "dB"
+    },
+    "golden": 37.3159263
+   },
+   {
+    "test_id": "user_bias_cmrr",
+    "name": "cmrr_10hz_db",
+    "statement": ".meas ac cmrr_10hz_db param='ad_db-acm_10hz_db'",
+    "expect": {
+     "min": 46.6891689,
+     "max": 47.6891689,
+     "unit": "dB"
+    },
+    "golden": 47.1891689
+   },
+   {
+    "test_id": "user_bias_cmrr",
+    "name": "cmrr_1khz_db",
+    "statement": ".meas ac cmrr_1khz_db param='ad_1khz_db-acm_1khz_db'",
+    "expect": {
+     "min": 46.6891689,
+     "max": 47.6891689,
+     "unit": "dB"
+    },
+    "golden": 47.1891689
+   },
+   {
+    "test_id": "user_bias_cmrr",
+    "name": "cmrr_1mhz_db",
+    "statement": ".meas ac cmrr_1mhz_db param='ad_1mhz_db-acm_1mhz_db'",
+    "expect": {
+     "min": 46.6775253,
+     "max": 47.6775253,
+     "unit": "dB"
+    },
+    "golden": 47.1775253
+   }
+  ]
+ },
+ "golden_meta": {
+  "topology": "01_DA diffamp_basic (5T active-load OTA)",
+  "tech": "SAED90 TT_12",
+  "simulator": "HSPICE X-2025.06-SP2",
+  "vdd": 1.2,
+  "temp": 25,
+  "bias": {
+   "vbias_v": 0.5,
+   "vcm_v": 0.9,
+   "cl_f": 1e-12
+  },
+  "ideal_elements": [
+   "VBIAS source 0.5 V",
+   "CL 1 pF",
+   "input/common-mode voltage sources",
+   "DC servo-free: no ideal L/C used"
+  ],
+  "book_coverage": "partial",
+  "book_coverage_note": "full for Ad, Acm, CMRR, BW, UGF, PM, SR, ICMR, offset; none for noise (books do not derive MOS noise) and no explicit PSRR formula for the 5T",
+  "status": "golden_candidate"
+ }
+}

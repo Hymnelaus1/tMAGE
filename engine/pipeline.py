@@ -4,6 +4,7 @@
 Kullanım: python3 engine/pipeline.py runs/<koşu klasörü>
 Her adım logs/ altına kaydedilir (bkz. log.py).
 """
+import inspect
 import json
 import os
 import re
@@ -23,7 +24,7 @@ from log import RunLogger  # noqa: E402
 
 # Sağlamlık kuralları: bir ölçüm bu aralığın dışındaysa aday elenir (LLM gerekmez)
 RULES = {"gain": (0, 140), "gainvv": (0, 140), "phase_margin": (0, 180), "cmrr": (0, 220), "psrr": (0, 220),
-         "zpower": (1e-12, 1), "bw": (1, 1e12), "gbw": (1, 1e12), "bw_3db": (1, 1e12), "ppm": (0, 1e4), "slewrate": (0, 1e12),
+         "zpower": (1e-12, 1), "ugf": (1, 1e12), "power": (1e-9, 1), "bw": (1, 1e12), "gbw": (1, 1e12), "bw_3db": (1, 1e12), "ppm": (0, 1e4), "slewrate": (0, 1e12),
          "cl_gain": (-60, 60), "cl_gain_err": (0, 30), "cl_bw": (1, 1e12), "vos": (-0.3, 0.3), "vos_max": (-0.3, 0.3),
          "vos_min": (-0.3, 0.3), "vos_drift": (0, 1e5), "tsettle": (0, 1e-3)}
 DEFAULT_URL = "http://100.113.87.120:11434"
@@ -104,6 +105,17 @@ class Pipeline:
         self.cand_model = None
         self.filled = {}
         self.tol = float(ver.get("tolerance_pct", 5)) / 100.0
+        # golden circuits: the card/rag switches travel in job.json; use them if the context does not carry them (yet)
+        if self.job.get("golden_card") and not self.circ.get("card"):
+            self.circ["card"] = self.job["golden_card"]
+        if self.job.get("rag") and not self.ctx.get("rag"):
+            self.ctx["rag"] = self.job["rag"]
+        self.card = self.circ.get("card") or None
+
+    def role_of(self, pin):
+        if self.card:
+            return self.card["roles"].get(pin)
+        return self.circ.get("port_hints", {}).get(pin)
 
     # ---------- LLM ----------
     def model_for(self, stage):
@@ -128,6 +140,13 @@ class Pipeline:
                     kw = {"schema": handoff.schema_for(stage, self.ctx) if attempt == 1 else None, "num_predict": handoff.MAX_TOKENS.get(stage)}
                 # 2. denemeden itibaren biçim kısıtı yok: bazı modeller (örn. mistral) kısıt altında satır sonlu dizeyi yarıda kesiyor
                 free = handoff.improved() and attempt >= 2
+                nc = int((self.ctx.get("rag") or {}).get("num_ctx", 8192) or 8192)
+                if nc != 8192 and "num_ctx" in inspect.signature(llm.chat).parameters:
+                    kw["num_ctx"] = nc
+                if handoff.improved() and getattr(handoff, "v4_active", None) and handoff.v4_active(self.ctx) and stage in handoff.MAX_TOKENS_V4:
+                    # v4: reply budget = what is left of the context after the prompt (chars/3.5 estimate), capped per stage
+                    est = int(sum(len(m["content"]) for m in msgs) / 3.5)
+                    kw["num_predict"] = max(1500, min(handoff.MAX_TOKENS_V4[stage], nc - est - 300))
                 r = llm.chat(self.url, model, msgs, temperature=temperature, timeout=int(os.environ.get("TMAGE_LLM_TIMEOUT", "600")),
                              json_mode=not free, **kw)
             except Exception as e:  # ağ/zaman aşımı
@@ -151,13 +170,28 @@ class Pipeline:
                          stage=stage, ms=r["ms"], tokens=r["output_tokens"], errors=errs)
             if not errs:
                 return data
+            hint = ""
+            if hasattr(handoff, "retry_hint"):
+                try:
+                    hint = handoff.retry_hint(self.run, stage) or ""
+                except Exception:
+                    hint = ""
             msgs = msgs + [{"role": "assistant", "content": r["text"]},
-                           {"role": "user", "content": "Your output has problems: " + "; ".join(errs) + ". Reply with ONE corrected compact JSON object only."}]
+                           {"role": "user", "content": "Your output has problems: " + "; ".join(errs) + ". Reply with ONE corrected compact JSON object only." + (("\n" + hint) if hint else "")}]
         raise RuntimeError(f"Stage '{stage}' did not produce valid output in 3 attempts.")
 
     # ---------- aşamalar ----------
     def stage_spec(self):
         ports = self.circ["ports"]
+        if self.card:  # golden circuit: roles come from the card, no LLM call
+            roles = {p: ("reference" if r in ("bias_voltage", "bias_current") else r) for p, r in self.card["roles"].items()}
+            data = {"port_roles": {p: roles.get(p, "unknown") for p in ports},
+                    "circuit_summary": f"{self.ctx['topology'].get('label')} ({self.circ.get('subckt')}), {len(ports)} ports.",
+                    "assumptions": ["Port roles come from the circuit card (no LLM call)."], "open_questions": []}
+            handoff.save_stage(self.run, "spec", data, "script")
+            self.lg.info("spec (card): " + json.dumps(data["port_roles"], ensure_ascii=False))
+            return data
+
         hints = self.circ.get("port_hints", {})
         if handoff.improved() and ports and all(hints.get(p, "unknown") != "unknown" for p in ports):
             data = {"port_roles": {p: hints[p] for p in ports},
@@ -335,8 +369,11 @@ class Pipeline:
             elif not vals:
                 issues.append(f"{tid}: no measurement produced (.meas statements gave no result)")
             metrics.update(vals)
-            tests[tid] = {"measures": vals, "errors": prob["errors"], "fallback": used_fallback}
-        if "gain" in metrics and "gaincm" in metrics:  # CMRR iki testten türetilir
+            filled = {k: {safe(x) for x in v} for k, v in self.filled.items()}
+            fs, fm = tid in filled.get("stimulus", set()), tid in filled.get("measure", set())
+            src = "draft_fallback" if used_fallback else ("draft_filled" if fs and fm else "draft_stimulus" if fs else "draft_measure" if fm else "model")
+            tests[tid] = {"measures": vals, "errors": prob["errors"], "fallback": used_fallback, "source": src}
+        if "cmrr" not in metrics and "gain" in metrics and "gaincm" in metrics:  # CMRR iki testten türetilir (in-deck 'cmrr' wins)
             metrics["cmrr"] = metrics["gain"] - metrics["gaincm"]
         return metrics, issues, tests
 
@@ -364,6 +401,11 @@ class Pipeline:
                 errs.append(f"{t}: placeholder ({{...}} or 'context.') found; write literal numbers")
             if not re.search(r"(?im)^\s*x\w*\s.*\b" + re.escape(self.circ["subckt"]) + r"\s*$", n):
                 errs.append(f"{t}: missing CUT instance (X0 ... {self.circ['subckt']})")
+            elif self.card:  # several (twin) instances allowed; each needs the exact pin count of the card
+                npin = len(self.card["pins"])
+                for m in re.finditer(r"(?im)^\s*x\w*\s+(.*?)\s+" + re.escape(self.circ["subckt"]) + r"\s*$", n):
+                    if len(m.group(1).split()) != npin:
+                        errs.append(f"{t}: instance line has {len(m.group(1).split())} nodes, {self.circ['subckt']} needs exactly {npin} in the order: {' '.join(self.card['pins'])}")
             if not re.search(r"(?im)^\s*v\w+\s", n):
                 errs.append(f"{t}: no voltage source (V...); write supply and input sources")
             if not re.search(r"(?im)^\s*\.(ac|tran|dc|op|noise)\b", n):
@@ -371,8 +413,9 @@ class Pipeline:
             if re.search(r"(?im)^\s*\.ac\b", n) and not re.search(r"(?im)^\s*v\w+\s.*\bac\b", n):
                 errs.append(f"{t}: .ac analysis but no source has 'AC <magnitude>'")
             if "psrr" in str(t).lower():
-                vp = next((p for p, r in self.circ.get("port_hints", {}).items() if r == "supply_pos"), None)
-                if vp and not re.search(r"(?im)^\s*v\w+\s+" + re.escape(vp) + r"\s+\S+\s.*\bac\b", n):
+                vp = next((p for p in self.circ.get("ports", []) if self.role_of(p) == "supply_pos"), None)
+                # with a card, twin DUT copies may use their own rail node (vddp, vddn ...)
+                if vp and not re.search(r"(?im)^\s*v\w+\s+" + re.escape(vp) + (r"\w*" if self.card else "") + r"\s+\S+\s.*\bac\b", n):
                     errs.append(f"{t}: for PSRR the supply source needs 'AC 1' (e.g. Vdd {vp} 0 1.2 AC 1)")
         return errs
 
@@ -427,7 +470,8 @@ class Pipeline:
             for g in groups:
                 ref = g[0]["metrics"]
                 keys = set(ref) & set(c["metrics"])
-                if keys and all(abs(c["metrics"][k] - ref[k]) <= self.tol * max(abs(ref[k]), 1e-12) for k in keys):
+                floor = {"vos": 1e-3} if self.card else {}  # golden circuits: offsets near 0 need an absolute floor
+                if keys and all(abs(c["metrics"][k] - ref[k]) <= self.tol * max(abs(ref[k]), floor.get(k, 1e-12)) for k in keys):
                     g.append(c)
                     break
             else:
@@ -537,6 +581,11 @@ class Pipeline:
                     handoff.save_stage(self.run, "stimulus", c["stimulus"], self.model_for("stimulus"))
                     handoff.save_stage(self.run, "measure", c["measure"], self.model_for("measure"))
                 c["model"] = self.cand_model
+                c["test_sources"] = {t: x.get("source", "model") for t, x in c.get("tests", {}).items()}
+                if self.ctx.get("rag"):
+                    c["rag"] = self.ctx["rag"]
+                if getattr(handoff, "LAST_SOURCES", None):  # retrieved sources, if the handoff exposes them
+                    c["retrieved_sources"] = handoff.LAST_SOURCES
                 (self.run / "work" / f"cand{ci}").mkdir(parents=True, exist_ok=True)
                 (self.run / "work" / f"cand{ci}" / "result.json").write_text(json.dumps(c, ensure_ascii=False, indent=1))
                 self.cand_model = None

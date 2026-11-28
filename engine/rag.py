@@ -165,8 +165,183 @@ def draft_measures(analysis_id, out, params=None, vdd=1.2, inp="vinp", sym=False
                          ("vos_drift", f".meas dc vos_drift param='(vos_max-vos_min)/({tmax:g}-({tmin:g}))*1e6'")]}.get(analysis_id)
 
 
+# ---------- card-based drafts (golden circuits): generated from the circuit card values ----------
+def _by_role(card):
+    out = {}
+    for pin, role in card["roles"].items():
+        out.setdefault(role, pin)
+    return out
+
+
+def _key_freq(card, metric, default):
+    """Evaluation frequency encoded in the card's golden key (cmrr_10hz_db -> 10, cmrr_1k_db -> 1e3)."""
+    key = str((card.get("metrics", {}).get(metric) or {}).get("key", ""))
+    m = re.search(r"_(\d+(?:\.\d+)?)(khz|mhz|hz|k|meg)?_db", key)
+    if not m:
+        return default
+    mul = {"khz": 1e3, "k": 1e3, "mhz": 1e6, "meg": 1e6}.get(m.group(2) or "hz", 1.0)
+    return float(m.group(1)) * mul
+
+
+def _fmt(x):
+    return f"{x:g}"
+
+
+class _Deck:
+    def __init__(self, card):
+        self.card = card
+        self.pins = card["pins"]
+        self.r = _by_role(card)
+        self.b = card["bias"]
+        self.vdd = _f(self.b.get("vdd"), 1.2)
+        self.vcm = _f(self.b.get("vcm"), self.vdd / 2)
+        self.cl = _f(self.b.get("cl"), 1e-12)
+        self.lines = []
+        self.vss = self.r.get("supply_neg", "vss")
+        self.vbias_done = False
+
+    def add(self, *ls):
+        self.lines.extend(ls)
+
+    def rails(self, vdd_node=None):
+        """Main supply sources (and the shared voltage bias, once)."""
+        self.add(f"Vdd {self.r['supply_pos']} 0 {_fmt(self.vdd)}", f"Vss {self.vss} 0 {_fmt(_f(self.b.get('vss'), 0.0))}")
+        if "bias_voltage" in self.r:
+            pin = self.r["bias_voltage"]
+            self.add(f"V{pin} {pin} 0 {_fmt(_f(self.b.get('vbias'), 0.5))}")
+
+    def dut(self, name, sfx, vdd, inp, inn, out):
+        """DUT instance with exact card pin order; a bias current source per copy for current-biased circuits."""
+        nodes = {}
+        for pin, role in self.card["roles"].items():
+            if role == "supply_pos":
+                nodes[pin] = vdd
+            elif role == "supply_neg":
+                nodes[pin] = self.vss
+            elif role == "input_pos":
+                nodes[pin] = inp
+            elif role == "input_neg":
+                nodes[pin] = inn
+            elif role == "output":
+                nodes[pin] = out
+            elif role == "bias_current":
+                nodes[pin] = pin + sfx
+                self.add(f"Ib{sfx} {pin}{sfx} {self.vss} dc {_fmt(_f(self.b.get('ibias'), 20e-6))}")
+            else:
+                nodes[pin] = pin
+        self.add(f"{name} " + " ".join(nodes[p] for p in self.pins) + f" {self.card['subckt']}", f"Cl{sfx} {out} 0 {_fmt(self.cl)}")
+
+    def text(self):
+        return "\n".join(self.lines)
+
+
+def _servo(d, sfx, inn, ac_node=None):
+    """DC servo: huge L from output to the inverting input, huge C from there to AC ground (or to an AC source)."""
+    out = "vout" + sfx
+    d.add(f"Lfb{sfx} {out} {inn} 1g", f"Cfb{sfx} {inn} {ac_node or '0'} 1g")
+
+
+def _slew_levels(card):
+    lo_i, hi_i = card["icmr"]
+    lo = lo_i + 0.05
+    return lo, lo + 0.7 * (hi_i - lo_i)
+
+
+def card_draft(aid, card, params=None):
+    """Returns (testbench text, [(meas name, statement)]) for one analysis, built from the circuit card; None if unsupported."""
+    params = params or {}
+    d = _Deck(card)
+    r = d.r
+    if not all(k in r for k in ("input_pos", "input_neg", "output", "supply_pos")):
+        return None
+    ip, im, op_, vp = r["input_pos"], r["input_neg"], r["output"], r["supply_pos"]
+    dasty = "bias_voltage" in r      # externally biased (DA): open loop is balanced, no servo
+    vcm = d.vcm
+    fs, fe, pts = params.get("fstart", "1"), params.get("fstop", "1e10"), params.get("pts", "20")
+    ac = f".ac dec {pts} {fs} {fe}"
+    if aid == "ac_loop":
+        d.rails()
+        if dasty:
+            d.add(f"Vcm cm 0 {_fmt(vcm)}", f"Vinp {ip} cm dc 0 ac 0.5", f"Vinn {im} cm dc 0 ac -0.5")
+            d.dut("X0", "", vp, ip, im, op_)
+        else:
+            d.add(f"Vin {ip} 0 dc {_fmt(vcm)} ac 1")
+            d.dut("X0", "", vp, ip, im, op_)
+            d.add(f"Lfb {op_} {im} 1g", f"Cfb {im} 0 1g")
+        d.add(".op", ac)
+        v = f"vdb({op_})"
+        ms = [("gain", f".meas ac gain find {v} at=10"), ("bw", f".meas ac bw when {v}='gain-3.0103' fall=1"),
+              ("ugf", f".meas ac ugf when {v}=0 fall=1"), ("ph_ugf", f".meas ac ph_ugf find vp({op_}) when {v}=0 fall=1"),
+              ("phase_margin", ".meas ac phase_margin param='180+ph_ugf'")]
+        return d.text(), ms
+    if aid in ("cmrr", "psrr"):
+        f = _key_freq(card, aid, 10.0)
+        d.rails()
+        if aid == "cmrr":
+            # copy d: differential drive (Ad); copy c: common-mode drive (Acm); same 1 V amplitude
+            if dasty:
+                d.add(f"Vcmd cmd 0 {_fmt(vcm)}", f"Vinpd vinpd cmd dc 0 ac 0.5", f"Vinnd vinnd cmd dc 0 ac -0.5")
+                d.dut("Xd", "d", vp, "vinpd", "vinnd", "vod")
+                d.add(f"Vcmc cmc 0 dc {_fmt(vcm)} ac 1", "Vinpc vinpc cmc dc 0", "Vinnc vinnc cmc dc 0")
+                d.dut("Xc", "c", vp, "vinpc", "vinnc", "voc")
+            else:
+                d.add(f"Vind vipd 0 dc {_fmt(vcm)} ac 1")
+                d.dut("Xd", "d", vp, "vipd", "vnd", "vod")
+                d.add("Lfbd vod vnd 1g", "Cfbd vnd 0 1g")
+                d.add(f"Vinc vipc 0 dc {_fmt(vcm)} ac 1")
+                d.dut("Xc", "c", vp, "vipc", "vnc", "voc")
+                d.add("Lfbc voc vnc 1g", "Cfbc vnc vacc 1g", "Vacc vacc 0 0 ac 1")
+            a2 = "voc"
+            ms = [("ad_db", f".meas ac ad_db find vdb(vod) at={_fmt(f)}"), ("acm_db", f".meas ac acm_db find vdb({a2}) at={_fmt(f)}"),
+                  ("cmrr", ".meas ac cmrr param='ad_db-acm_db'")]
+        else:
+            d.add(f"Vddp vddp 0 dc {_fmt(d.vdd)} ac 1")   # copy p: AC ripple on its own positive rail
+            if dasty:
+                d.add(f"Vcmd cmd 0 {_fmt(vcm)}", "Vinpd vinpd cmd dc 0 ac 0.5", "Vinnd vinnd cmd dc 0 ac -0.5")
+                d.dut("Xd", "d", vp, "vinpd", "vinnd", "vod")
+                d.add(f"Vcmp cmp 0 {_fmt(vcm)}", "Vinpp vinpp cmp dc 0", "Vinnp vinnp cmp dc 0")
+                d.dut("Xp", "p", "vddp", "vinpp", "vinnp", "vop")
+            else:
+                d.add(f"Vind vipd 0 dc {_fmt(vcm)} ac 1")
+                d.dut("Xd", "d", vp, "vipd", "vnd", "vod")
+                d.add("Lfbd vod vnd 1g", "Cfbd vnd 0 1g")
+                d.add(f"Vinp vipp 0 dc {_fmt(vcm)}")
+                d.dut("Xp", "p", "vddp", "vipp", "vnp", "vop")
+                d.add("Lfbp vop vnp 1g", "Cfbp vnp 0 1g")
+            ms = [("ad_db", f".meas ac ad_db find vdb(vod) at={_fmt(f)}"), ("aps_db", f".meas ac aps_db find vdb(vop) at={_fmt(f)}"),
+                  ("psrr", ".meas ac psrr param='ad_db-aps_db'")]
+        d.add(".op", ".ac dec 20 1 1g")
+        return d.text(), ms
+    if aid in ("tran_slew", "offset", "power_area"):
+        d.rails()
+        if aid == "tran_slew":
+            lo, hi = _slew_levels(card)
+            d.add(f"Vin vin 0 pulse({_fmt(lo)} {_fmt(hi)} 20n 1n 1n 150n 400n)")
+            d.dut("X0", "", vp, "vin", op_, op_)
+            d.add("Cder vout dsn 1f", "Vder dsn 0 0", ".op", ".tran 20p 350n")
+            return d.text(), [("slewrate", ".meas tran slewrate max par('i(vder)/1e-15') from=20n to=100n")]
+        d.add(f"Vin vin 0 {_fmt(vcm)}")
+        d.dut("X0", "", vp, "vin", op_, op_)
+        if aid == "offset":
+            d.add(".op", f".dc Vin {_fmt(vcm - 0.05)} {_fmt(vcm + 0.05)} 0.05")
+            return d.text(), [("vos", f".meas dc vos find par('v({op_})-v(vin)') at={_fmt(vcm)}")]
+        d.add(".op", f".dc Vin {_fmt(vcm)} {_fmt(vcm)} 0.1")
+        return d.text(), [("power", f".meas dc power find par('-i(vdd)*{_fmt(d.vdd)}') at={_fmt(vcm)}")]
+    return None
+
+
 def drafts(ctx, spec, scenario):
     """Senaryodaki her test için taslak testbench + taslak .meas."""
+    card = (ctx.get("circuit") or {}).get("card")
+    if card:
+        an = {a["id"]: a for a in ctx.get("analyses", [])}
+        tbs, ms = [], []
+        for t in (scenario or {}).get("tests", []):
+            res = card_draft(t.get("analysis_id"), card, (an.get(t.get("analysis_id")) or {}).get("params", {}))
+            if res:
+                tbs.append({"test_id": t.get("id"), "file": f"{t.get('id')}.sp", "netlist_text": res[0]})
+                ms += [{"test_id": t.get("id"), "name": n, "statement": st} for n, st in res[1]]
+        return {"draft_testbenches": tbs, "draft_measurements": ms}
     roles = (spec or {}).get("port_roles", {})
     an = {a["id"]: a for a in ctx.get("analyses", [])}
     out_p = _role(roles, "output") or "vout"

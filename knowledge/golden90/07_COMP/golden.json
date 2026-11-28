@@ -1,0 +1,137 @@
+{
+  "td_0.1mv_s": {
+    "value": 1.073201e-10,
+    "unit": "s",
+    "test_id": "comp_tran",
+    "tb": "tb_comp_tran.sp",
+    "tol": "5 %",
+    "definition": "clk 50 % rise to |v(dp)-v(dn)| = 0.6 V (regeneration complete), Vid = +/-0.1 mV, VCM 0.7 V, 500 MHz clk, 20 ps edges (same for the negative sign)",
+    "book_ref": "Sedra/Smith 18.4.2 (PDF p.1261-1265), Eq. 18.35"
+  },
+  "td_1mv_s": {
+    "value": 8.351531e-11,
+    "unit": "s",
+    "test_id": "comp_tran",
+    "tb": "tb_comp_tran.sp",
+    "tol": "5 %",
+    "definition": "clk 50 % rise to |v(dp)-v(dn)| = 0.6 V (regeneration complete), Vid = +/-1 mV, VCM 0.7 V, 500 MHz clk, 20 ps edges (same for the negative sign)",
+    "book_ref": "Sedra/Smith 18.4.2 (PDF p.1261-1265), Eq. 18.35"
+  },
+  "td_10mv_s": {
+    "value": 5.911209e-11,
+    "unit": "s",
+    "test_id": "comp_tran",
+    "tb": "tb_comp_tran.sp",
+    "tol": "5 %",
+    "definition": "clk 50 % rise to |v(dp)-v(dn)| = 0.6 V (regeneration complete), Vid = +/-10 mV, VCM 0.7 V, 500 MHz clk, 20 ps edges (same for the negative sign)",
+    "book_ref": "Sedra/Smith 18.4.2 (PDF p.1261-1265), Eq. 18.35"
+  },
+  "td_100mv_s": {
+    "value": 3.484489e-11,
+    "unit": "s",
+    "test_id": "comp_tran",
+    "tb": "tb_comp_tran.sp",
+    "tol": "5 %",
+    "definition": "clk 50 % rise to |v(dp)-v(dn)| = 0.6 V (regeneration complete), Vid = +/-100 mV, VCM 0.7 V, 500 MHz clk, 20 ps edges (same for the negative sign)",
+    "book_ref": "Sedra/Smith 18.4.2 (PDF p.1261-1265), Eq. 18.35"
+  },
+  "decision_swing_v": {
+    "value": 1.1998837,
+    "unit": "V",
+    "test_id": "comp_tran",
+    "tb": "tb_comp_tran.sp",
+    "tol": "1 % (min 2 mV)",
+    "definition": "v(outp)-v(outn) of the SR latch at 0.95 ns; sign = sign(Vid); smallest magnitude over all 18 Vid points (+/-0.01..100 mV), all decisions correct, held through the reset phase",
+    "book_ref": "logic level"
+  },
+  "tau_regen_s": {
+    "value": 1.0204292054200663e-11,
+    "unit": "s",
+    "test_id": "comp_tran",
+    "tb": "tb_comp_tran.sp",
+    "tol": "10 %",
+    "definition": "tau = -d(td)/d ln|Vid|, least-squares over |Vid| = 0.01..3 mV",
+    "book_ref": "Sedra/Smith 18.4.2 (PDF p.1261-1265), Eq. 18.35"
+  },
+  "delay_per_decade_s": {
+    "value": 2.440322000000001e-11,
+    "unit": "s",
+    "test_id": "comp_tran",
+    "tb": "tb_comp_tran.sp",
+    "tol": "5 %",
+    "definition": "td(1 mV) - td(10 mV) = tau ln10",
+    "book_ref": "Sedra/Smith 18.4.2 (PDF p.1261-1265), Eq. 18.35"
+  },
+  "vos_systematic_v": {
+    "value": 5e-06,
+    "unit": "V",
+    "test_id": "comp_offset",
+    "tb": "tb_comp_offset.sp",
+    "tol": "2 mV absolute (rule: 1 % min 2 mV)",
+    "definition": "midpoint of the Vid interval 0..10 uV where the decision flips; resolution 10 uV. Symmetric DUT => offset indistinguishable from 0 within resolution (random mismatch not simulated: SAED90 lib has no mismatch/MC statistics)",
+    "book_ref": "Sedra/Smith 9.4.1 Eq. 9.98 (systematic part is 0 for a symmetric circuit)"
+  },
+  "vos_resolution_v": {
+    "value": 1.0000000000000026e-05,
+    "unit": "V",
+    "test_id": "comp_offset",
+    "tb": "tb_comp_offset.sp",
+    "tol": "n/a",
+    "definition": "Vid step of the offset sweep",
+    "book_ref": ""
+  },
+  "vos_cal_v": {
+    "value": 0.0010500000000000002,
+    "unit": "V",
+    "test_id": "comp_offset",
+    "tb": "tb_comp_offset_cal.sp",
+    "tol": "1 mV absolute",
+    "definition": "calibration deck, mi2 +1 % width: flip interval 1.00..1.10 mV (resolution 0.1 mV)",
+    "book_ref": "Sedra/Smith 9.4.1 Eq. 9.98"
+  },
+  "kickback_inp_peak_v": {
+    "value": 0.09981858,
+    "unit": "V",
+    "test_id": "comp_kickback",
+    "tb": "tb_comp_kickback.sp",
+    "tol": "1 % (min 2 mV)",
+    "definition": "max |v(inp)-v(source)| after the clk edge, Rs = 1 kOhm per input, Vid = 10 mV",
+    "book_ref": "n/a (not in the three books)"
+  },
+  "kickback_diff_peak_v": {
+    "value": 0.01623589,
+    "unit": "V",
+    "test_id": "comp_kickback",
+    "tb": "tb_comp_kickback.sp",
+    "tol": "1 % (min 2 mV)",
+    "definition": "max |(v(inp)-v(inn)) - (vsp-vsn)| : differential part of the kickback, Rs = 1 kOhm",
+    "book_ref": "n/a"
+  },
+  "energy_per_comparison_j": {
+    "value": 5.89144e-14,
+    "unit": "J",
+    "test_id": "power_area",
+    "tb": "tb_power_area.sp",
+    "tol": "10 %",
+    "definition": "VDD * integral(-i(vdd)) over one 2 ns clock period (4th period, data toggles each period), Vid = 10 mV; over Vid = 0.1..500 mV the energy ranges 42.7..58.9 fJ (10-30 mV is the maximum: SR-latch glitch)",
+    "book_ref": "WH Eq. 5.9 (C VDD^2 per transition), Sedra 17"
+  },
+  "pavg_w": {
+    "value": 2.94572e-05,
+    "unit": "W",
+    "test_id": "power_area",
+    "tb": "tb_power_area.sp",
+    "tol": "10 %",
+    "definition": "energy_per_comparison * 500 MHz",
+    "book_ref": ""
+  },
+  "gate_area_um2": {
+    "value": 2.0000000000000004,
+    "unit": "um^2",
+    "test_id": "power_area",
+    "tb": "dut.inc",
+    "tol": "0",
+    "definition": "sum of W*L of all 19 MOS (drawn gate area, no layout)",
+    "book_ref": ""
+  }
+}
