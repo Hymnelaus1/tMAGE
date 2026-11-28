@@ -1,0 +1,183 @@
+{
+ "id": "old_amp",
+ "topology": "auto:single_stage_OTA_PMOS_input",
+ "family": "OTA",
+ "subckt": "da",
+ "dut_file": "knowledge/cards_auto/old_amp.dut.inc",
+ "pins": [
+  "vinp",
+  "vinn",
+  "vout",
+  "vdd",
+  "vss"
+ ],
+ "roles": {
+  "vinp": "input_pos",
+  "vinn": "input_neg",
+  "vout": "output",
+  "vdd": "supply_pos",
+  "vss": "supply_neg"
+ },
+ "bias": {
+  "vdd": 1.2,
+  "vss": 0.0,
+  "vcm": 0.33,
+  "vbias": null,
+  "ibias": null,
+  "cl": 1e-12,
+  "temp": 25
+ },
+ "bias_how": "Supplies: 'vdd vdd 0 1.2', 'vss vss 0 0'. No external bias pin: the circuit is self-biased by its own devices/resistors. Input common mode 0.33 V: 'vin vinp 0 dc 0.33'; for open-loop AC tests hold the inverting input with a DC servo ('lfb vout vinn 1g', 'cfb vinn 0 1g') and drive vinp only. Load: 'cl vout 0 1p'. Instance: 'xdut vinp vinn vout vdd vss da'. Use the extracted DUT file (SAED90 models, .param lines included).",
+ "icmr": [
+  0.12,
+  0.54
+ ],
+ "notes": [
+  "PMOS-input source-coupled pair (m1, m2); vinp is non-inverting, vinn inverting. Topology guess: single_stage_OTA_PMOS_input.",
+  "ICMR 0.12-0.54 V from a 10 mV VCM sweep with every MOSFET checked by |Vds| >= |Vdsat| (output held at 0.39 V); VCM 0.33 V is the midpoint.",
+  "below 0.12 V m1, m2 leave saturation; above 0.54 V m4 leave saturation.",
+  "Source netlist is gtu130: models mapped to SAED90 n12/p12 and the original W/L kept, so the sizing was designed for another technology."
+ ],
+ "metrics": {},
+ "auto": {
+  "confidence": {
+   "overall": 0.9,
+   "pins": {
+    "vinp": 0.97,
+    "vinn": 0.97,
+    "vout": 0.9,
+    "vdd": 0.95,
+    "vss": 0.95
+   }
+  },
+  "evidence": {
+   "vinp": "AC sign check (servo) confirms: gate of source-coupled pair m1/m2 (name+structure)",
+   "vinn": "AC sign check (servo) confirms: gate of source-coupled pair m1/m2 (name+structure)",
+   "vout": "drain of 2 non-diode MOS",
+   "vdd": "source/bulk of 6 PMOS",
+   "vss": "source/bulk of 6 NMOS"
+  },
+  "open_questions": [],
+  "triode_devices_at_vcm": [],
+  "source_netlist": "/home/hym/tmage/knowledge/inputs/amp_llm.sp",
+  "technology": "gtu130",
+  "adaptation": [
+   "technology gtu130 detected: models nfet, pfet mapped to SAED90 n12/p12 (same mapping as app/server.py adapt_netlist, reimplemented read-only); W/L are NOT rescaled",
+   "model include skipped: 130nm.txt (model file)",
+   "param/sub-circuit include inlined: param_da.cir"
+  ],
+  "mos_count": 6,
+  "devices": [
+   {
+    "name": "m1",
+    "type": "p",
+    "model": "pfet",
+    "w": 2.4734e-05,
+    "l": 1.0092e-06,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "6",
+    "g": "vinp",
+    "s": "3",
+    "b": "3"
+   },
+   {
+    "name": "m2",
+    "type": "p",
+    "model": "pfet",
+    "w": 2.4734e-05,
+    "l": 1.0092e-06,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "vout",
+    "g": "vinn",
+    "s": "3",
+    "b": "3"
+   },
+   {
+    "name": "m3",
+    "type": "p",
+    "model": "pfet",
+    "w": 4.9268e-05,
+    "l": 1.2842e-06,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "2",
+    "g": "2",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "m4",
+    "type": "p",
+    "model": "pfet",
+    "w": 4.9268e-05,
+    "l": 1.2842e-06,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "3",
+    "g": "2",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "m5",
+    "type": "n",
+    "model": "nfet",
+    "w": 6.2646e-05,
+    "l": 1.5865e-06,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "6",
+    "g": "6",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "m6",
+    "type": "n",
+    "model": "nfet",
+    "w": 6.2646e-05,
+    "l": 1.5865e-06,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "vout",
+    "g": "6",
+    "s": "vss",
+    "b": "vss"
+   }
+  ],
+  "passives": [
+   {
+    "name": "rb",
+    "nodes": [
+     "2",
+     "vss"
+    ],
+    "value": "rb"
+   }
+  ],
+  "internal_sources": [],
+  "ac_sign_check": {
+   "verdict": "confirmed",
+   "a_db_deg": [
+    40.5218805,
+    0.002758114
+   ],
+   "b_db_deg": [
+    -74.8736926,
+    179.9978714
+   ]
+  },
+  "devices_never_saturated": [],
+  "sweep": {
+   "output_held_at": 0.389,
+   "step_v": 0.01,
+   "criterion": "all MOSFETs: sign(Vds)*Vds >= |Vdsat| and Vgs above Vth - 0.1 V"
+  },
+  "warnings": [],
+  "log": [
+   "output hold point set to the balanced open-loop output 0.389 V"
+  ]
+ }
+}

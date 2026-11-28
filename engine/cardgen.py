@@ -1,0 +1,1520 @@
+"""cardgen: automatic "circuit card" generation for any user netlist (standard library only).
+
+Pipeline
+  1. parse the netlist (.subckt, MOSFETs, passives, internal sources, .param, .inc)
+  2. adapt the model names to SAED90 (n12/p12) when the netlist uses another technology
+  3. guess pin roles from names AND structure (with confidence and open questions)
+  4. HSPICE: find the bias (bias_voltage sweep), sweep VCM with per-device |Vds| >= |Vdsat|
+     checks, derive ICMR and VCM, verify the input polarity with an AC sign check
+  5. build the card (same format as knowledge/golden90/circuits/*.json, "metrics" empty,
+     extra "auto" section)
+
+Public entry point: generate_card(netlist_path, **options) -> dict
+Nothing in this module imports other tMAGE modules (it must not disturb a running benchmark).
+"""
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+SAED_LIB = "/opt/synopsys/edk/SAED90nm_PDK_10222017/hspice/SAED90nm.lib"
+ENV_SH = "/home/hym/tmage/config/env.sh"
+DEFAULT_WORK = "/tmp/claude-1000/-home-hym/50252637-6c05-4ed6-88cd-ee5c118ab46a/scratchpad/cardgen"
+
+# ----------------------------------------------------------------------------------------------
+# numbers and expressions
+# ----------------------------------------------------------------------------------------------
+_SUF = {"t": 1e12, "g": 1e9, "meg": 1e6, "x": 1e6, "k": 1e3, "m": 1e-3, "u": 1e-6,
+        "n": 1e-9, "p": 1e-12, "f": 1e-15, "a": 1e-18}
+_NUM_RE = re.compile(r"^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([a-z]*)$", re.I)
+
+
+def parse_number(tok):
+    """SPICE number with engineering suffix -> float, or None."""
+    if tok is None:
+        return None
+    m = _NUM_RE.match(tok.strip())
+    if not m:
+        return None
+    val = float(m.group(1))
+    suf = m.group(2).lower()
+    if not suf:
+        return val
+    if suf.startswith("meg"):
+        return val * 1e6
+    if suf.startswith("mil"):
+        return val * 25.4e-6
+    if suf[0] in _SUF:
+        return val * _SUF[suf[0]]
+    return val
+
+
+_TOK_RE = re.compile(r"(\d+\.?\d*(?:e[+-]?\d+)?[a-z]*|\.\d+(?:e[+-]?\d+)?[a-z]*)|([a-z_][\w.$]*)|(\s+)|(.)", re.I)
+_FUNCS = {"sqrt": math.sqrt, "abs": abs, "min": min, "max": max, "exp": math.exp, "ln": math.log,
+          "log": math.log, "log10": math.log10, "pow": pow, "sin": math.sin, "cos": math.cos,
+          "tan": math.tan, "atan": math.atan, "pi": math.pi}
+
+
+def eval_expr(expr, params, _stack=None):
+    """Evaluate a SPICE expression with .param names; None if it cannot be resolved."""
+    if expr is None:
+        return None
+    s = expr.strip().strip("'\"{}").strip()
+    v = parse_number(s)
+    if v is not None:
+        return v
+    _stack = _stack or []
+    out = []
+    for m in _TOK_RE.finditer(s):
+        num, ident, ws, other = m.groups()
+        if num:
+            val = parse_number(num)
+            if val is None:
+                return None
+            out.append(repr(val))
+        elif ident:
+            low = ident.lower()
+            if low in params and low not in _stack:
+                val = eval_expr(params[low], params, _stack + [low])
+                if val is None:
+                    return None
+                out.append(repr(val))
+            elif low in _FUNCS:
+                out.append("_f_" + low)
+            else:
+                return None
+        elif ws:
+            out.append(" ")
+        else:
+            out.append("**" if other == "^" else other)
+    env = {"__builtins__": {}}
+    for k, f in _FUNCS.items():
+        env["_f_" + k] = f
+    try:
+        return float(eval("".join(out), env, {}))
+    except Exception:
+        return None
+
+
+def split_tokens(line):
+    """Split on whitespace, but not inside quotes, parentheses or braces."""
+    toks, cur, depth, q = [], "", 0, None
+    for ch in line:
+        if q:
+            cur += ch
+            if ch == q:
+                q = None
+            continue
+        if ch in "'\"":
+            q = ch
+            cur += ch
+            continue
+        if ch in "({":
+            depth += 1
+        elif ch in ")}":
+            depth -= 1
+        if ch.isspace() and depth <= 0:
+            if cur:
+                toks.append(cur)
+                cur = ""
+            continue
+        cur += ch
+    if cur:
+        toks.append(cur)
+    return toks
+
+
+def logical_lines(text):
+    """Comment-stripped, continuation-joined, lower-case lines."""
+    lines = []
+    for raw in text.splitlines():
+        s = raw.rstrip("\r")
+        st = s.strip()
+        if not st or st.startswith("*"):
+            continue
+        s = re.sub(r"\s\$.*$", "", s)
+        s = re.sub(r"\s;.*$", "", s)
+        s = s.strip()
+        if not s:
+            continue
+        if s.startswith("+") and lines:
+            lines[-1] += " " + s[1:].strip()
+        else:
+            lines.append(s)
+    out = []
+    for ln in lines:
+        ln = re.sub(r"\s*=\s*", "=", ln)
+        out.append(ln.lower())
+    return out
+
+
+# ----------------------------------------------------------------------------------------------
+# netlist model
+# ----------------------------------------------------------------------------------------------
+class Elem(object):
+    def __init__(self, name, kind, nodes, model=None, params=None, value=None, raw=""):
+        self.name = name
+        self.kind = kind
+        self.nodes = nodes
+        self.model = model
+        self.params = params or {}
+        self.value = value
+        self.raw = raw
+
+
+class Subckt(object):
+    def __init__(self, name, pins, params):
+        self.name = name
+        self.pins = pins
+        self.params = params
+        self.elems = []
+        self.lines = []
+
+
+class Mos(object):
+    pass
+
+
+class Netlist(object):
+    def __init__(self):
+        self.params = {}
+        self.subckts = {}
+        self.order = []
+        self.top_elems = []
+        self.warnings = []
+        self.lib_lines = []
+        self.skipped_includes = []
+        self.inlined_includes = []
+        self.has_top_content = False
+
+
+def _kv(tokens):
+    d = {}
+    rest = []
+    for t in tokens:
+        if "=" in t and not t.startswith("="):
+            k, v = t.split("=", 1)
+            d[k.strip()] = v.strip()
+        else:
+            rest.append(t)
+    return d, rest
+
+
+def _parse_elem(line):
+    toks = split_tokens(line)
+    name = toks[0]
+    k = name[0]
+    kv, pos = _kv(toks[1:])
+    if k == "m":
+        if len(pos) < 5:
+            return Elem(name, k, pos, raw=line)
+        return Elem(name, k, pos[:4], model=pos[4], params=kv, raw=line)
+    if k in "rcl":
+        val = pos[2] if len(pos) > 2 else kv.get(k) or kv.get("r") or kv.get("c") or kv.get("l")
+        return Elem(name, k, pos[:2], model=(pos[3] if len(pos) > 3 else None), params=kv, value=val, raw=line)
+    if k in "vi":
+        return Elem(name, k, pos[:2], params=kv, value=" ".join(pos[2:]), raw=line)
+    if k == "x":
+        if not pos:
+            return Elem(name, k, [], raw=line)
+        return Elem(name, k, pos[:-1], model=pos[-1], params=kv, raw=line)
+    if k == "d":
+        return Elem(name, k, pos[:2], model=(pos[2] if len(pos) > 2 else None), params=kv, raw=line)
+    if k == "q":
+        return Elem(name, k, pos[:3], model=(pos[-1] if len(pos) > 3 else None), params=kv, raw=line)
+    if k in "eg":
+        return Elem(name, k, pos[:4], params=kv, value=" ".join(pos[4:]), raw=line)
+    return Elem(name, k, pos[:2], params=kv, raw=line)
+
+
+def parse_netlist(path, nl=None, depth=0):
+    """Parse a SPICE file (and its relevant .inc files) into a Netlist."""
+    if nl is None:
+        nl = Netlist()
+    text = open(path, errors="ignore").read()
+    base = os.path.dirname(os.path.abspath(path))
+    cur = None
+    started = False
+    for ln in logical_lines(text):
+        toks = split_tokens(ln)
+        if not toks:
+            continue
+        head = toks[0]
+        if head.startswith("."):
+            d = head
+            if d == ".subckt":
+                kv, pos = _kv(toks[1:])
+                cur = Subckt(pos[0], pos[1:], kv)
+                nl.subckts[cur.name] = cur
+                nl.order.append(cur.name)
+                started = True
+                continue
+            if d == ".ends":
+                cur = None
+                continue
+            if d in (".param", ".parameter", ".params"):
+                kv, _ = _kv(toks[1:])
+                tgt = cur.params if cur is not None else nl.params
+                tgt.update(kv)
+                continue
+            if d in (".inc", ".include"):
+                fn = toks[1].strip("'\"") if len(toks) > 1 else ""
+                _handle_include(nl, fn, base, depth)
+                continue
+            if d == ".lib":
+                nl.lib_lines.append(ln)
+                continue
+            if cur is None and d in (".ac", ".dc", ".tran", ".op", ".meas", ".measure", ".option",
+                                     ".options", ".temp", ".probe", ".print", ".end", ".global",
+                                     ".ic", ".nodeset", ".alter", ".data", ".enddata", ".model"):
+                if d not in (".end", ".option", ".options", ".temp", ".global"):
+                    nl.has_top_content = True
+                continue
+            continue
+        if not started and not head[0].isalpha():
+            continue
+        try:
+            el = _parse_elem(ln)
+        except Exception:
+            nl.warnings.append("could not parse line: " + ln[:60])
+            continue
+        if cur is not None:
+            cur.elems.append(el)
+            cur.lines.append(ln)
+        else:
+            nl.top_elems.append(el)
+            nl.has_top_content = True
+    return nl
+
+
+def _handle_include(nl, fn, base, depth):
+    cand = fn if os.path.isabs(fn) else os.path.join(base, fn)
+    low = os.path.basename(fn).lower()
+    if not os.path.exists(cand):
+        if re.search(r"(130|90|65|45|28|180|model|pdk|tech|lib)", low):
+            nl.skipped_includes.append(fn + " (not found, treated as a model file)")
+        else:
+            nl.warnings.append("include file not found: " + fn)
+        return
+    body = open(cand, errors="ignore").read()
+    if re.search(r"(?im)^\s*\.model\b", body) or low.endswith(".lib") or "130nm" in low:
+        nl.skipped_includes.append(fn + " (model file)")
+        return
+    if depth < 3:
+        nl.inlined_includes.append(fn)
+        parse_netlist(cand, nl, depth + 1)
+
+
+# ----------------------------------------------------------------------------------------------
+# technology detection and adaptation (SAED90 n12/p12)
+# ----------------------------------------------------------------------------------------------
+def classify_model(name):
+    """-> (tech, polarity) for a MOSFET model name. polarity 'n'/'p'/None."""
+    n = name.lower()
+    if re.match(r"^[np]12(_[a-z]+)?$", n) or re.match(r"^[np]25(_[a-z]+)?$", n):
+        return "saed90", n[0]
+    if n in ("nfet", "pfet"):
+        return "gtu130", n[0]
+    if n.startswith("sky130_fd_pr__"):
+        if "nfet" in n:
+            return "sky130", "n"
+        if "pfet" in n:
+            return "sky130", "p"
+    if n in ("nmos", "nch", "nmos3", "nmos4", "n", "nmosx", "nmos_1p2", "nmos1v"):
+        return "generic", "n"
+    if n in ("pmos", "pch", "pmos3", "pmos4", "p", "pmosx", "pmos_1p2", "pmos1v"):
+        return "generic", "p"
+    if re.match(r"^(nmos|nch|nfet)", n):
+        return "generic", "n"
+    if re.match(r"^(pmos|pch|pfet)", n):
+        return "generic", "p"
+    return None, None
+
+
+def map_model(name):
+    tech, pol = classify_model(name)
+    if tech == "saed90" or pol is None:
+        return name
+    return "n12" if pol == "n" else "p12"
+
+
+def detect_tech(nl):
+    techs = {}
+    for s in nl.subckts.values():
+        for e in s.elems:
+            if e.kind == "m" and e.model:
+                t, _ = classify_model(e.model)
+                techs[t or "unknown"] = techs.get(t or "unknown", 0) + 1
+    if not techs:
+        return "none"
+    return max(techs.items(), key=lambda kv: kv[1])[0]
+
+
+def emit_dut(nl, tech, global_params_ok=True):
+    """Text of a clean DUT include: .param lines + all subckts, models mapped to n12/p12."""
+    out = ["* tMAGE cardgen: extracted DUT (technology source: %s -> saed90 n12/p12)" % tech]
+    for k, v in nl.params.items():
+        out.append(".param %s=%s" % (k, v))
+    for nm in nl.order:
+        sc = nl.subckts[nm]
+        head = ".subckt %s %s" % (sc.name, " ".join(sc.pins))
+        if sc.params:
+            head += " " + " ".join("%s=%s" % kv for kv in sc.params.items())
+        out.append(head)
+        for ln in sc.lines:
+            toks = split_tokens(ln)
+            if toks and toks[0][0] in "mx" and len(toks) > 5:
+                if toks[0][0] == "x" and tech == "sky130" and "sky130_fd_pr__" in ln:
+                    toks[0] = toks[0][1:]
+                    ln = " ".join(toks)
+                if toks[0][0] == "m":
+                    toks[5] = map_model(toks[5])
+                    ln = " ".join(toks)
+            out.append(ln)
+        out.append(".ends " + sc.name)
+    return "\n".join(out) + "\n"
+
+
+# ----------------------------------------------------------------------------------------------
+# flattening
+# ----------------------------------------------------------------------------------------------
+def _norm_node(n, keep):
+    n = n.lower()
+    if n in ("gnd", "gnd!", "0") and n not in keep:
+        return "0"
+    return n
+
+
+def flatten(nl, top, prefix="", nodemap=None, params=None, depth=0, warnings=None):
+    """Flatten the subckt `top` -> (mos list, passives, sources). Node names inside are mapped."""
+    sc = nl.subckts[top]
+    params = dict(params or nl.params)
+    for k, v in nl.params.items():
+        params.setdefault(k, v)
+    params.update(sc.params)
+    keep = set(p.lower() for p in sc.pins)
+    nodemap = nodemap or {}
+
+    def mapn(n):
+        n = _norm_node(n, keep if depth == 0 else set())
+        if n in nodemap:
+            return nodemap[n]
+        if n == "0":
+            return "0"
+        return (prefix + n) if prefix else n
+
+    mos, pas, srcs, insts = [], [], [], []
+    for e in sc.elems:
+        if e.kind == "m" and len(e.nodes) == 4:
+            m = Mos()
+            m.name = prefix + e.name
+            m.d, m.g, m.s, m.b = [mapn(x) for x in e.nodes]
+            m.model = e.model
+            t, pol = classify_model(e.model or "")
+            m.tech = t
+            m.typ = pol
+            m.w = eval_expr(e.params.get("w"), params) if "w" in e.params else None
+            m.l = eval_expr(e.params.get("l"), params) if "l" in e.params else None
+            m.nf = eval_expr(e.params.get("nf"), params) if "nf" in e.params else 1.0
+            m.m = eval_expr(e.params.get("m"), params) if "m" in e.params else 1.0
+            m.nf = m.nf or 1.0
+            m.m = m.m or 1.0
+            mos.append(m)
+        elif e.kind in "rcl":
+            pas.append({"name": prefix + e.name, "kind": e.kind, "nodes": [mapn(x) for x in e.nodes],
+                        "value": e.value, "num": eval_expr(e.value, params) if e.value else None})
+        elif e.kind in "vi":
+            srcs.append({"name": prefix + e.name, "kind": e.kind, "nodes": [mapn(x) for x in e.nodes],
+                         "value": e.value})
+        elif e.kind == "x":
+            sub = (e.model or "").lower()
+            if sub in nl.subckts and depth < 4:
+                spins = [p.lower() for p in nl.subckts[sub].pins]
+                sub_map = {}
+                for p, n in zip(spins, e.nodes):
+                    sub_map[p] = mapn(n)
+                # inner nodes get a prefix; pins are mapped to the outer nodes
+                inner_params = dict(params)
+                for k, v in e.params.items():
+                    ev = eval_expr(v, params)
+                    inner_params[k] = repr(ev) if ev is not None else v
+                m2, p2, s2, i2 = flatten(nl, sub, prefix + e.name + ".", sub_map, inner_params, depth + 1, warnings)
+                mos += m2
+                pas += p2
+                srcs += s2
+                insts += i2
+            else:
+                insts.append(e.name + " -> " + sub)
+                if warnings is not None:
+                    warnings.append("unknown sub-circuit instance %s (%s) ignored" % (e.name, sub))
+        else:
+            insts.append(e.name + " (" + e.kind + ")")
+            if warnings is not None:
+                warnings.append("element %s (type %s) is not analysed" % (e.name, e.kind))
+    return mos, pas, srcs, insts
+
+
+def pick_top(nl, wanted=None):
+    if wanted:
+        w = wanted.lower()
+        if w in nl.subckts:
+            return w
+        raise ValueError("subckt %s not found; available: %s" % (wanted, ", ".join(nl.order)))
+    if not nl.subckts:
+        raise ValueError("no .subckt found in the netlist")
+    used = set()
+    for s in nl.subckts.values():
+        for e in s.elems:
+            if e.kind == "x" and e.model:
+                used.add(e.model.lower())
+    tops = [n for n in nl.order if n not in used]
+    if len(tops) == 1:
+        return tops[0]
+    top_used = [e.model.lower() for e in nl.top_elems if e.kind == "x" and e.model]
+    for n in tops:
+        if n in top_used:
+            return n
+    cand = tops or nl.order
+
+    def nm(n):
+        return sum(1 for e in nl.subckts[n].elems if e.kind == "m")
+    return max(cand, key=nm)
+
+
+# ----------------------------------------------------------------------------------------------
+# role analysis
+# ----------------------------------------------------------------------------------------------
+NAME_RE = {
+    "supply_pos": re.compile(r"(vdd|vcc|vpos|avdd|dvdd|vddd|vdda|^vp$|supply|^vs$)"),
+    "supply_neg": re.compile(r"(vss|gnd|vee|avss|vneg|vssa|vsub|^vn$)"),
+    "input_pos": re.compile(r"(inp|vip|in_p|inplus|inpos|in\+|^ip$|vin\+|^vp$|^in1$|plus|noninv|^inp\d*$|vin_p)"),
+    "input_neg": re.compile(r"(inn|vim|in_n|inneg|in-|^im$|vin-|^vn$|^in2$|minus|vin_n)"),
+    "output": re.compile(r"(out|^vo$|^vo\d|^o$|output|^y$)"),
+    "bias": re.compile(r"(bias|^vb\d*$|^ib\d*$|iref|vref|vbn|vbp|vcasc|^vcm\d*$|^vc\d*$)"),
+}
+
+
+def name_score(pin, role):
+    p = pin.lower()
+    if role == "input_pos" and re.search(r"noninv|non_inv", p):
+        return 1.0
+    if role == "input_neg" and re.search(r"(^|[^n])inv(?!ert)", p) and "noninv" not in p and "non_inv" not in p:
+        return 0.7
+    return 1.0 if NAME_RE[role].search(p) else 0.0
+
+
+def _wl_key(m):
+    w = (m.w or 0.0) * (1.0 if m.w is None else 1.0) * (m.m or 1.0)
+    return (m.typ, w, m.l or 0.0, m.nf or 1.0)
+
+
+def _similar(a, b):
+    if a.typ != b.typ:
+        return False
+    for x, y in ((a.w, b.w), (a.l, b.l), (a.nf, b.nf), (a.m, b.m)):
+        if x is None or y is None:
+            continue
+        if x == 0 or y == 0:
+            if x != y:
+                return False
+            continue
+        if abs(x - y) / max(abs(x), abs(y)) > 0.08:
+            return False
+    return True
+
+
+class Analysis(object):
+    pass
+
+
+def analyse(mos, pas, srcs, pins):
+    """Structural pin-role analysis. Returns an Analysis object."""
+    A = Analysis()
+    pins = [p.lower() for p in pins]
+    pset = set(pins)
+    A.pins = pins
+    A.mos = mos
+    A.roles = {}
+    A.conf = {}
+    A.evidence = {}
+    A.questions = []
+    A.pair = None
+    A.pair_prior = None
+    by_name = dict((m.name, m) for m in mos)
+
+    def diode(m):
+        return m.g == m.d
+
+    # ---- supplies
+    pos_sc, neg_sc = {}, {}
+    for m in mos:
+        for n, wgt in ((m.b, 2.0), (m.s, 1.0)):
+            if n in pset:
+                tgt = pos_sc if m.typ == "p" else neg_sc
+                tgt[n] = tgt.get(n, 0.0) + wgt
+    def choose(scores, role):
+        best, bs = None, 0.0
+        for p in pins:
+            sc = scores.get(p, 0.0)
+            tot = sc + 4.0 * name_score(p, role)
+            if sc > 0 or name_score(p, role) > 0:
+                if tot > bs:
+                    best, bs = p, tot
+        return best, bs
+    sp, sps = choose(pos_sc, "supply_pos")
+    sn, sns = choose(neg_sc, "supply_neg")
+    if sp == sn:
+        # a pin cannot be both: keep the stronger structural evidence
+        if pos_sc.get(sp, 0) >= neg_sc.get(sn, 0):
+            sn = None
+        else:
+            sp = None
+    if sp:
+        A.roles[sp] = "supply_pos"
+        A.conf[sp] = 0.95 if (pos_sc.get(sp, 0) > 0 and name_score(sp, "supply_pos") > 0) else 0.8
+        A.evidence[sp] = "source/bulk of %d PMOS" % int(pos_sc.get(sp, 0))
+    if sn:
+        A.roles[sn] = "supply_neg"
+        A.conf[sn] = 0.95 if (neg_sc.get(sn, 0) > 0 and name_score(sn, "supply_neg") > 0) else 0.8
+        A.evidence[sn] = "source/bulk of %d NMOS" % int(neg_sc.get(sn, 0))
+    A.vdd_pin, A.vss_pin = sp, sn
+    supply_nodes = set(x for x in (sp, sn, "0") if x)
+    # extra supply-like pins (second supply domain): connect to bulks of same type
+    for p in pins:
+        if p in A.roles:
+            continue
+        if pos_sc.get(p, 0) >= 2 and name_score(p, "supply_pos") > 0:
+            A.roles[p] = "supply_pos"
+            A.conf[p] = 0.6
+            A.questions.append("pin %s looks like a second positive supply (bulk of PMOS); tied to the same VDD" % p)
+        elif neg_sc.get(p, 0) >= 2 and name_score(p, "supply_neg") > 0:
+            A.roles[p] = "supply_neg"
+            A.conf[p] = 0.6
+            A.questions.append("pin %s looks like a second negative supply (bulk of NMOS); tied to the same VSS" % p)
+
+    # ---- input pair: same type, same non-supply source node, different gates and drains, similar size
+    groups = {}
+    for m in mos:
+        if m.typ is None or m.s in supply_nodes:
+            continue
+        groups.setdefault((m.typ, m.s), []).append(m)
+    cands = []
+    for (typ, s), ms in groups.items():
+        for i in range(len(ms)):
+            for j in range(i + 1, len(ms)):
+                a, b = ms[i], ms[j]
+                if a.g == b.g or a.d == b.d or not _similar(a, b):
+                    continue
+                if diode(a) or diode(b):
+                    continue
+                score = 0.0
+                for g in (a.g, b.g):
+                    if g in pset and g not in A.roles:
+                        score += 2.0
+                score += 0.5 * (name_score(a.g, "input_pos") + name_score(b.g, "input_neg") +
+                                name_score(a.g, "input_neg") + name_score(b.g, "input_pos"))
+                score += 0.3
+                cands.append((score, a, b))
+    cands.sort(key=lambda x: -x[0])
+    if cands and cands[0][0] >= 2.0:
+        A.pair = (cands[0][1], cands[0][2])
+        if len(cands) > 1 and cands[1][0] == cands[0][0]:
+            A.questions.append("several equal source-coupled pairs found; chose %s/%s" %
+                               (cands[0][1].name, cands[0][2].name))
+
+    # ---- output pin
+    drain_cnt, gate_cnt, src_cnt = {}, {}, {}
+    pd_cnt, nd_cnt = {}, {}
+    for m in mos:
+        if m.d in pset:
+            if not diode(m):
+                drain_cnt[m.d] = drain_cnt.get(m.d, 0) + 1
+                if m.typ == "p":
+                    pd_cnt[m.d] = pd_cnt.get(m.d, 0) + 1
+                else:
+                    nd_cnt[m.d] = nd_cnt.get(m.d, 0) + 1
+        if m.g in pset:
+            gate_cnt[m.g] = gate_cnt.get(m.g, 0) + 1
+        if m.s in pset:
+            src_cnt[m.s] = src_cnt.get(m.s, 0) + 1
+    out_c = []
+    in_gates = set()
+    if A.pair:
+        in_gates = set([A.pair[0].g, A.pair[1].g])
+    for p in pins:
+        if p in A.roles or p in in_gates:
+            continue
+        dc = drain_cnt.get(p, 0)
+        if dc == 0:
+            continue
+        sc = 1.0 * min(dc, 3)
+        if pd_cnt.get(p, 0) and nd_cnt.get(p, 0):
+            sc += 1.5
+        if gate_cnt.get(p, 0):
+            sc -= 1.0
+        sc += 4.0 * name_score(p, "output")
+        out_c.append((sc, p))
+    out_c.sort(key=lambda x: -x[0])
+    if out_c:
+        sc, p = out_c[0]
+        A.roles[p] = "output"
+        A.conf[p] = 0.9 if name_score(p, "output") > 0 else 0.7
+        A.evidence[p] = "drain of %d non-diode MOS" % drain_cnt.get(p, 0)
+        for sc2, p2 in out_c[1:]:
+            if name_score(p2, "output") > 0 or sc2 >= 2.0:
+                A.questions.append("pin %s is also a drain node (second output? differential output?); "
+                                   "left as unknown" % p2)
+    # ---- inputs
+    A.out_pin = [p for p, r in A.roles.items() if r == "output"]
+    A.out_pin = A.out_pin[0] if A.out_pin else None
+    if A.pair:
+        a, b = A.pair
+        pol = structural_polarity(mos, a, b, A.out_pin, supply_nodes)
+        A.pair_prior = pol  # +1: a.g is non-inverting, -1: a.g is inverting, None unknown
+        na = name_score(a.g, "input_pos") - name_score(a.g, "input_neg")
+        nb = name_score(b.g, "input_pos") - name_score(b.g, "input_neg")
+        pos_g, neg_g, why, conf = None, None, "", 0.5
+        if na > nb:
+            pos_g, neg_g, why, conf = a.g, b.g, "name", 0.75
+        elif nb > na:
+            pos_g, neg_g, why, conf = b.g, a.g, "name", 0.75
+        if pol is not None:
+            sp_g, sn_g = (a.g, b.g) if pol > 0 else (b.g, a.g)
+            if pos_g is None:
+                pos_g, neg_g, why, conf = sp_g, sn_g, "structure", 0.7
+            elif pos_g == sp_g:
+                why, conf = "name+structure", 0.9
+            else:
+                A.questions.append("input polarity: names say %s is non-inverting but the load structure "
+                                   "says %s; AC sign check decides" % (pos_g, sp_g))
+                conf = 0.4
+        if pos_g is None:
+            pos_g, neg_g, why, conf = a.g, b.g, "first gate (arbitrary)", 0.3
+            A.questions.append("input polarity could not be derived from names or structure; "
+                               "decided by the AC sign check only")
+        A.roles[pos_g] = "input_pos"
+        A.roles[neg_g] = "input_neg"
+        A.conf[pos_g] = conf
+        A.conf[neg_g] = conf
+        A.evidence[pos_g] = "gate of source-coupled pair %s/%s (%s)" % (a.name, b.name, why)
+        A.evidence[neg_g] = A.evidence[pos_g]
+        for g in (pos_g, neg_g):
+            if g not in pset:
+                A.questions.append("input-pair gate %s is not a pin of the sub-circuit" % g)
+    else:
+        # single-ended input: name based
+        for p in pins:
+            if p in A.roles:
+                continue
+            if name_score(p, "input_pos") > 0 or re.search(r"(^|_)(vin|in|vi|input)\d*$", p):
+                if gate_cnt.get(p, 0):
+                    A.roles[p] = "input_pos"
+                    A.conf[p] = 0.45
+                    A.evidence[p] = "gate pin with an input-like name (no source-coupled pair found)"
+                    break
+        A.questions.append("no source-coupled input pair found: not a differential OTA/amplifier; ICMR sweep "
+                           "is skipped and only an operating-point check is made")
+    # ---- bias and unknown pins
+    for p in pins:
+        if p in A.roles:
+            continue
+        diode_pin = any(m.g == p and m.d == p for m in mos)
+        gate_only = gate_cnt.get(p, 0) > 0 and drain_cnt.get(p, 0) == 0 and src_cnt.get(p, 0) == 0
+        bn = name_score(p, "bias") > 0
+        if diode_pin:
+            A.roles[p] = "bias_current"
+            A.conf[p] = 0.9 if bn or re.search(r"(^|_)i", p) else 0.8
+            A.evidence[p] = "gate and drain of a diode-connected device"
+        elif gate_only:
+            A.roles[p] = "bias_voltage"
+            A.conf[p] = 0.85 if bn else 0.7
+            A.evidence[p] = "drives only transistor gates (%d)" % gate_cnt.get(p, 0)
+        else:
+            A.roles[p] = "unknown"
+            A.conf[p] = 0.0
+            A.evidence[p] = "no structural match"
+            A.questions.append("pin %s: role unresolved (not a supply, pair gate, output or pure bias)" % p)
+    if not A.out_pin:
+        A.questions.append("no output pin found (no pin is a non-diode drain node)")
+    if not sp:
+        A.questions.append("no positive supply pin found")
+    if not sn:
+        A.questions.append("no negative supply pin: bulks/sources assumed on ground (node 0)")
+    return A
+
+
+def structural_polarity(mos, a, b, out_pin, supply_nodes):
+    """+1 if a.g is non-inverting w.r.t. out_pin, -1 if inverting, None if unknown.
+
+    Rule for a mirror-loaded pair: the input whose device drains into the diode-connected side of the
+    mirror is non-inverting (for a single stage); every further common-source stage between the other
+    drain and the output inverts once more.
+    """
+    def is_diode_node(n):
+        return any(m.g == n and m.d == n for m in mos if m is not a and m is not b)
+
+    da, db = a.d, b.d
+    if is_diode_node(da) and not is_diode_node(db):
+        sign, other, driver = 1, db, a
+    elif is_diode_node(db) and not is_diode_node(da):
+        sign, other, driver = -1, da, a
+    else:
+        return None
+    # BFS over gate -> drain stages from the non-diode drain node to the output
+    if out_pin is None:
+        return None
+    seen = {other: 0}
+    frontier = [other]
+    steps = None
+    while frontier and steps is None:
+        nxt = []
+        for n in frontier:
+            if n == out_pin:
+                steps = seen[n]
+                break
+            for m in mos:
+                if m is a or m is b:
+                    continue
+                # mirror: a gate node reached through a diode-connected device does not count as a stage
+                if m.g == n and m.d != n and m.d not in supply_nodes:
+                    if m.d not in seen:
+                        seen[m.d] = seen[n] + 1
+                        nxt.append(m.d)
+        frontier = nxt
+    if steps is None:
+        if other == out_pin:
+            steps = 0
+        else:
+            return None
+    return sign * (1 if steps % 2 == 0 else -1)
+
+
+def classify_topology(A, mos, pas):
+    if A.pair is None:
+        return "unknown", "unknown"
+    a, b = A.pair
+    typ = "NMOS" if a.typ == "n" else "PMOS"
+    pset = set(A.pins)
+    node_dev = {}
+    for m in mos:
+        for n in (m.d, m.g, m.s):
+            node_dev.setdefault(n, []).append(m)
+    # folded cascode: pair drains feed the SOURCE of a device of the opposite type
+    folded = False
+    for dn in (a.d, b.d):
+        for m in node_dev.get(dn, []):
+            if m is not a and m is not b and m.s == dn and m.typ != a.typ:
+                folded = True
+    # second stage: some device has its gate on a pair drain node and drain on the output
+    second = False
+    for dn in (a.d, b.d):
+        for m in node_dev.get(dn, []):
+            if m.g == dn and m.d == A.out_pin and m not in (a, b) and A.out_pin not in (a.d, b.d):
+                second = True
+    comp_cap = any(p["kind"] == "c" and A.out_pin in p["nodes"] and
+                   (p["nodes"][0] not in ("0",) and p["nodes"][1] not in ("0",)) for p in pas)
+    if folded:
+        return "folded_cascode_OTA", "OTA"
+    if second:
+        return ("two_stage_OTA" + ("_miller" if comp_cap else "")), "OTA"
+    out_is_pair_drain = A.out_pin in (a.d, b.d)
+    if out_is_pair_drain:
+        return "single_stage_OTA_%s_input" % typ, "OTA"
+    return "OTA_%s_input" % typ, "OTA"
+
+
+# ----------------------------------------------------------------------------------------------
+# HSPICE helpers
+# ----------------------------------------------------------------------------------------------
+class SimError(Exception):
+    pass
+
+
+def hs_number(tok):
+    """HSPICE .lis number ('1.5m', '3.2x' = 3.2e6, '0.')."""
+    t = tok.strip()
+    try:
+        return float(t)
+    except ValueError:
+        pass
+    m = re.match(r"^([+-]?\d*\.?\d*(?:e[+-]?\d+)?)([a-zA-Z]+)$", t)
+    if not m:
+        return float("nan")
+    try:
+        val = float(m.group(1))
+    except ValueError:
+        return float("nan")
+    s = m.group(2).lower()
+    if s == "x" or s == "meg":
+        return val * 1e6
+    return val * _SUF.get(s[0], 1.0)
+
+
+def run_hspice(work, tag, deck, timeout=240):
+    os.makedirs(work, exist_ok=True)
+    fn = os.path.join(work, tag + ".sp")
+    open(fn, "w").write(deck)
+    cmd = "source %s >/dev/null 2>&1; cd %s && hspice -i %s.sp -o %s > %s.out 2>&1" % (ENV_SH, work, tag, tag, tag)
+    try:
+        subprocess.run(["bash", "-c", cmd], timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        raise SimError("hspice timeout in " + tag)
+    lis = os.path.join(work, tag + ".lis")
+    out = os.path.join(work, tag + ".out")
+    otxt = open(out, errors="ignore").read() if os.path.exists(out) else ""
+    if "license" in otxt.lower() and "fail" in otxt.lower() and not os.path.exists(lis):
+        raise SimError("HSPICE license not available (VPN?)")
+    if not os.path.exists(lis):
+        raise SimError("HSPICE produced no listing for " + tag)
+    return open(lis, errors="ignore").read()
+
+
+def parse_dc_prints(lis):
+    """Parse '.print dc' tables -> (sweep list, {(header, name): [values]})."""
+    sweep = []
+    cols = {}
+    lines = lis.splitlines()
+    i = 0
+    first_block = True
+    seen_sweep = False
+    while i < len(lines):
+        ln = lines[i]
+        if re.match(r"^\s*volt\s+\S", ln) or re.match(r"^\s*(temp|time|freq)\s+\S", ln):
+            hdr = ln.split()[1:]
+            names = lines[i + 1].split() if i + 1 < len(lines) else []
+            if len(names) != len(hdr):
+                i += 1
+                continue
+            keys = list(zip(hdr, names))
+            j = i + 2
+            rows = []
+            while j < len(lines) and lines[j].strip() and lines[j].strip() != "y":
+                parts = lines[j].split()
+                if len(parts) == len(keys) + 1:
+                    rows.append([hs_number(x) for x in parts])
+                else:
+                    break
+                j += 1
+            if rows:
+                sw = [r[0] for r in rows]
+                if not seen_sweep:
+                    sweep = sw
+                    seen_sweep = True
+                    first_block = False
+                if len(sw) == len(sweep):
+                    for k, key in enumerate(keys):
+                        if key not in cols:
+                            cols[key] = [r[k + 1] for r in rows]
+            i = j
+        else:
+            i += 1
+    return sweep, cols
+
+
+def parse_meas_file(path):
+    toks = []
+    for l in open(path, errors="ignore"):
+        if l.startswith("$") or l.startswith(".TITLE"):
+            continue
+        toks += l.split()
+    names, vals = [], []
+    for t in toks:
+        try:
+            vals.append(float(t))
+        except ValueError:
+            if t == "failed":
+                vals.append(float("nan"))
+            else:
+                names.append(t.lower())
+    return dict(zip(names, vals))
+
+
+# ----------------------------------------------------------------------------------------------
+# deck construction
+# ----------------------------------------------------------------------------------------------
+class Setup(object):
+    """Everything needed to build a bench around the DUT."""
+    pass
+
+
+def _dnode(pin, vss):
+    if pin in ("0", "gnd", "gnd!"):
+        return "0" if abs(vss) < 1e-12 else "cg_neg"
+    return pin
+
+
+def build_deck(S, body, analysis_lines, title="cardgen"):
+    """S: Setup, body: dict with vcm (float or None for sweep), extra lines."""
+    L = ["* " + title, ".option nomod nopage post=0 measdgt=7", ".temp 25",
+         ".lib '%s' TT_12" % SAED_LIB, ".inc '%s'" % S.dut_inc]
+    vss_pin = S.vss_pin
+    if S.vdd_pin:
+        L.append("vcg_p %s 0 %s" % (_dnode(S.vdd_pin, S.vss), S.vdd))
+    if vss_pin:
+        nd = _dnode(vss_pin, S.vss)
+        if nd != "0":
+            L.append("vcg_n %s 0 %s" % (nd, S.vss))
+    for p in S.extra_pos:
+        L.append("vcg_p_%s %s 0 %s" % (p, p, S.vdd))
+    for p in S.extra_neg:
+        L.append("vcg_n_%s %s 0 %s" % (p, p, S.vss))
+    for p, v in S.vbias.items():
+        L.append("vcg_b_%s %s 0 %s" % (p, p, fmt(v)))
+    for p, (direction, val) in S.ibias.items():
+        if direction == "sink":
+            L.append("icg_b_%s %s %s %s" % (p, p, _dnode(vss_pin, S.vss) if vss_pin else "0", fmt(val)))
+        else:
+            L.append("icg_b_%s %s %s %s" % (p, S.vdd_pin or "0", p, fmt(val)))
+    for p in S.unknown:
+        L.append("vcg_u_%s %s 0 %s" % (p, p, fmt(0.5 * (S.vdd + S.vss))))
+    L += body
+    inst = "xdut " + " ".join(_dnode(p, S.vss) for p in S.pins) + " " + S.subckt
+    L.append(inst)
+    if S.out_pin and S.cl:
+        L.append("ccg_l %s 0 %s" % (S.out_pin, fmt(S.cl)))
+    L += analysis_lines
+    L.append(".end")
+    return "\n".join(L) + "\n"
+
+
+def fmt(v):
+    return "%.6g" % v
+
+
+def probe_lines(devs):
+    """.print lines for vds (lx3), vdsat (lv10), vgs (lx2), vth (lv9), id (lx4) of each device."""
+    items = []
+    for d in devs:
+        for fn in ("lx3", "lv10", "lx2", "lv9", "lx4"):
+            items.append("%s(xdut.%s)" % (fn, d))
+    out = []
+    for i in range(0, len(items), 8):
+        out.append(".print dc " + " ".join(items[i:i + 8]))
+    return out
+
+
+def sweep_body(S, vref):
+    """Held-output open-loop bench: vinp swept, vinn driven by a high-gain VCVS that holds vout = vref."""
+    b = []
+    lo, hi = S.vss - 0.3, S.vdd + 0.3
+    b.append("vcg_sw %s 0 %s" % (S.pos_pin, fmt(0.5 * (S.vdd + S.vss))))
+    b.append("vcg_ref cg_ref 0 %s" % fmt(vref))
+    b.append("ecg_fb %s 0 %s cg_ref 1e4 max=%s min=%s" % (S.neg_pin, S.out_pin, fmt(hi), fmt(lo)))
+    return b
+
+
+def eval_sweep(S, mos_by_name, devs, sweep, cols):
+    """Per sweep point: list of failing devices and min margin (|Vds|-|Vdsat|, smaller is worse)."""
+    res = []
+    n = len(sweep)
+    for k in range(n):
+        fails = []
+        worst = 1e9
+        wdev = None
+        info = {}
+        for d in devs:
+            try:
+                vds = cols[("lx3", "xdut." + d)][k]
+                vdsat = cols[("lv10", "xdut." + d)][k]
+                vgs = cols[("lx2", "xdut." + d)][k]
+                vth = cols[("lv9", "xdut." + d)][k]
+                idd = cols[("lx4", "xdut." + d)][k]
+            except KeyError:
+                continue
+            # HSPICE lx values are polarity-normalised (PMOS Vds/Vgs are reported positive)
+            margin = vds - abs(vdsat)
+            off = vgs < (abs(vth) - 0.1)
+            info[d] = dict(vds=vds, vdsat=vdsat, vgs=vgs, vth=vth, id=idd, margin=margin, off=off)
+            if margin < 0 or off or math.isnan(margin):
+                fails.append(d)
+            if not math.isnan(margin) and margin < worst:
+                worst, wdev = margin, d
+        res.append(dict(v=sweep[k], fails=fails, worst=worst, wdev=wdev, info=info))
+    return res
+
+
+def find_icmr(res):
+    """Longest contiguous run with no failing device. Returns dict(lo, hi, run) or best-effort run."""
+    n = len(res)
+    best = None
+    i = 0
+    while i < n:
+        if not res[i]["fails"]:
+            j = i
+            while j + 1 < n and not res[j + 1]["fails"]:
+                j += 1
+            if best is None or (j - i) > (best[1] - best[0]):
+                best = (i, j)
+            i = j + 1
+        else:
+            i += 1
+    if best is not None:
+        i, j = best
+        lo = res[i]["v"]
+        hi = res[j]["v"]
+        # interpolate the margin zero-crossing at both edges
+        if i > 0 and res[i]["worst"] != res[i - 1]["worst"]:
+            a, b = res[i - 1], res[i]
+            if not math.isnan(a["worst"]) and a["worst"] < 0:
+                t = (0 - a["worst"]) / (b["worst"] - a["worst"])
+                lo = a["v"] + t * (b["v"] - a["v"])
+        if j < n - 1:
+            a, b = res[j], res[j + 1]
+            if not math.isnan(b["worst"]) and b["worst"] < 0 and a["worst"] != b["worst"]:
+                t = a["worst"] / (a["worst"] - b["worst"])
+                hi = a["v"] + t * (b["v"] - a["v"])
+        return dict(ok=True, lo=lo, hi=hi, i=i, j=j, nfail=0)
+    # no fully saturated point: take the run with the fewest failing devices
+    mn = min(len(r["fails"]) for r in res)
+    best = None
+    i = 0
+    while i < n:
+        if len(res[i]["fails"]) == mn:
+            j = i
+            while j + 1 < n and len(res[j + 1]["fails"]) == mn:
+                j += 1
+            if best is None or (j - i) > (best[1] - best[0]):
+                best = (i, j)
+            i = j + 1
+        else:
+            i += 1
+    i, j = best
+    return dict(ok=False, lo=res[i]["v"], hi=res[j]["v"], i=i, j=j, nfail=mn)
+
+
+# ----------------------------------------------------------------------------------------------
+# simulation steps
+# ----------------------------------------------------------------------------------------------
+def run_vcm_sweep(S, tag, devs, mos_by_name, step):
+    vref = getattr(S, "vref", None)
+    if vref is None:
+        vref = 0.5 * (S.vdd + S.vss)
+    body = sweep_body(S, vref)
+    lo, hi = S.vss, S.vdd
+    an = [".dc vcg_sw %s %s %s" % (fmt(lo), fmt(hi), fmt(step))] + probe_lines(devs)
+    deck = build_deck(S, body, an, "cardgen vcm sweep " + tag)
+    lis = run_hspice(S.work, tag, deck)
+    sweep, cols = parse_dc_prints(lis)
+    if not sweep:
+        err = [l for l in lis.splitlines() if "error" in l.lower()][:2]
+        raise SimError("no sweep data in %s: %s" % (tag, " | ".join(err)))
+    res = eval_sweep(S, mos_by_name, devs, sweep, cols)
+    return res
+
+
+def bias_candidates(lo, hi, step):
+    n = int(round((hi - lo) / step))
+    return [round(lo + i * step, 4) for i in range(n + 1)]
+
+
+def search_bias(S, A, devs, mos_by_name, log):
+    """Pick values for bias_voltage pins (coordinate search). Returns dict pin -> value."""
+    pins_v = [p for p in S.pins if A.roles.get(p) == "bias_voltage"]
+    if not pins_v:
+        return {}
+    for p in pins_v:
+        S.vbias[p] = round(0.5 * (S.vdd + S.vss), 3)
+    drivers = {}
+    for p in pins_v:
+        drivers[p] = [m for m in A.mos if m.g == p]
+    step = 0.05 if len(pins_v) == 1 else 0.1
+    for p in pins_v:
+        grid = bias_candidates(S.vss + 0.1, S.vdd - 0.1, step)
+        table = []
+        for v in grid:
+            S.vbias[p] = v
+            try:
+                res = run_vcm_sweep(S, "bias_%s_%s" % (re.sub(r"\W", "_", p), int(round(v * 1000))), devs,
+                                    mos_by_name, 0.05)
+            except SimError as e:
+                log.append("bias sweep %s=%s failed: %s" % (p, v, e))
+                continue
+            ic = find_icmr(res)
+            mid = 0.5 * (ic["lo"] + ic["hi"])
+            k = min(range(len(res)), key=lambda q: abs(res[q]["v"] - mid))
+            vovs = []
+            for m in drivers[p]:
+                inf = res[k]["info"].get(m.name)
+                if inf:
+                    vovs.append(inf["vgs"] - abs(inf["vth"]))
+            vov = min(vovs) if vovs else None
+            table.append(dict(v=v, ok=ic["ok"], nfail=ic["nfail"], width=ic["hi"] - ic["lo"], vov=vov))
+        if not table:
+            S.vbias[p] = round(0.5 * (S.vdd + S.vss), 3)
+            log.append("bias search for %s failed completely; using mid-supply" % p)
+            continue
+        good = [t for t in table if t["ok"]]
+        pool = good if good else sorted(table, key=lambda t: (t["nfail"], -t["width"]))[:3]
+        sel = [t for t in pool if t["vov"] is not None and 0.08 <= t["vov"] <= 0.3]
+        if sel:
+            pool = sel
+        wmax = max(t["width"] for t in pool)
+        near = [t for t in pool if t["width"] >= wmax - 0.04]
+        near.sort(key=lambda t: abs((t["vov"] if t["vov"] is not None else 0.12) - 0.12))
+        S.vbias[p] = near[0]["v"]
+        log.append("bias_voltage %s: scanned %d values, chose %.3f V (ICMR width %.2f V, bias-device Vov %s)" % (
+            p, len(table), near[0]["v"], near[0]["width"],
+            "n/a" if near[0]["vov"] is None else "%.0f mV" % (near[0]["vov"] * 1000)))
+    return dict(S.vbias)
+
+
+def natural_vout(S, vcm, tag):
+    """Open-loop output with both inputs at vcm (no feedback). Returns volts or None."""
+    body = ["vcg_sw %s 0 %s" % (S.pos_pin, fmt(vcm)), "vcg_sn %s 0 %s" % (S.neg_pin, fmt(vcm))]
+    an = [".dc vcg_sw %s %s 0.1" % (fmt(vcm), fmt(vcm)), ".print dc v(%s)" % S.out_pin]
+    lis = run_hspice(S.work, tag, build_deck(S, body, an, "cardgen natural vout"))
+    sweep, cols = parse_dc_prints(lis)
+    for k, v in cols.items():
+        if k[0] == "voltage" and v:
+            return v[0]
+    return None
+
+
+def ac_sign_check(S, vcm, tag):
+    """Servo AC check. Returns dict with gains/phases of both assignments and the verdict."""
+    out = {}
+    for label, drv, srv in (("A", S.pos_pin, S.neg_pin), ("B", S.neg_pin, S.pos_pin)):
+        body = ["vcg_ac %s 0 dc %s ac 1" % (drv, fmt(vcm)),
+                "lcg_fb %s %s 1g" % (S.out_pin, srv),
+                "ccg_fb %s 0 1g" % srv]
+        an = [".ac dec 1 1 10", ".meas ac cg_g find vdb(%s) at=1" % S.out_pin,
+              ".meas ac cg_p find vp(%s) at=1" % S.out_pin]
+        deck = build_deck(S, body, an, "cardgen ac sign " + label)
+        run_hspice(S.work, tag + label, deck)
+        vals = {}
+        for ext in ("ma0", "ms0", "mt0"):
+            fn = os.path.join(S.work, "%s%s.%s" % (tag, label, ext))
+            if os.path.exists(fn):
+                vals.update(parse_meas_file(fn))
+        out[label] = (vals.get("cg_g", float("nan")), vals.get("cg_p", float("nan")))
+    ga, pa = out["A"]
+    gb, pb = out["B"]
+
+    def valid(g, p):
+        return (not math.isnan(g)) and (not math.isnan(p)) and g > 0 and abs(p) < 90
+    va, vb = valid(ga, pa), valid(gb, pb)
+    if va and not vb:
+        verdict = "confirmed"
+    elif vb and not va:
+        verdict = "flip"
+    elif va and vb:
+        verdict = "flip" if gb > ga + 6 else ("confirmed" if ga > gb + 6 else "ambiguous")
+    else:
+        verdict = "inconclusive"
+    return dict(A=out["A"], B=out["B"], verdict=verdict)
+
+
+# ----------------------------------------------------------------------------------------------
+# main entry
+# ----------------------------------------------------------------------------------------------
+def _slug(s):
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", s)
+
+
+def default_id(path, subckt):
+    stem = os.path.splitext(os.path.basename(path))[0]
+    if stem.lower() in ("dut", "circuit", "netlist", "top", "main"):
+        stem = os.path.basename(os.path.dirname(os.path.abspath(path))) or subckt
+    return _slug(stem)
+
+
+def generate_card(netlist, subckt=None, vdd=1.2, vss=0.0, cl=1e-12, ibias=20e-6, card_id=None,
+                  work=None, out_dir=None, simulate=True, temp=25, verbose=False):
+    log = []
+    nlpath = os.path.abspath(netlist)
+    nl = parse_netlist(nlpath)
+    top = pick_top(nl, subckt)
+    sc = nl.subckts[top]
+    tech = detect_tech(nl)
+    cid = card_id or default_id(nlpath, top)
+    work = work or os.path.join(DEFAULT_WORK, cid)
+    os.makedirs(work, exist_ok=True)
+    warn = list(nl.warnings)
+    mos, pas, srcs, insts = flatten(nl, top, warnings=warn)
+    if not mos:
+        raise ValueError("no MOSFET found in subckt %s" % top)
+    adapt = []
+    if tech == "saed90":
+        adapt.append("technology SAED90 (n12/p12): no adaptation needed")
+    elif tech in ("gtu130", "sky130", "generic"):
+        names = sorted(set(m.model for m in mos if m.model))
+        adapt.append("technology %s detected: models %s mapped to SAED90 n12/p12 (same mapping as "
+                     "app/server.py adapt_netlist, reimplemented read-only); W/L are NOT rescaled" % (
+                         tech, ", ".join(names)))
+    else:
+        adapt.append("technology unknown (%s): model names kept, SAED90 library may not resolve them" % tech)
+    for s in nl.skipped_includes:
+        adapt.append("model include skipped: " + s)
+    for s in nl.inlined_includes:
+        adapt.append("param/sub-circuit include inlined: " + s)
+    unres = [m.name for m in mos if m.w is None or m.l is None]
+    if unres:
+        warn.append("W/L unresolved (missing .param?) for: " + ", ".join(unres[:8]))
+
+    A = analyse(mos, pas, srcs, sc.pins)
+    topology, family = classify_topology(A, mos, pas)
+
+    # DUT file: use the source file when it is already a clean SAED90 DUT, else write an extracted copy
+    clean = (tech == "saed90" and not nl.has_top_content and not nl.inlined_includes and not nl.top_elems)
+    if out_dir is None:
+        out_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "knowledge", "cards_auto")
+    os.makedirs(out_dir, exist_ok=True)
+    if clean:
+        dut_inc = nlpath
+        dut_file_rel = nlpath
+    else:
+        dut_inc = os.path.join(out_dir, cid + ".dut.inc")
+        open(dut_inc, "w").write(emit_dut(nl, tech))
+        dut_file_rel = dut_inc
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    def rel(p):
+        return os.path.relpath(p, root) if p.startswith(root + os.sep) else p
+
+    S = Setup()
+    S.work = work
+    S.dut_inc = dut_inc
+    S.subckt = top
+    S.pins = [p.lower() for p in sc.pins]
+    S.vdd, S.vss, S.cl = vdd, vss, cl
+    S.vdd_pin, S.vss_pin = A.vdd_pin, A.vss_pin
+    S.extra_pos = [p for p in S.pins if A.roles.get(p) == "supply_pos" and p != A.vdd_pin]
+    S.extra_neg = [p for p in S.pins if A.roles.get(p) == "supply_neg" and p != A.vss_pin]
+    S.vbias, S.ibias = {}, {}
+    S.unknown = [p for p in S.pins if A.roles.get(p) == "unknown"]
+    S.out_pin = A.out_pin
+    pos = [p for p, r in A.roles.items() if r == "input_pos"]
+    neg = [p for p, r in A.roles.items() if r == "input_neg"]
+    S.pos_pin = pos[0] if (pos and neg) else None
+    S.neg_pin = neg[0] if (pos and neg) else None
+    # bias_current pins: direction from the diode device type
+    for p in S.pins:
+        if A.roles.get(p) == "bias_current":
+            dev = [m for m in mos if m.g == p and m.d == p][0]
+            S.ibias[p] = ("sink" if dev.typ == "p" else "source", ibias)
+
+    mos_by_name = dict((m.name, m) for m in mos)
+    devs = [m.name for m in mos]
+    result = dict(icmr=None, vcm=None, triode=[], polarity="not checked", fails_edges={})
+    can_sweep = simulate and S.pos_pin and S.out_pin and A.vdd_pin
+    ic = None
+    res_fine = None
+    if can_sweep:
+        try:
+            if any(A.roles.get(p) == "bias_voltage" for p in S.pins):
+                search_bias(S, A, devs, mos_by_name, log)
+            res_fine = run_vcm_sweep(S, "icmr_fine", devs, mos_by_name, 0.01)
+            ic = find_icmr(res_fine)
+            # single-stage mirror-loaded pair: the output sits at the balanced (diode-node) voltage, not at
+            # mid-supply; hold it there so that the output-side devices are judged at their natural point
+            if A.pair and S.out_pin in (A.pair[0].d, A.pair[1].d) and ic["ok"]:
+                try:
+                    v0 = round(0.5 * (ic["lo"] + ic["hi"]), 2)
+                    S.neg_pin_bak = S.neg_pin
+                    vn = natural_vout(S, v0, "natural")
+                    span = S.vdd - S.vss
+                    if vn is not None and S.vss + 0.2 * span < vn < S.vss + 0.8 * span:
+                        S.vref = round(vn, 3)
+                        log.append("output hold point set to the balanced open-loop output %.3f V" % S.vref)
+                        res_fine = run_vcm_sweep(S, "icmr_nat", devs, mos_by_name, 0.01)
+                        ic = find_icmr(res_fine)
+                except SimError as e:
+                    log.append("natural-output refinement failed: %s" % e)
+        except SimError as e:
+            log.append("simulation failed: %s" % e)
+            can_sweep = False
+    # ---- VCM, ICMR, triode list
+    notes = []
+    open_q = list(A.questions)
+    vcm = None
+    icmr = None
+    triode = []
+    if ic is not None:
+        lo, hi = ic["lo"], ic["hi"]
+        vcm = round(0.5 * (lo + hi), 2)
+        hold = getattr(S, "vref", None) or 0.5 * (vdd + vss)
+        k = min(range(len(res_fine)), key=lambda q: abs(res_fine[q]["v"] - vcm))
+        triode = list(res_fine[k]["fails"])
+        icmr = [round(lo, 2), round(hi, 2)]
+        if not ic["ok"]:
+            open_q.append("no VCM saturates all MOSFETs (output held at mid-supply); VCM %.2f V has the fewest "
+                          "non-saturated devices (%d)" % (vcm, ic["nfail"]))
+        # which devices end the range at both edges
+        i, j = ic["i"], ic["j"]
+        below = res_fine[i - 1]["fails"] if i > 0 else []
+        above = res_fine[j + 1]["fails"] if j + 1 < len(res_fine) else []
+        result["fails_edges"] = dict(below=below, above=above)
+        # devices that never saturate
+        never = [d for d in devs if all(d in r["fails"] for r in res_fine)]
+        result["never"] = never
+        if ic["ok"]:
+            notes.append("ICMR %.2f-%.2f V from a 10 mV VCM sweep with every MOSFET checked by |Vds| >= |Vdsat| "
+                         "(output held at %.2f V); VCM %.2f V is the midpoint." % (icmr[0], icmr[1],
+                                                                               hold, vcm))
+        else:
+            notes.append("No VCM puts all MOSFETs in saturation (10 mV sweep, |Vds| >= |Vdsat|, output held at "
+                         "%.2f V): best case %d device(s) outside saturation%s; VCM %.2f V is the middle of that "
+                         "range." % (hold, ic["nfail"],
+                                     (" (" + ", ".join(triode) + ")") if triode else "", vcm))
+        if never and ic["ok"] is False:
+            notes.append("Devices outside saturation at every VCM: %s (bias/sizing problem, not an input-range "
+                         "effect)." % ", ".join(never))
+        elif ic["ok"] and (below or above):
+            parts = []
+            if below and icmr[0] > vss + 0.015:
+                parts.append("below %.2f V %s leave saturation" % (icmr[0], ", ".join(below)))
+            if above and icmr[1] < vdd - 0.015:
+                parts.append("above %.2f V %s leave saturation" % (icmr[1], ", ".join(above)))
+            if parts:
+                notes.append("; ".join(parts) + ".")
+    elif can_sweep is False and simulate:
+        open_q.append("HSPICE sweep could not be run: " + "; ".join(log[-2:]))
+    # ---- AC polarity check
+    if can_sweep and vcm is not None and S.neg_pin:
+        try:
+            S.out_pin = A.out_pin
+            chk = ac_sign_check(S, vcm, "acsign")
+            result["polarity"] = chk
+            if chk["verdict"] == "flip":
+                S.pos_pin, S.neg_pin = S.neg_pin, S.pos_pin
+                A.roles[S.pos_pin] = "input_pos"
+                A.roles[S.neg_pin] = "input_neg"
+                A.conf[S.pos_pin] = A.conf[S.neg_pin] = 0.95
+                A.evidence[S.pos_pin] = A.evidence[S.neg_pin] = "AC sign check (servo): " + "flipped from prior"
+                log.append("AC sign check flipped the input polarity")
+            elif chk["verdict"] == "confirmed":
+                A.conf[S.pos_pin] = A.conf[S.neg_pin] = 0.97
+                A.evidence[S.pos_pin] = A.evidence[S.neg_pin] = "AC sign check (servo) confirms: " + \
+                    A.evidence.get(S.pos_pin, "")
+            else:
+                open_q.append("AC sign check %s (A: %.1f dB/%.0f deg, B: %.1f dB/%.0f deg): input polarity is "
+                              "a name/structure guess" % (chk["verdict"], chk["A"][0], chk["A"][1],
+                                                          chk["B"][0], chk["B"][1]))
+        except SimError as e:
+            open_q.append("AC polarity check failed: %s" % e)
+
+    # ---- card fields
+    pins = S.pins
+    roles = dict((p, A.roles.get(p, "unknown")) for p in pins)
+    bias = dict(vdd=vdd, vss=vss, vcm=vcm, vbias=None, ibias=None, cl=cl, temp=temp)
+    if len(S.vbias) == 1:
+        bias["vbias"] = list(S.vbias.values())[0]
+    elif S.vbias:
+        bias["vbias"] = dict(S.vbias)
+    if len(S.ibias) == 1:
+        bias["ibias"] = list(S.ibias.values())[0][1]
+    elif S.ibias:
+        bias["ibias"] = dict((p, v[1]) for p, v in S.ibias.items())
+    how = []
+    sup = []
+    if A.vdd_pin:
+        sup.append("'vdd %s 0 %s'" % (A.vdd_pin, fmt(vdd)))
+    if A.vss_pin:
+        sup.append("'vss %s 0 %s'" % (A.vss_pin, fmt(vss)))
+    if sup:
+        how.append("Supplies: " + ", ".join(sup) + ".")
+    for p, v in S.vbias.items():
+        how.append("Ideal DC source on the bias pin: '%s %s 0 %s'." % (
+            "vb" if len(S.vbias) == 1 else "vb_" + p, p, fmt(v)))
+    for p, (d, v) in S.ibias.items():
+        ibn = "ib" if len(S.ibias) == 1 else "ib_" + p
+        if d == "sink":
+            how.append("Ideal %s current source sinking from pin %s to %s: '%s %s %s %s' (one source per DUT "
+                       "copy)." % (_eng(v), p, A.vss_pin or "0", ibn, p, A.vss_pin or "0", _eng(v)))
+        else:
+            how.append("Ideal %s current source feeding pin %s from %s: '%s %s %s %s' (one source per DUT "
+                       "copy)." % (_eng(v), p, A.vdd_pin or "vdd", ibn, A.vdd_pin or "vdd", p, _eng(v)))
+    if not S.vbias and not S.ibias:
+        internal = [s["name"] for s in srcs]
+        if internal:
+            how.append("No external bias pin: bias comes from sources/resistors inside the subckt (%s)." %
+                       ", ".join(internal))
+        else:
+            how.append("No external bias pin: the circuit is self-biased by its own devices/resistors.")
+    if S.pos_pin and vcm is not None:
+        how.append("Input common mode %s V: 'vin %s 0 dc %s'; for open-loop AC tests hold the inverting input "
+                   "with a DC servo ('lfb %s %s 1g', 'cfb %s 0 1g') and drive %s only." % (
+                       fmt(vcm), S.pos_pin, fmt(vcm), S.out_pin, S.neg_pin, S.neg_pin, S.pos_pin))
+    if S.out_pin and cl:
+        how.append("Load: 'cl %s 0 %s'." % (S.out_pin, _eng(cl)))
+    how.append("Instance: 'xdut %s %s'." % (" ".join(pins), top))
+    if not clean:
+        how.append("Use the extracted DUT file (SAED90 models, .param lines included).")
+
+    # facts (max 4)
+    facts = []
+    if A.pair:
+        a, b = A.pair
+        pt = "NMOS" if a.typ == "n" else "PMOS"
+        t = "%s-input source-coupled pair (%s, %s)" % (pt, a.name, b.name)
+        if S.pos_pin:
+            t += "; %s is non-inverting, %s inverting" % (S.pos_pin, S.neg_pin)
+        facts.append(t + ". Topology guess: %s." % topology)
+    facts += notes
+    if ic is not None and not ic["ok"] and False:
+        pass
+    sources_int = [s for s in srcs]
+    if sources_int:
+        facts.append("On-chip sources inside the subckt: " +
+                     ", ".join("%s (%s)" % (s["name"], s["value"]) for s in sources_int[:4]) + ".")
+    if tech not in ("saed90",):
+        facts.append("Source netlist is %s: models mapped to SAED90 n12/p12 and the original W/L kept, so the "
+                     "sizing was designed for another technology." % tech)
+    pin_order = "Pin order is %s." % " ".join(pins)
+    if len(facts) < 4:
+        facts.append(pin_order)
+    facts = facts[:4]
+
+    # confidence
+    confs = [A.conf.get(p, 0.0) for p in pins]
+    overall = round(min(confs) if confs else 0.0, 2)
+    if ic is not None and not ic["ok"]:
+        overall = round(min(overall, 0.6), 2)
+    card = dict(
+        id=cid, topology="auto:" + topology, family=family, subckt=top,
+        dut_file=rel(dut_file_rel), pins=pins, roles=roles, bias=bias,
+        bias_how=" ".join(how), icmr=icmr, notes=facts, metrics={},
+        auto=dict(
+            confidence=dict(overall=overall, pins=dict((p, round(A.conf.get(p, 0.0), 2)) for p in pins)),
+            evidence=dict((p, A.evidence.get(p, "")) for p in pins),
+            open_questions=open_q,
+            triode_devices_at_vcm=triode,
+            source_netlist=nlpath,
+            technology=tech,
+            adaptation=adapt,
+            mos_count=len(mos),
+            devices=[dict(name=m.name, type=m.typ, model=m.model, w=m.w, l=m.l, nf=m.nf, m=m.m,
+                          d=m.d, g=m.g, s=m.s, b=m.b) for m in mos],
+            passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"]) for p in pas],
+            internal_sources=[dict(name=s["name"], nodes=s["nodes"], value=s["value"]) for s in srcs],
+            ac_sign_check=(None if isinstance(result["polarity"], str) else
+                           dict(verdict=result["polarity"]["verdict"],
+                                a_db_deg=list(result["polarity"]["A"]), b_db_deg=list(result["polarity"]["B"]))),
+            devices_never_saturated=result.get("never", []),
+            sweep=dict(output_held_at=(getattr(S, "vref", None) or 0.5 * (vdd + vss)), step_v=0.01,
+                       criterion="all MOSFETs: sign(Vds)*Vds >= |Vdsat| and Vgs above Vth - 0.1 V"),
+            warnings=warn, log=log),
+    )
+    return card
+
+
+def _eng(v):
+    if v is None:
+        return "?"
+    for suf, sc in (("", 1.0), ("m", 1e-3), ("u", 1e-6), ("n", 1e-9), ("p", 1e-12), ("f", 1e-15)):
+        if abs(v) >= sc * 0.999 or suf == "f":
+            x = v / sc
+            s = ("%.4g" % x)
+            return s + suf
+    return str(v)
+
+
+def write_card(card, path):
+    d = os.path.dirname(os.path.abspath(path))
+    os.makedirs(d, exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(card, f, indent=1)
+        f.write("\n")
+    return path

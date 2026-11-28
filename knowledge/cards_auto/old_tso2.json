@@ -1,0 +1,221 @@
+{
+ "id": "old_tso2",
+ "topology": "auto:two_stage_OTA_miller",
+ "family": "OTA",
+ "subckt": "tso",
+ "dut_file": "knowledge/cards_auto/old_tso2.dut.inc",
+ "pins": [
+  "vinp",
+  "vinn",
+  "vout",
+  "vdd",
+  "vss"
+ ],
+ "roles": {
+  "vinp": "input_pos",
+  "vinn": "input_neg",
+  "vout": "output",
+  "vdd": "supply_pos",
+  "vss": "supply_neg"
+ },
+ "bias": {
+  "vdd": 1.2,
+  "vss": 0.0,
+  "vcm": 0.44,
+  "vbias": null,
+  "ibias": null,
+  "cl": 1e-12,
+  "temp": 25
+ },
+ "bias_how": "Supplies: 'vdd vdd 0 1.2', 'vss vss 0 0'. No external bias pin: the circuit is self-biased by its own devices/resistors. Input common mode 0.44 V: 'vin vinp 0 dc 0.44'; for open-loop AC tests hold the inverting input with a DC servo ('lfb vout vinn 1g', 'cfb vinn 0 1g') and drive vinp only. Load: 'cl vout 0 1p'. Instance: 'xdut vinp vinn vout vdd vss tso'. Use the extracted DUT file (SAED90 models, .param lines included).",
+ "icmr": [
+  0.08,
+  0.8
+ ],
+ "notes": [
+  "PMOS-input source-coupled pair (m1, m2); vinp is non-inverting, vinn inverting. Topology guess: two_stage_OTA_miller.",
+  "No VCM puts all MOSFETs in saturation (10 mV sweep, |Vds| >= |Vdsat|, output held at 0.60 V): best case 1 device(s) outside saturation (m5); VCM 0.44 V is the middle of that range.",
+  "Devices outside saturation at every VCM: m5 (bias/sizing problem, not an input-range effect).",
+  "Source netlist is gtu130: models mapped to SAED90 n12/p12 and the original W/L kept, so the sizing was designed for another technology."
+ ],
+ "metrics": {},
+ "auto": {
+  "confidence": {
+   "overall": 0.6,
+   "pins": {
+    "vinp": 0.97,
+    "vinn": 0.97,
+    "vout": 0.9,
+    "vdd": 0.95,
+    "vss": 0.95
+   }
+  },
+  "evidence": {
+   "vinp": "AC sign check (servo) confirms: gate of source-coupled pair m1/m2 (name+structure)",
+   "vinn": "AC sign check (servo) confirms: gate of source-coupled pair m1/m2 (name+structure)",
+   "vout": "drain of 2 non-diode MOS",
+   "vdd": "source/bulk of 9 PMOS",
+   "vss": "source/bulk of 9 NMOS"
+  },
+  "open_questions": [
+   "no VCM saturates all MOSFETs (output held at mid-supply); VCM 0.44 V has the fewest non-saturated devices (1)"
+  ],
+  "triode_devices_at_vcm": [
+   "m5"
+  ],
+  "source_netlist": "/home/hym/tmage/knowledge/inputs/tso2_llm.sp",
+  "technology": "gtu130",
+  "adaptation": [
+   "technology gtu130 detected: models nfet, pfet mapped to SAED90 n12/p12 (same mapping as app/server.py adapt_netlist, reimplemented read-only); W/L are NOT rescaled",
+   "model include skipped: 130nm.txt (model file)",
+   "param/sub-circuit include inlined: param_tso.cir"
+  ],
+  "mos_count": 8,
+  "devices": [
+   {
+    "name": "m1",
+    "type": "p",
+    "model": "pfet",
+    "w": 1.839809354943167e-07,
+    "l": 1.839809354943167e-07,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "7",
+    "g": "vinn",
+    "s": "2",
+    "b": "2"
+   },
+   {
+    "name": "m2",
+    "type": "p",
+    "model": "pfet",
+    "w": 1.839809354943167e-07,
+    "l": 1.839809354943167e-07,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "5",
+    "g": "vinp",
+    "s": "2",
+    "b": "2"
+   },
+   {
+    "name": "m3",
+    "type": "n",
+    "model": "nfet",
+    "w": 1.0001557844349576e-06,
+    "l": 1.839809354943167e-07,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "7",
+    "g": "7",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "m4",
+    "type": "n",
+    "model": "nfet",
+    "w": 1.0001557844349576e-06,
+    "l": 1.839809354943167e-07,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "5",
+    "g": "7",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "m6",
+    "type": "n",
+    "model": "nfet",
+    "w": 9.000155784434957e-06,
+    "l": 1.839809354943167e-07,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "vout",
+    "g": "5",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "m5",
+    "type": "p",
+    "model": "pfet",
+    "w": 1.3905138157098184e-06,
+    "l": 1.839809354943167e-07,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "2",
+    "g": "3",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "m7",
+    "type": "p",
+    "model": "pfet",
+    "w": 1.0005904977264842e-06,
+    "l": 1.839809354943167e-07,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "vout",
+    "g": "3",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "m8",
+    "type": "p",
+    "model": "pfet",
+    "w": 1.3905138157098184e-06,
+    "l": 1.839809354943167e-07,
+    "nf": 1.0,
+    "m": 1.0,
+    "d": "3",
+    "g": "3",
+    "s": "vdd",
+    "b": "vdd"
+   }
+  ],
+  "passives": [
+   {
+    "name": "rb",
+    "nodes": [
+     "3",
+     "vss"
+    ],
+    "value": "rbias"
+   },
+   {
+    "name": "cc",
+    "nodes": [
+     "5",
+     "vout"
+    ],
+    "value": "ccomp"
+   }
+  ],
+  "internal_sources": [],
+  "ac_sign_check": {
+   "verdict": "confirmed",
+   "a_db_deg": [
+    57.7211886,
+    -0.003038501
+   ],
+   "b_db_deg": [
+    -144.9994827,
+    179.9977172
+   ]
+  },
+  "devices_never_saturated": [
+   "m5"
+  ],
+  "sweep": {
+   "output_held_at": 0.6,
+   "step_v": 0.01,
+   "criterion": "all MOSFETs: sign(Vds)*Vds >= |Vdsat| and Vgs above Vth - 0.1 V"
+  },
+  "warnings": [],
+  "log": []
+ }
+}

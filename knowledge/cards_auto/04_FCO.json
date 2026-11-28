@@ -1,0 +1,335 @@
+{
+ "id": "04_FCO",
+ "topology": "auto:folded_cascode_OTA",
+ "family": "OTA",
+ "subckt": "fco_sedra",
+ "dut_file": "knowledge/golden90/04_FCO/dut.inc",
+ "pins": [
+  "vdd",
+  "vss",
+  "vinn",
+  "vinp",
+  "vout"
+ ],
+ "roles": {
+  "vdd": "supply_pos",
+  "vss": "supply_neg",
+  "vinn": "input_neg",
+  "vinp": "input_pos",
+  "vout": "output"
+ },
+ "bias": {
+  "vdd": 1.2,
+  "vss": 0.0,
+  "vcm": 0.89,
+  "vbias": null,
+  "ibias": null,
+  "cl": 1e-12,
+  "temp": 25
+ },
+ "bias_how": "Supplies: 'vdd vdd 0 1.2', 'vss vss 0 0'. No external bias pin: bias comes from sources/resistors inside the subckt (ibias). Input common mode 0.89 V: 'vin vinp 0 dc 0.89'; for open-loop AC tests hold the inverting input with a DC servo ('lfb vout vinn 1g', 'cfb vinn 0 1g') and drive vinp only. Load: 'cl vout 0 1p'. Instance: 'xdut vdd vss vinn vinp vout fco_sedra'.",
+ "icmr": [
+  0.58,
+  1.2
+ ],
+ "notes": [
+  "NMOS-input source-coupled pair (mq1, mq2); vinp is non-inverting, vinn inverting. Topology guess: folded_cascode_OTA.",
+  "ICMR 0.58-1.20 V from a 10 mV VCM sweep with every MOSFET checked by |Vds| >= |Vdsat| (output held at 0.60 V); VCM 0.89 V is the midpoint.",
+  "below 0.58 V mq11 leave saturation.",
+  "On-chip sources inside the subckt: ibias (20u)."
+ ],
+ "metrics": {},
+ "auto": {
+  "confidence": {
+   "overall": 0.9,
+   "pins": {
+    "vdd": 0.95,
+    "vss": 0.95,
+    "vinn": 0.97,
+    "vinp": 0.97,
+    "vout": 0.9
+   }
+  },
+  "evidence": {
+   "vdd": "source/bulk of 19 PMOS",
+   "vss": "source/bulk of 29 NMOS",
+   "vinn": "AC sign check (servo) confirms: gate of source-coupled pair mq1/mq2 (name)",
+   "vinp": "AC sign check (servo) confirms: gate of source-coupled pair mq1/mq2 (name)",
+   "vout": "drain of 2 non-diode MOS"
+  },
+  "open_questions": [],
+  "triode_devices_at_vcm": [],
+  "source_netlist": "/home/hym/tmage/knowledge/golden90/04_FCO/dut.inc",
+  "technology": "saed90",
+  "adaptation": [
+   "technology SAED90 (n12/p12): no adaptation needed"
+  ],
+  "mos_count": 18,
+  "devices": [
+   {
+    "name": "mb0",
+    "type": "n",
+    "model": "n12",
+    "w": 2e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "vb0",
+    "g": "vb0",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "mn1",
+    "type": "n",
+    "model": "n12",
+    "w": 2e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "vbp2",
+    "g": "vb0",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "mp0",
+    "type": "p",
+    "model": "p12",
+    "w": 1.2e-05,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "vbp2",
+    "g": "vbp2",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "mn2",
+    "type": "n",
+    "model": "n12",
+    "w": 2e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "vbp1",
+    "g": "vb0",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "mpd",
+    "type": "p",
+    "model": "p12",
+    "w": 1.1e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "vbp1",
+    "g": "vbp1",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "mp4",
+    "type": "p",
+    "model": "p12",
+    "w": 1.2e-05,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "vb4",
+    "g": "vbp2",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "mn3",
+    "type": "n",
+    "model": "n12",
+    "w": 3e-07,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "vb4",
+    "g": "vb4",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "mq11",
+    "type": "n",
+    "model": "n12",
+    "w": 2e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 6.0,
+    "d": "ns",
+    "g": "vb0",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "mq1",
+    "type": "n",
+    "model": "n12",
+    "w": 4e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "n1",
+    "g": "vinp",
+    "s": "ns",
+    "b": "vss"
+   },
+   {
+    "name": "mq2",
+    "type": "n",
+    "model": "n12",
+    "w": 4e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "n2",
+    "g": "vinn",
+    "s": "ns",
+    "b": "vss"
+   },
+   {
+    "name": "mq9",
+    "type": "p",
+    "model": "p12",
+    "w": 1.2e-05,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 5.0,
+    "d": "n1",
+    "g": "vbp2",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "mq10",
+    "type": "p",
+    "model": "p12",
+    "w": 1.2e-05,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 5.0,
+    "d": "n2",
+    "g": "vbp2",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "mq3",
+    "type": "p",
+    "model": "p12",
+    "w": 1.2e-05,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "n3",
+    "g": "vbp1",
+    "s": "n1",
+    "b": "vdd"
+   },
+   {
+    "name": "mq4",
+    "type": "p",
+    "model": "p12",
+    "w": 1.2e-05,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "vout",
+    "g": "vbp1",
+    "s": "n2",
+    "b": "vdd"
+   },
+   {
+    "name": "mq5",
+    "type": "n",
+    "model": "n12",
+    "w": 4e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "n3",
+    "g": "vb4",
+    "s": "n5",
+    "b": "vss"
+   },
+   {
+    "name": "mq6",
+    "type": "n",
+    "model": "n12",
+    "w": 4e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "vout",
+    "g": "vb4",
+    "s": "n6",
+    "b": "vss"
+   },
+   {
+    "name": "mq7",
+    "type": "n",
+    "model": "n12",
+    "w": 4e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "n5",
+    "g": "n3",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "mq8",
+    "type": "n",
+    "model": "n12",
+    "w": 4e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "n6",
+    "g": "n3",
+    "s": "vss",
+    "b": "vss"
+   }
+  ],
+  "passives": [],
+  "internal_sources": [
+   {
+    "name": "ibias",
+    "nodes": [
+     "vdd",
+     "vb0"
+    ],
+    "value": "20u"
+   }
+  ],
+  "ac_sign_check": {
+   "verdict": "confirmed",
+   "a_db_deg": [
+    38.8411047,
+    0.001029336
+   ],
+   "b_db_deg": [
+    -241.4800211,
+    0.02989469
+   ]
+  },
+  "devices_never_saturated": [],
+  "sweep": {
+   "output_held_at": 0.6,
+   "step_v": 0.01,
+   "criterion": "all MOSFETs: sign(Vds)*Vds >= |Vdsat| and Vgs above Vth - 0.1 V"
+  },
+  "warnings": [],
+  "log": []
+ }
+}
