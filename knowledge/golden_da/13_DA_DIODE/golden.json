@@ -1,0 +1,353 @@
+{
+ "vcm_golden_v": {
+  "value": 0.78,
+  "unit": "V",
+  "test_id": "icmr",
+  "tb": "sweep_icmr.py",
+  "tol": "n/a",
+  "definition": "ICMR midpoint rounded to 10 mV: (0.60 + 0.96)/2 = 0.780 V",
+  "book_ref": "Sedra 9.1.2"
+ },
+ "icmr_low_v": {
+  "value": 0.6,
+  "unit": "V",
+  "test_id": "icmr",
+  "tb": "sweep_icmr.py (per-VCM .op)",
+  "tol": "+-10 mV",
+  "definition": "lowest VCM (10 mV grid, 0..1.2 V) with every MOSFET Saturation and |Vds|>=|Vdsat| at vid=0",
+  "book_ref": "Sedra Eq 9.8"
+ },
+ "icmr_high_v": {
+  "value": 0.96,
+  "unit": "V",
+  "test_id": "icmr",
+  "tb": "sweep_icmr.py (per-VCM .op)",
+  "tol": "+-10 mV",
+  "definition": "highest VCM (10 mV grid) with all devices saturated",
+  "book_ref": "Sedra Eq 13.3"
+ },
+ "follower_sat_low_v": {
+  "value": 0.62,
+  "unit": "V",
+  "test_id": "tran_slew",
+  "tb": "sweep_icmr.py follower",
+  "tol": "+-10 mV",
+  "definition": "lowest Vin (10 mV grid) of the unity follower with every MOSFET saturated (|Vds|>=|Vdsat|); the slew step stays inside [low, high]",
+  "book_ref": ""
+ },
+ "follower_sat_high_v": {
+  "value": 0.78,
+  "unit": "V",
+  "test_id": "tran_slew",
+  "tb": "sweep_icmr.py follower",
+  "tol": "+-10 mV",
+  "definition": "highest Vin of the unity follower with every MOSFET saturated",
+  "book_ref": ""
+ },
+ "vout_v": {
+  "value": 0.5194663,
+  "unit": "V",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "1 %",
+  "definition": "Vout (balanced inputs at VCM, no servo)",
+  "book_ref": ""
+ },
+ "itail_a": {
+  "value": 6.445263e-05,
+  "unit": "A",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "2 %",
+  "definition": "supply current = tail current",
+  "book_ref": ""
+ },
+ "p_w": {
+  "value": 7.734316e-05,
+  "unit": "W",
+  "test_id": "power_area",
+  "tb": "tb_power_area.sp",
+  "tol": "2 %",
+  "definition": "static power VDD*I(VDD)",
+  "book_ref": ""
+ },
+ "gate_area_um2": {
+  "value": 5.26,
+  "unit": "um^2",
+  "test_id": "power_area",
+  "tb": "dut.inc (netlist-derived, not simulated)",
+  "tol": "0 %",
+  "definition": "sum W*L*m over the MOSFETs (W = total width as written; resistors not counted)",
+  "book_ref": ""
+ },
+ "ad_db": {
+  "value": 4.4982816,
+  "unit": "dB",
+  "test_id": "ac_loop",
+  "tb": "tb_ac_loop.sp",
+  "tol": "0.5 dB",
+  "definition": "vdb(vout) at 10 Hz, +-0.5 V AC (1 V differential); operating point: balanced point (vid = 0 DC, no servo)",
+  "book_ref": "Sedra Eq 9.111 / Razavi 10.4 (Eq 10.164, Ex. 10.23), 7.2.3 (diode-connected load); Sedra 9.1.5"
+ },
+ "ad_v_v": {
+  "value": 1.6784719,
+  "unit": "V/V",
+  "test_id": "ac_loop",
+  "tb": "tb_ac_loop.sp",
+  "tol": "0.5 dB",
+  "definition": "vm(vout)/vm(vinp,vinn) at 10 Hz",
+  "book_ref": ""
+ },
+ "ad_db_other_point": {
+  "value": 4.3649156,
+  "unit": "dB",
+  "test_id": "ac_loop",
+  "tb": "tb_ac_loop_alt.sp",
+  "tol": "0.5 dB",
+  "definition": "the same Ad at the other operating point: DC servo point (L=C=1G, vout = vcm) (finding G2: the two points differ)",
+  "book_ref": ""
+ },
+ "bw3db_hz": {
+  "value": 21762470.0,
+  "unit": "Hz",
+  "test_id": "ac_loop",
+  "tb": "tb_ac_loop.sp",
+  "tol": "5 %",
+  "definition": "frequency where vdb(vout)=Ad-3.01 dB",
+  "book_ref": ""
+ },
+ "ugf_hz": {
+  "value": 29351360.0,
+  "unit": "Hz",
+  "test_id": "ac_loop",
+  "tb": "tb_ac_loop.sp",
+  "tol": "5 %",
+  "definition": "first 0 dB crossing of vdb(vout)",
+  "book_ref": ""
+ },
+ "pm_deg": {
+  "value": 125.6323616,
+  "unit": "deg",
+  "test_id": "stb",
+  "tb": "tb_stb.sp",
+  "tol": "2 deg",
+  "definition": ".lstb follower PM (primary); lstb(ph) at the 0 dB crossing; equals the lis phase_margin line (125.602 deg)",
+  "book_ref": "Razavi 12.8.4 / Sedra 11.9.1"
+ },
+ "pm_deg_open_loop": {
+  "value": 126.5454468,
+  "unit": "deg",
+  "test_id": "ac_loop",
+  "tb": "tb_ac_loop.sp",
+  "tol": "2 deg",
+  "definition": "180 + vp(vout) at the open-loop UGF (beta = 1), balanced point (vid = 0 DC, no servo)",
+  "book_ref": ""
+ },
+ "loopgain_follower_db": {
+  "value": 4.6801046,
+  "unit": "dB",
+  "test_id": "stb",
+  "tb": "tb_stb.sp",
+  "tol": "0.5 dB",
+  "definition": "follower loop gain at 10 Hz (lstb(db))",
+  "book_ref": ""
+ },
+ "ugf_follower_hz": {
+  "value": 20466370.0,
+  "unit": "Hz",
+  "test_id": "stb",
+  "tb": "tb_stb.sp",
+  "tol": "5 %",
+  "definition": "follower loop unity-gain frequency",
+  "book_ref": ""
+ },
+ "acm_10hz_db": {
+  "value": -30.8122615,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "acm 10hz db: CM gain, AC 1 V on both inputs in phase (twin DUT, balanced point (vid = 0 DC, no servo))",
+  "book_ref": ""
+ },
+ "acm_1khz_db": {
+  "value": -30.8122615,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "acm 1khz db: CM gain, AC 1 V on both inputs in phase (twin DUT, balanced point (vid = 0 DC, no servo))",
+  "book_ref": ""
+ },
+ "acm_1mhz_db": {
+  "value": -30.8214056,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "acm 1mhz db: CM gain, AC 1 V on both inputs in phase (twin DUT, balanced point (vid = 0 DC, no servo))",
+  "book_ref": ""
+ },
+ "cmrr_10hz_db": {
+  "value": 35.3105431,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "cmrr 10hz db = Ad - Acm, same deck",
+  "book_ref": "Sedra Eq 9.139 / 9.90"
+ },
+ "cmrr_1khz_db": {
+  "value": 35.3105431,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "cmrr 1khz db = Ad - Acm, same deck",
+  "book_ref": "Sedra Eq 9.139 / 9.90"
+ },
+ "cmrr_1mhz_db": {
+  "value": 35.3105273,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "0.5 dB",
+  "definition": "cmrr 1mhz db = Ad - Acm, same deck",
+  "book_ref": "Sedra Eq 9.139 / 9.90"
+ },
+ "avdd_10hz_db": {
+  "value": -0.002473977,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "avdd 10hz db: gain from the positive supply (AC 1 on VDD, inputs DC)",
+  "book_ref": ""
+ },
+ "avdd_1khz_db": {
+  "value": -0.002473986,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "avdd 1khz db: gain from the positive supply (AC 1 on VDD, inputs DC)",
+  "book_ref": ""
+ },
+ "avdd_1mhz_db": {
+  "value": -0.01163229,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "avdd 1mhz db: gain from the positive supply (AC 1 on VDD, inputs DC)",
+  "book_ref": ""
+ },
+ "psrr_10hz_db": {
+  "value": 4.5007556,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "psrr 10hz db = Ad - Avdd (positive supply)",
+  "book_ref": ""
+ },
+ "psrr_1khz_db": {
+  "value": 4.5007556,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "psrr 1khz db = Ad - Avdd (positive supply)",
+  "book_ref": ""
+ },
+ "psrr_1mhz_db": {
+  "value": 4.5007539,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "0.5 dB",
+  "definition": "psrr 1mhz db = Ad - Avdd (positive supply)",
+  "book_ref": ""
+ },
+ "sr_pos_vus": {
+  "value": 19.320058,
+  "unit": "V/us",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "max dVout/dt (1 fF derivative sensor), follower step 0.64->0.78 V",
+  "book_ref": "Sedra 2.8.3"
+ },
+ "sr_neg_vus": {
+  "value": 29.4899698,
+  "unit": "V/us",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "max |dVout/dt| on the falling edge",
+  "book_ref": "Sedra 2.8.3"
+ },
+ "sr_pos_2080_vus": {
+  "value": 8.4116148,
+  "unit": "V/us",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "20-80 % of the measured output step / rise time (tMAGE convention F6)",
+  "book_ref": ""
+ },
+ "sr_neg_2080_vus": {
+  "value": 12.5686238,
+  "unit": "V/us",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "20-80 % of the measured output step / fall time",
+  "book_ref": ""
+ },
+ "ts_rise_s": {
+  "value": 1.913955e-08,
+  "unit": "s",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "1 % (of the output step) settling from the input-edge midpoint, rising",
+  "book_ref": ""
+ },
+ "ts_fall_s": {
+  "value": 1.348516e-08,
+  "unit": "s",
+  "test_id": "tran_slew",
+  "tb": "tb_tran_slew.sp",
+  "tol": "5 %",
+  "definition": "1 % settling, falling",
+  "book_ref": ""
+ },
+ "vos_follower_v": {
+  "value": -0.09386187,
+  "unit": "V",
+  "test_id": "offset",
+  "tb": "tb_offset.sp",
+  "tol": "2 mV",
+  "definition": "systematic Vos = Vout - Vin of the unity follower at VCM=0.78 V",
+  "book_ref": "Sedra 9.6.1"
+ },
+ "vos_follower_vcm_lo_v": {
+  "value": -0.05517592,
+  "unit": "V",
+  "test_id": "offset",
+  "tb": "tb_offset.sp",
+  "tol": "2 mV",
+  "definition": "Vout - Vin of the follower at Vin = 0.68 V",
+  "book_ref": ""
+ },
+ "vos_follower_vcm_hi_v": {
+  "value": -0.08582531,
+  "unit": "V",
+  "test_id": "offset",
+  "tb": "tb_offset.sp",
+  "tol": "2 mV",
+  "definition": "Vout - Vin of the follower at Vin = 0.76 V",
+  "book_ref": ""
+ }
+}

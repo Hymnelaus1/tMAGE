@@ -1,0 +1,168 @@
+{
+ "11_DA_PMOS": {
+  "sub": "da_pmos",
+  "pins": [
+   "vbias",
+   "vdd",
+   "vinn",
+   "vinp",
+   "vout",
+   "vss"
+  ],
+  "bias": {
+   "vbias": 0.8
+  },
+  "sat": [
+   "m2",
+   "m0",
+   "m6",
+   "m5",
+   "m4"
+  ],
+  "vcm": 0.4,
+  "servo": false,
+  "step": [
+   0.22,
+   0.58
+  ],
+  "stb": true,
+  "off": [
+   0.3,
+   0.5
+  ]
+ },
+ "12_DA_RES": {
+  "sub": "da_res",
+  "pins": [
+   "vbias",
+   "vdd",
+   "vinn",
+   "vinp",
+   "vout",
+   "vss"
+  ],
+  "bias": {
+   "vbias": 0.5
+  },
+  "sat": [
+   "m2",
+   "m0",
+   "m6"
+  ],
+  "vcm": 0.9,
+  "servo": false,
+  "step": [
+   0.62,
+   1.0
+  ],
+  "stb": true,
+  "off": [
+   0.8,
+   1.0
+  ]
+ },
+ "13_DA_DIODE": {
+  "sub": "da_diode",
+  "pins": [
+   "vbias",
+   "vdd",
+   "vinn",
+   "vinp",
+   "vout",
+   "vss"
+  ],
+  "bias": {
+   "vbias": 0.5
+  },
+  "sat": [
+   "m2",
+   "m0",
+   "m6",
+   "m5",
+   "m4"
+  ],
+  "vcm": 0.78,
+  "servo": false,
+  "step": [
+   0.64,
+   0.78
+  ],
+  "stb": true,
+  "off": [
+   0.68,
+   0.76
+  ]
+ },
+ "14_DA_CASC": {
+  "sub": "da_casc",
+  "pins": [
+   "vbias",
+   "vbn",
+   "vbp",
+   "vdd",
+   "vinn",
+   "vinp",
+   "vout",
+   "vss"
+  ],
+  "bias": {
+   "vbias": 0.5,
+   "vbn": 1.1,
+   "vbp": 0.61
+  },
+  "sat": [
+   "m2",
+   "m0",
+   "m6",
+   "m1",
+   "m7",
+   "m3",
+   "m8",
+   "m4",
+   "m5"
+  ],
+  "vcm": 0.79,
+  "servo": true,
+  "step": [
+   0.66,
+   0.86
+  ],
+  "stb": true,
+  "off": [
+   0.69,
+   0.87
+  ]
+ },
+ "15_DA_DEGEN": {
+  "sub": "da_degen",
+  "pins": [
+   "vbias",
+   "vdd",
+   "vinn",
+   "vinp",
+   "vout",
+   "vss"
+  ],
+  "bias": {
+   "vbias": 0.5
+  },
+  "sat": [
+   "m2",
+   "m0",
+   "m6",
+   "m4",
+   "m5"
+  ],
+  "vcm": 0.96,
+  "servo": false,
+  "step": [
+   0.74,
+   1.0
+  ],
+  "stb": true,
+  "off": [
+   0.86,
+   1.02
+  ]
+ }
+}

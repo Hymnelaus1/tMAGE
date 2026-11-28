@@ -1,0 +1,22 @@
+* 14_DA_CASC op : golden bias point VCM=0.79 V (ICMR midpoint), CL=1p, inputs at VCM (balanced, vid=0)
+* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m1,xi0.m7,xi0.m3,xi0.m8,xi0.m4,xi0.m5
+.option post=2 measdgt=7
+.temp 25
+.include '../common/saed90_tt12.inc'
+.include 'dut.inc'
+vdd vdd 0 1.2
+vss vss 0 0
+vbias vbias 0 0.5
+vbn vbn 0 1.1
+vbp vbp 0 0.61
+vcm cm 0 0.79
+vinp vinp cm dc 0
+vinn vinn cm dc 0
+xi0 vbias vbn vbp vdd vinn vinp vout vss da_casc
+cl vout 0 1p
+.op
+.dc vcm 0.79 0.79 0.1
+.meas dc vout_v find v(vout) at=0.79
+.meas dc itail_a find par('abs(i(vdd))') at=0.79
+.meas dc p_w find par('abs(v(vdd)*i(vdd))') at=0.79
+.end
