@@ -1,0 +1,337 @@
+{
+ "cases": [
+  {
+   "id": "t01",
+   "path": "knowledge/topo_tests/t01_nmos_5t_mirror.sp",
+   "expect": {
+    "class_id": "1s_nmos_mirror",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "current_mirror",
+    "tail": "transistor",
+    "output": "single_ended",
+    "degeneration": "none",
+    "stages": "1",
+    "bias": "external_voltage_pin"
+   }
+  },
+  {
+   "id": "t02",
+   "path": "knowledge/topo_tests/t02_pmos_5t_mirror.sp",
+   "expect": {
+    "class_id": "1s_pmos_mirror",
+    "supported": true,
+    "input_pair": "pmos",
+    "load": "current_mirror",
+    "tail": "transistor",
+    "output": "single_ended",
+    "degeneration": "none",
+    "stages": "1",
+    "bias": "external_voltage_pin"
+   }
+  },
+  {
+   "id": "t03",
+   "path": "knowledge/topo_tests/t03_nmos_resistor_load.sp",
+   "expect": {
+    "class_id": "1s_nmos_resistor",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "resistor",
+    "tail": "transistor",
+    "output": "single_ended",
+    "stages": "1"
+   }
+  },
+  {
+   "id": "t04",
+   "path": "knowledge/topo_tests/t04_nmos_diode_load.sp",
+   "expect": {
+    "class_id": "1s_nmos_diode",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "diode",
+    "tail": "transistor",
+    "output": "single_ended",
+    "stages": "1"
+   }
+  },
+  {
+   "id": "t05",
+   "path": "knowledge/topo_tests/t05_nmos_cascode_mirror.sp",
+   "expect": {
+    "class_id": "1s_nmos_cascode_mirror",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "cascode_mirror",
+    "tail": "transistor",
+    "output": "single_ended",
+    "stages": "1",
+    "input_cascode": "no"
+   }
+  },
+  {
+   "id": "t06",
+   "path": "knowledge/topo_tests/t06_nmos_telescopic.sp",
+   "expect": {
+    "class_id": "1s_nmos_telescopic",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "cascode_mirror",
+    "tail": "transistor",
+    "output": "single_ended",
+    "stages": "1",
+    "input_cascode": "yes"
+   }
+  },
+  {
+   "id": "t07",
+   "path": "knowledge/topo_tests/t07_nmos_degen_resistor.sp",
+   "expect": {
+    "class_id": "1s_nmos_mirror_degen",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "current_mirror",
+    "tail": "transistor",
+    "degeneration": "resistor",
+    "stages": "1"
+   }
+  },
+  {
+   "id": "t08",
+   "path": "knowledge/topo_tests/t08_folded_cascode.sp",
+   "expect": {
+    "class_id": "folded_cascode",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "folded_cascode",
+    "tail": "transistor",
+    "output": "single_ended",
+    "stages": "1",
+    "bias": "external_voltage_pin"
+   }
+  },
+  {
+   "id": "t09",
+   "path": "knowledge/topo_tests/t09_two_stage_miller.sp",
+   "expect": {
+    "class_id": "2s_miller",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "current_mirror",
+    "tail": "transistor",
+    "output": "single_ended",
+    "stages": "2",
+    "bias": "external_current_pin"
+   }
+  },
+  {
+   "id": "t10",
+   "path": "knowledge/topo_tests/t10_fd_resistor_cmfb.sp",
+   "expect": {
+    "class_id": "fd_nmos_cmfb",
+    "supported": false,
+    "input_pair": "nmos",
+    "output": "fully_differential",
+    "cmfb": "yes",
+    "stages": "1"
+   }
+  },
+  {
+   "id": "t11",
+   "path": "knowledge/topo_tests/t11_latch_comparator.sp",
+   "expect": {
+    "class_id": "latch_comparator",
+    "supported": false,
+    "is_da": false
+   }
+  },
+  {
+   "id": "t12",
+   "path": "knowledge/topo_tests/t12_rail_to_rail.sp",
+   "expect": {
+    "class_id": "1s_complementary",
+    "supported": false,
+    "input_pair": "complementary",
+    "output": "single_ended"
+   }
+  },
+  {
+   "id": "t13",
+   "path": "knowledge/topo_tests/t13_nmos_degen_bridge.sp",
+   "expect": {
+    "class_id": "1s_nmos_mirror_degen",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "current_mirror",
+    "tail": "transistor",
+    "degeneration": "resistor"
+   }
+  },
+  {
+   "id": "t14",
+   "path": "knowledge/topo_tests/t14_nmos_degen_transistor.sp",
+   "expect": {
+    "class_id": "1s_nmos_mirror_degen",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "current_mirror",
+    "tail": "transistor",
+    "degeneration": "transistor"
+   }
+  },
+  {
+   "id": "t15",
+   "path": "knowledge/topo_tests/t15_nmos_resistor_tail.sp",
+   "expect": {
+    "class_id": "1s_nmos_mirror",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "current_mirror",
+    "tail": "resistor",
+    "bias": "self_biased"
+   }
+  },
+  {
+   "id": "t16",
+   "path": "knowledge/topo_tests/t16_nmos_cascode_tail.sp",
+   "expect": {
+    "class_id": "1s_nmos_mirror",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "current_mirror",
+    "tail": "cascode",
+    "bias": "external_current_pin"
+   }
+  },
+  {
+   "id": "t17",
+   "path": "knowledge/topo_tests/t17_nmos_isource_load.sp",
+   "expect": {
+    "class_id": "1s_nmos_isource",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "current_source",
+    "tail": "transistor",
+    "bias": "external_voltage_pin"
+   }
+  },
+  {
+   "id": "t18",
+   "path": "knowledge/topo_tests/t18_not_da_inverter_chain.sp",
+   "expect": {
+    "class_id": "not_da",
+    "supported": false,
+    "is_da": false
+   }
+  },
+  {
+   "id": "g01_DA",
+   "path": "knowledge/golden90/01_DA/dut.inc",
+   "expect": {
+    "class_id": "1s_nmos_mirror",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "current_mirror",
+    "tail": "transistor",
+    "output": "single_ended",
+    "degeneration": "none",
+    "stages": "1",
+    "bias": "external_voltage_pin"
+   }
+  },
+  {
+   "id": "g03_TSO",
+   "path": "knowledge/golden90/03_TSO/dut.inc",
+   "expect": {
+    "class_id": "2s_miller",
+    "supported": true,
+    "input_pair": "pmos",
+    "load": "current_mirror",
+    "tail": "transistor",
+    "output": "single_ended",
+    "stages": "2",
+    "bias": "external_current_pin"
+   }
+  },
+  {
+   "id": "g04_FCO",
+   "path": "knowledge/golden90/04_FCO/dut.inc",
+   "expect": {
+    "class_id": "folded_cascode",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "folded_cascode",
+    "tail": "transistor",
+    "output": "single_ended",
+    "stages": "1",
+    "bias": "internal_network"
+   }
+  },
+  {
+   "id": "g09_LDO_ea",
+   "path": "knowledge/golden90/09_LDO/dut.inc",
+   "expect": {
+    "class_id": "1s_nmos_mirror",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "current_mirror",
+    "stages": "1",
+    "bias": "external_voltage_pin"
+   },
+   "subckt": "diffamp_basic"
+  },
+  {
+   "id": "g10_BIO_ota",
+   "path": "knowledge/golden90/10_BIO/dut.inc",
+   "expect": {
+    "class_id": "2s_miller",
+    "supported": true,
+    "input_pair": "pmos",
+    "load": "current_mirror",
+    "stages": "2",
+    "bias": "external_current_pin"
+   },
+   "subckt": "tso"
+  },
+  {
+   "id": "llm_amp",
+   "path": "knowledge/inputs/amp_llm.sp",
+   "expect": {
+    "class_id": "1s_pmos_mirror",
+    "supported": true,
+    "input_pair": "pmos",
+    "load": "current_mirror",
+    "tail": "transistor",
+    "stages": "1",
+    "bias": "internal_network"
+   }
+  },
+  {
+   "id": "llm_tso2",
+   "path": "knowledge/inputs/tso2_llm.sp",
+   "expect": {
+    "class_id": "2s_miller",
+    "supported": true,
+    "input_pair": "pmos",
+    "load": "current_mirror",
+    "tail": "transistor",
+    "stages": "2",
+    "bias": "internal_network"
+   }
+  },
+  {
+   "id": "llm_fco",
+   "path": "knowledge/inputs/fcascode_llm.sp",
+   "expect": {
+    "class_id": "folded_cascode",
+    "supported": true,
+    "input_pair": "nmos",
+    "load": "folded_cascode",
+    "tail": "transistor",
+    "stages": "1",
+    "bias": "internal_network"
+   }
+  }
+ ]
+}
