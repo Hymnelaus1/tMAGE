@@ -70,6 +70,8 @@ Reading the pair:
 
 The golden tolerance stays the pass/fail criterion; the textbook check classifies the failures and gives an independent sanity layer that does not depend on the golden numbers.
 
+**Standing decision (user, 2026-11-28):** the golden values and the three textbooks are kept permanently as the verification layer of tMAGE. Every result is judged by both checks; for a new circuit without golden values the textbook check (plus sanity rules and voting) is the judge, and a golden reference is added when the circuit is accepted into the golden set. The textbooks stay local (`knowledge/golden90/books/`, git-ignored, copyrighted).
+
 ### 3.2 Corrections after the first smoke test (2026-11-28)
 
 * **Leak fixed:** the circuit-card `notes` (sent to the model) contained golden results (e.g. "33 dB instead of 62 dB" for FCO, "CMRR 74.5 -> 47.2 dB" for DA). Rewritten without result values; a scan finds no golden value of a circuit in its prompt-visible card fields or in other-topology cards (two coincidental number matches checked by hand).

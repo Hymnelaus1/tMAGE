@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DA lab - tMAGE</title>
+<style>
+  :root { --bg:#eaf4f0; --panel:#ffffff; --ink:#0d2b28; --muted:#5b7873; --line:#c5dbd5; --accent:#1c7c74; --accent2:#dcefe9; --accent3:#6cc5a1;
+          --ok:#1a7f4b; --bad:#c0392b; --warn:#a96b00; --code:#f1f7f5; --grad:linear-gradient(90deg,#0d3b36,#1c7c74 55%,#7fd1ae); }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0b1a19; --panel:#102523; --ink:#e3f1ed; --muted:#8fb0aa; --line:#25413e;
+          --accent:#4fc1b2; --accent2:#173a36; --accent3:#7fd1ae; --ok:#4cc38a; --bad:#ff7b6b; --warn:#e5b567; --code:#0b1a19;
+          --grad:linear-gradient(90deg,#4fc1b2,#7fd1ae); } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg) radial-gradient(1200px 500px at 85% -10%, color-mix(in srgb, var(--accent3) 22%, transparent), transparent 70%); background-attachment:fixed; color:var(--ink); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:12px 28px 15px; background:color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter:blur(6px); position:sticky; top:0; z-index:5; }
+  header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:3px; background:var(--grad); }
+  header h1 { margin:0; font-size:26px; font-weight:800; letter-spacing:-.045em; line-height:1; }
+  header h1 small { display:block; font-weight:500; color:var(--muted); font-size:11.5px; letter-spacing:0; margin:5px 0 0; }
+  header .sp { flex:1; }
+  .chip { font-size:12px; padding:2px 10px; border-radius:99px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .chip.ok { color:var(--ok); border-color:var(--ok); } .chip.bad { color:var(--bad); border-color:var(--bad); } .chip.busy { color:var(--warn); border-color:var(--warn); }
+  main { display:grid; grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); gap:16px; padding:18px 28px 40px; max-width:1500px; margin:0 auto; }
+  @media (max-width: 1050px) { main { grid-template-columns:1fr; padding:14px 16px 30px; } header { padding:12px 16px 15px; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-bottom:16px; box-shadow:0 8px 24px -18px color-mix(in srgb, var(--ink) 35%, transparent); }
+  h2 { font-size:17px; font-weight:800; letter-spacing:-.02em; margin:0 0 4px; display:flex; align-items:center; gap:10px; }
+  h2::after { content:""; flex:1; height:3px; border-radius:3px; background:var(--grad); opacity:.55; max-width:90px; margin-left:4px; }
+  .sub { color:var(--muted); font-size:12.5px; margin:0 0 10px; }
+  button { padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer; font:inherit; font-size:13px; }
+  button:hover:not(:disabled) { border-color:var(--accent); } button.on { border-color:var(--accent); background:var(--accent2); color:var(--accent); font-weight:600; }
+  input[type=number] { width:78px; padding:3px 6px; border-radius:7px; border:1px solid var(--line); background:var(--bg); color:var(--ink); font:inherit; font-size:12.5px; }
+  input[type=range] { flex:1; min-width:60px; accent-color:var(--accent); }
+  /* schematic */
+  svg.sch { width:100%; height:auto; display:block; }
+  svg.sch .w { stroke:var(--ink); stroke-width:1.6; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+  svg.sch .dot { fill:var(--ink); }
+  svg.sch text { fill:var(--ink); font:11px ui-monospace,Consolas,monospace; }
+  svg.sch text.lbl { font:600 12px system-ui,sans-serif; } svg.sch text.nv { fill:var(--muted); font-size:10.5px; }
+  svg.sch .dev { cursor:pointer; }
+  svg.sch .dev .sym { stroke-width:2.2; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+  svg.sch .dev .box { fill:var(--panel); stroke-width:1.5; }
+  svg.sch .dev.sel .box { fill:var(--accent2); }
+  svg.sch .dev.sel .glow { stroke:var(--accent); stroke-width:2; stroke-dasharray:4 3; fill:none; }
+  svg.sch .dev .hit { fill:transparent; }
+  svg.sch .dev text.t1 { font-weight:700; }
+  svg.sch.stale .dev .box, svg.sch.stale .dev text { opacity:.55; }
+  .r-sat { stroke:var(--ok); } .r-tri { stroke:var(--bad); } .r-cut { stroke:var(--muted); } .r-unk { stroke:var(--ink); }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted); }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+  /* controls */
+  .grid3 { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:10px; }
+  .grp { border:1px solid var(--line); border-radius:10px; padding:8px 12px 10px; background:var(--bg); }
+  .grp.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; background:var(--accent2); }
+  .grp h3 { margin:0 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.07em; color:var(--accent); font-weight:800; display:flex; justify-content:space-between; align-items:center; }
+  .grp h3 label { text-transform:none; letter-spacing:0; font-weight:500; color:var(--ink); font-size:12.5px; cursor:pointer; }
+  .ctl { display:grid; grid-template-columns:62px 1fr auto 28px; align-items:center; gap:8px; margin:3px 0; font-size:12.5px; }
+  .ctl span.n { color:var(--muted); } .ctl span.u { color:var(--muted); font-size:11.5px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  /* tables */
+  table { width:100%; border-collapse:collapse; font-size:13px; } th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:600; padding:3px 6px; border-bottom:1px solid var(--line); }
+  td { padding:4px 6px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; } td.num, th.num { text-align:right; }
+  td.lab { color:var(--ink); } td small { color:var(--muted); }
+  .good { color:var(--ok); font-weight:600; } .amber { color:var(--warn); font-weight:600; } .dim { color:var(--muted); }
+  tr.hrow { cursor:pointer; } tr.hrow:hover td { background:var(--accent2); } tr.hrow.cur td { font-weight:700; }
+  .hint { padding:6px 10px; border-radius:8px; border:1px solid var(--line); margin:5px 0; font-size:13px; border-left-width:4px; }
+  .hint.bad { border-left-color:var(--bad); } .hint.warn { border-left-color:var(--warn); } .hint.ok { border-left-color:var(--ok); } .hint.info { border-left-color:var(--accent); }
+  pre.code { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:8px 10px; max-height:340px; overflow:auto; font-size:12px; margin:8px 0 0; white-space:pre; }
+  svg.bode { width:100%; height:auto; display:block; }
+  svg.bode text { fill:var(--muted); font:10.5px system-ui,sans-serif; } svg.bode .grid { stroke:var(--line); stroke-width:1; }
+  svg.bode .mag { stroke:var(--accent); stroke-width:2; fill:none; } svg.bode .ph { stroke:var(--warn); stroke-width:1.6; fill:none; }
+  svg.bode .ref { stroke:var(--muted); stroke-width:1.2; fill:none; stroke-dasharray:4 3; opacity:.8; }
+  .tabs { display:flex; gap:4px; flex-wrap:wrap; margin-top:8px; }
+  .busy-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--warn); margin-right:6px; animation:pulse 1s infinite; } @keyframes pulse { 50% { opacity:.25; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>DA lab<small>one-stage differential amplifier (5T) - SAED90 TT_12 - HSPICE with the golden-method testbenches</small></h1>
+  <span class="sp"></span>
+  <span class="chip" id="chipState">starting</span>
+  <span class="chip" id="chipTime">-</span>
+</header>
+<main>
+  <div>
+    <section class="card">
+      <h2>Schematic</h2>
+      <p class="sub">Click a transistor to select its parameter group. Colour = operating region after the last simulation (|Vds| &gt;= |Vdsat| decides saturation).</p>
+      <svg class="sch" id="sch" viewBox="0 0 700 575" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="legend"><span><i style="background:var(--ok)"></i>saturation</span><span><i style="background:var(--bad)"></i>triode (linear)</span><span><i style="background:var(--muted)"></i>cutoff</span><span>bulk: NMOS to VSS, PMOS to VDD (not drawn)</span></div>
+    </section>
+    <section class="card">
+      <h2>Parameters</h2>
+      <p class="sub">Sliders for W and CL are logarithmic. W is the total width (nf only splits it into fingers). Every change re-runs HSPICE after about 0.6 s.</p>
+      <div class="grid3" id="ctls"></div>
+      <div class="bar"><button id="bReset">Reset to golden</button><button id="bRun">Simulate now</button><button id="bDecks">Show DUT + decks</button><a id="aZip" href="#"><button type="button">Download zip</button></a></div>
+    </section>
+    <section class="card" id="deckCard" style="display:none">
+      <h2>DUT and decks</h2>
+      <p class="sub">Exactly what was simulated. Copy a file into a folder and open it in Custom Compiler / WaveView, or run <code>hspice -i tb_ac_loop.sp</code>.</p>
+      <div class="tabs" id="deckTabs"></div><pre class="code" id="deckText"></pre>
+    </section>
+  </div>
+  <div>
+    <section class="card">
+      <h2>Results</h2>
+      <p class="sub">Golden = knowledge/golden90 (DA90.json) at the golden parameters. Green = inside the golden tolerance, amber = outside. Textbook = first-order formula from the simulated operating point.</p>
+      <table id="tMet"><thead><tr><th>Metric</th><th class="num">Value</th><th class="num">Golden</th><th class="num">Delta</th><th class="num">Tol</th><th class="num">Textbook</th></tr></thead><tbody></tbody></table>
+    </section>
+    <section class="card"><h2>Why</h2><div id="hints"><span class="dim">waiting for the first simulation</span></div></section>
+    <section class="card">
+      <h2>Bode plot</h2>
+      <p class="sub">Open loop, balanced +-0.5 V drive. Blue-green: gain, amber: phase, dashed grey: golden gain.</p>
+      <svg class="bode" id="bode" viewBox="0 0 640 330"></svg>
+    </section>
+    <section class="card">
+      <h2>Operating points</h2>
+      <table id="tOp"><thead><tr><th>Device</th><th>Region</th><th class="num">Id</th><th class="num">gm</th><th class="num">gds</th><th class="num">Vov</th><th class="num">Vds</th><th class="num">Vdsat</th></tr></thead><tbody></tbody></table>
+    </section>
+    <section class="card">
+      <h2>History</h2>
+      <p class="sub">Last 10 parameter sets. Click a row to restore it.</p>
+      <table id="tHist"><thead><tr><th>#</th><th>Change vs golden</th><th class="num">Ad dB</th><th class="num">BW</th><th class="num">UGF</th><th class="num">PM</th><th class="num">CMRR</th><th class="num">SR+</th><th class="num">P uW</th></tr></thead><tbody></tbody></table>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+window.onerror = function (m, u, l) { var c = document.getElementById("chipState"); if (c) { c.textContent = "JS error: " + m + " (line " + l + ")"; c.className = "chip bad"; } };
+var G = null, LIM = null, P = null, SEL = "m2", SEQ = 0, CLIENT = "c" + Math.random().toString(36).slice(2, 9);
+var CUR = null, GOLDRES = null, HIST = [], HID = 0, TIMER = null, ABORT = null, CTL = {};
+var $ = function (id) { return document.getElementById(id); };
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+/* ---------- number formatting ---------- */
+function si(v, unit, d) {
+  if (v === null || v === undefined || isNaN(v)) return "-";
+  var a = Math.abs(v), t = [[1e9,"G"],[1e6,"M"],[1e3,"k"],[1,""],[1e-3,"m"],[1e-6,"u"],[1e-9,"n"],[1e-12,"p"],[1e-15,"f"]];
+  if (a === 0) return "0 " + unit;
+  for (var i = 0; i < t.length; i++) if (a >= t[i][0] * 0.9995) return (v / t[i][0]).toPrecision(d || 3).replace(/\.?0+$/, function (m) { return m.indexOf(".") >= 0 ? "" : m; }) + " " + t[i][1] + unit;
+  return v.toExponential(2) + " " + unit;
+}
+function fv(r, v) {
+  if (v === null || v === undefined) return "-";
+  switch (r.unit) {
+    case "dB": return v.toFixed(2) + " dB";
+    case "deg": return v.toFixed(1) + " deg";
+    case "Hz": return si(v, "Hz");
+    case "V/us": return v.toFixed(1) + " V/us";
+    case "V": return (v * 1e3).toFixed(2) + " mV";
+    case "W": return (v * 1e6).toFixed(1) + " uW";
+    case "um2": return v.toFixed(2) + " um2";
+  }
+  return String(v);
+}
+function fdelta(r) {
+  return fdelta0(r).replace(/^[+-](0\.0+)(?=\D|$)/, "$1");
+}
+function fdelta0(r) {
+  if (r.delta === null) return "-";
+  if (r.unit === "dB" || r.unit === "deg") return (r.delta >= 0 ? "+" : "") + r.delta.toFixed(2);
+  if (r.unit === "V") return (r.delta >= 0 ? "+" : "") + (r.delta * 1e3).toFixed(2) + " mV";
+  if (Math.abs(r.delta) < 1e-12 && r.delta !== 0) return "0";
+  return (r.delta_pct >= 0 ? "+" : "") + r.delta_pct.toFixed(1) + " %";
+}
+function ftol(r) {
+  if (!r.tol) return "-";
+  if (r.tol.abs !== undefined) return "±" + (r.unit === "V" ? (r.tol.abs * 1e3) + " mV" : r.tol.abs + " " + r.unit);
+  return "±" + (r.tol.rel * 100) + " %";
+}
+
+/* ---------- parameter controls ---------- */
+var GROUPS = [
+  {id: "in", title: "Input pair m0 / m6", devs: ["m0", "m6"], rows: [["w_in","W","um",1],["l_in","L","um",0],["nf_in","nf","",2]], unmatch: true},
+  {id: "mir", title: "Mirror load m4 / m5", devs: ["m4", "m5"], rows: [["w_mir","W","um",1],["l_mir","L","um",0],["nf_mir","nf","",2]]},
+  {id: "tail", title: "Tail m2", devs: ["m2"], rows: [["w_tail","W","um",1],["l_tail","L","um",0],["nf_tail","nf","",2]]},
+  {id: "bias", title: "Bias and load", devs: [], rows: [["vbias","VBIAS","V",0],["vcm","VCM","V",0],["vdd","VDD","V",0],["cl_pf","CL","pF",1]]}
+];
+var STEP = {w: 0.1, l: 0.01, nf: 1, vbias: 0.01, vcm: 0.01, vdd: 0.01, cl_pf: 0.05};
+function isLog(k) { return k.charAt(0) === "w" || k === "cl_pf"; }
+function rangeOf(k) { return LIM[k]; }
+function toPos(k, v) { var r = rangeOf(k); return isLog(k) ? 1000 * Math.log(v / r[0]) / Math.log(r[1] / r[0]) : 1000 * (v - r[0]) / (r[1] - r[0]); }
+function fromPos(k, t) {
+  var r = rangeOf(k), v = isLog(k) ? r[0] * Math.pow(r[1] / r[0], t / 1000) : r[0] + (r[1] - r[0]) * t / 1000;
+  var st = k.indexOf("nf_") === 0 ? 1 : (k === "cl_pf" ? 0.01 : (k.charAt(0) === "l" ? 0.01 : (k.charAt(0) === "w" ? 0.05 : 0.01)));
+  v = Math.round(v / st) * st; return Math.min(Math.max(v, r[0]), r[1]);
+}
+function numStep(k) { return k.indexOf("nf_") === 0 ? 1 : (k.charAt(0) === "w" ? 0.1 : (k === "cl_pf" ? 0.1 : 0.01)); }
+function rowHtml(k, label, unit) {
+  return '<div class="ctl"><span class="n">' + label + '</span><input type="range" min="0" max="1000" step="1" id="s_' + k + '">' +
+    '<input type="number" id="n_' + k + '" step="' + numStep(k) + '" min="' + LIM[k][0] + '" max="' + LIM[k][1] + '"><span class="u">' + unit + '</span></div>';
+}
+function buildControls() {
+  var h = "";
+  GROUPS.forEach(function (g) {
+    h += '<div class="grp" id="g_' + g.id + '"><h3><span>' + g.title + '</span>' + (g.unmatch ? '<label><input type="checkbox" id="c_unmatch"> unmatch m6</label>' : "") + '</h3>';
+    g.rows.forEach(function (r) { h += rowHtml(r[0], r[1], r[2]); });
+    if (g.unmatch) h += '<div id="um6" style="display:none">' + rowHtml("w_in6", "m6 W", "um") + rowHtml("l_in6", "m6 L", "um") + '</div>';
+    h += "</div>";
+  });
+  $("ctls").innerHTML = h;
+  var keys = []; GROUPS.forEach(function (g) { g.rows.forEach(function (r) { keys.push(r[0]); }); }); keys.push("w_in6", "l_in6");
+  keys.forEach(function (k) {
+    var s = $("s_" + k), n = $("n_" + k);
+    s.addEventListener("input", function () { P[k] = fromPos(k, +s.value); n.value = shown(k); changed(); });
+    n.addEventListener("change", function () { var v = parseFloat(n.value); if (isNaN(v)) v = P[k]; v = Math.min(Math.max(v, LIM[k][0]), LIM[k][1]); if (k.indexOf("nf_") === 0) v = Math.round(v); P[k] = v; syncControls(); changed(); });
+  });
+  $("c_unmatch").addEventListener("change", function () { P.unmatch = this.checked; if (P.unmatch) { P.w_in6 = P.w_in; P.l_in6 = P.l_in; } syncControls(); changed(); });
+  GROUPS.forEach(function (g) { var e = $("g_" + g.id); e.addEventListener("click", function (ev) { if (g.devs.length && ev.target.tagName !== "INPUT") select(g.devs[0]); }); });
+}
+function shown(k) { var v = P[k]; return k.indexOf("nf_") === 0 ? String(v) : String(+v.toPrecision(4)); }
+function syncControls() {
+  Object.keys(LIM).forEach(function (k) { var s = $("s_" + k), n = $("n_" + k); if (s) { s.value = toPos(k, P[k]); if (document.activeElement !== n) n.value = shown(k); } });
+  $("c_unmatch").checked = !!P.unmatch; $("um6").style.display = P.unmatch ? "" : "none";
+  GROUPS.forEach(function (g) { $("g_" + g.id).classList.toggle("sel", g.devs.indexOf(SEL) >= 0); });
+}
+function select(d) { SEL = d; syncControls(); drawSchematic(); }
+
+/* ---------- schematic ---------- */
+var NS = "http://www.w3.org/2000/svg";
+function mos(name, type, cx, cy, g) {
+  var o = -g, tx = cx + o * 14, p = [];
+  var d = "M" + cx + " " + (cy - 18) + "V" + (cy + 18) +                                         // channel
+    "M" + (cx + g * 7) + " " + (cy - 13) + "V" + (cy + 13) +                                     // gate plate
+    "M" + cx + " " + (cy - 16) + "H" + tx + "V" + (cy - 40) + "M" + cx + " " + (cy + 16) + "H" + tx + "V" + (cy + 40);
+  var gl = type === "p" ? 15 : 7;
+  d += "M" + (cx + g * gl) + " " + cy + "H" + (cx + g * 30);
+  var extra = "";
+  if (type === "p") extra += '<circle cx="' + (cx + g * 10.5) + '" cy="' + cy + '" r="3.5" style="stroke-width:1.6"/>';
+  // source arrow: NMOS source = bottom (arrow out of channel), PMOS source = top (arrow into channel)
+  var ay = type === "n" ? cy + 16 : cy - 16, ax = cx + o * 7, dir = type === "n" ? o : -o, sgn = type === "n" ? 1 : -1;
+  extra += '<path d="M' + (ax + dir * 4) + " " + ay + "L" + (ax - dir * 3) + " " + (ay - 3.2) + "L" + (ax - dir * 3) + " " + (ay + 3.2) + 'Z" style="fill:currentColor;stroke:none"/>';
+  return {svg: '<path d="' + d + '"/>' + extra, tx: tx, gate: cx + g * 30, top: cy - 40, bot: cy + 40};
+}
+var DEVPOS = {  // name: type, cx, cy, gate side, info box x,y
+  m5: ["p", 230, 150, 1, 6, 98], m4: ["p", 450, 150, -1, 504, 98],
+  m0: ["n", 202, 330, -1, 6, 352], m6: ["n", 478, 330, 1, 504, 352], m2: ["n", 326, 480, -1, 388, 446]
+};
+var PTYPE = {m0:"NMOS", m6:"NMOS", m2:"NMOS", m4:"PMOS", m5:"PMOS"};
+function devWL(n) {
+  var w, l, nf;
+  if (n === "m0") { w = P.w_in; l = P.l_in; nf = P.nf_in; }
+  else if (n === "m6") { w = P.unmatch ? P.w_in6 : P.w_in; l = P.unmatch ? P.l_in6 : P.l_in; nf = P.nf_in; }
+  else if (n === "m4" || n === "m5") { w = P.w_mir; l = P.l_mir; nf = P.nf_mir; }
+  else { w = P.w_tail; l = P.l_tail; nf = P.nf_tail; }
+  return [w, l, nf];
+}
+function rcls(r) { return r === "saturation" ? "r-sat" : (r === "triode" ? "r-tri" : (r === "cutoff" ? "r-cut" : "r-unk")); }
+function rshort(r) { return r === "saturation" ? "sat" : (r === "triode" ? "TRIODE" : (r === "cutoff" ? "CUTOFF" : "?")); }
+function drawSchematic() {
+  var op = CUR && CUR.op, s = "";
+  function line(d) { return '<path class="w" d="' + d + '"/>'; }
+  function dot(x, y) { return '<circle class="dot" cx="' + x + '" cy="' + y + '" r="3.2"/>'; }
+  // rails
+  s += line("M130 60H560") + line("M130 545H560");
+  s += '<text class="lbl" x="130" y="52">VDD</text><text class="lbl" x="130" y="562">VSS</text>';
+  var m5 = mos("m5", "p", 230, 150, 1), m4 = mos("m4", "p", 450, 150, -1), m0 = mos("m0", "n", 202, 330, -1), m6 = mos("m6", "n", 478, 330, 1), m2 = mos("m2", "n", 326, 480, -1);
+  // wires
+  s += line("M216 60V110M464 60V110");                                      // PMOS sources to VDD
+  s += line("M260 150H420") + line("M216 190V290") + line("M216 240H340V150");   // mirror gates, net37, diode connection
+  s += line("M464 190V290") + line("M464 240H640");                          // vout
+  s += line("M216 370V410H464V370") + line("M340 410V440");                 // tail node net34
+  s += line("M340 520V545");                                                // tail source to VSS
+  s += line("M172 330H112") + line("M508 330H566") + line("M296 480H236");   // vinp, vinn, vbias
+  // CL to ground
+  s += line("M620 240V275M606 275H634M606 285H634M620 285V316M606 316H634M611 321H629M616 326H624");
+  s += '<text class="lbl" x="640" y="268">CL</text><text class="nv" x="640" y="282">' + P.cl_pf.toPrecision(3).replace(/\.?0+$/, "") + ' pF</text>';
+  s += dot(340, 150) + dot(216, 240) + dot(464, 240) + dot(340, 410);
+  // pin / node labels
+  s += '<text class="lbl" x="80" y="334">vinp</text><text class="lbl" x="570" y="334">vinn</text><text class="lbl" x="196" y="484">vbias</text>';
+  s += '<text class="lbl" x="560" y="232">vout</text><text class="lbl" x="150" y="236">net37</text><text class="lbl" x="350" y="428">net34</text>';
+  var m = (CUR && CUR.metrics) || {};
+  function nv(v) { return v === null || v === undefined ? "" : v.toFixed(3) + " V"; }
+  s += '<text class="nv" x="470" y="232">' + nv(m.vout_v) + '</text><text class="nv" x="150" y="250">' + nv(m.net37_v) + '</text><text class="nv" x="350" y="441">' + nv(m.net34_v) + '</text>';
+  s += '<text class="nv" x="80" y="348">' + P.vcm.toFixed(2) + ' V (VCM)</text><text class="nv" x="570" y="348">' + P.vcm.toFixed(2) + ' V (VCM)</text><text class="nv" x="196" y="498">' + P.vbias.toFixed(2) + ' V</text>';
+  s += '<text class="nv" x="196" y="52">' + P.vdd.toFixed(2) + ' V</text>';
+  s += '<text class="nv" x="130" y="578" style="display:none"></text>';
+  // devices
+  var syms = {m5: m5, m4: m4, m0: m0, m6: m6, m2: m2};
+  Object.keys(DEVPOS).forEach(function (n) {
+    var dp = DEVPOS[n], d = op && op[n], reg = d ? d.region : "unk", c = rcls(reg), wl = devWL(n);
+    var bx = dp[4], by = dp[5], bw = 190, bh = 74;
+    var sym = syms[n], cx = dp[1], cy = dp[2];
+    s += '<g class="dev' + (SEL === n ? " sel" : "") + '" data-d="' + n + '">';
+    s += '<rect class="hit" x="' + (cx - 46) + '" y="' + (cy - 44) + '" width="92" height="88"/>';
+    if (SEL === n) s += '<rect class="glow" x="' + (cx - 44) + '" y="' + (cy - 40) + '" width="88" height="80" rx="8"/>';
+    s += '<g class="sym ' + c + '" style="color:' + (reg === "saturation" ? "var(--ok)" : reg === "triode" ? "var(--bad)" : reg === "cutoff" ? "var(--muted)" : "var(--ink)") + '">' + sym.svg.replace(/<path /g, '<path class="sym ' + c + '" ').replace(/<circle /g, '<circle class="sym ' + c + '" ') + '</g>';
+    s += '<rect class="box ' + c + '" x="' + bx + '" y="' + by + '" width="' + bw + '" height="' + bh + '" rx="8"/>';
+    s += '<text class="t1" x="' + (bx + 8) + '" y="' + (by + 15) + '">' + n + " " + PTYPE[n] + (n === "m5" ? " (diode)" : "") + " - " + rshort(reg) + '</text>';
+    s += '<text x="' + (bx + 8) + '" y="' + (by + 29) + '">W/L ' + +wl[0].toPrecision(3) + "/" + +wl[1].toPrecision(3) + " um  nf " + wl[2] + '</text>';
+    if (d) {
+      s += '<text x="' + (bx + 8) + '" y="' + (by + 43) + '">Id ' + si(Math.abs(d.id), "A", 3) + "  gm " + si(d.gm, "S", 3) + '</text>';
+      s += '<text x="' + (bx + 8) + '" y="' + (by + 57) + '">gds ' + si(d.gds, "S", 3) + "  Vov " + si(Math.abs(d.vov), "V", 3) + '</text>';
+      s += '<text x="' + (bx + 8) + '" y="' + (by + 70) + '" style="font-size:9.5px;fill:var(--muted)">Vds ' + si(Math.abs(d.vds), "V", 3) + " / Vdsat " + si(Math.abs(d.vdsat), "V", 3) + '</text>';
+    } else s += '<text x="' + (bx + 8) + '" y="' + (by + 46) + '" style="fill:var(--muted)">no simulation yet</text>';
+    s += "</g>";
+  });
+  $("sch").innerHTML = s;
+  var els = $("sch").querySelectorAll(".dev");
+  for (var i = 0; i < els.length; i++) els[i].addEventListener("click", function () { select(this.getAttribute("data-d")); });
+}
+
+/* ---------- results ---------- */
+function renderMetrics(res) {
+  var tb = $("tMet").querySelector("tbody"), h = "";
+  res.rows.forEach(function (r) {
+    var cls = r.ok === null ? "dim" : (r.ok ? "good" : "amber"), bk = "-", bcls = "dim";
+    if (r.book !== null && r.book !== undefined) { bk = fv(r, r.book); bcls = r.book_ok ? "good" : "amber"; }
+    var tip = r.key === "cmrr_db" ? ' title="Sedra 9.139 with body effect; only valid while the tail m2 is saturated"' : "";
+    h += "<tr><td class='lab'>" + r.label + "</td><td class='num " + cls + "'>" + fv(r, r.value) + "</td><td class='num dim'>" + fv(r, r.golden) + "</td><td class='num " + cls + "'>" + fdelta(r) + "</td><td class='num dim'>" + ftol(r) + "</td><td class='num " + bcls + "'" + tip + ">" + bk + "</td></tr>";
+  });
+  tb.innerHTML = h;
+}
+function renderOp(res) {
+  var h = "";
+  if (res.op) ["m0", "m6", "m4", "m5", "m2"].forEach(function (n) {
+    var d = res.op[n], c = d.region === "saturation" ? "good" : (d.region === "triode" ? "amber" : "dim");
+    h += "<tr><td>" + n + "</td><td class='" + c + "'>" + d.region + "</td><td class='num'>" + si(Math.abs(d.id), "A") + "</td><td class='num'>" + si(d.gm, "S") + "</td><td class='num'>" + si(d.gds, "S") + "</td><td class='num'>" + si(Math.abs(d.vov), "V") + "</td><td class='num'>" + si(Math.abs(d.vds), "V") + "</td><td class='num'>" + si(Math.abs(d.vdsat), "V") + "</td></tr>";
+  });
+  $("tOp").querySelector("tbody").innerHTML = h;
+}
+function renderHints(res) {
+  $("hints").innerHTML = res.hints.map(function (x) { return '<div class="hint ' + x.level + '">' + esc(x.text) + "</div>"; }).join("");
+}
+
+/* ---------- bode ---------- */
+var AX = ["", "10 Hz", "100 Hz", "1 kHz", "10 kHz", "100 kHz", "1 MHz", "10 MHz", "100 MHz", "1 GHz", "10 GHz"];
+function drawBode(res) {
+  var W = 640, H = 330, L = 50, R = 52, T = 24, B = 34, pw = W - L - R, ph = H - T - B, c = res.curve || [];
+  if (!c.length) { $("bode").innerHTML = '<text x="20" y="40">no AC data</text>'; return; }
+  var fmin = Math.log10(10), fmax = Math.log10(1e10);
+  var mn = Infinity, mx = -Infinity;
+  c.forEach(function (p) { mn = Math.min(mn, p[1]); mx = Math.max(mx, p[1]); });
+  if (GOLDRES && GOLDRES.curve) GOLDRES.curve.forEach(function (p) { mn = Math.min(mn, p[1]); mx = Math.max(mx, p[1]); });
+  mx = Math.ceil((mx + 3) / 10) * 10; mn = Math.floor((Math.min(mn, -10)) / 20) * 20;
+  var x = function (f) { return L + (Math.log10(f) - fmin) / (fmax - fmin) * pw; };
+  var ym = function (v) { return T + (mx - v) / (mx - mn) * ph; };
+  var pmin = -180, pmax = 0, pmn = Infinity, pmx = -Infinity;
+  c.forEach(function (p) { pmn = Math.min(pmn, p[2]); pmx = Math.max(pmx, p[2]); });
+  if (pmn < -180) pmin = Math.floor(pmn / 90) * 90; if (pmx > 0) pmax = Math.ceil(pmx / 90) * 90;
+  var yp = function (v) { return T + (pmax - v) / (pmax - pmin) * ph; };
+  var s = "";
+  for (var e = 1; e <= 10; e++) { s += '<line class="grid" x1="' + x(Math.pow(10, e)) + '" x2="' + x(Math.pow(10, e)) + '" y1="' + T + '" y2="' + (T + ph) + '"/><text x="' + x(Math.pow(10, e)) + '" y="' + (H - 18) + '" text-anchor="middle">' + AX[e] + "</text>"; }
+  for (var v = mn; v <= mx; v += 20) { s += '<line class="grid" x1="' + L + '" x2="' + (L + pw) + '" y1="' + ym(v) + '" y2="' + ym(v) + '" style="' + (v === 0 ? "stroke:var(--muted)" : "") + '"/><text x="' + (L - 6) + '" y="' + (ym(v) + 3) + '" text-anchor="end">' + v + "</text>"; }
+  for (var q = pmin; q <= pmax; q += 90) s += '<text x="' + (L + pw + 6) + '" y="' + (yp(q) + 3) + '">' + q + "°</text>";
+  s += '<text x="' + L + '" y="12" style="font-weight:600">dB</text><text x="' + (W - R + 6) + '" y="12" style="font-weight:600">phase</text><text x="' + (L + pw / 2) + '" y="' + (H - 3) + '" text-anchor="middle">frequency</text>';
+  var path = function (cur, f) { return cur.map(function (p, i) { return (i ? "L" : "M") + x(p[0]).toFixed(1) + " " + f(p).toFixed(1); }).join(""); };
+  if (GOLDRES && GOLDRES.curve && GOLDRES !== res) s += '<path class="ref" d="' + path(GOLDRES.curve, function (p) { return ym(p[1]); }) + '"/>';
+  s += '<path class="ph" d="' + path(c, function (p) { return yp(p[2]); }) + '"/><path class="mag" d="' + path(c, function (p) { return ym(p[1]); }) + '"/>';
+  var m = res.metrics;
+  if (m.ugf_hz) {
+    var ux = x(m.ugf_hz);
+    s += '<line x1="' + ux + '" x2="' + ux + '" y1="' + T + '" y2="' + (T + ph) + '" stroke="var(--bad)" stroke-dasharray="3 3"/><circle cx="' + ux + '" cy="' + ym(0) + '" r="4" fill="var(--bad)"/>';
+    if (m.pm_deg !== null) s += '<circle cx="' + ux + '" cy="' + yp(m.pm_deg - 180) + '" r="4" fill="var(--warn)"/>';
+    var lab = "UGF " + si(m.ugf_hz, "Hz") + (m.pm_deg !== null ? ", PM " + m.pm_deg.toFixed(1) + "°" : "");
+    s += '<text x="' + Math.min(ux + 8, W - R - 150) + '" y="' + (ym(0) - 8) + '" style="fill:var(--bad);font-weight:600">' + lab + "</text>";
+  }
+  if (m.bw3db_hz && m.ad_db !== null) s += '<circle cx="' + x(m.bw3db_hz) + '" cy="' + ym(m.ad_db - 3.0103) + '" r="3.5" fill="var(--accent)"/><text x="' + (x(m.bw3db_hz) + 6) + '" y="' + (ym(m.ad_db - 3.0103) - 6) + '" style="fill:var(--accent)">-3 dB ' + si(m.bw3db_hz, "Hz") + "</text>";
+  s += '<rect id="bhov" x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '" fill="transparent"/><g id="bro"></g>';
+  $("bode").innerHTML = s;
+  $("bhov").addEventListener("mousemove", function (ev) {
+    var r = $("bode").getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W, f = Math.pow(10, fmin + (px - L) / pw * (fmax - fmin)), best = c[0];
+    c.forEach(function (p) { if (Math.abs(Math.log(p[0] / f)) < Math.abs(Math.log(best[0] / f))) best = p; });
+    $("bro").innerHTML = '<line x1="' + x(best[0]) + '" x2="' + x(best[0]) + '" y1="' + T + '" y2="' + (T + ph) + '" stroke="var(--muted)"/><text x="' + (Math.min(x(best[0]) + 6, W - R - 150)) + '" y="' + (T + 14) + '" style="fill:var(--ink)">' + si(best[0], "Hz") + ": " + best[1].toFixed(1) + " dB, " + best[2].toFixed(1) + "°</text>";
+  });
+  $("bhov").addEventListener("mouseleave", function () { $("bro").innerHTML = ""; });
+}
+
+/* ---------- history ---------- */
+function diffText(p) {
+  var out = [], names = {w_in:"W in",l_in:"L in",nf_in:"nf in",w_in6:"W m6",l_in6:"L m6",w_mir:"W mir",l_mir:"L mir",nf_mir:"nf mir",w_tail:"W tail",l_tail:"L tail",nf_tail:"nf tail",vbias:"VBIAS",vcm:"VCM",vdd:"VDD",cl_pf:"CL pF"};
+  Object.keys(names).forEach(function (k) { if (p[k] !== G[k] && !((k === "w_in6" || k === "l_in6") && !p.unmatch)) out.push(names[k] + " " + +(+p[k]).toPrecision(3)); });
+  if (p.unmatch) out.unshift("unmatched");
+  return out.length ? out.join(", ") : "golden";
+}
+function pushHistory(res) {
+  var key = JSON.stringify(res.params);
+  if (HIST.length && HIST[0].key === key) return;
+  HIST.unshift({id: ++HID, key: key, params: res.params, m: res.metrics, text: diffText(res.params)});
+  HIST = HIST.slice(0, 10); renderHistory();
+}
+function renderHistory() {
+  var cur = JSON.stringify(P), h = "";
+  HIST.forEach(function (e, i) {
+    var m = e.m, f = function (v, d) { return v === null || v === undefined ? "-" : v.toFixed(d); };
+    h += '<tr class="hrow' + (JSON.stringify(e.params) === cur ? " cur" : "") + '" data-i="' + i + '"><td>' + e.id + "</td><td>" + esc(e.text) + "</td><td class='num'>" + f(m.ad_db, 1) + "</td><td class='num'>" + si(m.bw3db_hz, "Hz", 3) + "</td><td class='num'>" + si(m.ugf_hz, "Hz", 3) + "</td><td class='num'>" + f(m.pm_deg, 1) + "</td><td class='num'>" + f(m.cmrr_db, 1) + "</td><td class='num'>" + f(m.sr_pos, 0) + "</td><td class='num'>" + (m.p_w === null ? "-" : (m.p_w * 1e6).toFixed(1)) + "</td></tr>";
+  });
+  var tb = $("tHist").querySelector("tbody"); tb.innerHTML = h;
+  var rows = tb.querySelectorAll("tr");
+  for (var i = 0; i < rows.length; i++) rows[i].addEventListener("click", function () { P = JSON.parse(JSON.stringify(HIST[+this.getAttribute("data-i")].params)); syncControls(); drawSchematic(); run(true); });
+}
+
+/* ---------- decks ---------- */
+var DECKS = null, DECKSEL = "dut.inc";
+function loadDecks() {
+  fetch("/api/decks?p=" + encodeURIComponent(JSON.stringify(P))).then(function (r) { return r.json(); }).then(function (d) { DECKS = d; if (!(DECKSEL in d)) DECKSEL = "dut.inc"; showDeck(); });
+}
+function showDeck() {
+  $("deckTabs").innerHTML = Object.keys(DECKS).map(function (n) { return '<button class="' + (n === DECKSEL ? "on" : "") + '" data-n="' + n + '">' + n + "</button>"; }).join("");
+  var bs = $("deckTabs").querySelectorAll("button");
+  for (var i = 0; i < bs.length; i++) bs[i].addEventListener("click", function () { DECKSEL = this.getAttribute("data-n"); showDeck(); });
+  $("deckText").textContent = DECKS[DECKSEL];
+}
+function zipLink() { $("aZip").href = "/api/zip?p=" + encodeURIComponent(JSON.stringify(P)); }
+
+/* ---------- simulation ---------- */
+function setState(txt, cls) { var c = $("chipState"); c.textContent = txt; c.className = "chip " + (cls || ""); }
+function changed() { drawSchematic(); zipLink(); renderHistory(); setState("change pending...", "busy"); $("sch").classList.add("stale"); clearTimeout(TIMER); TIMER = setTimeout(function () { run(false); }, 600); if ($("deckCard").style.display !== "none") loadDecks(); }
+function run(now) {
+  clearTimeout(TIMER); if (ABORT) ABORT.abort();
+  ABORT = new AbortController(); var my = ++SEQ, t0 = performance.now();
+  setState("simulating (4 HSPICE decks)...", "busy"); $("sch").classList.add("stale");
+  fetch("/api/sim", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({params: P, seq: my, client: CLIENT}), signal: ABORT.signal})
+    .then(function (r) { return r.json(); })
+    .then(function (res) {
+      if (my !== SEQ) return;
+      if (res.cancelled) return;
+      if (!res.ok) { setState("error: " + (res.error || "failed"), "bad"); return; }
+      CUR = res; if (!GOLDRES && JSON.stringify(res.params) === JSON.stringify(G)) GOLDRES = res;
+      $("sch").classList.remove("stale");
+      renderMetrics(res); renderOp(res); renderHints(res); drawBode(res); drawSchematic(); pushHistory(res);
+      var ms = Math.round(performance.now() - t0);
+      setState(res.errors && res.errors.length ? "simulated with errors" : "up to date", res.errors && res.errors.length ? "bad" : "ok");
+      $("chipTime").textContent = (res.cached ? "cached, " : "") + (ms / 1000).toFixed(1) + " s round trip";
+    })
+    .catch(function (e) { if (e.name !== "AbortError") setState("request failed: " + e.message, "bad"); });
+}
+
+/* ---------- init ---------- */
+if (location.hash.indexOf("snap") >= 0) { var im = new Image(); im.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0'; im.src = "/api/_sleep?ms=" + (parseInt(location.hash.split("=")[1], 10) || 7000); document.body.appendChild(im); }
+fetch("/api/golden").then(function (r) { return r.json(); }).then(function (g) {
+  G = g.golden; LIM = g.limits; P = JSON.parse(JSON.stringify(G));
+  location.hash.replace(/^#/, "").split("&").forEach(function (kv) { var a = kv.split("="); if (a[0] in P && a[1] !== undefined) P[a[0]] = a[0] === "unmatch" ? a[1] === "1" : parseFloat(a[1]); });
+  buildControls(); syncControls(); drawSchematic(); zipLink();
+  $("bReset").addEventListener("click", function () { P = JSON.parse(JSON.stringify(G)); syncControls(); drawSchematic(); zipLink(); run(true); });
+  $("bRun").addEventListener("click", function () { run(true); });
+  $("bDecks").addEventListener("click", function () { var c = $("deckCard"); var show = c.style.display === "none"; c.style.display = show ? "" : "none"; if (show) loadDecks(); });
+  run(true);
+});
+</script>
+</body>
+</html>
