@@ -63,6 +63,30 @@
    "ports": "",
    "label_en": "Custom / other",
    "desc_en": "User-defined topology; analyses chosen manually."
+  },
+  {
+   "id": "DA90",
+   "label": "Differential amplifier, 5T (Golden90)",
+   "desc": "Differential amplifier, 5T (Golden90)",
+   "label_en": "Differential amplifier, 5T (Golden90)",
+   "desc_en": "Differential amplifier, 5T (Golden90), SAED90",
+   "ports": ""
+  },
+  {
+   "id": "TSO90",
+   "label": "Two-stage Miller OTA (Golden90)",
+   "desc": "Two-stage Miller OTA (Golden90)",
+   "label_en": "Two-stage Miller OTA (Golden90)",
+   "desc_en": "Two-stage Miller OTA (Golden90), SAED90",
+   "ports": ""
+  },
+  {
+   "id": "FCO90",
+   "label": "Folded-cascode OTA (Golden90)",
+   "desc": "Folded-cascode OTA (Golden90)",
+   "label_en": "Folded-cascode OTA (Golden90)",
+   "desc_en": "Folded-cascode OTA (Golden90), SAED90",
+   "ports": ""
   }
  ],
  "technologies": [
@@ -970,7 +994,12 @@
    "id": "cli",
    "label": "Local CLI (Claude Code / Codex, logged-in account)",
    "needs_url": false,
-   "models": ["cli:claude", "cli:claude:haiku", "cli:claude:sonnet", "cli:codex"]
+   "models": [
+    "cli:claude",
+    "cli:claude:haiku",
+    "cli:claude:sonnet",
+    "cli:codex"
+   ]
   }
  ],
  "analyses_note": "Analiz komutları (.ac .tran .noise .dc .meas) teknolojiden bağımsızdır; teknolojiyle yalnızca model, besleme, köşe ve boyutlar değişir."

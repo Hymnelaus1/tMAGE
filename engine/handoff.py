@@ -76,7 +76,7 @@ def build_context(job: dict, catalog: dict) -> dict:
                     "reason": "The subcircuit contains voltage sources referenced to ground (" + "; ".join(gref[:2]) + "): its internal bias is centred on ground, "
                               "so use symmetric supplies (positive supply = +vpos, negative supply = vneg) and an input common mode of vcm instead of VSS=0."}
                    if gref else None)
-    return {
+    ctx = {
         "job_id": job.get("name"), "created": job.get("created"),
         "technology": {"id": tech.get("id"), "label": tech_en.get(tech.get("id"), tech.get("label")), "simulator": jt.get("simulator"), "vdd": jt.get("vdd"),
                        "supply_mode": tech.get("supply", {}).get("mode"), "vss": tech.get("supply", {}).get("vss"),
@@ -92,6 +92,11 @@ def build_context(job: dict, catalog: dict) -> dict:
         "verification": job.get("verification", {"method": "voting", "n": 3, "tolerance_pct": 5}),
         "llm": job.get("llm", {}),
     }
+    if job.get("golden_card"):
+        ctx["circuit"]["card"] = job["golden_card"]
+    if job.get("rag"):
+        ctx["rag"] = job["rag"]
+    return ctx
 
 
 def init_run(run_dir: Path, job: dict, catalog: dict):
@@ -141,6 +146,10 @@ def build_messages(run_dir: Path, stage: str, overrides=None):
               f"Task: {spec['goal']}\nRules: Use only the information in the given context, do not invent anything, "
               "and write uncertainties into the open_questions/assumptions fields. Your output must be a single JSON object, with no other text.\n"
               "Expected JSON fields:\n" + json.dumps(spec["output"], ensure_ascii=False, indent=1))
+    if v4_active(ctx):
+        return _build_messages_v4(run_dir, stage, ctx, prev)
+    if (ctx.get("circuit") or {}).get("card"):   # v3 never sees the card (it holds the golden values)
+        ctx = {**ctx, "circuit": {k: v for k, v in ctx["circuit"].items() if k != "card"}}
     user = {"context": ctx, "previous_stages": prev}
     if improved():
         sys_add, user_add = extras(stage, ctx, prev)
@@ -219,3 +228,119 @@ def extras(stage, ctx, prev):
             sys_add += (f"\n\n'{key}' contains drafts prepared by a script, with syntax verified in HSPICE. Use them as the basis and change them only "
                         "if they do not fit this circuit or analysis. Add missing tests yourself.")
     return sys_add, user_add
+
+
+# ---------------- Modular RAG / prompt v4 (only when ctx["rag"]["prompt"] == "v4" and a golden card exists) ----------------
+RAG_DEFAULTS = {"prompt": "v3", "rag": "off", "loo": True, "drafts": True, "num_ctx": 8192}
+
+
+def rag_cfg(ctx):
+    """Merged RAG switches: defaults overridden by ctx['rag'] (never read from the environment)."""
+    cfg = dict(RAG_DEFAULTS)
+    cfg.update({k: v for k, v in (ctx.get("rag") or {}).items() if v is not None})
+    return cfg
+
+
+def v4_active(ctx):
+    return rag_cfg(ctx)["prompt"] == "v4" and bool((ctx.get("circuit") or {}).get("card"))
+
+
+def system_prompt_v4(stage):
+    P = json.loads((CONFIG / "agent_prompts_v4.json").read_text())
+    st = P["stages"].get(stage)
+    if not st:
+        return None
+    L = [P["common"], "", f"ROLE: {st['role']}", f"GOAL: {st['goal']}", "", "RULES:"] + [f"- {r}" for r in st["rules"]]
+    L += ["", "KNOWN ERRORS:"] + [f"- {x['error']} FIX: {x['fix']}" for x in st["pitfalls"]]
+    L += ["", "OUTPUT: one JSON object with these fields (descriptions are only format hints):",
+          json.dumps(STAGES["stages"][stage]["output"], ensure_ascii=False)]
+    if stage in FORMAT_EXAMPLE_V4:
+        L += ["", "FORMAT EXAMPLE (an unrelated made-up circuit 'demo_amp' with pins inp inn out vdd vss; copy only the JSON shape and the "
+                  "netlist line style - element lines start with the element letter, never with a dot):", FORMAT_EXAMPLE_V4[stage]]
+    return "\n".join(L)
+
+
+# Shape-only examples for prompt v4 (no golden circuit, no golden values). The earlier FORMAT EXAMPLE came from the retired 130 nm DA.
+FORMAT_EXAMPLE_V4 = {
+    "stimulus": json.dumps({"testbenches": [
+        {"test_id": "ac_loop", "file": "ac_loop.sp", "netlist_text": "vdd vdd 0 1.2\nvss vss 0 0\nvcm cm 0 0.7\nvinp inp cm dc 0 ac 0.5\nvinn inn cm dc 0 ac -0.5\n"
+                                                                    "x1 inp inn out vdd vss demo_amp\ncl out 0 1p\n.op\n.ac dec 20 1 1g"},
+        {"test_id": "power_area", "file": "power_area.sp", "netlist_text": "vdd vdd 0 1.2\nvss vss 0 0\nvin inp 0 0.7\nx1 inp out out vdd vss demo_amp\n"
+                                                                          "cl out 0 1p\n.op\n.dc vin 0.7 0.7 0.1"}]}, separators=(",", ":")),
+    "measure": json.dumps({"measurements": [
+        {"test_id": "ac_loop", "name": "gain", "statement": ".meas ac gain find vdb(out) at=10", "expect": {"min": 20, "max": 90, "unit": "dB"}},
+        {"test_id": "ac_loop", "name": "ugf", "statement": ".meas ac ugf when vdb(out)=0 cross=1", "expect": {"min": 1e6, "max": 1e9, "unit": "Hz"}},
+        {"test_id": "power_area", "name": "power", "statement": ".meas dc power find par('-1.2*i(vdd)') at=0.7", "expect": {"min": 1e-6, "max": 1e-2, "unit": "W"}}]},
+        separators=(",", ":")),
+}
+# v4 prompts are small, so the reply may be longer; the pipeline caps it to what still fits in num_ctx.
+MAX_TOKENS_V4 = {"stimulus": 3500, "measure": 2500}
+
+
+def _card_view(card):
+    return {k: card.get(k) for k in ("subckt", "pins", "roles", "bias", "bias_how", "icmr", "notes") if card.get(k) is not None}
+
+
+def _tests_view(ctx, scenario):
+    """Scenario tests (id, analysis_id, metrics); falls back to the selected analyses."""
+    an = {a["id"]: a for a in ctx.get("analyses", [])}
+    tests = (scenario or {}).get("tests") or []
+    if tests:
+        return [{"id": t.get("id"), "analysis_id": t.get("analysis_id"), "metrics": t.get("metrics") or (an.get(t.get("analysis_id")) or {}).get("metrics", [])}
+                for t in tests]
+    return [{"id": a["id"], "analysis_id": a["id"], "metrics": a.get("metrics", [])} for a in ctx.get("analyses", [])]
+
+
+def _build_messages_v4(run_dir, stage, ctx, prev):
+    cfg = rag_cfg(ctx)
+    card = ctx["circuit"]["card"]
+    system = system_prompt_v4(stage)
+    if system is None:
+        system = (f"You are the '{stage}' agent of tMAGE. Task: {STAGES['stages'][stage]['goal']}\nOutput: one JSON object.\n"
+                  + json.dumps(STAGES["stages"][stage]["output"], ensure_ascii=False))
+    tech = ctx.get("technology") or {}
+    user = {"technology": {"label": tech.get("label"), "vdd": tech.get("vdd")}}
+    if stage == "spec":
+        user["circuit"] = {"ports": ctx["circuit"].get("ports"), "port_hints": ctx["circuit"].get("port_hints")}
+        user["circuit_card"] = _card_view(card)
+    elif stage == "scenario":
+        user["analyses"] = [{"id": a["id"], "metrics": a.get("metrics", [])} for a in ctx.get("analyses", [])]
+    else:
+        user["circuit_card"] = _card_view(card)
+        tests = _tests_view(ctx, prev.get("scenario"))
+        user["tests"] = tests
+        if stage == "measure":
+            user["testbenches"] = [{"test_id": t.get("test_id"), "netlist_text": t.get("netlist_text")}
+                                   for t in (prev.get("stimulus") or {}).get("testbenches", [])]
+        if cfg["rag"] != "off" and stage in ("stimulus", "measure"):
+            import rag90
+            ids = []
+            for t in tests:
+                if t.get("analysis_id") and t["analysis_id"] not in ids:
+                    ids.append(t["analysis_id"])
+            r = rag90.retrieve(ctx, stage, ids)
+            if r:
+                user["retrieved"] = r
+        if cfg["drafts"] and stage in ("stimulus", "measure"):
+            import rag
+            d = rag.drafts(ctx, prev.get("spec"), prev.get("scenario"))
+            key = "draft_testbenches" if stage == "stimulus" else "draft_measurements"
+            if d.get(key):
+                user[key] = d[key]
+                system += f"\n\n'{key}' holds script drafts (syntax checked in HSPICE). Use them as a basis only if they fit this circuit."
+    return [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(user, ensure_ascii=False, separators=(",", ":"))}]
+
+
+def retry_hint(run_dir, stage):
+    """Extra user text for a failed attempt (conditional RAG pattern): pitfalls of the retrieved cards.
+    Returns '' unless prompt v4 with rag != off. The caller appends it to the feedback message."""
+    try:
+        ctx = json.loads((run_dir / "context.json").read_text())
+        if not v4_active(ctx) or rag_cfg(ctx)["rag"] == "off" or stage not in ("stimulus", "measure"):
+            return ""
+        import rag90
+        ids = [a["id"] for a in ctx.get("analyses", [])]
+        pf = rag90.pitfalls_for(ctx, ids)
+        return ("Known pitfalls from reference testbenches: " + " | ".join(pf[:6])) if pf else ""
+    except (OSError, ValueError, ImportError):
+        return ""

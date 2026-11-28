@@ -18,84 +18,84 @@ Excluded: `failed_start_20261029_ui_down` (54 runs refused connection, UI server
 
 ## 2. Every batch
 
-| Batch | Prompts | Configuration (voters) | Circuit | Runs | Done | Clean majority | Accuracy | Avg time | Draft fallbacks |
-|---|---|---|---|---|---|---|---|---|---|
-| 20261025_204154 | v1 | qwen3:4b-instruct + qwen2.5:7b + command-r7b:latest | DA | 3 | 2 | 2 | 12/12 | 917 s | 3 |
-| 20261025_204154 | v1 | qwen3:4b-instruct + qwen2.5:7b + command-r7b:latest | FCO | 1 | 0 | 0 | 0/0 | 2469 s | 0 |
-| 20261025_220928_v2 | v1 | qwen3:4b-instruct + qwen2.5:7b + command-r7b:latest | DA | 3 | 3 | 2 | 12/12 | 1020 s | 4 |
-| mixed_vote_20261027/DA | v3 | qwen3:4b-instruct + command-r7b:latest + deepseek-coder:6.7b | DA | 3 | 3 | 1 | 6/6 | 1389 s | 5 |
-| mixed_vote_20261027/FCO | v3 | qwen3:4b-instruct + command-r7b:latest + deepseek-coder:6.7b | FCO | 3 | 3 | 3 | 15/15 | 1228 s | 5 |
-| mixed_vote_20261027/TSO | v3 | qwen3:4b-instruct + command-r7b:latest + deepseek-coder:6.7b | TSO | 3 | 3 | 3 | 15/15 | 1261 s | 3 |
-| model_bench_20261026/command-r7b_latest | v2 | command-r7b:latest | DA | 3 | 3 | 3 | 12/15 | 1269 s | 1 |
-| model_bench_20261026/command-r7b_latest | v2 | command-r7b:latest | FCO | 3 | 3 | 2 | 8/8 | 1203 s | 7 |
-| model_bench_20261026/command-r7b_latest | v2 | command-r7b:latest | TSO | 3 | 3 | 3 | 12/12 | 977 s | 0 |
-| model_bench_20261026/deepseek-coder_6.7b | v2 | deepseek-coder:6.7b | DA | 3 | 3 | 2 | 12/12 | 2049 s | 2 |
-| model_bench_20261026/deepseek-coder_6.7b | v2 | deepseek-coder:6.7b | FCO | 3 | 3 | 2 | 8/8 | 1772 s | 0 |
-| model_bench_20261026/deepseek-coder_6.7b | v2 | deepseek-coder:6.7b | TSO | 3 | 3 | 0 | 0/0 | 1319 s | 4 |
-| model_bench_20261026/ministral-3_8b | v2 | ministral-3:8b | DA | 3 | 2 | 0 | 0/0 | 2355 s | 22 |
-| model_bench_20261026/ministral-3_8b | v2 | ministral-3:8b | FCO | 3 | 3 | 0 | 0/0 | 1449 s | 9 |
-| model_bench_20261026/ministral-3_8b | v2 | ministral-3:8b | TSO | 3 | 1 | 0 | 0/0 | 2178 s | 12 |
-| model_bench_20261026/qwen2.5-coder_7b | v2 | qwen2.5-coder:7b | DA | 3 | 3 | 1 | 6/6 | 1445 s | 0 |
-| model_bench_20261026/qwen2.5-coder_7b | v2 | qwen2.5-coder:7b | FCO | 3 | 3 | 0 | 0/0 | 1504 s | 0 |
-| model_bench_20261026/qwen2.5-coder_7b | v2 | qwen2.5-coder:7b | TSO | 3 | 2 | 2 | 10/10 | 1471 s | 0 |
-| model_bench_20261026/qwen2.5_7b | v2 | qwen2.5:7b | DA | 3 | 3 | 1 | 6/6 | 780 s | 0 |
-| model_bench_20261026/qwen2.5_7b | v2 | qwen2.5:7b | FCO | 3 | 1 | 0 | 0/0 | 2258 s | 4 |
-| model_bench_20261026/qwen2.5_7b | v2 | qwen2.5:7b | TSO | 3 | 3 | 0 | 0/0 | 785 s | 2 |
-| model_bench_20261026/qwen3.5_4b | v2 | qwen3.5:4b | DA | 3 | 3 | 0 | 0/0 | 951 s | 1 |
-| model_bench_20261026/qwen3.5_4b | v2 | qwen3.5:4b | FCO | 3 | 3 | 0 | 0/0 | 598 s | 0 |
-| model_bench_20261026/qwen3.5_4b | v2 | qwen3.5:4b | TSO | 3 | 3 | 0 | 0/0 | 1070 s | 6 |
-| model_bench_20261026/qwen3.5_4b-q8_0 | v2 | qwen3.5:4b-q8_0 | DA | 3 | 3 | 0 | 0/0 | 1261 s | 2 |
-| model_bench_20261026/qwen3.5_4b-q8_0 | v2 | qwen3.5:4b-q8_0 | FCO | 3 | 3 | 0 | 0/0 | 1139 s | 1 |
-| model_bench_20261026/qwen3.5_4b-q8_0 | v2 | qwen3.5:4b-q8_0 | TSO | 3 | 3 | 0 | 0/0 | 1763 s | 1 |
-| model_bench_20261026/qwen3_4b-instruct | v2 | qwen3:4b-instruct | DA | 3 | 3 | 3 | 18/18 | 644 s | 2 |
-| model_bench_20261026/qwen3_4b-instruct | v2 | qwen3:4b-instruct | FCO | 3 | 3 | 3 | 15/15 | 926 s | 5 |
-| model_bench_20261026/qwen3_4b-instruct | v2 | qwen3:4b-instruct | TSO | 3 | 3 | 3 | 15/15 | 716 s | 8 |
-| model_bench_20261026/qwen3_4b-instruct-2507-q8_0 | v2 | qwen3:4b-instruct-2507-q8_0 | DA | 3 | 3 | 2 | 12/12 | 796 s | 18 |
-| model_bench_20261026/qwen3_4b-instruct-2507-q8_0 | v2 | qwen3:4b-instruct-2507-q8_0 | FCO | 3 | 3 | 3 | 15/15 | 644 s | 12 |
-| model_bench_20261026/qwen3_4b-instruct-2507-q8_0 | v2 | qwen3:4b-instruct-2507-q8_0 | TSO | 3 | 3 | 3 | 15/15 | 689 s | 9 |
-| model_bench_new_20261028/gemma4_e4b | v3 | gemma4:e4b | DA | 3 | 3 | 0 | 0/0 | 606 s | 3 |
-| model_bench_new_20261028/gemma4_e4b | v3 | gemma4:e4b | FCO | 3 | 1 | 0 | 0/0 | 479 s | 1 |
-| model_bench_new_20261028/gemma4_e4b | v3 | gemma4:e4b | TSO | 3 | 0 | 0 | 0/0 | 653 s | 2 |
-| model_bench_new_20261028/glm4_9b | v3 | glm4:9b | DA | 3 | 2 | 1 | 6/6 | 2094 s | 2 |
-| model_bench_new_20261028/glm4_9b | v3 | glm4:9b | FCO | 3 | 3 | 1 | 5/5 | 1507 s | 6 |
-| model_bench_new_20261028/glm4_9b | v3 | glm4:9b | TSO | 3 | 3 | 1 | 5/5 | 1987 s | 5 |
-| model_bench_new_20261028/llama3.1_8b | v3 | llama3.1:8b | DA | 3 | 3 | 3 | 18/18 | 750 s | 5 |
-| model_bench_new_20261028/llama3.1_8b | v3 | llama3.1:8b | FCO | 3 | 3 | 1 | 5/5 | 1183 s | 5 |
-| model_bench_new_20261028/llama3.1_8b | v3 | llama3.1:8b | TSO | 3 | 3 | 2 | 10/10 | 1061 s | 4 |
-| model_bench_new_20261028/nemotron-3-nano_4b | v3 | nemotron-3-nano:4b | DA | 3 | 1 | 0 | 0/0 | 844 s | 12 |
-| model_bench_new_20261028/nemotron-3-nano_4b | v3 | nemotron-3-nano:4b | FCO | 3 | 0 | 0 | 0/0 | 1303 s | 5 |
-| model_bench_new_20261028/nemotron-3-nano_4b | v3 | nemotron-3-nano:4b | TSO | 3 | 1 | 0 | 0/0 | 795 s | 8 |
-| model_bench_new_20261028/qwen3_8b | v3 | qwen3:8b | DA | 3 | 3 | 3 | 18/18 | 1589 s | 18 |
-| model_bench_new_20261028/qwen3_8b | v3 | qwen3:8b | FCO | 3 | 3 | 2 | 10/10 | 1215 s | 19 |
-| model_bench_new_20261028/qwen3_8b | v3 | qwen3:8b | TSO | 3 | 3 | 2 | 10/10 | 1124 s | 18 |
-| model_bench_new_20261028/yi-coder_9b | v3 | yi-coder:9b | DA | 3 | 3 | 1 | 6/6 | 1416 s | 0 |
-| model_bench_new_20261028/yi-coder_9b | v3 | yi-coder:9b | FCO | 3 | 2 | 1 | 5/5 | 1438 s | 0 |
-| model_bench_new_20261028/yi-coder_9b | v3 | yi-coder:9b | TSO | 3 | 2 | 0 | 0/0 | 1514 s | 2 |
-| model_bench_v3_old4_20261120/command-r7b_latest | v3 | command-r7b:latest | DA | 3 | 3 | 3 | 16/16 | 969 s | 0 |
-| model_bench_v3_old4_20261120/command-r7b_latest | v3 | command-r7b:latest | FCO | 3 | 3 | 3 | 12/12 | 854 s | 0 |
-| model_bench_v3_old4_20261120/command-r7b_latest | v3 | command-r7b:latest | TSO | 3 | 3 | 3 | 12/12 | 1217 s | 1 |
-| model_bench_v3_old4_20261120/deepseek-coder_6.7b | v3 | deepseek-coder:6.7b | DA | 3 | 1 | 0 | 0/0 | 1488 s | 1 |
-| model_bench_v3_old4_20261120/deepseek-coder_6.7b | v3 | deepseek-coder:6.7b | FCO | 3 | 3 | 0 | 0/0 | 1789 s | 4 |
-| model_bench_v3_old4_20261120/deepseek-coder_6.7b | v3 | deepseek-coder:6.7b | TSO | 3 | 3 | 1 | 2/5 | 1652 s | 4 |
-| model_bench_v3_old4_20261120/qwen3_4b-instruct | v3 | qwen3:4b-instruct | DA | 3 | 3 | 3 | 18/18 | 683 s | 6 |
-| model_bench_v3_old4_20261120/qwen3_4b-instruct | v3 | qwen3:4b-instruct | FCO | 3 | 3 | 3 | 15/15 | 665 s | 6 |
-| model_bench_v3_old4_20261120/qwen3_4b-instruct | v3 | qwen3:4b-instruct | TSO | 3 | 3 | 3 | 15/15 | 625 s | 2 |
-| model_bench_v3_old4_20261120/qwen3_4b-instruct-2507-q8_0 | v3 | qwen3:4b-instruct-2507-q8_0 | DA | 3 | 3 | 3 | 18/18 | 670 s | 11 |
-| model_bench_v3_old4_20261120/qwen3_4b-instruct-2507-q8_0 | v3 | qwen3:4b-instruct-2507-q8_0 | FCO | 3 | 0 | 0 | 0/0 | 33 s | 0 |
-| model_bench_v3_old4_20261120/qwen3_4b-instruct-2507-q8_0 | v3 | qwen3:4b-instruct-2507-q8_0 | TSO | 3 | 3 | 3 | 15/15 | 685 s | 10 |
-| random_triples_20261028/T1/DA | v3 | llama3.1:8b + qwen3:8b + deepseek-coder:6.7b | DA | 3 | 3 | 2 | 12/12 | 1033 s | 12 |
-| random_triples_20261028/T1/FCO | v3 | llama3.1:8b + qwen3:8b + deepseek-coder:6.7b | FCO | 3 | 3 | 1 | 5/5 | 1553 s | 9 |
-| random_triples_20261028/T1/FCO_interrupted_20261109 | v3 | llama3.1:8b + qwen3:8b + deepseek-coder:6.7b | FCO | 2 | 2 | 0 | 0/0 | 1369 s | 6 |
-| random_triples_20261028/T1/TSO | v3 | llama3.1:8b + qwen3:8b + deepseek-coder:6.7b | TSO | 3 | 3 | 0 | 0/0 | 1092 s | 8 |
-| random_triples_20261028/T2/DA | v3 | deepseek-coder:6.7b + qwen3:4b-instruct-2507-q8_0 + qwen3:8b | DA | 3 | 3 | 1 | 6/6 | 1579 s | 8 |
-| random_triples_20261028/T2/FCO | v3 | deepseek-coder:6.7b + qwen3:4b-instruct-2507-q8_0 + qwen3:8b | FCO | 3 | 3 | 2 | 10/10 | 1203 s | 8 |
-| random_triples_20261028/T2/TSO | v3 | deepseek-coder:6.7b + qwen3:4b-instruct-2507-q8_0 + qwen3:8b | TSO | 3 | 3 | 0 | 0/0 | 1256 s | 9 |
-| random_triples_20261028/T3/DA | v3 | qwen3:8b + command-r7b:latest + qwen3:4b-instruct-2507-q8_0 | DA | 3 | 3 | 3 | 14/14 | 984 s | 9 |
-| random_triples_20261028/T3/FCO | v3 | qwen3:8b + command-r7b:latest + qwen3:4b-instruct-2507-q8_0 | FCO | 3 | 3 | 3 | 13/13 | 1083 s | 9 |
-| random_triples_20261028/T3/TSO | v3 | qwen3:8b + command-r7b:latest + qwen3:4b-instruct-2507-q8_0 | TSO | 3 | 3 | 1 | 4/4 | 916 s | 7 |
-| random_triples_20261028/T4/DA | v3 | qwen3:4b-instruct-2507-q8_0 + llama3.1:8b + qwen3:4b-instruct | DA | 3 | 1 | 1 | 6/6 | 816 s | 4 |
-| random_triples_20261028/T4/FCO | v3 | qwen3:4b-instruct-2507-q8_0 + llama3.1:8b + qwen3:4b-instruct | FCO | 3 | 3 | 0 | 0/0 | 469 s | 0 |
-| random_triples_20261028/T4/TSO | v3 | qwen3:4b-instruct-2507-q8_0 + llama3.1:8b + qwen3:4b-instruct | TSO | 3 | 3 | 3 | 15/15 | 762 s | 4 |
+| Batch                                                    | Prompts | Configuration (voters)                                        | Circuit | Runs | Done | Clean majority | Accuracy | Avg time | Draft fallbacks |
+| -------------------------------------------------------- | ------- | ------------------------------------------------------------- | ------- | ---- | ---- | -------------- | -------- | -------- | --------------- |
+| 20261025_204154                                          | v1      | qwen3:4b-instruct + qwen2.5:7b + command-r7b:latest           | DA      | 3    | 2    | 2              | 12/12    | 917 s    | 3               |
+| 20261025_204154                                          | v1      | qwen3:4b-instruct + qwen2.5:7b + command-r7b:latest           | FCO     | 1    | 0    | 0              | 0/0      | 2469 s   | 0               |
+| 20261025_220928_v2                                       | v1      | qwen3:4b-instruct + qwen2.5:7b + command-r7b:latest           | DA      | 3    | 3    | 2              | 12/12    | 1020 s   | 4               |
+| mixed_vote_20261027/DA                                   | v3      | qwen3:4b-instruct + command-r7b:latest + deepseek-coder:6.7b  | DA      | 3    | 3    | 1              | 6/6      | 1389 s   | 5               |
+| mixed_vote_20261027/FCO                                  | v3      | qwen3:4b-instruct + command-r7b:latest + deepseek-coder:6.7b  | FCO     | 3    | 3    | 3              | 15/15    | 1228 s   | 5               |
+| mixed_vote_20261027/TSO                                  | v3      | qwen3:4b-instruct + command-r7b:latest + deepseek-coder:6.7b  | TSO     | 3    | 3    | 3              | 15/15    | 1261 s   | 3               |
+| model_bench_20261026/command-r7b_latest                  | v2      | command-r7b:latest                                            | DA      | 3    | 3    | 3              | 12/15    | 1269 s   | 1               |
+| model_bench_20261026/command-r7b_latest                  | v2      | command-r7b:latest                                            | FCO     | 3    | 3    | 2              | 8/8      | 1203 s   | 7               |
+| model_bench_20261026/command-r7b_latest                  | v2      | command-r7b:latest                                            | TSO     | 3    | 3    | 3              | 12/12    | 977 s    | 0               |
+| model_bench_20261026/deepseek-coder_6.7b                 | v2      | deepseek-coder:6.7b                                           | DA      | 3    | 3    | 2              | 12/12    | 2049 s   | 2               |
+| model_bench_20261026/deepseek-coder_6.7b                 | v2      | deepseek-coder:6.7b                                           | FCO     | 3    | 3    | 2              | 8/8      | 1772 s   | 0               |
+| model_bench_20261026/deepseek-coder_6.7b                 | v2      | deepseek-coder:6.7b                                           | TSO     | 3    | 3    | 0              | 0/0      | 1319 s   | 4               |
+| model_bench_20261026/ministral-3_8b                      | v2      | ministral-3:8b                                                | DA      | 3    | 2    | 0              | 0/0      | 2355 s   | 22              |
+| model_bench_20261026/ministral-3_8b                      | v2      | ministral-3:8b                                                | FCO     | 3    | 3    | 0              | 0/0      | 1449 s   | 9               |
+| model_bench_20261026/ministral-3_8b                      | v2      | ministral-3:8b                                                | TSO     | 3    | 1    | 0              | 0/0      | 2178 s   | 12              |
+| model_bench_20261026/qwen2.5-coder_7b                    | v2      | qwen2.5-coder:7b                                              | DA      | 3    | 3    | 1              | 6/6      | 1445 s   | 0               |
+| model_bench_20261026/qwen2.5-coder_7b                    | v2      | qwen2.5-coder:7b                                              | FCO     | 3    | 3    | 0              | 0/0      | 1504 s   | 0               |
+| model_bench_20261026/qwen2.5-coder_7b                    | v2      | qwen2.5-coder:7b                                              | TSO     | 3    | 2    | 2              | 10/10    | 1471 s   | 0               |
+| model_bench_20261026/qwen2.5_7b                          | v2      | qwen2.5:7b                                                    | DA      | 3    | 3    | 1              | 6/6      | 780 s    | 0               |
+| model_bench_20261026/qwen2.5_7b                          | v2      | qwen2.5:7b                                                    | FCO     | 3    | 1    | 0              | 0/0      | 2258 s   | 4               |
+| model_bench_20261026/qwen2.5_7b                          | v2      | qwen2.5:7b                                                    | TSO     | 3    | 3    | 0              | 0/0      | 785 s    | 2               |
+| model_bench_20261026/qwen3.5_4b                          | v2      | qwen3.5:4b                                                    | DA      | 3    | 3    | 0              | 0/0      | 951 s    | 1               |
+| model_bench_20261026/qwen3.5_4b                          | v2      | qwen3.5:4b                                                    | FCO     | 3    | 3    | 0              | 0/0      | 598 s    | 0               |
+| model_bench_20261026/qwen3.5_4b                          | v2      | qwen3.5:4b                                                    | TSO     | 3    | 3    | 0              | 0/0      | 1070 s   | 6               |
+| model_bench_20261026/qwen3.5_4b-q8_0                     | v2      | qwen3.5:4b-q8_0                                               | DA      | 3    | 3    | 0              | 0/0      | 1261 s   | 2               |
+| model_bench_20261026/qwen3.5_4b-q8_0                     | v2      | qwen3.5:4b-q8_0                                               | FCO     | 3    | 3    | 0              | 0/0      | 1139 s   | 1               |
+| model_bench_20261026/qwen3.5_4b-q8_0                     | v2      | qwen3.5:4b-q8_0                                               | TSO     | 3    | 3    | 0              | 0/0      | 1763 s   | 1               |
+| model_bench_20261026/qwen3_4b-instruct                   | v2      | qwen3:4b-instruct                                             | DA      | 3    | 3    | 3              | 18/18    | 644 s    | 2               |
+| model_bench_20261026/qwen3_4b-instruct                   | v2      | qwen3:4b-instruct                                             | FCO     | 3    | 3    | 3              | 15/15    | 926 s    | 5               |
+| model_bench_20261026/qwen3_4b-instruct                   | v2      | qwen3:4b-instruct                                             | TSO     | 3    | 3    | 3              | 15/15    | 716 s    | 8               |
+| model_bench_20261026/qwen3_4b-instruct-2507-q8_0         | v2      | qwen3:4b-instruct-2507-q8_0                                   | DA      | 3    | 3    | 2              | 12/12    | 796 s    | 18              |
+| model_bench_20261026/qwen3_4b-instruct-2507-q8_0         | v2      | qwen3:4b-instruct-2507-q8_0                                   | FCO     | 3    | 3    | 3              | 15/15    | 644 s    | 12              |
+| model_bench_20261026/qwen3_4b-instruct-2507-q8_0         | v2      | qwen3:4b-instruct-2507-q8_0                                   | TSO     | 3    | 3    | 3              | 15/15    | 689 s    | 9               |
+| model_bench_new_20261028/gemma4_e4b                      | v3      | gemma4:e4b                                                    | DA      | 3    | 3    | 0              | 0/0      | 606 s    | 3               |
+| model_bench_new_20261028/gemma4_e4b                      | v3      | gemma4:e4b                                                    | FCO     | 3    | 1    | 0              | 0/0      | 479 s    | 1               |
+| model_bench_new_20261028/gemma4_e4b                      | v3      | gemma4:e4b                                                    | TSO     | 3    | 0    | 0              | 0/0      | 653 s    | 2               |
+| model_bench_new_20261028/glm4_9b                         | v3      | glm4:9b                                                       | DA      | 3    | 2    | 1              | 6/6      | 2094 s   | 2               |
+| model_bench_new_20261028/glm4_9b                         | v3      | glm4:9b                                                       | FCO     | 3    | 3    | 1              | 5/5      | 1507 s   | 6               |
+| model_bench_new_20261028/glm4_9b                         | v3      | glm4:9b                                                       | TSO     | 3    | 3    | 1              | 5/5      | 1987 s   | 5               |
+| model_bench_new_20261028/llama3.1_8b                     | v3      | llama3.1:8b                                                   | DA      | 3    | 3    | 3              | 18/18    | 750 s    | 5               |
+| model_bench_new_20261028/llama3.1_8b                     | v3      | llama3.1:8b                                                   | FCO     | 3    | 3    | 1              | 5/5      | 1183 s   | 5               |
+| model_bench_new_20261028/llama3.1_8b                     | v3      | llama3.1:8b                                                   | TSO     | 3    | 3    | 2              | 10/10    | 1061 s   | 4               |
+| model_bench_new_20261028/nemotron-3-nano_4b              | v3      | nemotron-3-nano:4b                                            | DA      | 3    | 1    | 0              | 0/0      | 844 s    | 12              |
+| model_bench_new_20261028/nemotron-3-nano_4b              | v3      | nemotron-3-nano:4b                                            | FCO     | 3    | 0    | 0              | 0/0      | 1303 s   | 5               |
+| model_bench_new_20261028/nemotron-3-nano_4b              | v3      | nemotron-3-nano:4b                                            | TSO     | 3    | 1    | 0              | 0/0      | 795 s    | 8               |
+| model_bench_new_20261028/qwen3_8b                        | v3      | qwen3:8b                                                      | DA      | 3    | 3    | 3              | 18/18    | 1589 s   | 18              |
+| model_bench_new_20261028/qwen3_8b                        | v3      | qwen3:8b                                                      | FCO     | 3    | 3    | 2              | 10/10    | 1215 s   | 19              |
+| model_bench_new_20261028/qwen3_8b                        | v3      | qwen3:8b                                                      | TSO     | 3    | 3    | 2              | 10/10    | 1124 s   | 18              |
+| model_bench_new_20261028/yi-coder_9b                     | v3      | yi-coder:9b                                                   | DA      | 3    | 3    | 1              | 6/6      | 1416 s   | 0               |
+| model_bench_new_20261028/yi-coder_9b                     | v3      | yi-coder:9b                                                   | FCO     | 3    | 2    | 1              | 5/5      | 1438 s   | 0               |
+| model_bench_new_20261028/yi-coder_9b                     | v3      | yi-coder:9b                                                   | TSO     | 3    | 2    | 0              | 0/0      | 1514 s   | 2               |
+| model_bench_v3_old4_20261120/command-r7b_latest          | v3      | command-r7b:latest                                            | DA      | 3    | 3    | 3              | 16/16    | 969 s    | 0               |
+| model_bench_v3_old4_20261120/command-r7b_latest          | v3      | command-r7b:latest                                            | FCO     | 3    | 3    | 3              | 12/12    | 854 s    | 0               |
+| model_bench_v3_old4_20261120/command-r7b_latest          | v3      | command-r7b:latest                                            | TSO     | 3    | 3    | 3              | 12/12    | 1217 s   | 1               |
+| model_bench_v3_old4_20261120/deepseek-coder_6.7b         | v3      | deepseek-coder:6.7b                                           | DA      | 3    | 1    | 0              | 0/0      | 1488 s   | 1               |
+| model_bench_v3_old4_20261120/deepseek-coder_6.7b         | v3      | deepseek-coder:6.7b                                           | FCO     | 3    | 3    | 0              | 0/0      | 1789 s   | 4               |
+| model_bench_v3_old4_20261120/deepseek-coder_6.7b         | v3      | deepseek-coder:6.7b                                           | TSO     | 3    | 3    | 1              | 2/5      | 1652 s   | 4               |
+| model_bench_v3_old4_20261120/qwen3_4b-instruct           | v3      | qwen3:4b-instruct                                             | DA      | 3    | 3    | 3              | 18/18    | 683 s    | 6               |
+| model_bench_v3_old4_20261120/qwen3_4b-instruct           | v3      | qwen3:4b-instruct                                             | FCO     | 3    | 3    | 3              | 15/15    | 665 s    | 6               |
+| model_bench_v3_old4_20261120/qwen3_4b-instruct           | v3      | qwen3:4b-instruct                                             | TSO     | 3    | 3    | 3              | 15/15    | 625 s    | 2               |
+| model_bench_v3_old4_20261120/qwen3_4b-instruct-2507-q8_0 | v3      | qwen3:4b-instruct-2507-q8_0                                   | DA      | 3    | 3    | 3              | 18/18    | 670 s    | 11              |
+| model_bench_v3_old4_20261120/qwen3_4b-instruct-2507-q8_0 | v3      | qwen3:4b-instruct-2507-q8_0                                   | FCO     | 3    | 0    | 0              | 0/0      | 33 s     | 0               |
+| model_bench_v3_old4_20261120/qwen3_4b-instruct-2507-q8_0 | v3      | qwen3:4b-instruct-2507-q8_0                                   | TSO     | 3    | 3    | 3              | 15/15    | 685 s    | 10              |
+| random_triples_20261028/T1/DA                            | v3      | llama3.1:8b + qwen3:8b + deepseek-coder:6.7b                  | DA      | 3    | 3    | 2              | 12/12    | 1033 s   | 12              |
+| random_triples_20261028/T1/FCO                           | v3      | llama3.1:8b + qwen3:8b + deepseek-coder:6.7b                  | FCO     | 3    | 3    | 1              | 5/5      | 1553 s   | 9               |
+| random_triples_20261028/T1/FCO_interrupted_20261109      | v3      | llama3.1:8b + qwen3:8b + deepseek-coder:6.7b                  | FCO     | 2    | 2    | 0              | 0/0      | 1369 s   | 6               |
+| random_triples_20261028/T1/TSO                           | v3      | llama3.1:8b + qwen3:8b + deepseek-coder:6.7b                  | TSO     | 3    | 3    | 0              | 0/0      | 1092 s   | 8               |
+| random_triples_20261028/T2/DA                            | v3      | deepseek-coder:6.7b + qwen3:4b-instruct-2507-q8_0 + qwen3:8b  | DA      | 3    | 3    | 1              | 6/6      | 1579 s   | 8               |
+| random_triples_20261028/T2/FCO                           | v3      | deepseek-coder:6.7b + qwen3:4b-instruct-2507-q8_0 + qwen3:8b  | FCO     | 3    | 3    | 2              | 10/10    | 1203 s   | 8               |
+| random_triples_20261028/T2/TSO                           | v3      | deepseek-coder:6.7b + qwen3:4b-instruct-2507-q8_0 + qwen3:8b  | TSO     | 3    | 3    | 0              | 0/0      | 1256 s   | 9               |
+| random_triples_20261028/T3/DA                            | v3      | qwen3:8b + command-r7b:latest + qwen3:4b-instruct-2507-q8_0   | DA      | 3    | 3    | 3              | 14/14    | 984 s    | 9               |
+| random_triples_20261028/T3/FCO                           | v3      | qwen3:8b + command-r7b:latest + qwen3:4b-instruct-2507-q8_0   | FCO     | 3    | 3    | 3              | 13/13    | 1083 s   | 9               |
+| random_triples_20261028/T3/TSO                           | v3      | qwen3:8b + command-r7b:latest + qwen3:4b-instruct-2507-q8_0   | TSO     | 3    | 3    | 1              | 4/4      | 916 s    | 7               |
+| random_triples_20261028/T4/DA                            | v3      | qwen3:4b-instruct-2507-q8_0 + llama3.1:8b + qwen3:4b-instruct | DA      | 3    | 1    | 1              | 6/6      | 816 s    | 4               |
+| random_triples_20261028/T4/FCO                           | v3      | qwen3:4b-instruct-2507-q8_0 + llama3.1:8b + qwen3:4b-instruct | FCO     | 3    | 3    | 0              | 0/0      | 469 s    | 0               |
+| random_triples_20261028/T4/TSO                           | v3      | qwen3:4b-instruct-2507-q8_0 + llama3.1:8b + qwen3:4b-instruct | TSO     | 3    | 3    | 3              | 15/15    | 762 s    | 4               |
 
 ## 3. Each model alone, by prompt version
 
