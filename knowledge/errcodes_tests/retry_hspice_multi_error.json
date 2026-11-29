@@ -1,0 +1,45 @@
+{
+ "kind": "retry",
+ "stage": "measure",
+ "previous": {
+  "measurements": [
+   {
+    "test_id": "ac_loop",
+    "name": "gain",
+    "statement": "\n.meas ac gain find vdb(out) at=10",
+    "expect": {
+     "min": 0,
+     "max": 1,
+     "unit": "x"
+    }
+   },
+   {
+    "test_id": "ac_loop",
+    "name": "bw",
+    "statement": ".meas ac bw when vdb(out)=3 fall=1",
+    "expect": {
+     "min": 0,
+     "max": 1,
+     "unit": "x"
+    }
+   }
+  ]
+ },
+ "errors": [
+  "ac_loop: simulation error: **error** (ac_loop.sp:36) syntax error at or before \"then\" \".meas\" | **error** (ac_loop.sp:40) difficulty in reading input"
+ ],
+ "test_ids": [
+  "ac_loop"
+ ],
+ "expect": {
+  "ok_tests": [],
+  "fix_tests": {
+   "ac_loop": [
+    "E_MEAS_SYNTAX",
+    "E_HSPICE_SYNTAX"
+   ]
+  },
+  "global": [],
+  "reply_all": false
+ }
+}

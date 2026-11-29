@@ -1,0 +1,34 @@
+{
+ "kind": "merge",
+ "stage": "stimulus",
+ "previous": null,
+ "retry": {
+  "testbenches": [
+   {
+    "test_id": "ac_loop",
+    "file": "ac_loop.sp",
+    "netlist_text": "vdd vdd 0 1.2\nxi0 inp inn out vdd vss demo_amp\n.ac dec 10 1 1g"
+   },
+   {
+    "test_id": "cmrr",
+    "file": "cmrr.sp",
+    "netlist_text": "vdd vdd 0 1.2\nxi0 inp inn out vdd demo_amp\n.ac dec 10 1 1g"
+   }
+  ]
+ },
+ "ok_tests": [],
+ "expect": {
+  "testbenches": [
+   {
+    "test_id": "ac_loop",
+    "file": "ac_loop.sp",
+    "netlist_text": "vdd vdd 0 1.2\nxi0 inp inn out vdd vss demo_amp\n.ac dec 10 1 1g"
+   },
+   {
+    "test_id": "cmrr",
+    "file": "cmrr.sp",
+    "netlist_text": "vdd vdd 0 1.2\nxi0 inp inn out vdd demo_amp\n.ac dec 10 1 1g"
+   }
+  ]
+ }
+}

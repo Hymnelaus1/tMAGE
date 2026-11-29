@@ -1,0 +1,21 @@
+{
+ "kind": "retry",
+ "stage": "stimulus",
+ "previous": "{\"testbenches\":[{\"test_id\":\"ac_lo",
+ "errors": [
+  "JSON could not be parsed: output was cut off at the token limit; answer with shorter, compact single-line JSON"
+ ],
+ "test_ids": [
+  "ac_loop",
+  "cmrr",
+  "psrr"
+ ],
+ "expect": {
+  "ok_tests": [],
+  "fix_tests": {},
+  "global": [
+   "E_JSON_CUT"
+  ],
+  "reply_all": true
+ }
+}
