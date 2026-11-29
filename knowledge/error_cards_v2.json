@@ -1,0 +1,684 @@
+[
+ {
+  "code": "E_REPEAT_LOOP",
+  "stage": "any",
+  "severity": "fatal",
+  "short": "same text repeated many times -> write every line once, stop after the last test",
+  "meaning": "The reply degenerated into a repetition loop: one line or block was repeated again and again until the token limit.",
+  "typical_cause": "After the analysis card the model repeats a line such as an output directive or the whole analysis block.",
+  "fix": "Write every line of a deck exactly once. The deck ends with its single analysis card; after it close the string and the JSON. No .print/.plot/.probe lines.",
+  "example": {
+   "wrong": "{\"testbenches\":[{\"test_id\":\"ac_loop\",\"netlist_text\":\"vdd vdd 0 1.2\\nx1 inp inn out vdd vss demo_amp\\n.op\\n.ac dec 20 1 1g\\n.op\\n.ac dec 20 1 1g\\n.op\\n.ac dec 20 1 1g ... (never ends)",
+   "right": "{\"testbenches\":[{\"test_id\":\"ac_loop\",\"netlist_text\":\"vdd vdd 0 1.2\\nx1 inp inn out vdd vss demo_amp\\n.op\\n.ac dec 20 1 1g\"}]}"
+  },
+  "patterns": [
+   "repetition loop",
+   "repeated many times"
+  ],
+  "table": true,
+  "count": 0
+ },
+ {
+  "code": "E_PRINT_DIRECTIVE",
+  "stage": "stimulus",
+  "severity": "warn",
+  "short": ".print/.plot/.probe/.option post lines are not needed -> leave them out",
+  "meaning": "The deck contains output directives (.print, .plot, .probe, .option post). The measurements are taken with .meas, so these lines are useless and often repeated until the reply is cut.",
+  "typical_cause": "Habit from textbook decks: plotting commands after the analysis card.",
+  "fix": "Do not write .print, .plot, .probe or .option post. A deck needs only sources, load, DUT instance, .op and one analysis card.",
+  "example": {
+   "wrong": "vdd vdd 0 1.2\\nx1 inp inn out vdd vss demo_amp\\n.op\\n.ac dec 20 1 1g\\n.plot ac vdb(out)\\n.print ac v(out)",
+   "right": "vdd vdd 0 1.2\\nx1 inp inn out vdd vss demo_amp\\n.op\\n.ac dec 20 1 1g"
+  },
+  "patterns": [
+   "\\.print/\\.plot/\\.probe",
+   "output directives? .* not allowed"
+  ],
+  "table": true,
+  "count": 0
+ },
+ {
+  "code": "E_JSON_CUT",
+  "stage": "any",
+  "severity": "fatal",
+  "short": "reply cut off -> shorter compact one-line JSON",
+  "meaning": "The reply hit the token limit and the JSON is incomplete.",
+  "typical_cause": "Too much text: long netlists, repeated lines, explanations or pretty-printing.",
+  "fix": "Reply with one compact single-line JSON object. Write only the required fields, no prose, no repeated lines.",
+  "example": {
+   "wrong": "{\"testbenches\":[{\"test_id\":\"ac_loop\",\"netlist_text\":\"vdd vdd 0 1.2\\nxi0 ... (reply never closes)",
+   "right": "{\"testbenches\":[{\"test_id\":\"ac_loop\",\"netlist_text\":\"vdd vdd 0 1.2\\nxi0 inp inn out vdd vss demo_amp\\n.ac dec 10 1 1g\"}]}"
+  },
+  "patterns": [
+   "cut off at the token limit"
+  ],
+  "table": true,
+  "count": 1167
+ },
+ {
+  "code": "E_JSON_PARSE",
+  "stage": "any",
+  "severity": "fatal",
+  "short": "invalid JSON -> one object, \\n in strings, no markdown",
+  "meaning": "The reply could not be parsed as JSON.",
+  "typical_cause": "Raw line breaks inside strings, trailing text or markdown fences, unescaped quotes, string concatenation.",
+  "fix": "Return exactly one JSON object. Write line breaks inside strings as \\n and escape every double quote.",
+  "example": {
+   "wrong": "\"netlist_text\":\"vdd vdd 0 1.2<newline>xi0 ...\"",
+   "right": "\"netlist_text\":\"vdd vdd 0 1.2\\nxi0 inp inn out vdd vss demo_amp\""
+  },
+  "patterns": [
+   "JSON could not be parsed",
+   "Expecting (value|',' delimiter|property name)",
+   "Unterminated string",
+   "Extra data",
+   "Invalid \\\\escape"
+  ],
+  "table": true,
+  "count": 322
+ },
+ {
+  "code": "E_FIELD_MISSING",
+  "stage": "any",
+  "severity": "fatal",
+  "short": "a required JSON field is missing -> include every field of the output schema",
+  "meaning": "A required field of the output schema (for example test_id or statement) is missing.",
+  "typical_cause": "The model dropped a field or renamed it.",
+  "fix": "Add the missing field to every entry and keep the exact field names of the schema.",
+  "example": {
+   "wrong": "{\"file\":\"ac_loop.sp\",\"netlist_text\":\"...\"}",
+   "right": "{\"test_id\":\"ac_loop\",\"file\":\"ac_loop.sp\",\"netlist_text\":\"...\"}"
+  },
+  "patterns": [
+   "missing field:",
+   "^\\s*'(test_id|statement|netlist_text|name)'\\s*$",
+   "KeyError"
+  ],
+  "table": false,
+  "count": 0
+ },
+ {
+  "code": "E_TEST_MISSING",
+  "stage": "any",
+  "severity": "test",
+  "short": "test has no entry -> one entry per test id",
+  "meaning": "A requested test has no testbench or no .meas statement in the reply (or the entry is empty).",
+  "typical_cause": "The model covered only some of the tests, or stopped early.",
+  "fix": "Write one entry for every test id in the task list. Do not skip tests, do not invent new test ids.",
+  "example": {
+   "wrong": "{\"testbenches\":[{\"test_id\":\"ac_loop\", ...}]}   (tests cmrr and psrr are missing)",
+   "right": "{\"testbenches\":[{\"test_id\":\"ac_loop\", ...},{\"test_id\":\"cmrr\", ...},{\"test_id\":\"psrr\", ...}]}"
+  },
+  "patterns": [
+   "was missing from the model output",
+   "wrote no measurements",
+   "model çıktısında yoktu",
+   "model ölçüm yazmadı",
+   "no measurement statements",
+   "(testbenches|measurements) must not be empty",
+   "netlist_text is empty",
+   "missing test"
+  ],
+  "table": true,
+  "count": 4840
+ },
+ {
+  "code": "E_PIN_COUNT",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "wrong DUT node count -> all card pins, card order",
+  "meaning": "The DUT instance line does not have exactly the number of nodes of the subcircuit.",
+  "typical_cause": "A pin (often the bias pin) was left out or an extra node was added; the pin order was changed.",
+  "fix": "Write the instance with exactly the pins of circuit_card.pins, in that order, then the subcircuit name; connect an unused bias pin to its bias source.",
+  "example": {
+   "wrong": "xi0 inp inn out vdd demo_amp",
+   "right": "xi0 inp inn out vdd vss demo_amp"
+  },
+  "patterns": [
+   "instance line has \\d+ nodes",
+   "Number of nodes mismatch"
+  ],
+  "table": true,
+  "count": 550
+ },
+ {
+  "code": "E_CUT_MISSING",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "no DUT instance -> add 'xi0 <pins> <subckt>'",
+  "meaning": "The testbench does not instantiate the circuit under test.",
+  "typical_cause": "The model wrote only sources and analysis, or used another subcircuit name.",
+  "fix": "Add an instance line 'xi0 <all card pins in order> <subckt name>' to the testbench.",
+  "example": {
+   "wrong": "vdd vdd 0 1.2\\n.ac dec 10 1 1g",
+   "right": "vdd vdd 0 1.2\\nxi0 inp inn out vdd vss demo_amp\\n.ac dec 10 1 1g"
+  },
+  "patterns": [
+   "missing CUT instance"
+  ],
+  "table": true,
+  "count": 449
+ },
+ {
+  "code": "E_PSRR_AC",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "PSRR supply lacks AC 1 -> 'Vdd vdd 0 <v> AC 1'",
+  "meaning": "The PSRR testbench does not put the AC stimulus on the supply.",
+  "typical_cause": "The AC source was placed on the input instead of the supply rail.",
+  "fix": "Give the positive supply source 'AC 1' and set the input sources to DC only.",
+  "example": {
+   "wrong": "vdd vdd 0 1.2\\nvin inp 0 0.6 AC 1",
+   "right": "vdd vdd 0 1.2 AC 1\\nvin inp 0 0.6"
+  },
+  "patterns": [
+   "for PSRR the supply source needs",
+   "PSRR için besleme"
+  ],
+  "table": true,
+  "count": 244
+ },
+ {
+  "code": "E_NO_AC_SOURCE",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": ".ac without AC source -> add 'AC 1' to the stimulus",
+  "meaning": "The testbench runs .ac but no source has an AC magnitude.",
+  "typical_cause": "The stimulus source was written with DC only.",
+  "fix": "Add 'AC 1' (or 'ac 0.5' per input for a balanced pair) to the source that excites the circuit.",
+  "example": {
+   "wrong": "vin inp 0 0.6\\n.ac dec 10 1 1g",
+   "right": "vin inp 0 0.6 AC 1\\n.ac dec 10 1 1g"
+  },
+  "patterns": [
+   "\\.ac analysis but no source",
+   "\\.ac analizi var ama"
+  ],
+  "table": true,
+  "count": 155
+ },
+ {
+  "code": "E_NO_ANALYSIS",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "no analysis card -> add .ac/.tran/.dc/.op",
+  "meaning": "The testbench has no analysis card.",
+  "typical_cause": "The model forgot the .ac/.tran/.dc/.op line or put it in a comment.",
+  "fix": "Add the analysis card of the test (.ac for AC tests, .tran for transient, .dc for sweeps).",
+  "example": {
+   "wrong": "vin inp 0 0.6 AC 1\\nxi0 inp inn out vdd vss demo_amp",
+   "right": "vin inp 0 0.6 AC 1\\nxi0 inp inn out vdd vss demo_amp\\n.ac dec 10 1 1g"
+  },
+  "patterns": [
+   "no analysis card"
+  ],
+  "table": true,
+  "count": 68
+ },
+ {
+  "code": "E_NO_VSOURCE",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "no voltage source -> add supply and input V sources",
+  "meaning": "The testbench contains no voltage source.",
+  "typical_cause": "Only the DUT and load were written.",
+  "fix": "Add the supply source and the input sources as V lines.",
+  "example": {
+   "wrong": "xi0 inp inn out vdd vss demo_amp",
+   "right": "vdd vdd 0 1.2\\nxi0 inp inn out vdd vss demo_amp"
+  },
+  "patterns": [
+   "no voltage source"
+  ],
+  "table": false,
+  "count": 16
+ },
+ {
+  "code": "E_PLACEHOLDER",
+  "stage": "any",
+  "severity": "test",
+  "short": "placeholder left -> write literal numbers",
+  "meaning": "A placeholder such as {vdd} or context.xxx was left in the text.",
+  "typical_cause": "The model copied a template instead of writing the value.",
+  "fix": "Replace every placeholder by the literal number or node name from the context.",
+  "example": {
+   "wrong": "vdd vdd 0 {vdd}",
+   "right": "vdd vdd 0 1.2"
+  },
+  "patterns": [
+   "placeholder"
+  ],
+  "table": true,
+  "count": 6
+ },
+ {
+  "code": "E_MEAS_FORM",
+  "stage": "measure",
+  "severity": "test",
+  "short": "not a .meas -> start with '.meas <ac|tran|dc> <name>'",
+  "meaning": "A measure statement does not start with .meas.",
+  "typical_cause": "A plain expression, comment or SPICE source line was written as the statement.",
+  "fix": "Start every statement with '.meas <ac|tran|dc> <name> ...'; separate several statements with \\n.",
+  "example": {
+   "wrong": "gain = vdb(out)",
+   "right": ".meas ac gain find vdb(out) at=10"
+  },
+  "patterns": [
+   "statement must start with '\\.meas'"
+  ],
+  "table": true,
+  "count": 104
+ },
+ {
+  "code": "E_MEAS_SYNTAX",
+  "stage": "measure",
+  "severity": "test",
+  "short": "bad .meas syntax -> only find..at= / when..cross=1",
+  "meaning": "HSPICE rejected the .meas statement (bad keyword, missing AT/WHEN, unbalanced quotes or parentheses, name starting with a digit).",
+  "typical_cause": "Non-HSPICE syntax (td=, then, step, nested par(...)) or unbalanced quotes in a find/when clause.",
+  "fix": "Use only 'find <expr> at=<x>', 'find <expr> when <expr>=<v> [rise|fall|cross]=1', 'max/min/avg <expr>' and 'param=' expressions; start the name with a letter and balance quotes and parentheses.",
+  "example": {
+   "wrong": ".meas ac gain find par('db(vinp)) at=1000",
+   "right": ".meas ac gain find vdb(out) at=1000"
+  },
+  "patterns": [
+   "keyword \\(WHEN or AT\\) is missing",
+   "could not decode keyword",
+   "Invalid keyword",
+   "measure name begins with a number",
+   "dexter quotation",
+   "Characters\\s+after end of expression",
+   "Right parenthesis improperly",
+   "cannot be a function of node voltages",
+   "syntax error at or before .*(\\.meas|\\\"when\\\"|\\\"find\\\"|\\\"rise\\\"|\\\"fall\\\"|\\\"param\\\"|\\\"at\\\"|\\\"then\\\")"
+  ],
+  "table": true,
+  "count": 326
+ },
+ {
+  "code": "E_MEAS_UNDEFINED",
+  "stage": "measure",
+  "severity": "test",
+  "short": "undefined name in .meas -> define it first, same test",
+  "meaning": "A .meas uses a parameter or earlier measure that does not exist in this test (or was ignored).",
+  "typical_cause": "A derived measure refers to a name from another test or to an earlier statement that failed.",
+  "fix": "Define every measure used in a param= expression with its own .meas in the same test, before the derived one.",
+  "example": {
+   "wrong": ".meas ac cmrr param='gain-gaincm'   (gain, gaincm undefined here)",
+   "right": ".meas ac gain find vdb(out) at=10\\n.meas ac cmrr param='gain-10'"
+  },
+  "patterns": [
+   "Undefined parameter or function definition .* \\.measure",
+   "measured variable for .* (is )?not defined",
+   "is not defined\\."
+  ],
+  "table": true,
+  "count": 951
+ },
+ {
+  "code": "E_MEAS_FAILED",
+  "stage": "measure",
+  "severity": "test",
+  "short": "measure failed -> level/edge never reached, fix it",
+  "meaning": "The .meas was accepted but HSPICE could not evaluate it (printed failed or produced no value).",
+  "typical_cause": "The crossing level or edge is never reached, the window is wrong, or the node is wrong.",
+  "fix": "Pick a threshold that the waveform really crosses, use rise=1/fall=1 as appropriate, and measure inside the simulated time or frequency range.",
+  "example": {
+   "wrong": ".meas ac ugf when vdb(out)=0 fall=1   (gain never crosses 0 dB)",
+   "right": ".meas ac ugf when vdb(out)=0 cross=1"
+  },
+  "patterns": [
+   "measure\\(s\\) failed in HSPICE",
+   "failed \\.meas",
+   "no measurement produced",
+   "\\(no measures\\)",
+   "model çıktısı çalışmadı"
+  ],
+  "table": true,
+  "count": 1624
+ },
+ {
+  "code": "E_HSPICE_MEAS_LIMIT",
+  "stage": "measure",
+  "severity": "test",
+  "short": "at= outside sweep -> use a point inside the analysis",
+  "meaning": "A measurement point (at= or td=) lies outside the analysis range, so HSPICE ignored the .meas.",
+  "typical_cause": "A frequency or time was chosen beyond the .ac or .tran stop value (or before the start).",
+  "fix": "Use an at= value inside the sweep (for example the first frequency point for DC gain) or extend the analysis range.",
+  "example": {
+   "wrong": ".meas ac gain find vdb(out) at=0.001   with .ac dec 10 1 1g",
+   "right": ".meas ac gain find vdb(out) at=10   with .ac dec 10 1 1g"
+  },
+  "patterns": [
+   "exceeds analysis limit"
+  ],
+  "table": true,
+  "count": 125
+ },
+ {
+  "code": "E_HSPICE_NODE",
+  "stage": "any",
+  "severity": "test",
+  "short": "unknown node/source -> use names of this testbench",
+  "meaning": "HSPICE cannot find a node or source that the .meas, .print or .dc refers to.",
+  "typical_cause": "The measured node name is not the one used in the netlist (vout_cm, clout, ...), or the swept source does not exist.",
+  "fix": "Refer only to nodes and sources that appear in this testbench; use the output pin name from the card.",
+  "example": {
+   "wrong": ".meas ac gaincm find vdb(vout_cm) at=10",
+   "right": ".meas ac gaincm find vdb(out) at=10"
+  },
+  "patterns": [
+   "Unable to find referenced node",
+   "Variable \\S+ does not exists? in the netlist",
+   "referenced node"
+  ],
+  "table": true,
+  "count": 212
+ },
+ {
+  "code": "E_HSPICE_SYNTAX",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "HSPICE syntax error -> plain SPICE lines only",
+  "meaning": "HSPICE could not parse a netlist line (misplaced parentheses, unknown token, bad source syntax).",
+  "typical_cause": "Non-SPICE constructs: v(x) in element lines, 'dc'/'cm' used as a parameter, .plot, unit text such as mV/V.",
+  "fix": "Rewrite the line in plain HSPICE syntax: 'Vname n+ n- DC <v> AC <m>' for sources; no expressions with function calls on element lines; remove unknown commands.",
+  "example": {
+   "wrong": "vin inp cm dc 0 ac 0.5 mV/V",
+   "right": "vin inp cm dc 0 ac 0.5"
+  },
+  "patterns": [
+   "syntax error",
+   "invalid expression",
+   "difficulty in reading input",
+   "Undefined parameter or function definition",
+   "parenthesis cannot exist in element name",
+   "unknown command",
+   "declared without nodes",
+   "Unrecognized output type",
+   "No independent source value",
+   "improperly placed"
+  ],
+  "table": true,
+  "count": 498
+ },
+ {
+  "code": "E_HSPICE_REDEF",
+  "stage": "any",
+  "severity": "test",
+  "short": "name defined twice -> remove the duplicate line",
+  "meaning": "An element, subcircuit, analysis card or measure was defined more than once.",
+  "typical_cause": "A load or source line (cl, vdd, x0) was written twice, or two .ac lines exist.",
+  "fix": "Keep each element name unique and write one analysis card per type; remove the duplicate line.",
+  "example": {
+   "wrong": "cl out 0 1p\\ncl out 0 1p",
+   "right": "cl out 0 1p"
+  },
+  "patterns": [
+   "attempts to redefine",
+   "duplicate element",
+   "duplicated subckt",
+   "analysis statement is duplicate",
+   "Multiple analysis statements",
+   "measure result \\S+ redefined"
+  ],
+  "table": true,
+  "count": 239
+ },
+ {
+  "code": "E_HSPICE_TOPOLOGY",
+  "stage": "any",
+  "severity": "test",
+  "short": "floating node or voltage-source loop -> every node needs a DC path, no V loops",
+  "meaning": "The circuit has a floating node, a loop of voltage sources, or an element with both nodes tied together.",
+  "typical_cause": "A source is connected in parallel to another one, or a node has no DC path to ground.",
+  "fix": "Remove the parallel voltage source or give each node a DC path (resistor or source) to ground.",
+  "example": {
+   "wrong": "vinp vinp 0 0.6\\nvcm vinp 0 0.9",
+   "right": "vcm cm 0 0.9\\nvinp vinp cm dc 0 ac 0.5"
+  },
+  "patterns": [
+   "Inductor/voltage source loop",
+   "No DC path",
+   "singular supplies",
+   "Both nodes of element",
+   "connected together"
+  ],
+  "table": false,
+  "count": 215
+ },
+ {
+  "code": "E_HSPICE_RESMIN",
+  "stage": "any",
+  "severity": "test",
+  "short": "resistor below RESMIN -> use >= 1m ohm or a voltage source instead",
+  "meaning": "A resistor value is below HSPICE's minimum resistance (RESMIN) and was clamped.",
+  "typical_cause": "A zero or tiny resistor was used as a short or ammeter.",
+  "fix": "Use a voltage source of 0 V as ammeter or a value of at least 1m ohm.",
+  "example": {
+   "wrong": "rf out fb 0",
+   "right": "rf out fb 1m"
+  },
+  "patterns": [
+   "RESMIN"
+  ],
+  "table": false,
+  "count": 22
+ },
+ {
+  "code": "E_PULSE_PERIOD",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "pulse period too short -> period larger than rise+fall+width",
+  "meaning": "The PULSE period is shorter than rise + width + fall, so HSPICE reset it.",
+  "typical_cause": "The period field was left small or in the wrong unit.",
+  "fix": "Set the period larger than rise + width + fall, or equal to the .tran stop time.",
+  "example": {
+   "wrong": "vin inp 0 pulse(0.5 0.7 1n 1n 1n 5n 2n)",
+   "right": "vin inp 0 pulse(0.5 0.7 1n 1n 1n 5n 20n)"
+  },
+  "patterns": [
+   "pulse .* period too small"
+  ],
+  "table": false,
+  "count": 16
+ },
+ {
+  "code": "E_NO_OUTPUT",
+  "stage": "any",
+  "severity": "test",
+  "short": "analysis has no .meas/.probe -> every analysis needs an output request",
+  "meaning": "HSPICE ran an analysis for which no output (.meas, .print, .probe) was specified, so it was omitted.",
+  "typical_cause": "The .meas line belongs to another analysis type or was dropped.",
+  "fix": "Add the .meas statements of the matching analysis type (ac/tran/dc) for this test.",
+  "example": {
+   "wrong": ".tran 1n 100n   (only .meas ac present)",
+   "right": ".tran 1n 100n\\n.meas tran vmax max v(out)"
+  },
+  "patterns": [
+   "no (tran|ac|dc) outputs specified"
+  ],
+  "table": false,
+  "count": 534
+ },
+ {
+  "code": "E_HSPICE_CONV",
+  "stage": "any",
+  "severity": "test",
+  "short": "DC/transient did not converge -> add .nodeset or reduce step/sweep range",
+  "meaning": "HSPICE could not converge or hit a singular matrix.",
+  "typical_cause": "No feasible bias point, huge sweep step, or an ideal open-loop high-gain node.",
+  "fix": "Reduce the sweep step, keep the sweep inside the supply range and bias the circuit through its card bias sources.",
+  "example": {
+   "wrong": ".dc vinp 0 5 1",
+   "right": ".dc vinp 0 1.2 0.01"
+  },
+  "patterns": [
+   "no convergence",
+   "timestep too small",
+   "singular matrix"
+  ],
+  "table": false,
+  "count": 10
+ },
+ {
+  "code": "E_RANGE",
+  "stage": "any",
+  "severity": "test",
+  "short": "implausible value -> recheck probe node, AC source, inputs",
+  "meaning": "A simulated metric is outside the plausible range (sanity rule), so the test setup is probably wrong.",
+  "typical_cause": "Wrong probe node, missing or doubled AC source, swapped inputs, wrong supply, unit error.",
+  "fix": "Check which node is measured, where the AC source sits and the polarity of the inputs, then fix the testbench; do not change the sanity range.",
+  "example": {
+   "wrong": "gain = -25 dB (AC source on the wrong node)",
+   "right": "gain = +40 dB (AC 1 differential on inp/inn, probe at out)"
+  },
+  "patterns": [
+   "is outside the plausible range",
+   "plausible range"
+  ],
+  "table": true,
+  "count": 728
+ },
+ {
+  "code": "E_TRIODE",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "device in triode in .op -> use card VCM/bias",
+  "meaning": "At the operating point a transistor is out of saturation (triode), so gain, CMRR and ICMR are unreliable.",
+  "typical_cause": "Input common-mode or bias voltage outside the range given in the circuit card.",
+  "fix": "Use the card's VCM and bias values; check the .op report again.",
+  "example": {
+   "wrong": "vcm cm 0 0.1   (tail device in triode)",
+   "right": "vcm cm 0 <card vcm>"
+  },
+  "patterns": [
+   "triode",
+   "out of saturation",
+   "left saturation",
+   "not in saturation"
+  ],
+  "table": true,
+  "count": 0,
+  "golden": true
+ },
+ {
+  "code": "E_VCM_OUTSIDE_ICMR",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "VCM outside ICMR -> use the card vcm",
+  "meaning": "The input common-mode voltage lies outside the input common-mode range of the card.",
+  "typical_cause": "VCM was guessed (for example VDD/2) instead of taken from the card.",
+  "fix": "Set the common-mode source to the card's vcm (inside card icmr).",
+  "example": {
+   "wrong": "vcm cm 0 0.05",
+   "right": "vcm cm 0 <card vcm>"
+  },
+  "patterns": [
+   "outside the ICMR",
+   "VCM .* outside",
+   "vcm .* icmr"
+  ],
+  "table": true,
+  "count": 0,
+  "golden": true
+ },
+ {
+  "code": "E_NO_SERVO",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "open loop without DC servo -> add the card's servo",
+  "meaning": "An open-loop test of a high-gain output has no DC servo, so the output rails or the offset is amplified.",
+  "typical_cause": "The card requires a servo (large L and C feedback) but the testbench has none.",
+  "fix": "Add the DC servo of the card (large inductor/resistor from output to inverting input, large capacitor to ground for AC) and drive only the other input.",
+  "example": {
+   "wrong": "xi0 inp inn out vdd vss demo_amp  (no feedback path)",
+   "right": "xi0 ... demo_amp\\nlfb out inn 1g\\ncfb inn 0 1g"
+  },
+  "patterns": [
+   "no DC servo",
+   "missing .*servo",
+   "without .*servo"
+  ],
+  "table": true,
+  "count": 0,
+  "golden": true
+ },
+ {
+  "code": "E_SERVO_ON_BALANCED",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "servo on balanced drive -> remove it, drive +/-0.5 AC",
+  "meaning": "A DC servo was added although the card says the circuit is driven balanced.",
+  "typical_cause": "The servo pattern from another circuit was copied.",
+  "fix": "Remove the servo and drive the balanced pair (+0.5/-0.5 AC) as written in the card.",
+  "example": {
+   "wrong": "lfb out inn 1g   (balanced circuit)",
+   "right": "vinp inp cm dc 0 ac 0.5\\nvinn inn cm dc 0 ac -0.5"
+  },
+  "patterns": [
+   "servo .*balanced",
+   "balanced .*servo"
+  ],
+  "table": true,
+  "count": 0,
+  "golden": true
+ },
+ {
+  "code": "E_TWIN_DUT_MISSING",
+  "stage": "stimulus",
+  "severity": "test",
+  "short": "CMRR/PSRR needs twin DUT -> instantiate both copies",
+  "meaning": "A CMRR or PSRR test was written with one DUT copy although the card describes a twin-copy method.",
+  "typical_cause": "The twin instance (second DUT for common-mode or supply path) was omitted.",
+  "fix": "Instantiate the second DUT copy as the card describes and measure the difference of the two paths.",
+  "example": {
+   "wrong": "xi0 inp inn out vdd vss demo_amp   (single copy)",
+   "right": "xi0 ... demo_amp\\nxi1 ... demo_amp"
+  },
+  "patterns": [
+   "twin",
+   "second DUT copy"
+  ],
+  "table": true,
+  "count": 0,
+  "golden": true
+ },
+ {
+  "code": "E_INFRA",
+  "stage": "any",
+  "severity": "fatal",
+  "short": "LLM server/network problem (not a model error) -> retry the call",
+  "meaning": "The LLM call itself failed (HTTP error, timeout, connection closed).",
+  "typical_cause": "Ollama busy, out of memory or network problem.",
+  "fix": "Retry the same request; no change to the prompt is needed.",
+  "example": {
+   "wrong": "HTTP Error 500",
+   "right": "retry"
+  },
+  "patterns": [
+   "LLM call failed",
+   "HTTP Error",
+   "Connection refused",
+   "Remote end closed"
+  ],
+  "table": false,
+  "count": 148
+ },
+ {
+  "code": "E_OTHER",
+  "stage": "any",
+  "severity": "test",
+  "short": "unclassified problem -> read the raw detail and fix that line",
+  "meaning": "The problem does not match a known code; the raw text is given.",
+  "typical_cause": "Unknown.",
+  "fix": "Read the detail text and fix the named line.",
+  "example": {
+   "wrong": "",
+   "right": ""
+  },
+  "patterns": [],
+  "table": false,
+  "count": 1
+ }
+]
