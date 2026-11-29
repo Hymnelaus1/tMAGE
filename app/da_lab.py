@@ -6,6 +6,8 @@ Serves app/static/da_lab.html and a small JSON API on 127.0.0.1:8766:
   POST /api/sim      {"params": {...}, "seq": n, "client": "id"}  -> metrics, op table, bode curve, hints
   POST /api/sim_netlist {"devices": {"m0": {"w": um, "l": um}, ... m2 m4 m5 m6}, "bias": {...}, "seq", "client"}
                      -> same result JSON; strict validation (only those 5 devices, only numeric W/L in range)
+  POST /api/llm_check {devices, bias, llm:{model,host,config,candidates}} -> starts the tMAGE LLM run in the background
+  GET  /api/llm_status?id=&since=  /  GET /api/llm_hosts   -> progress + comparison result / Ollama host reachability
   GET  /api/golden                                                -> golden parameter set + limits
   GET  /api/decks?p=<json>                                        -> DUT + decks as text (no simulation)
   GET  /api/zip?p=<json>                                          -> the same as a zip file
@@ -32,8 +34,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "engine"))
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sim  # noqa: E402  (read-only use: hspice_env, parse_measure_file)
 import score_golden as sg  # noqa: E402  (read-only use: parse_op, pick, num)
+import da_lab_llm as llm  # noqa: E402  (LLM testbench check, helper module in app/)
 
 STATIC = Path(__file__).resolve().parent / "static"
 HOST = os.environ.get("DA_LAB_HOST", "127.0.0.1")
@@ -615,6 +619,29 @@ def netlist_params(req):
     return clean_params(raw)          # nf stays golden, values are already inside the limits
 
 
+# ---------------------------------------------------------------- LLM testbench check
+def llm_check(req):
+    """Validates like /api/sim_netlist (numbers only), then starts the background check. Returns (json, http code)."""
+    try:
+        p = netlist_params(req)
+        opts = llm.validate_options(req.get("llm"))
+    except (NetlistError, llm.OptionError) as e:
+        return {"ok": False, "invalid": True, "error": str(e)}, 400
+    bias = {"vbias": p["vbias"], "vcm": p["vcm"], "vdd": p["vdd"], "cl": p["cl_pf"] * 1e-12}
+
+    def lab_fn():
+        r = simulate_p(p)
+        return r.get("metrics") or {}, {x["key"]: x["book"] for x in r.get("rows", []) if x.get("book") is not None}
+
+    RUNS.mkdir(parents=True, exist_ok=True)
+    wd = new_workdir()
+    try:
+        cid = llm.start(bias, dut_text(p), opts, wd, lab_fn)
+    except llm.OptionError as e:
+        return {"ok": False, "busy": True, "error": str(e)}, 409
+    return {"ok": True, "id": cid, "lab_dir": str(wd), "options": opts}, 200
+
+
 # ---------------------------------------------------------------- export
 def export_files(p):
     p = clean_params(p)
@@ -671,6 +698,11 @@ class H(BaseHTTPRequestHandler):
             elif u.path == "/api/golden":
                 self.jsend({"golden": GOLDEN, "limits": LIMITS, "pdk_line": PDK_LINE,
                             "metrics": [{"key": k, "label": l, "unit": un, "golden": gv, "tol": t} for k, l, un, gv, t in METRIC_DEFS]})
+            elif u.path == "/api/llm_hosts":
+                self.jsend(llm.host_status())
+            elif u.path == "/api/llm_status":
+                st = llm.status(q.get("id", [""])[0], int(q.get("since", ["0"])[0]))
+                self.jsend(st if st else {"ok": False, "error": "unknown check id"}, 200 if st else 404)
             elif u.path in ("/api/decks", "/api/zip"):
                 p = json.loads(q.get("p", ["{}"])[0])
                 if u.path == "/api/decks":
@@ -686,6 +718,10 @@ class H(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             req = json.loads(self.rfile.read(n) or b"{}")
+            if self.path == "/api/llm_check":
+                obj, code = llm_check(req)
+                self.jsend(obj, code)
+                return
             if self.path not in ("/api/sim", "/api/sim_netlist"):
                 self.send(404, "not found", "text/plain")
                 return
