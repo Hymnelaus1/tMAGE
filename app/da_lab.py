@@ -4,6 +4,8 @@
 Separate from the main tMAGE UI (app/server.py, port 8765). Standard library only, Python 3.9 compatible.
 Serves app/static/da_lab.html and a small JSON API on 127.0.0.1:8766:
   POST /api/sim      {"params": {...}, "seq": n, "client": "id"}  -> metrics, op table, bode curve, hints
+  POST /api/sim_netlist {"devices": {"m0": {"w": um, "l": um}, ... m2 m4 m5 m6}, "bias": {...}, "seq", "client"}
+                     -> same result JSON; strict validation (only those 5 devices, only numeric W/L in range)
   GET  /api/golden                                                -> golden parameter set + limits
   GET  /api/decks?p=<json>                                        -> DUT + decks as text (no simulation)
   GET  /api/zip?p=<json>                                          -> the same as a zip file
@@ -47,13 +49,14 @@ GOLD_DIR = ROOT / "knowledge" / "golden90"
 GOLDEN = OrderedDict([
     ("w_in", 4.0), ("l_in", 0.3), ("nf_in", 2),          # m0 (and m6 when matched), W/L in um
     ("unmatch", False), ("w_in6", 4.0), ("l_in6", 0.3),  # m6 values used only when unmatch is on
-    ("w_mir", 8.0), ("l_mir", 0.3), ("nf_mir", 2),       # m4 = m5
+    ("w_mir", 8.0), ("l_mir", 0.3), ("nf_mir", 2),       # m4 (and m5 when matched)
+    ("split_mir", False), ("w_mir5", 8.0), ("l_mir5", 0.3),  # m5 values used only when split_mir is on
     ("w_tail", 8.0), ("l_tail", 0.3), ("nf_tail", 2),    # m2
     ("vbias", 0.5), ("vcm", 0.9), ("vdd", 1.2), ("cl_pf", 1.0),
 ])
 LIMITS = {
-    "w_in": (0.2, 50.0), "w_in6": (0.2, 50.0), "w_mir": (0.2, 50.0), "w_tail": (0.2, 50.0),
-    "l_in": (0.1, 2.0), "l_in6": (0.1, 2.0), "l_mir": (0.1, 2.0), "l_tail": (0.1, 2.0),
+    "w_in": (0.2, 100.0), "w_in6": (0.2, 100.0), "w_mir": (0.2, 100.0), "w_mir5": (0.2, 100.0), "w_tail": (0.2, 100.0),
+    "l_in": (0.1, 2.0), "l_in6": (0.1, 2.0), "l_mir": (0.1, 2.0), "l_mir5": (0.1, 2.0), "l_tail": (0.1, 2.0),
     "nf_in": (1, 20), "nf_mir": (1, 20), "nf_tail": (1, 20),
     "vbias": (0.0, 1.4), "vcm": (0.0, 1.4), "vdd": (0.8, 1.4), "cl_pf": (0.05, 100.0),
 }
@@ -67,7 +70,7 @@ def clean_params(raw):
     raw = raw if isinstance(raw, dict) else {}
     for k, g in GOLDEN.items():
         v = raw.get(k, g)
-        if k == "unmatch":
+        if k in ("unmatch", "split_mir"):
             p[k] = bool(v)
             continue
         try:
@@ -81,6 +84,8 @@ def clean_params(raw):
         p[k] = int(round(v)) if k.startswith("nf_") else v
     if not p["unmatch"]:
         p["w_in6"], p["l_in6"] = p["w_in"], p["l_in"]
+    if not p["split_mir"]:
+        p["w_mir5"], p["l_mir5"] = p["w_mir"], p["l_mir"]
     return p
 
 
@@ -89,22 +94,24 @@ def um(v):
 
 
 def dut_text(p):
+    """DUT with literal W/L/nf per device (same layout as knowledge/golden90/01_DA/dut.inc)."""
     w6, l6 = (p["w_in6"], p["l_in6"]) if p["unmatch"] else (p["w_in"], p["l_in"])
-    return "\n".join([
+    w5, l5 = (p["w_mir5"], p["l_mir5"]) if p["split_mir"] else (p["w_mir"], p["l_mir"])
+    return "\n".join(netlist_lines(p, w6, l6, w5, l5))
+
+
+def netlist_lines(p, w6, l6, w5, l5):
+    return [
         "* DA lab : diffamp_basic, 5T NMOS-input pair, PMOS mirror load, NMOS tail (SAED90 n12/p12, TT_12)",
-        "* Same topology/pins as knowledge/golden90/01_DA/dut.inc; W/L/nf are .param so they are easy to edit.",
+        "* Same topology/pins as knowledge/golden90/01_DA/dut.inc",
         "* PINS: vbias vdd vinn vinp vout vss",
-        ".param w_tail=%s l_tail=%s nf_tail=%d" % (um(p["w_tail"]), um(p["l_tail"]), p["nf_tail"]),
-        ".param w_in=%s l_in=%s nf_in=%d" % (um(p["w_in"]), um(p["l_in"]), p["nf_in"]),
-        ".param w_in6=%s l_in6=%s" % (um(w6), um(l6)),
-        ".param w_mir=%s l_mir=%s nf_mir=%d" % (um(p["w_mir"]), um(p["l_mir"]), p["nf_mir"]),
         ".subckt diffamp_basic vbias vdd vinn vinp vout vss",
-        "m2 net34 vbias vss vss n12 w=w_tail l=l_tail nf=nf_tail m=1",
-        "m6 vout vinn net34 vss n12 w=w_in6 l=l_in6 nf=nf_in m=1",
-        "m0 net37 vinp net34 vss n12 w=w_in l=l_in nf=nf_in m=1",
-        "m4 vout net37 vdd vdd p12 w=w_mir l=l_mir nf=nf_mir m=1",
-        "m5 net37 net37 vdd vdd p12 w=w_mir l=l_mir nf=nf_mir m=1",
-        ".ends diffamp_basic", ""])
+        "m2 net34 vbias vss vss n12 w=%s l=%s nf=%d m=1" % (um(p["w_tail"]), um(p["l_tail"]), p["nf_tail"]),
+        "m6 vout vinn net34 vss n12 w=%s l=%s nf=%d m=1" % (um(w6), um(l6), p["nf_in"]),
+        "m0 net37 vinp net34 vss n12 w=%s l=%s nf=%d m=1" % (um(p["w_in"]), um(p["l_in"]), p["nf_in"]),
+        "m4 vout net37 vdd vdd p12 w=%s l=%s nf=%d m=1" % (um(p["w_mir"]), um(p["l_mir"]), p["nf_mir"]),
+        "m5 net37 net37 vdd vdd p12 w=%s l=%s nf=%d m=1" % (um(w5), um(l5), p["nf_mir"]),
+        ".ends diffamp_basic", ""]
 
 
 def g(x):
@@ -206,7 +213,8 @@ METRIC_DEFS = [
 
 def gate_area(p):
     w6, l6 = (p["w_in6"], p["l_in6"]) if p["unmatch"] else (p["w_in"], p["l_in"])
-    return (p["w_tail"] * p["l_tail"] + p["w_in"] * p["l_in"] + w6 * l6 + 2 * p["w_mir"] * p["l_mir"])
+    w5, l5 = (p["w_mir5"], p["l_mir5"]) if p["split_mir"] else (p["w_mir"], p["l_mir"])
+    return p["w_tail"] * p["l_tail"] + p["w_in"] * p["l_in"] + w6 * l6 + p["w_mir"] * p["l_mir"] + w5 * l5
 
 
 def within(val, golden, tol):
@@ -420,6 +428,8 @@ def make_hints(p, op, m, errors):
                 add("info", "%s is only %s above its saturation edge: small changes will push it into triode." % (n, fmt_si(d["margin"], "V")))
         if p["unmatch"] and (p["w_in"] != p["w_in6"] or p["l_in"] != p["l_in6"]):
             add("info", "m0/m6 are unmatched: the open-loop balance shifts, see the follower offset Vos and the vout operating point.")
+        if p["split_mir"] and (p["w_mir"] != p["w_mir5"] or p["l_mir"] != p["l_mir5"]):
+            add("info", "m4/m5 are unmatched: the mirror ratio is no longer 1:1, which shifts the output operating point and the offset.")
     vout = m.get("vout_v")
     if vout is not None and (vout < 0.05 or vout > p["vdd"] - 0.05):
         add("warn", "Open-loop vout = %.3f V sits at a rail: the balanced-drive Ad is measured there, so gain/BW/UGF are not meaningful. Use the follower numbers (Vos, SR) and fix the imbalance." % vout)
@@ -428,7 +438,9 @@ def make_hints(p, op, m, errors):
         add("warn", "Low gain (%.1f dB): increase L of m6/m4 (higher ro), raise gm (W of m0/m6) or check saturation of every device." % ad)
     if m.get("pm_deg") is not None and m["pm_deg"] < 45:
         add("warn", "Phase margin %.0f deg: the mirror pole/zero or a large input pair load limits stability. Try smaller W/L on m4/m5." % m["pm_deg"])
-    for nm, w, nf in (("m0/m6", p["w_in"], p["nf_in"]), ("m4/m5", p["w_mir"], p["nf_mir"]), ("m2", p["w_tail"], p["nf_tail"])):
+    w6 = p["w_in6"] if p["unmatch"] else p["w_in"]
+    w5 = p["w_mir5"] if p["split_mir"] else p["w_mir"]
+    for nm, w, nf in (("m0", p["w_in"], p["nf_in"]), ("m6", w6, p["nf_in"]), ("m4", p["w_mir"], p["nf_mir"]), ("m5", w5, p["nf_mir"]), ("m2", p["w_tail"], p["nf_tail"])):
         if w / nf < MIN_FINGER_UM:
             add("warn", "%s finger width W/nf = %.3g um is below the PDK minimum (~%.2f um): lower nf or raise W." % (nm, w / nf, MIN_FINGER_UM))
     if not h:
@@ -457,7 +469,11 @@ def clean_runs():
 
 
 def simulate(params, client=None, seq=0):
-    p = clean_params(params)
+    return simulate_p(clean_params(params), client, seq)
+
+
+def simulate_p(p, client=None, seq=0):
+    """Runs the four golden-method decks for an already cleaned/validated parameter dict."""
     key = json.dumps(p, sort_keys=True)
     with CACHE_LOCK:
         if key in CACHE:
@@ -535,6 +551,70 @@ def simulate(params, client=None, seq=0):
     return out
 
 
+# ---------------------------------------------------------------- netlist editor (strict validation)
+NL_DEVICES = ("m0", "m2", "m4", "m5", "m6")
+NUM_RE = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
+
+
+class NetlistError(ValueError):
+    pass
+
+
+def strict_num(v, what, lo, hi, unit):
+    """Accepts a JSON number or a plain decimal string; anything else (text, bool, nan, inf, SPICE suffixes) is rejected."""
+    if isinstance(v, bool) or v is None:
+        raise NetlistError("%s: a number is required" % what)
+    if isinstance(v, str):
+        if not NUM_RE.match(v.strip()):
+            raise NetlistError("%s: '%s' is not a number (plain digits only, value in %s)" % (what, v[:20], unit))
+        v = float(v.strip())
+    elif isinstance(v, (int, float)):
+        v = float(v)
+    else:
+        raise NetlistError("%s: a number is required" % what)
+    if v != v or v in (float("inf"), float("-inf")):
+        raise NetlistError("%s: not a finite number" % what)
+    if not (lo <= v <= hi):
+        raise NetlistError("%s = %g %s is outside the allowed range %g to %g %s" % (what, v, unit, lo, hi, unit))
+    return v
+
+
+def netlist_params(req):
+    """Builds the parameter dict from {"devices": {m0..m6: {"w": um, "l": um}}, "bias": {...}}. Client text is never
+    used in a deck: only the validated numbers are formatted by dut_text()."""
+    dev = req.get("devices")
+    if not isinstance(dev, dict):
+        raise NetlistError("devices: an object with m0, m2, m4, m5, m6 is required")
+    for n in dev:
+        if n not in NL_DEVICES:
+            raise NetlistError("unknown device '%s' (allowed: %s)" % (str(n)[:20], ", ".join(NL_DEVICES)))
+    for n in NL_DEVICES:
+        if n not in dev:
+            raise NetlistError("device %s is missing" % n)
+    wl = {}
+    for n in NL_DEVICES:
+        d = dev[n]
+        if not isinstance(d, dict) or set(d.keys()) != {"w", "l"}:
+            raise NetlistError("%s: expected exactly {w, l} (only W and L can be edited)" % n)
+        wl[n] = (strict_num(d["w"], n + " W", 0.2, 100.0, "um"), strict_num(d["l"], n + " L", 0.1, LIMITS["l_in"][1], "um"))
+    raw = OrderedDict()
+    bias = req.get("bias") or {}
+    if not isinstance(bias, dict):
+        raise NetlistError("bias: an object is required")
+    for k, v in bias.items():
+        if k not in ("vbias", "vcm", "vdd", "cl_pf"):
+            raise NetlistError("unknown bias field '%s'" % str(k)[:20])
+        raw[k] = strict_num(v, k, LIMITS[k][0], LIMITS[k][1], "pF" if k == "cl_pf" else "V")
+    raw["w_tail"], raw["l_tail"] = wl["m2"]
+    raw["w_in"], raw["l_in"] = wl["m0"]
+    raw["w_in6"], raw["l_in6"] = wl["m6"]
+    raw["unmatch"] = wl["m6"] != wl["m0"]
+    raw["w_mir"], raw["l_mir"] = wl["m4"]
+    raw["w_mir5"], raw["l_mir5"] = wl["m5"]
+    raw["split_mir"] = wl["m5"] != wl["m4"]
+    return clean_params(raw)          # nf stays golden, values are already inside the limits
+
+
 # ---------------------------------------------------------------- export
 def export_files(p):
     p = clean_params(p)
@@ -606,14 +686,20 @@ class H(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             req = json.loads(self.rfile.read(n) or b"{}")
-            if self.path != "/api/sim":
+            if self.path not in ("/api/sim", "/api/sim_netlist"):
                 self.send(404, "not found", "text/plain")
                 return
             client = str(req.get("client") or "anon")
             seq = int(req.get("seq") or 0)
+            if self.path == "/api/sim_netlist":
+                try:
+                    p = netlist_params(req)
+                except NetlistError as e:
+                    self.jsend({"ok": False, "invalid": True, "error": str(e)}, 400)
+                    return
             with LATEST_LOCK:
                 LATEST[client] = max(LATEST.get(client, 0), seq)
-            self.jsend(simulate(req.get("params"), client, seq))
+            self.jsend(simulate_p(p, client, seq) if self.path == "/api/sim_netlist" else simulate(req.get("params"), client, seq))
         except Exception as e:  # noqa: BLE001
             self.jsend({"ok": False, "error": "%s: %s" % (type(e).__name__, e)}, 500)
 
