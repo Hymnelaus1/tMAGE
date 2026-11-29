@@ -68,6 +68,15 @@
   svg.bode text { fill:var(--muted); font:10.5px system-ui,sans-serif; } svg.bode .grid { stroke:var(--line); stroke-width:1; }
   svg.bode .mag { stroke:var(--accent); stroke-width:2; fill:none; } svg.bode .ph { stroke:var(--warn); stroke-width:1.6; fill:none; }
   svg.bode .ref { stroke:var(--muted); stroke-width:1.2; fill:none; stroke-dasharray:4 3; opacity:.8; }
+  /* netlist editor */
+  .nlwrap { max-width:1500px; margin:0 auto; padding:0 28px 40px; } @media (max-width:1050px) { .nlwrap { padding:0 16px 30px; } }
+  .nl { font:12.5px/2.1 ui-monospace,Consolas,monospace; background:var(--code); border:1px solid var(--line); border-radius:8px; padding:8px 12px; overflow-x:auto; white-space:pre; }
+  .nl .c { color:var(--muted); } .nl input[type=text] { width:62px; padding:1px 5px; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font:inherit; font-size:12.5px; text-align:right; }
+  .nl input[type=text].bad { border-color:var(--bad); background:color-mix(in srgb, var(--bad) 14%, var(--panel)); }
+  .nlres { display:flex; flex-wrap:wrap; gap:6px 8px; margin-top:12px; } .nlres .k { border:1px solid var(--line); border-radius:8px; padding:3px 10px; font-size:12.5px; background:var(--bg); }
+  .nlres .k b { color:var(--muted); font-weight:600; margin-right:6px; font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+  .cust { font-size:10.5px; padding:0 7px; border-radius:99px; background:var(--warn); color:var(--panel); font-weight:700; text-transform:none; letter-spacing:0; margin-left:6px; }
+  #nlMsg { margin-top:6px; font-size:12.5px; color:var(--bad); min-height:1.2em; }
   .tabs { display:flex; gap:4px; flex-wrap:wrap; margin-top:8px; }
   .busy-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--warn); margin-right:6px; animation:pulse 1s infinite; } @keyframes pulse { 50% { opacity:.25; } }
 </style>
@@ -122,6 +131,18 @@
     </section>
   </div>
 </main>
+<div class="nlwrap">
+<section class="card" id="nlCard">
+  <h2>Netlist editor</h2>
+  <p class="sub">Edit W and L (um) of each transistor individually, then press Simulate; use it to test mismatched pairs. Allowed: W 0.2 to 100 um, L 0.1 to 2 um, numbers only. Everything else (nodes, model, nf, m) is fixed (nf = golden). The bias values VBIAS, VCM, VDD, CL come from the sliders above. Results appear in the panels above and in the row below.</p>
+  <div class="nl" id="nlLines"></div>
+  <div id="nlMsg"></div>
+  <div class="bar"><button id="nlSim" class="on">Simulate</button><button id="nlReset">Reset to golden</button><button id="nlCopy">Copy netlist</button><span class="dim" id="nlCopied"></span></div>
+  <div class="nlres" id="nlRes"><span class="dim">no result yet</span></div>
+  <p class="sub" style="margin-top:12px">Netlist as simulated (read-only), saved as dut.inc next to the four golden-method decks:</p>
+  <pre class="code" id="nlText" style="margin-top:0"></pre>
+</section>
+</div>
 <script>
 "use strict";
 window.onerror = function (m, u, l) { var c = document.getElementById("chipState"); if (c) { c.textContent = "JS error: " + m + " (line " + l + ")"; c.className = "chip bad"; } };
@@ -191,7 +212,7 @@ function rowHtml(k, label, unit) {
 function buildControls() {
   var h = "";
   GROUPS.forEach(function (g) {
-    h += '<div class="grp" id="g_' + g.id + '"><h3><span>' + g.title + '</span>' + (g.unmatch ? '<label><input type="checkbox" id="c_unmatch"> unmatch m6</label>' : "") + '</h3>';
+    h += '<div class="grp" id="g_' + g.id + '"><h3><span>' + g.title + '</span>' + (g.id === "in" || g.id === "mir" ? '<span class="cust" id="cu_' + g.id + '" style="display:none" title="m-devices of this group differ: edit them in the netlist editor at the bottom">custom</span>' : "") + (g.unmatch ? '<label><input type="checkbox" id="c_unmatch"> unmatch m6</label>' : "") + '</h3>';
     g.rows.forEach(function (r) { h += rowHtml(r[0], r[1], r[2]); });
     if (g.unmatch) h += '<div id="um6" style="display:none">' + rowHtml("w_in6", "m6 W", "um") + rowHtml("l_in6", "m6 L", "um") + '</div>';
     h += "</div>";
@@ -200,15 +221,23 @@ function buildControls() {
   var keys = []; GROUPS.forEach(function (g) { g.rows.forEach(function (r) { keys.push(r[0]); }); }); keys.push("w_in6", "l_in6");
   keys.forEach(function (k) {
     var s = $("s_" + k), n = $("n_" + k);
-    s.addEventListener("input", function () { P[k] = fromPos(k, +s.value); n.value = shown(k); changed(); });
-    n.addEventListener("change", function () { var v = parseFloat(n.value); if (isNaN(v)) v = P[k]; v = Math.min(Math.max(v, LIM[k][0]), LIM[k][1]); if (k.indexOf("nf_") === 0) v = Math.round(v); P[k] = v; syncControls(); changed(); });
+    s.addEventListener("input", function () { P[k] = fromPos(k, +s.value); fixMir(k); n.value = shown(k); changed(); });
+    n.addEventListener("change", function () { var v = parseFloat(n.value); if (isNaN(v)) v = P[k]; v = Math.min(Math.max(v, LIM[k][0]), LIM[k][1]); if (k.indexOf("nf_") === 0) v = Math.round(v); P[k] = v; fixMir(k); syncControls(); changed(); });
   });
   $("c_unmatch").addEventListener("change", function () { P.unmatch = this.checked; if (P.unmatch) { P.w_in6 = P.w_in; P.l_in6 = P.l_in; } syncControls(); changed(); });
   GROUPS.forEach(function (g) { var e = $("g_" + g.id); e.addEventListener("click", function (ev) { if (g.devs.length && ev.target.tagName !== "INPUT") select(g.devs[0]); }); });
 }
+function fixMir(k) {   // a mirror slider moves m4 and m5 together
+  if (k === "w_mir") P.w_mir5 = P.w_mir; if (k === "l_mir") P.l_mir5 = P.l_mir;
+  P.split_mir = P.w_mir5 !== P.w_mir || P.l_mir5 !== P.l_mir;
+}
 function shown(k) { var v = P[k]; return k.indexOf("nf_") === 0 ? String(v) : String(+v.toPrecision(4)); }
 function syncControls() {
   Object.keys(LIM).forEach(function (k) { var s = $("s_" + k), n = $("n_" + k); if (s) { s.value = toPos(k, P[k]); if (document.activeElement !== n) n.value = shown(k); } });
+  var cin = !!P.unmatch && (P.w_in6 !== P.w_in || P.l_in6 !== P.l_in), cmir = !!P.split_mir && (P.w_mir5 !== P.w_mir || P.l_mir5 !== P.l_mir);
+  $("cu_in").style.display = cin ? "" : "none"; $("cu_mir").style.display = cmir ? "" : "none";
+  ["w_mir", "l_mir"].forEach(function (k) { var n = $("n_" + k); n.placeholder = cmir ? "custom" : ""; if (cmir) n.value = ""; });
+  syncEditor();
   $("c_unmatch").checked = !!P.unmatch; $("um6").style.display = P.unmatch ? "" : "none";
   GROUPS.forEach(function (g) { $("g_" + g.id).classList.toggle("sel", g.devs.indexOf(SEL) >= 0); });
 }
@@ -239,7 +268,8 @@ function devWL(n) {
   var w, l, nf;
   if (n === "m0") { w = P.w_in; l = P.l_in; nf = P.nf_in; }
   else if (n === "m6") { w = P.unmatch ? P.w_in6 : P.w_in; l = P.unmatch ? P.l_in6 : P.l_in; nf = P.nf_in; }
-  else if (n === "m4" || n === "m5") { w = P.w_mir; l = P.l_mir; nf = P.nf_mir; }
+  else if (n === "m5") { w = P.split_mir ? P.w_mir5 : P.w_mir; l = P.split_mir ? P.l_mir5 : P.l_mir; nf = P.nf_mir; }
+  else if (n === "m4") { w = P.w_mir; l = P.l_mir; nf = P.nf_mir; }
   else { w = P.w_tail; l = P.l_tail; nf = P.nf_tail; }
   return [w, l, nf];
 }
@@ -366,15 +396,15 @@ function drawBode(res) {
 
 /* ---------- history ---------- */
 function diffText(p) {
-  var out = [], names = {w_in:"W in",l_in:"L in",nf_in:"nf in",w_in6:"W m6",l_in6:"L m6",w_mir:"W mir",l_mir:"L mir",nf_mir:"nf mir",w_tail:"W tail",l_tail:"L tail",nf_tail:"nf tail",vbias:"VBIAS",vcm:"VCM",vdd:"VDD",cl_pf:"CL pF"};
-  Object.keys(names).forEach(function (k) { if (p[k] !== G[k] && !((k === "w_in6" || k === "l_in6") && !p.unmatch)) out.push(names[k] + " " + +(+p[k]).toPrecision(3)); });
+  var out = [], names = {w_mir5:"W m5",l_mir5:"L m5",w_in:"W in",l_in:"L in",nf_in:"nf in",w_in6:"W m6",l_in6:"L m6",w_mir:"W mir",l_mir:"L mir",nf_mir:"nf mir",w_tail:"W tail",l_tail:"L tail",nf_tail:"nf tail",vbias:"VBIAS",vcm:"VCM",vdd:"VDD",cl_pf:"CL pF"};
+  Object.keys(names).forEach(function (k) { if (p[k] !== G[k] && !((k === "w_in6" || k === "l_in6") && !p.unmatch) && !((k === "w_mir5" || k === "l_mir5") && !p.split_mir)) out.push(names[k] + " " + +(+p[k]).toPrecision(3)); });
   if (p.unmatch) out.unshift("unmatched");
   return out.length ? out.join(", ") : "golden";
 }
-function pushHistory(res) {
+function pushHistory(res, label) {
   var key = JSON.stringify(res.params);
   if (HIST.length && HIST[0].key === key) return;
-  HIST.unshift({id: ++HID, key: key, params: res.params, m: res.metrics, text: diffText(res.params)});
+  HIST.unshift({id: ++HID, key: key, params: res.params, m: res.metrics, text: label || diffText(res.params)});
   HIST = HIST.slice(0, 10); renderHistory();
 }
 function renderHistory() {
@@ -404,19 +434,21 @@ function zipLink() { $("aZip").href = "/api/zip?p=" + encodeURIComponent(JSON.st
 /* ---------- simulation ---------- */
 function setState(txt, cls) { var c = $("chipState"); c.textContent = txt; c.className = "chip " + (cls || ""); }
 function changed() { drawSchematic(); zipLink(); renderHistory(); setState("change pending...", "busy"); $("sch").classList.add("stale"); clearTimeout(TIMER); TIMER = setTimeout(function () { run(false); }, 600); if ($("deckCard").style.display !== "none") loadDecks(); }
-function run(now) {
+function run(now, nl) {
   clearTimeout(TIMER); if (ABORT) ABORT.abort();
   ABORT = new AbortController(); var my = ++SEQ, t0 = performance.now();
   setState("simulating (4 HSPICE decks)...", "busy"); $("sch").classList.add("stale");
-  fetch("/api/sim", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({params: P, seq: my, client: CLIENT}), signal: ABORT.signal})
+  var label = nl ? nl.label : null;
+  fetch(nl ? "/api/sim_netlist" : "/api/sim", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(nl ? {devices: nl.devices, bias: nl.bias, seq: my, client: CLIENT} : {params: P, seq: my, client: CLIENT}), signal: ABORT.signal})
     .then(function (r) { return r.json(); })
     .then(function (res) {
       if (my !== SEQ) return;
       if (res.cancelled) return;
-      if (!res.ok) { setState("error: " + (res.error || "failed"), "bad"); return; }
+      if (!res.ok) { setState("error: " + (res.error || "failed"), "bad"); if (nl) $("nlMsg").textContent = "Rejected by the server: " + (res.error || "failed"); return; }
+      if (nl) { $("nlMsg").textContent = ""; P = JSON.parse(JSON.stringify(res.params)); syncControls(); zipLink(); if ($("deckCard").style.display !== "none") loadDecks(); }
       CUR = res; if (!GOLDRES && JSON.stringify(res.params) === JSON.stringify(G)) GOLDRES = res;
       $("sch").classList.remove("stale");
-      renderMetrics(res); renderOp(res); renderHints(res); drawBode(res); drawSchematic(); pushHistory(res);
+      renderMetrics(res); renderOp(res); renderHints(res); drawBode(res); drawSchematic(); pushHistory(res, label); renderNlRes(res);
       var ms = Math.round(performance.now() - t0);
       setState(res.errors && res.errors.length ? "simulated with errors" : "up to date", res.errors && res.errors.length ? "bad" : "ok");
       $("chipTime").textContent = (res.cached ? "cached, " : "") + (ms / 1000).toFixed(1) + " s round trip";
@@ -433,8 +465,84 @@ fetch("/api/golden").then(function (r) { return r.json(); }).then(function (g) {
   $("bReset").addEventListener("click", function () { P = JSON.parse(JSON.stringify(G)); syncControls(); drawSchematic(); zipLink(); run(true); });
   $("bRun").addEventListener("click", function () { run(true); });
   $("bDecks").addEventListener("click", function () { var c = $("deckCard"); var show = c.style.display === "none"; c.style.display = show ? "" : "none"; if (show) loadDecks(); });
+  buildEditor();
+  $("nlSim").addEventListener("click", simulateNetlist);
+  $("nlReset").addEventListener("click", function () { $("bReset").click(); });
+  $("nlCopy").addEventListener("click", copyNetlist);
   run(true);
 });
+
+/* ---------- netlist editor ---------- */
+var NLD = [["m2", "net34 vbias vss vss n12", "tail"], ["m6", "vout vinn net34 vss n12", "input"], ["m0", "net37 vinp net34 vss n12", "input"], ["m4", "vout net37 vdd vdd p12", "mirror"], ["m5", "net37 net37 vdd vdd p12", "mirror (diode)"]];
+var NLNF = {m2: "nf_tail", m6: "nf_in", m0: "nf_in", m4: "nf_mir", m5: "nf_mir"};
+var NUMRE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
+function umStr(v) { return +(+v).toPrecision(5) + "u"; }
+function buildEditor() {
+  var h = '<span class="c">.subckt diffamp_basic vbias vdd vinn vinp vout vss</span>\n';
+  NLD.forEach(function (d) {
+    h += d[0] + " " + d[1] + ' w=<input type="text" inputmode="decimal" id="e_' + d[0] + '_w" autocomplete="off">u l=<input type="text" inputmode="decimal" id="e_' + d[0] + '_l" autocomplete="off">u nf=<span id="e_' + d[0] + '_nf">2</span> m=1  <span class="c">* ' + d[2] + '</span>\n';
+  });
+  h += '<span class="c">.ends diffamp_basic</span>';
+  $("nlLines").innerHTML = h;
+  NLD.forEach(function (d) { ["w", "l"].forEach(function (x) { $("e_" + d[0] + "_" + x).addEventListener("input", renderNlText); }); });
+  syncEditor();
+}
+function syncEditor() {
+  if (!$("e_m0_w")) return;
+  NLD.forEach(function (d) { var wl = devWL(d[0]); $("e_" + d[0] + "_w").value = String(+(+wl[0]).toPrecision(5)); $("e_" + d[0] + "_l").value = String(+(+wl[1]).toPrecision(5)); $("e_" + d[0] + "_nf").textContent = String(G[NLNF[d[0]]]); });
+  renderNlText();
+}
+function readEditor() {   // -> {vals:{m0:{w,l}}, err:string|null}; also marks invalid inputs
+  var vals = {}, err = null;
+  NLD.forEach(function (d) {
+    var o = {};
+    [["w", 0.2, 100, "W"], ["l", 0.1, 2, "L"]].forEach(function (x) {
+      var el = $("e_" + d[0] + "_" + x[0]), t = el.value.trim(), v = NUMRE.test(t) ? parseFloat(t) : NaN, msg = null;
+      if (isNaN(v)) msg = d[0] + " " + x[3] + ": '" + t + "' is not a number";
+      else if (v < x[1] || v > x[2]) msg = d[0] + " " + x[3] + " = " + v + " um is outside " + x[1] + " to " + x[2] + " um";
+      el.classList.toggle("bad", !!msg); if (msg && !err) err = msg; o[x[0]] = v;
+    });
+    vals[d[0]] = o;
+  });
+  return {vals: vals, err: err};
+}
+function netlistText(vals) {
+  var t = "* DA lab : diffamp_basic, 5T NMOS-input pair, PMOS mirror load, NMOS tail (SAED90 n12/p12, TT_12)\n* Same topology/pins as knowledge/golden90/01_DA/dut.inc\n* PINS: vbias vdd vinn vinp vout vss\n.subckt diffamp_basic vbias vdd vinn vinp vout vss\n";
+  NLD.forEach(function (d) { var v = vals[d[0]]; t += d[0] + " " + d[1] + " w=" + umStr(v.w) + " l=" + umStr(v.l) + " nf=" + G[NLNF[d[0]]] + " m=1\n"; });
+  return t + ".ends diffamp_basic\n";
+}
+function renderNlText() {
+  var r = readEditor();
+  $("nlMsg").textContent = r.err ? r.err : "";
+  $("nlSim").disabled = !!r.err;
+  $("nlText").textContent = r.err ? "(fix the highlighted values to see the netlist)" : netlistText(r.vals);
+}
+function simulateNetlist() {
+  var r = readEditor(); renderNlText(); if (r.err) return;
+  var v = r.vals, bias = {vbias: P.vbias, vcm: P.vcm, vdd: P.vdd, cl_pf: P.cl_pf};
+  // mirror the server's mapping onto the slider state so the schematic and sliders follow immediately
+  P.w_tail = v.m2.w; P.l_tail = v.m2.l; P.w_in = v.m0.w; P.l_in = v.m0.l; P.w_in6 = v.m6.w; P.l_in6 = v.m6.l;
+  P.unmatch = v.m6.w !== v.m0.w || v.m6.l !== v.m0.l; P.w_mir = v.m4.w; P.l_mir = v.m4.l; P.w_mir5 = v.m5.w; P.l_mir5 = v.m5.l;
+  P.split_mir = v.m5.w !== v.m4.w || v.m5.l !== v.m4.l;
+  ["nf_in", "nf_mir", "nf_tail"].forEach(function (k) { P[k] = G[k]; });
+  var dv = {}; Object.keys(v).forEach(function (n) { dv[n] = {w: v[n].w, l: v[n].l}; });
+  var label = "netlist: " + ["m0", "m6", "m2", "m4", "m5"].map(function (n) { return n + " " + +v[n].w.toPrecision(4) + "/" + +v[n].l.toPrecision(4); }).join(", ");
+  syncControls(); drawSchematic(); zipLink();
+  run(true, {devices: dv, bias: bias, label: label});
+}
+function copyNetlist() {
+  var t = $("nlText").textContent, ok = function () { $("nlCopied").textContent = "copied"; setTimeout(function () { $("nlCopied").textContent = ""; }, 1500); };
+  var fb = function () { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); ok(); } catch (e) { $("nlCopied").textContent = "copy failed"; } document.body.removeChild(a); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, fb); else fb();
+}
+function renderNlRes(res) {
+  var m = res.metrics, f = function (v, d, u) { return v === null || v === undefined ? "-" : v.toFixed(d) + u; };
+  var ns = res.op ? ["m0", "m6", "m4", "m5", "m2"].filter(function (n) { return res.op[n].region !== "saturation"; }).map(function (n) { return n + " (" + res.op[n].region + ")"; }) : [];
+  var items = [["Ad", f(m.ad_db, 2, " dB")], ["UGF", si(m.ugf_hz, "Hz")], ["PM", f(m.pm_deg, 1, " deg")], ["CMRR", f(m.cmrr_db, 1, " dB")], ["PSRR", f(m.psrr_db, 1, " dB")], ["SR+", f(m.sr_pos, 1, " V/us")],
+    ["Vos", m.vos_v === null || m.vos_v === undefined ? "-" : (m.vos_v * 1e3).toFixed(2) + " mV"], ["Power", m.p_w === null || m.p_w === undefined ? "-" : (m.p_w * 1e6).toFixed(1) + " uW"]];
+  $("nlRes").innerHTML = items.map(function (x) { return '<span class="k"><b>' + x[0] + "</b>" + x[1] + "</span>"; }).join("") +
+    '<span class="k"><b>Not saturated</b><span class="' + (ns.length ? "amber" : "good") + '">' + (res.op ? (ns.length ? ns.join(", ") : "none (all saturated)") : "-") + "</span></span>";
+}
 </script>
 </body>
 </html>
