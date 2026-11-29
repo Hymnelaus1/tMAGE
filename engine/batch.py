@@ -25,6 +25,12 @@ from pipeline import license_reachable  # noqa: E402
 
 API = "http://127.0.0.1:8765"
 JETSON = "http://100.113.87.120:11434"
+ARGS = None  # set in __main__
+
+
+def llm_url():
+    """Ollama server for this batch: --url, default the Jetson."""
+    return (getattr(ARGS, "url", "") or JETSON) if ARGS is not None else JETSON
 INPUTS = ROOT / "knowledge" / "inputs"
 VOTERS = ["qwen3:4b-instruct", "qwen2.5:7b", "command-r7b:latest"]
 STAGE_AGENT_MODEL = "qwen3:4b-instruct"
@@ -76,7 +82,7 @@ def make_job(topo, fname, aids, name, n):
            "analyses": [{"id": x["id"], "label": x["label"], "spice": x["spice"], "metrics": x["metrics"],
                          "params": {p["k"]: str(p["d"]) for p in x["params"]}} for x in an],
            "verification": {"method": "voting", "n": n, "tolerance_pct": 5},
-           "llm": {"backend": "ollama", "url": JETSON, "voters": VOTERS[:n],
+           "llm": {"backend": "ollama", "url": llm_url(), "voters": VOTERS[:n],
                    "agents": {k: STAGE_AGENT_MODEL for k in ("spec", "scenario", "stimulus", "measure", "judge")}}}
     return job, parsed0["tech"]
 
@@ -109,7 +115,7 @@ def make_job_golden(topo, name, n):
            "analyses": an, "golden_card": card,
            "rag": {"prompt": ARGS.prompt, "rag": ARGS.rag, "loo": bool(ARGS.loo), "drafts": bool(ARGS.drafts), "num_ctx": ARGS.num_ctx},
            "verification": {"method": "voting", "n": n, "tolerance_pct": 5},
-           "llm": {"backend": "ollama", "url": JETSON, "voters": VOTERS[:n],
+           "llm": {"backend": "ollama", "url": llm_url(), "voters": VOTERS[:n],
                    "agents": {k: STAGE_AGENT_MODEL for k in ("spec", "scenario", "stimulus", "measure", "judge")}}}
     return job, "saed90 (golden pack)"
 
@@ -214,7 +220,7 @@ def main():
         say(logf, "ERROR: license server unreachable. Bring the VPN up.")
         return 2
     try:
-        tags = json.load(urllib.request.urlopen(JETSON + "/api/tags", timeout=8))["models"]
+        tags = json.load(urllib.request.urlopen(llm_url() + "/api/tags", timeout=8))["models"]
     except Exception as e:
         say(logf, f"ERROR: Jetson unreachable: {e}")
         return 3
@@ -239,7 +245,7 @@ def main():
         fname, aids = TOPOS[topo] if topo in TOPOS else (f"{topo} dut.inc", list(GOLDEN_ANALYSES))
         results[topo] = []
         for rep in range(1, ARGS.reps + 1):
-            name = f"batch_{topo}_r{rep}"
+            name = f"batch_{topo}_r{rep}" + ("" if llm_url() == JETSON else "_ext")  # runs on another Ollama host get a distinct name
             say(logf, f"== {topo} run {rep}/{ARGS.reps}  ({fname}, {len(aids)} analyses)")
             dst = out / topo / f"rep{rep}"
             try:
@@ -280,6 +286,7 @@ if __name__ == "__main__":
     ap.add_argument("--loo", type=int, default=1, help="golden topologies only: leave-one-out retrieval (1/0)")
     ap.add_argument("--drafts", type=int, default=1, help="golden topologies only: script drafts in the prompt (1/0)")
     ap.add_argument("--num-ctx", dest="num_ctx", type=int, default=8192, help="golden topologies only: Ollama num_ctx")
+    ap.add_argument("--url", default="", help="Ollama server URL (default: the Jetson)")
     ap.add_argument("--summarize", default="", help="rebuild SUMMARY.md from an existing batch folder")
     ARGS = ap.parse_args()
     if ARGS.voters:
