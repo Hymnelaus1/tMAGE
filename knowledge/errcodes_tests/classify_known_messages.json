@@ -1,0 +1,73 @@
+{
+ "kind": "classify",
+ "cases": [
+  [
+   "psrr: for PSRR the supply source needs 'AC 1' (e.g. Vdd vdd 0 1.2 AC 1)",
+   "E_PSRR_AC"
+  ],
+  [
+   "cmrr: .ac analysis but no source has 'AC <magnitude>'",
+   "E_NO_AC_SOURCE"
+  ],
+  [
+   "tran_slew: no analysis card (.ac/.tran/.dc/.op)",
+   "E_NO_ANALYSIS"
+  ],
+  [
+   "ac_loop: statement must start with '.meas'",
+   "E_MEAS_FORM"
+  ],
+  [
+   "offset: **warning** (offset.sp:48) Measurement time value specified exceeds analysis limit in measure variable vos. .measure has been ignored.",
+   "E_HSPICE_MEAS_LIMIT"
+  ],
+  [
+   "cmrr: **warning** (cmrr.sp:35) Unable to find referenced node vout_cm; Output variable ignored. Specify a valid node.",
+   "E_HSPICE_NODE"
+  ],
+  [
+   "cl_gain: **warning** (cl_gain.sp:29) Value of resistance 0:rf defined is limited to 0.000010 (RESMIN).",
+   "E_HSPICE_RESMIN"
+  ],
+  [
+   "tran_slew: **warning** (tran_slew.sp:43) pulse vin period too small, reset to 2.0e-06",
+   "E_PULSE_PERIOD"
+  ],
+  [
+   "tran_slew: **warning** (tran_slew.sp:36) Invalid keyword td in .MEASURE Equation Evaluation. It is ignored.",
+   "E_MEAS_SYNTAX"
+  ],
+  [
+   "cmrr: **warning** (cmrr.sp:51) Undefined parameter or function definition \"gain\" for \"cmrr\". Please enter a defined name. .measure \"cmrr\" is ignored.",
+   "E_MEAS_UNDEFINED"
+  ],
+  [
+   "**error** attempts to redefine cl at (cmrr.sp:22) and (cmrr.sp:23)",
+   "E_HSPICE_REDEF"
+  ],
+  [
+   "psrr: model output failed (no measures); script draft used",
+   "E_MEAS_FAILED"
+  ],
+  [
+   "offset: model output failed (failed .meas: vos); script draft used",
+   "E_MEAS_FAILED"
+  ],
+  [
+   "LLM call failed: HTTP Error 500: Internal Server Error",
+   "E_INFRA"
+  ],
+  [
+   "gain=-25.2546 is outside the plausible range (0, 140)",
+   "E_RANGE"
+  ],
+  [
+   "xi0.m1 operates in triode in .op",
+   "E_TRIODE"
+  ],
+  [
+   "a completely unknown message",
+   "E_OTHER"
+  ]
+ ]
+}
