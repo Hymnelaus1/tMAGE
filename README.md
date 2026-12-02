@@ -46,8 +46,7 @@ Design rules that came out of testing small models:
 | ✅ | Model benchmark on the Jetson (9 models, 3 circuits, 3 runs each) |
 | ✅ | Verilog-A toolchain works (smoke test) |
 | ✅ | Golden90 ground truth (SAED90 DUTs, golden values, textbook check) and the DA lab (`./run_da_lab.sh`) |
-| ✅ | Script-built CMRR, PSRR and slew-rate decks with validators (`engine/detdecks.py`, `rag.detdecks`), see `docs/39` |
-| 🔄 | Offset test still written by the model (wrong in most runs); script skeleton next |
+| ✅ | Script-built CMRR, PSRR, slew-rate and offset decks with validators (`engine/detdecks.py`, `rag.detdecks`, default `slots` for DA90), see `docs/39` |
 | ✅ | GitHub repository, versions as tags, automatic local and GitHub backup |
 | ✅ | Failed-`.meas` parsing bug fixed, all scores recomputed |
 | 🔄 | Mixed-model voting (command-r7b, qwen3:4b-instruct, deepseek-coder:6.7b) |
@@ -125,7 +124,7 @@ Earlier prompt sets are kept as files in `config/prompt_versions/` (`v1_old`, `v
 * Models of different families rarely agree on small circuits without script drafts; see the benchmark report.
 * Sizes come from 130 nm kit netlists, so results validate the flow, not a real 90 nm design.
 * `gpt-oss:20b` crashes Ollama on the 8 GB Jetson.
-* Small models never wrote a working CMRR, PSRR or slew-rate deck; with `rag.detdecks=defaults|slots` (off by default) the script writes them and the model only fills VCM, VBIAS, CL and pulse levels. The model-written offset deck is still wrong (docs/39).
+* Small models never wrote a working CMRR, PSRR or slew-rate deck; for DA90 the script now writes the cmrr, psrr, tran_slew and offset decks (`rag.detdecks`, default `slots`; `off` restores the old behaviour) and the model only fills VCM, VBIAS, CL and pulse levels. The model still writes ac_loop and power_area. A correct CMRR/PSRR/SR/offset therefore no longer measures the model (docs/39).
 * The old sanity range for CMRR/PSRR (0..220 dB) accepts 0 dB and 0.129 dB results; the validators in `engine/detdecks.py` only run for the script-built tests.
 
 ## Documentation

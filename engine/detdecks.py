@@ -14,14 +14,15 @@ Method (derived from the HSPICE User Guide and circuit theory, not from golden t
 """
 import re
 
+# Tests whose deck is written by the script (DA90 only, see pipeline.run_det_test).
 AC_TESTS = ("cmrr", "psrr")
-DET_TESTS = ("cmrr", "psrr", "tran_slew")
+DET_TESTS = ("cmrr", "psrr", "tran_slew", "offset")
 FLO = 10.0
 SENS_C = 1e-15
 
 
 def mode_of(ctx):
-    m = str((ctx.get("rag") or {}).get("detdecks", "off") or "off").lower()
+    m = str((ctx.get("rag") or {}).get("detdecks", "slots") or "off").lower()  # default on; jobs pass "off" to get the old behaviour
     return m if m in ("off", "defaults", "slots") else "off"
 
 
@@ -124,8 +125,23 @@ def build_slew(card, subckt, s):
     return "\n".join(L), "\n".join(meas)
 
 
+def build_offset(card, subckt, s):
+    """Input offset: unity-gain follower (vinn = vout), vinp swept around VCM; vos = vout - vin at VCM (V)."""
+    nodes = {"vbias": "vbias", "vdd": "vdd", "vinn": "out", "vinp": "vin", "vout": "out", "vss": "vss"}
+    lo, hi = round(s["vcm"] - 0.05, 3), round(s["vcm"] + 0.05, 3)
+    L = ["* tMAGE offset, generated: unity-gain follower, vos = v(out) - v(vin) at VCM",
+         f"vdd vdd 0 {_g(s['vdd'])}", "vss vss 0 0", f"vbias vbias 0 {_g(s['vbias'])}", f"vin vin 0 {_g(s['vcm'])}",
+         _inst(card, subckt, "xdut", nodes), f"cl out 0 {_g(s['cl'])}", f".dc vin {_g(lo)} {_g(hi)} 0.01"]
+    meas = [f".meas dc vos find par('v(out)-v(vin)') at={_g(s['vcm'])}", f".meas dc vout_dc find v(out) at={_g(s['vcm'])}"]
+    return "\n".join(L), "\n".join(meas)
+
+
 def build(test_id, card, subckt, slots):
-    return build_slew(card, subckt, slots) if test_id == "tran_slew" else build_ac_rej(card, subckt, slots)
+    if test_id == "tran_slew":
+        return build_slew(card, subckt, slots)
+    if test_id == "offset":
+        return build_offset(card, subckt, slots)
+    return build_ac_rej(card, subckt, slots)
 
 
 def validate(test_id, vals, slots):
@@ -148,6 +164,14 @@ def validate(test_id, vals, slots):
             bad.append(f"cmrr {c} outside 20..140 dB")
         if test_id == "psrr" and (p is None or not 6 <= p <= 120):
             bad.append(f"psrr {p} outside 6..120 dB")
+    elif test_id == "offset":
+        vos, vout = vals.get("vos"), vals.get("vout_dc")
+        if vos is None or vout is None:
+            return ["vos/vout_dc missing"]
+        if abs(vos) > 0.05:
+            bad.append(f"vos {vos:g} V outside +-50 mV (follower not closed or input outside the input range)")
+        if abs(vout - slots["vcm"]) > 0.1:
+            bad.append("follower output does not track the input")
     else:
         sr, fall, hi, lo = (vals.get(k) for k in ("slewrate", "slewrate_fall", "vout_hi", "vout_lo"))
         if sr is None or hi is None or lo is None:

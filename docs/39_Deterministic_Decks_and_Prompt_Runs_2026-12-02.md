@@ -85,10 +85,27 @@ Findings:
 * `v5_mirror` failed in the measure stage: `check_measure` hard-requires `.meas tran slewrate max par('i(vder)/1e-15') from=20n to=100n` (a window unrelated to the stimulus or `.tran`), the model repeated the same reply three times. With `detdecks` on this rule is skipped for the script-built tests. The hard-coded window itself is still in the code for `detdecks=off`.
 * The older prompts v1/v2/v3 were not run (not selectable in the DA lab, decision of the user).
 
-## 7. Open items and next steps
+## 7. Offset skeleton, 18 repeat runs, new default
 
-1. Offset skeleton (follower deck by script) - the model's offset deck is now the main reason a run fails or reports +0.29 V.
-2. Make `detdecks=slots` the default for DA90 after a multi-run check (3 repeats per config).
+* **Offset skeleton** (`detdecks.build_offset`): unity-gain follower (vinn = vout), `vin` swept +-50 mV around VCM, `vos = v(out) - v(vin)` at VCM; validators: |vos| <= 50 mV and the output must track the input. Self-test on the Golden90 DUT: **vos = -4.0 mV** (golden -3.98 mV).
+* **3 repeats per config, 18 runs** (A, B, C as in section 5): 8 on the 4060 with qwen3:8b (the 9th, C3, was stopped on request and re-run on the Jetson with qwen3:8b), 9 on the Jetson with qwen3:4b-instruct. All 18 succeeded on the first attempt (`rules=True`, 1 attempt).
+
+| Config | CMRR dB | PSRR dB | SR V/us | vos mV | spread over the repeats |
+|---|---|---|---|---|---|
+| A Golden90, defaults | 74.54 | 36.50 | 149.4 | -3.98 | none |
+| B half-width DUT, slots | 74.53 | 36.49 | 76.7 | -3.98 | none |
+| C VCM 0.8, VB 0.55, CL 2 pF, slots | 57.65 | 35.28 | 120.5 | -3.87 | none |
+
+* cmrr, psrr, tran_slew and offset were `skeleton_default` (A) or `skeleton_slots` (B, C) in every run; ac_loop and power_area were written by the model in all 18 runs (no draft fallback).
+* **Zero spread is expected, not evidence of model quality:** the decks are script-built and the accepted slots were identical across repeats. What the 18 runs show is that the failure modes of the old path (0 dB, -560 dB, SR syntax error, vos +0.29 V) cannot occur any more, and that no retry is spent on these tests. They do not show that a model can write these decks.
+* Run time on the same configs: 63-117 s on the 4060 (qwen3:8b), 137-161 s on the Jetson (qwen3:4b-instruct), one 454 s outlier on the Jetson (A3) caused by model load time on the host.
+* **`detdecks` default is now `slots`** for DA90 (`detdecks.mode_of`). Jobs that pass `rag.detdecks = "off"` keep the old behaviour; the lab configs `v4`, `v4_cards`, `v4_cards_books` and `v5_mirror` do this on purpose so the prompt methods can still be compared (section 6).
+* The cut-off 4060 run `20261202_222640_da_lab_chk_222621` (C3) was stopped by hand and is not counted.
+
+## 8. Open items and next steps
+
+1. Done in section 7: offset skeleton and default `slots`. Next: stop calling the model for the four script-built tests (the stimulus/measure replies for them are still generated and then ignored; this wastes tokens and time).
+2. Test the model on its own part: ac_loop and power_area are the only tests left that depend on it; run a prompt/model comparison on those two, and a negative control (a deliberately broken model deck) for the rewrite rules.
 3. Remove the hard-coded `from=20n to=100n` rule in `pipeline.check_measure` for `detdecks=off`; decide whether v5 (current mirror, 5 pins) replaces v4 for the slew work.
 4. The lab DUT is not the Golden90 DUT when the user edits W/L; slew references only apply to the golden sizes.
 5. Fix the report `dev%` unit mix (V/s vs V/us) noted in docs/38.
