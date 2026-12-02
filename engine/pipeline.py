@@ -520,7 +520,7 @@ class Pipeline:
         if problems:
             issues.append(f"{tid}: skeleton deck rejected: " + " | ".join(problems[:3]))
         else:
-            want = {"cmrr": "cmrr", "psrr": "psrr", "tran_slew": "slewrate"}[tid]
+            want = {"cmrr": "cmrr", "psrr": "psrr", "tran_slew": "slewrate", "offset": "vos"}[tid]
             if want in vals:
                 metrics[want] = vals[want]
         tests[tid] = {"measures": vals, "errors": problems, "fallback": False, "source": src,
