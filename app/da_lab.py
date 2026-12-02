@@ -42,7 +42,7 @@ import da_lab_llm as llm  # noqa: E402  (LLM testbench check, helper module in a
 STATIC = Path(__file__).resolve().parent / "static"
 HOST = os.environ.get("DA_LAB_HOST", "127.0.0.1")
 PORT = int(os.environ.get("DA_LAB_PORT", "8766"))
-RUNS = Path(os.environ.get("DA_LAB_RUNS", "/tmp/claude-1000/-home-hym/50252637-6c05-4ed6-88cd-ee5c118ab46a/scratchpad/da_lab_runs"))
+RUNS = Path(os.environ.get("DA_LAB_RUNS", os.path.join(os.environ.get("TMPDIR", "/tmp"), "da_lab_runs")))
 MAX_PAR = 4                      # at most 4 HSPICE processes at once
 KEEP_DIRS = 30                   # run directories kept
 KEEP_AGE_S = 3600
@@ -101,7 +101,15 @@ def dut_text(p):
     """DUT with literal W/L/nf per device (same layout as knowledge/golden90/01_DA/dut.inc)."""
     w6, l6 = (p["w_in6"], p["l_in6"]) if p["unmatch"] else (p["w_in"], p["l_in"])
     w5, l5 = (p["w_mir5"], p["l_mir5"]) if p["split_mir"] else (p["w_mir"], p["l_mir"])
-    return "\n".join(netlist_lines(p, w6, l6, w5, l5))
+    lines = netlist_lines(p, w6, l6, w5, l5)
+    if "iref_ua" in p:
+        # vbias is now a local mirror-gate node, shared by Mref and M2.
+        lines = ["* DA Lab V5: 1:1 NMOS tail mirror",
+                 ".subckt diffamp_basic vdd vinn vinp vout vss",
+                 "Iref vdd vbias %gu" % p["iref_ua"],
+                 "Mref vbias vbias vss vss n12 w=%s l=%s nf=%d m=1" %
+                 (um(p["w_tail"]), um(p["l_tail"]), p["nf_tail"])] + lines[4:]
+    return "\n".join(lines)
 
 
 def netlist_lines(p, w6, l6, w5, l5):
@@ -134,6 +142,9 @@ def make_decks(p):
     """Golden-method decks (tb_ac_loop/tb_op/tb_power_area, tb_cmrr, tb_psrr, tb_tran_slew/tb_offset) with the user's
     bias values. The op and power single-point .dc live in the ac_loop deck, the offset follower in the tran deck."""
     vcm, cl = g(p["vcm"]), g(p["cl_pf"] * 1e-12)
+    tail_current = "abs(i(vdd))"
+    if "iref_ua" in p:
+        tail_current += "-" + g(p["iref_ua"] * 1e-6)
     # ac_loop + op table + power
     ac = deck_head("ac_loop + op + power: balanced +-0.5 V drive (1 V differential) at VCM", p) + supplies(p) + [
         "vcm cm 0 " + vcm,
@@ -143,7 +154,7 @@ def make_decks(p):
         ".meas dc vout_v find v(vout) at=" + vcm,
         ".meas dc net34_v find v(xi0.net34) at=" + vcm,
         ".meas dc net37_v find v(xi0.net37) at=" + vcm,
-        ".meas dc itail_a find par('abs(i(vdd))') at=" + vcm,
+        ".meas dc itail_a find par('%s') at=%s" % (tail_current, vcm),
         ".meas dc p_w find par('abs(v(vdd)*i(vdd))') at=" + vcm,
         ".meas ac ad_db find vdb(vout) at=10",
         ".meas ac ad_v_v find par('vm(vout)/vm(vinp,vinn)') at=10",
@@ -169,12 +180,9 @@ def make_decks(p):
         ".op", ".ac dec 20 10 1g",
         ".meas ac ad_db find vdb(vout2) at=10", ".meas ac avdd_10hz_db find vdb(vout) at=10",
         ".meas ac psrr_10hz_db param='ad_db-avdd_10hz_db'", ".end", ""]
-    lo = max(p["vcm"] - 0.2, 0.2)               # step inside the ICMR: golden 0.7 -> 1.0 V at VCM 0.9 V
-    hi = min(p["vcm"] + 0.1, p["vdd"] - 0.1)
-    if hi - lo < 0.05:
-        hi = lo + 0.05
-    tran = deck_head("tran_slew + offset: follower step %s -> %s V (max dV/dt) and DC follower offset at VCM" % (g(lo), g(hi)), p) + supplies(p) + [
-        "vin vinp 0 pulse %s %s 20n 100p 100p 150n 400n" % (g(lo), g(hi)),
+    pulse = llm.slew_pulse(p["vcm"], p["vdd"])
+    tran = deck_head("tran_slew + offset: follower step (max dV/dt) and DC follower offset at VCM", p) + supplies(p) + [
+        "vin vinp 0 pulse " + pulse,
         "xi0 vbias vdd vout vinp vout vss diffamp_basic", "cl vout 0 " + cl,
         "* 1 fF derivative sensor: i(vder) = 1f * dVout/dt",
         "cder vout dsn 1e-15", "vder dsn 0 0",
@@ -186,6 +194,10 @@ def make_decks(p):
         ".meas tran sr_pos_vus param='sr_pos_raw*1e-6'",
         ".meas tran sr_neg_raw min par('i(vder)/1e-15') from=170n to=250n",
         ".meas tran sr_neg_vus param='abs(sr_neg_raw)*1e-6'", ".end", ""]
+    if "iref_ua" in p:
+        for deck in (ac, cmrr, psrr, tran):
+            deck[:] = [re.sub(r"^(xi\d+) vbias ", r"\1 ", line) for line in deck
+                       if not line.startswith("vbias vbias ")]
     return OrderedDict([("tb_ac_loop.sp", "\n".join(ac)), ("tb_cmrr.sp", "\n".join(cmrr)),
                         ("tb_psrr.sp", "\n".join(psrr)), ("tb_tran_slew.sp", "\n".join(tran))])
 
@@ -218,7 +230,7 @@ METRIC_DEFS = [
 def gate_area(p):
     w6, l6 = (p["w_in6"], p["l_in6"]) if p["unmatch"] else (p["w_in"], p["l_in"])
     w5, l5 = (p["w_mir5"], p["l_mir5"]) if p["split_mir"] else (p["w_mir"], p["l_mir"])
-    return p["w_tail"] * p["l_tail"] + p["w_in"] * p["l_in"] + w6 * l6 + p["w_mir"] * p["l_mir"] + w5 * l5
+    return (2 if "iref_ua" in p else 1) * p["w_tail"] * p["l_tail"] + p["w_in"] * p["l_in"] + w6 * l6 + p["w_mir"] * p["l_mir"] + w5 * l5
 
 
 def within(val, golden, tol):
@@ -373,7 +385,7 @@ def book_check(op, p, curve_m):
         itail = abs(op["m2"]["id"])
         res["sr_pos"] = itail / ctot / 1e6
         res["sr_neg"] = itail / ctot / 1e6
-        res["p_w"] = p["vdd"] * itail
+        res["p_w"] = p["vdd"] * (itail + p.get("iref_ua", 0) * 1e-6)
         res["area_um2"] = gate_area(p)
         return res
     except (KeyError, TypeError, ZeroDivisionError, ValueError):
@@ -602,6 +614,16 @@ def netlist_params(req):
             raise NetlistError("%s: expected exactly {w, l} (only W and L can be edited)" % n)
         wl[n] = (strict_num(d["w"], n + " W", 0.2, 100.0, "um"), strict_num(d["l"], n + " L", 0.1, LIMITS["l_in"][1], "um"))
     raw = OrderedDict()
+    fingers = req.get("fingers", {})
+    if not isinstance(fingers, dict):
+        raise NetlistError("fingers: an object is required")
+    for key, value in fingers.items():
+        if key not in ("nf_in", "nf_mir", "nf_tail"):
+            raise NetlistError("unknown finger group")
+        count = strict_num(value, key, *LIMITS[key], "fingers")
+        if not count.is_integer():
+            raise NetlistError("%s must be an integer" % key)
+        raw[key] = int(count)
     bias = req.get("bias") or {}
     if not isinstance(bias, dict):
         raise NetlistError("bias: an object is required")
@@ -616,7 +638,7 @@ def netlist_params(req):
     raw["w_mir"], raw["l_mir"] = wl["m4"]
     raw["w_mir5"], raw["l_mir5"] = wl["m5"]
     raw["split_mir"] = wl["m5"] != wl["m4"]
-    return clean_params(raw)          # nf stays golden, values are already inside the limits
+    return clean_params(raw)
 
 
 # ---------------------------------------------------------------- LLM testbench check
@@ -625,12 +647,20 @@ def llm_check(req):
     try:
         p = netlist_params(req)
         opts = llm.validate_options(req.get("llm"))
+        if opts["config"] == "v5_mirror":
+            p["iref_ua"] = strict_num(req.get("iref_ua", 160), "IREF", 1, 1000, "uA")
     except (NetlistError, llm.OptionError) as e:
         return {"ok": False, "invalid": True, "error": str(e)}, 400
     bias = {"vbias": p["vbias"], "vcm": p["vcm"], "vdd": p["vdd"], "cl": p["cl_pf"] * 1e-12}
 
+    if "iref_ua" in p:
+        bias["iref_ua"] = p["iref_ua"]
+
     def lab_fn():
         r = simulate_p(p)
+        if "iref_ua" in p:
+            baseline = simulate_p({k: v for k, v in p.items() if k != "iref_ua"})
+            r = dict(r, metrics=dict(r["metrics"], voltage_sr=baseline["metrics"]["sr_pos"]))
         return r.get("metrics") or {}, {x["key"]: x["book"] for x in r.get("rows", []) if x.get("book") is not None}
 
     RUNS.mkdir(parents=True, exist_ok=True)
@@ -718,6 +748,10 @@ class H(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             req = json.loads(self.rfile.read(n) or b"{}")
+            if self.path == "/api/llm_cancel":
+                ok = llm.cancel(req.get("id"))
+                self.jsend({"ok": ok}, 200 if ok else 404)
+                return
             if self.path == "/api/llm_check":
                 obj, code = llm_check(req)
                 self.jsend(obj, code)

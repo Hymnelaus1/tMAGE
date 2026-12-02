@@ -142,7 +142,7 @@
 <div class="nlwrap">
 <section class="card" id="nlCard">
   <h2>Netlist editor</h2>
-  <p class="sub">Edit W and L (um) of each transistor individually, then press Simulate; use it to test mismatched pairs. Allowed: W 0.2 to 100 um, L 0.1 to 2 um, numbers only. Everything else (nodes, model, nf, m) is fixed (nf = golden). The bias values VBIAS, VCM, VDD, CL come from the sliders above. Results appear in the panels above and in the row below.</p>
+  <p class="sub">Edit W and L (um) of each transistor individually, then press Simulate; use it to test mismatched pairs. Allowed: W 0.2 to 100 um, L 0.1 to 2 um, numbers only. Finger counts follow the sliders above. The bias values VBIAS, VCM, VDD, CL come from the sliders above. Results appear in the panels above and in the row below.</p>
   <div class="nl" id="nlLines"></div>
   <div id="nlMsg"></div>
   <div class="bar"><button id="nlSim" class="on">Simulate</button><button id="nlReset">Reset to golden</button><button id="nlCopy">Copy netlist</button><span class="dim" id="nlCopied"></span></div>
@@ -152,13 +152,14 @@
 </section>
 <section class="card" id="lcCard" style="margin-top:16px">
   <h2>LLM testbench check</h2>
-  <p class="sub">Runs the tMAGE pipeline (LLM agents write the testbenches and .meas) on the schematic shown in the Netlist editor above and compares it with the golden-method decks and the textbook formulas on the same schematic. Typical duration 5 to 15 min on the 4060; only one check runs at a time. Sizes are validated like Simulate (numbers only).</p>
+  <p class="sub">Runs the tMAGE pipeline (LLM agents write the testbenches and .meas) on the schematic shown in the Netlist editor above and compares it with the golden-method decks and the textbook formulas on the same schematic. Run time depends on the Ollama host and model. Only one check runs at a time. Sizes are validated like Simulate (numbers only).</p>
   <div class="lc">
     <label>Model<select id="lcModel"><option>qwen3:4b-instruct</option><option>qwen3:8b</option><option>command-r7b:latest</option></select></label>
-    <label>Host<select id="lcHost"><option value="4060">4060 (100.105.14.59)</option><option value="jetson">Jetson (100.113.87.120)</option></select></label>
-    <label>Configuration<select id="lcCfg"><option value="v4">v4, no RAG</option><option value="v4_cards" selected>v4 + cards</option><option value="v4_cards_books">v4 + cards + books</option></select></label>
+    <label>Host<select id="lcHost"><option value="jetson" selected>Jetson (100.113.87.120)</option><option value="4060">4060 (100.105.14.59)</option></select></label>
+    <label>Configuration<select id="lcCfg"><option value="v4">v4, no RAG</option><option value="v4_cards" selected>v4 + cards</option><option value="v4_cards_books">v4 + cards + books</option><option value="v5_mirror">V5 · current mirror · full DA analysis</option></select></label>
+    <label id="irefLabel" hidden>IREF (µA)<input id="irefUa" type="number" min="1" max="1000" value="160"></label>
     <label>Candidates<select id="lcN"><option>1</option><option>3</option></select></label>
-    <button id="lcRun" class="on">Run LLM testbench</button>
+    <button id="lcRun" class="on">Run LLM testbench</button> <button id="lcCancel" disabled>Cancel run</button>
     <span class="hostst" id="lcHosts">checking hosts...</span>
   </div>
   <div id="lcMsg" style="font-size:12.5px;color:var(--bad);min-height:1.2em"></div>
@@ -457,20 +458,20 @@ function zipLink() { $("aZip").href = "/api/zip?p=" + encodeURIComponent(JSON.st
 
 /* ---------- simulation ---------- */
 function setState(txt, cls) { var c = $("chipState"); c.textContent = txt; c.className = "chip " + (cls || ""); }
-function changed() { drawSchematic(); zipLink(); renderHistory(); setState("change pending...", "busy"); $("sch").classList.add("stale"); clearTimeout(TIMER); TIMER = setTimeout(function () { run(false); }, 600); if ($("deckCard").style.display !== "none") loadDecks(); }
+function changed() { syncEditor(); drawSchematic(); zipLink(); renderHistory(); setState("change pending...", "busy"); $("sch").classList.add("stale"); clearTimeout(TIMER); TIMER = setTimeout(function () { run(false); }, 600); if ($("deckCard").style.display !== "none") loadDecks(); }
 function run(now, nl) {
   clearTimeout(TIMER); if (ABORT) ABORT.abort();
   ABORT = new AbortController(); var my = ++SEQ, t0 = performance.now();
   setState("simulating (4 HSPICE decks)...", "busy"); $("sch").classList.add("stale");
   var label = nl ? nl.label : null;
-  fetch(nl ? "/api/sim_netlist" : "/api/sim", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(nl ? {devices: nl.devices, bias: nl.bias, seq: my, client: CLIENT} : {params: P, seq: my, client: CLIENT}), signal: ABORT.signal})
+  fetch(nl ? "/api/sim_netlist" : "/api/sim", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(nl ? {devices: nl.devices, bias: nl.bias, fingers: fingerCounts(P), seq: my, client: CLIENT} : {params: P, seq: my, client: CLIENT}), signal: ABORT.signal})
     .then(function (r) { return r.json(); })
     .then(function (res) {
       if (my !== SEQ) return;
       if (res.cancelled) return;
       if (!res.ok) { setState("error: " + (res.error || "failed"), "bad"); if (nl) $("nlMsg").textContent = "Rejected by the server: " + (res.error || "failed"); return; }
       if (nl) { $("nlMsg").textContent = ""; P = JSON.parse(JSON.stringify(res.params)); syncControls(); zipLink(); if ($("deckCard").style.display !== "none") loadDecks(); }
-      CUR = res; if (!GOLDRES && JSON.stringify(res.params) === JSON.stringify(G)) GOLDRES = res;
+      CUR = res; LC.live = res; if (LC.result) lcRender(LC.result); if (!GOLDRES && JSON.stringify(res.params) === JSON.stringify(G)) GOLDRES = res;
       $("sch").classList.remove("stale");
       renderMetrics(res); renderOp(res); renderHints(res); drawBode(res); drawSchematic(); pushHistory(res, label); renderNlRes(res);
       var ms = Math.round(performance.now() - t0);
@@ -513,7 +514,7 @@ function buildEditor() {
 }
 function syncEditor() {
   if (!$("e_m0_w")) return;
-  NLD.forEach(function (d) { var wl = devWL(d[0]); $("e_" + d[0] + "_w").value = String(+(+wl[0]).toPrecision(5)); $("e_" + d[0] + "_l").value = String(+(+wl[1]).toPrecision(5)); $("e_" + d[0] + "_nf").textContent = String(G[NLNF[d[0]]]); });
+  NLD.forEach(function (d) { var wl = devWL(d[0]); $("e_" + d[0] + "_w").value = String(wl[0]); $("e_" + d[0] + "_l").value = String(wl[1]); $("e_" + d[0] + "_nf").textContent = String(P[NLNF[d[0]]]); });
   renderNlText();
 }
 function readEditor() {   // -> {vals:{m0:{w,l}}, err:string|null}; also marks invalid inputs
@@ -532,7 +533,7 @@ function readEditor() {   // -> {vals:{m0:{w,l}}, err:string|null}; also marks i
 }
 function netlistText(vals) {
   var t = "* DA lab : diffamp_basic, 5T NMOS-input pair, PMOS mirror load, NMOS tail (SAED90 n12/p12, TT_12)\n* Same topology/pins as knowledge/golden90/01_DA/dut.inc\n* PINS: vbias vdd vinn vinp vout vss\n.subckt diffamp_basic vbias vdd vinn vinp vout vss\n";
-  NLD.forEach(function (d) { var v = vals[d[0]]; t += d[0] + " " + d[1] + " w=" + umStr(v.w) + " l=" + umStr(v.l) + " nf=" + G[NLNF[d[0]]] + " m=1\n"; });
+  NLD.forEach(function (d) { var v = vals[d[0]]; t += d[0] + " " + d[1] + " w=" + umStr(v.w) + " l=" + umStr(v.l) + " nf=" + P[NLNF[d[0]]] + " m=1\n"; });
   return t + ".ends diffamp_basic\n";
 }
 function renderNlText() {
@@ -548,7 +549,6 @@ function simulateNetlist() {
   P.w_tail = v.m2.w; P.l_tail = v.m2.l; P.w_in = v.m0.w; P.l_in = v.m0.l; P.w_in6 = v.m6.w; P.l_in6 = v.m6.l;
   P.unmatch = v.m6.w !== v.m0.w || v.m6.l !== v.m0.l; P.w_mir = v.m4.w; P.l_mir = v.m4.l; P.w_mir5 = v.m5.w; P.l_mir5 = v.m5.l;
   P.split_mir = v.m5.w !== v.m4.w || v.m5.l !== v.m4.l;
-  ["nf_in", "nf_mir", "nf_tail"].forEach(function (k) { P[k] = G[k]; });
   var dv = {}; Object.keys(v).forEach(function (n) { dv[n] = {w: v[n].w, l: v[n].l}; });
   var label = "netlist: " + ["m0", "m6", "m2", "m4", "m5"].map(function (n) { return n + " " + +v[n].w.toPrecision(4) + "/" + +v[n].l.toPrecision(4); }).join(", ");
   syncControls(); drawSchematic(); zipLink();
@@ -573,8 +573,16 @@ var LC = {id: null, since: 0, timer: null};
 function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
 function lcHosts() {
   fetch("/api/llm_hosts").then(function (r) { return r.json(); }).then(function (h) {
+    LC.configs = h.configs;
+    if (Array.isArray(h.configs)) {
+      Array.from($("lcCfg").options).forEach(function (o) { o.disabled = !h.configs.includes(o.value); });
+    }
+    if (h.active_id && !LC.id) {
+      LC.id = h.active_id; LC.since = 0; $("lcRun").disabled = true; $("lcLog").style.display = ""; $("lcProg").style.display = ""; lcPoll();
+    }
     var t = Object.keys(h.hosts).map(function (k) { var x = h.hosts[k]; return k + ": " + (x.ok ? '<span class="ok">reachable (' + x.ms + ' ms)</span>' : '<span class="bad">unreachable</span>'); });
     t.push("tMAGE server 8765: " + (h.tmage_server ? '<span class="ok">up</span>' : '<span class="bad">down</span>'));
+    if (LC.configs && !LC.configs.includes("v5_mirror")) t.push(esc(oldLabMessage()));
     $("lcHosts").innerHTML = t.join(" &nbsp; ");
   }).catch(function () { $("lcHosts").textContent = "host check failed"; });
 }
@@ -585,38 +593,65 @@ function lcFmt(v, unit) {
   return (+v.toPrecision(4)) + " " + unit;
 }
 function lcTol(t) { return t.abs !== undefined ? "+-" + t.abs : "+-" + (t.rel * 100) + " %"; }
+function fingerCounts(p) { return {nf_in: p.nf_in, nf_mir: p.nf_mir, nf_tail: p.nf_tail}; }
+function schematicKey(devices, bias, fingers) {
+  return JSON.stringify([NLD.map(function (d) { var v = devices[d[0]]; return [v.w, v.l]; }),
+    bias.vbias, bias.vcm, bias.vdd, bias.cl_pf, fingers.nf_in, fingers.nf_mir, fingers.nf_tail]);
+}
+function simulationKey(p) {
+  function wl(w, l) { return {w: w, l: l}; }
+  return schematicKey({m0: wl(p.w_in, p.l_in), m6: wl(p.w_in6, p.l_in6), m2: wl(p.w_tail, p.l_tail),
+    m4: wl(p.w_mir, p.l_mir), m5: wl(p.w_mir5, p.l_mir5)}, p, p);
+}
+function oldLabMessage() {
+  return "Bu DA Lab sunucusunda V5 yüklü değil. Açık koşu bittikten sonra 8766 sunucusunu Ctrl+C ile kapatıp /home/hym/tmage/run_da_lab.sh ile başlatın.";
+}
 function lcStart() {
+  if (LC.configs && !LC.configs.includes($("lcCfg").value)) { $("lcMsg").textContent = oldLabMessage(); return; }
   var r = readEditor(); renderNlText(); if (r.err) { $("lcMsg").textContent = "Fix the netlist editor values first: " + r.err; return; }
   var dv = {}; Object.keys(r.vals).forEach(function (n) { dv[n] = {w: r.vals[n].w, l: r.vals[n].l}; });
-  var body = {devices: dv, bias: {vbias: P.vbias, vcm: P.vcm, vdd: P.vdd, cl_pf: P.cl_pf},
+  var body = {devices: dv, fingers: fingerCounts(P), bias: {vbias: P.vbias, vcm: P.vcm, vdd: P.vdd, cl_pf: P.cl_pf},
               llm: {model: $("lcModel").value, host: $("lcHost").value, config: $("lcCfg").value, candidates: parseInt($("lcN").value, 10)}};
+  if (body.llm.config === "v5_mirror") body.iref_ua = Number($("irefUa").value);
+  LC.key = schematicKey(dv, body.bias, body.fingers); LC.result = null; LC.live = null;
   $("lcMsg").textContent = ""; $("lcOut").innerHTML = ""; $("lcRun").disabled = true;
   fetch("/api/llm_check", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).then(function (x) { return x.json(); }).then(function (res) {
-    if (!res.ok) { $("lcMsg").textContent = res.error || "failed"; $("lcRun").disabled = false; return; }
+    if (!res.ok) { $("lcMsg").textContent = body.llm.config === "v5_mirror" && /config must be one of/.test(res.error) ? oldLabMessage() : res.error || "failed"; $("lcRun").disabled = false; return; }
     LC.id = res.id; LC.since = 0; $("lcLog").textContent = ""; $("lcLog").style.display = ""; $("lcProg").style.display = ""; lcPoll();
   }).catch(function (e) { $("lcMsg").textContent = "request failed: " + e.message; $("lcRun").disabled = false; });
 }
 function lcPoll() {
   clearTimeout(LC.timer);
   fetch("/api/llm_status?id=" + LC.id + "&since=" + LC.since).then(function (r) { return r.json(); }).then(function (st) {
+    if (!st.phase) { LC.id = null; $("lcCancel").disabled = true; $("lcRun").disabled = false; return; }
+    $("lcCancel").disabled = ["done","error","cancelled","cancelling"].includes(st.phase);
     if (st.lines && st.lines.length) { var L = $("lcLog"), bot = L.scrollTop + L.clientHeight >= L.scrollHeight - 6; L.textContent += st.lines.join("\n") + "\n"; LC.since = st.total; if (bot) L.scrollTop = L.scrollHeight; }
     $("lcProg").innerHTML = '<span class="busy-dot"></span>phase: ' + esc(st.phase) + (st.stage ? " / " + esc(st.stage) : "") + ", " + Math.floor(st.elapsed_s / 60) + " min " + (st.elapsed_s % 60) + " s" + (st.run_dir ? " &nbsp; run folder: <code>" + esc(st.run_dir) + "</code>" : "");
-    if (st.phase === "done") { $("lcRun").disabled = false; $("lcProg").innerHTML = "finished in " + Math.floor(st.elapsed_s / 60) + " min " + (st.elapsed_s % 60) + " s &nbsp; tMAGE run folder: <code>" + esc(st.run_dir) + "</code> &nbsp; lab copy: <code>" + esc(st.lab_dir) + "</code>"; lcRender(st.result); return; }
-    if (st.phase === "error") { $("lcRun").disabled = false; $("lcProg").textContent = ""; $("lcMsg").textContent = st.error || "error"; return; }
+    if (st.phase === "done") { LC.id = null; $("lcRun").disabled = false; $("lcProg").innerHTML = "finished in " + Math.floor(st.elapsed_s / 60) + " min " + (st.elapsed_s % 60) + " s &nbsp; tMAGE run folder: <code>" + esc(st.run_dir) + "</code> &nbsp; lab copy: <code>" + esc(st.lab_dir) + "</code>"; LC.result = st.result; lcRender(st.result); return; }
+    if (st.phase === "cancelled" || st.phase === "error") { LC.id = null; $("lcRun").disabled = false; $("lcProg").textContent = ""; $("lcMsg").textContent = st.error || st.phase; return; }
     LC.timer = setTimeout(lcPoll, 3000);
   }).catch(function () { LC.timer = setTimeout(lcPoll, 6000); });
 }
 function lcRender(res) {
   var cands = res.candidates, h = "";
+  var edited = !res.mirror && LC.live && simulationKey(LC.live.params) !== LC.key;
+  if (edited) h += '<div class="hint warn">Golden TB and textbook below follow the latest simulation. Run the LLM testbench again to compare this schematic. Logs and decks belong to the previous run.</div>';
   if (res.note) h += '<div class="hint warn">' + esc(res.note) + "</div>";
-  if (res.icmr) h += '<div class="hint info">ICMR of this schematic (cardgen, VBIAS fixed): ' + res.icmr[0] + " to " + res.icmr[1] + " V, used in the LLM circuit card.</div>";
+  if (res.mirror) h += '<div class="hint info">V5 reference SR+ (V/µs): voltage bias at ' + esc(res.mirror.vbias) + ' V = ' + lcFmt(res.mirror.baseline_sr,"V/µs") + '; 1:1 mirror at ' + esc(res.mirror.iref_ua) + ' µA = ' + lcFmt(res.mirror.mirror_sr,"V/µs") + '.</div>';
+  if (res.icmr) h += '<div class="hint info">ICMR of the LLM run: ' + res.icmr[0] + " to " + res.icmr[1] + " V, used in the LLM circuit card.</div>";
   if (cands.length > 1) h += '<div class="bar">show candidate: ' + cands.map(function (c) { return '<button class="lcsel' + (c.candidate === res.shown ? " on" : "") + '" data-c="' + c.candidate + '">cand ' + c.candidate + (c.candidate === res.winner ? " (winner)" : "") + "</button>"; }).join("") + "</div>";
   var c = cands.filter(function (x) { return x.candidate === res.shown; })[0];
   if (!c) { $("lcOut").innerHTML = h + '<div class="hint bad">The run produced no candidate result. ' + esc(res.error || "") + "</div>"; return; }
   var pass = c.rows.filter(function (r) { return r.ok === true; }).length, have = c.rows.filter(function (r) { return r.ok !== null; }).length;
-  h += '<p class="sub">Candidate ' + c.candidate + " (" + esc(c.model || "?") + "), " + (c.rules_passed ? "sanity rules passed" : '<span class="amber">sanity rules NOT passed</span>') + ", attempts " + c.attempts + ". LLM vs Golden TB: <b>" + pass + " of " + have + "</b> metrics within tolerance." + (c.draft_tests.length ? ' <span class="amber">' + c.draft_tests.length + " metric(s) come from a script draft, not the model.</span>" : "") + "</p>";
+  if (!edited) h += '<p class="sub">Candidate ' + c.candidate + " (" + esc(c.model || "?") + "), " + (c.rules_passed ? "sanity rules passed" : '<span class="amber">sanity rules NOT passed</span>') + ", attempts " + c.attempts + ". LLM vs Golden TB: <b>" + pass + " of " + have + "</b> metrics within tolerance." + (c.draft_tests.length ? ' <span class="amber">' + c.draft_tests.length + " metric(s) come from a script draft, not the model.</span>" : "") + "</p>";
   h += '<div class="lcw"><table id="lcTable"><thead><tr><th>Metric</th><th class="num">LLM TB</th><th>Source</th><th class="num">Golden TB (this schematic)</th><th class="num">Textbook (this op point)</th><th class="num">LLM vs golden TB</th><th>Tol.</th><th>Result</th><th class="num grey">golden.json (original sizes)</th></tr></thead><tbody>';
+  var keys = {gain:"ad_db", bw:"bw3db_hz", ugf:"ugf_hz", phase_margin:"pm_deg", cmrr:"cmrr_db", psrr:"psrr_db", slewrate:"sr_pos", vos:"vos_v", power:"p_w"};
   c.rows.forEach(function (r) {
+    if (edited) {
+      var ref = LC.live.rows.find(function (row) { return row.key === keys[r.metric]; });
+      r = Object.assign({}, r, {golden_tb: ref && ref.value, textbook: ref && ref.book, llm: null,
+        source: "none", source_label: "-", dev: null, ok: null});
+    }
     var dev = r.dev === null ? "-" : lcFmt(r.dev, r.unit) + (r.dev_pct === null ? "" : " (" + (r.dev_pct >= 0 ? "+" : "") + r.dev_pct.toFixed(1) + " %)");
     var src = r.source === "model" ? "model" : (r.source === "draft" ? '<span class="dtag">draft, not the model</span> <small>' + esc(r.source_label) + "</small>" : '<span class="dim">' + esc(r.source_label) + "</span>");
     h += "<tr><td class=lab>" + r.metric + ' <small>' + r.unit + "</small></td><td class=num>" + lcFmt(r.llm, r.unit) + "</td><td>" + src + "</td><td class=num>" + lcFmt(r.golden_tb, r.unit) + "</td><td class=num>" + lcFmt(r.textbook, r.unit) + "</td><td class=num>" + dev + "</td><td>" + lcTol(r.tol) + "</td><td>" +
@@ -627,10 +662,18 @@ function lcRender(res) {
   h += "<h3 style='margin:14px 0 4px'>Checker errors / issues</h3>" + (errs.length ? errs.map(function (e) { return '<div class="hint warn">' + esc(e) + "</div>"; }).join("") : '<div class="hint ok">none</div>');
   h += "<h3 style='margin:14px 0 4px'>LLM testbench decks (read-only)</h3>";
   Object.keys(c.decks).forEach(function (n) { h += "<details><summary>" + esc(n) + (n.indexOf("_taslak") >= 0 ? " (script draft that the pipeline fell back to)" : "") + '</summary><pre class="code">' + esc(c.decks[n]) + "</pre></details>"; });
-  h += '<p class="sub">Candidate folder: <code>' + esc(c.dir) + "</code></p>";
+  if (!edited) h += '<p class="sub">Candidate folder: <code>' + esc(c.dir) + "</code></p>";
   $("lcOut").innerHTML = h;
   Array.prototype.forEach.call(document.querySelectorAll(".lcsel"), function (b) { b.addEventListener("click", function () { res.shown = parseInt(b.getAttribute("data-c"), 10); lcRender(res); }); });
 }
+$("lcCancel").addEventListener("click", function () {
+  if (!LC.id) return;
+  $("lcCancel").disabled = true;
+  fetch("/api/llm_cancel", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id:LC.id})})
+    .then(function (r) { if (!r.ok) throw Error("cancel request failed"); })
+    .catch(function (e) { $("lcMsg").textContent = e.message; });
+});
+$("lcCfg").addEventListener("change", function () { $("irefLabel").hidden = this.value !== "v5_mirror"; });
 $("lcRun").addEventListener("click", lcStart);
 lcHosts(); setInterval(lcHosts, 30000);
 </script>

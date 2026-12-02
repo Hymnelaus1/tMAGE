@@ -35,7 +35,7 @@ def _load(name):
         try:
             _cache[name] = json.loads((IDX / (name + ".json")).read_text())
         except (OSError, ValueError):
-            _cache[name] = [] if name != "book_queries" else {}
+            _cache[name] = [] if name not in ("book_queries", "hspice_guide") else {}
     return _cache[name]
 
 
@@ -72,6 +72,10 @@ def _loo(ctx):
 def _rank(ctx, test_id):
     """Cards for a test id, best first: exact id before related ids, same family before other families."""
     me = _card(ctx)
+    if me.get("id") == "DA90" and test_id == "tran_slew":
+        # Reference decks report V/us and may use a different follower range or sensor.
+        # DA90 uses its circuit-card stimulus and a raw V/s measurement.
+        return []
     topo, fam = me.get("topology"), me.get("family")
     loo = _loo(ctx)
     ids = RELATED.get(test_id, [test_id])
@@ -260,8 +264,20 @@ def retrieve(ctx, stage, test_ids, budget_tokens=900):
     res = {"note": ("Examples come from OTHER circuits (other pin order, bias, node names): reuse the method, "
                     "not their names or values; use the pins, bias and metric names given for this circuit."),
            "items": out_items, "sources": sources}
+    used = 0
+    if mode == "cards_books":
+        manual = _load("hspice_guide")
+        for tid in dict.fromkeys(test_ids):
+            excerpt = manual.get(tid, {}).get(stage)
+            if excerpt:
+                note = {"test": tid, **excerpt}
+                cost = _tok(json.dumps(note))
+                if used + cost <= BOOK_BUDGET_TOKENS:
+                    res.setdefault("hspice_guide", []).append(note)
+                    sources.append(excerpt["source"])
+                    used += cost
     if stage == "measure" and mode == "cards_books":
-        used, snips = 0, []
+        snips = []
         for m in METRIC_BOOKS_ORDER:
             if m not in _metrics_of(ctx, test_ids):
                 continue

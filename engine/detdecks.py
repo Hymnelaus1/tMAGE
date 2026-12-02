@@ -1,0 +1,161 @@
+"""Deterministic decks for the DA90 tests the small models keep breaking: cmrr, psrr, tran_slew.
+
+The script writes every element line; the model may only supply a few slot values (VCM, VBIAS, CL, pulse levels),
+which are parsed from its own testbench and range-checked. Anything missing or out of range falls back to the
+card defaults and is reported as such (source `skeleton_default` vs `skeleton_slots`), so a default never counts as
+a model success.
+
+Method (derived from the HSPICE User Guide and circuit theory, not from golden testbenches):
+* CMRR/PSRR: one `.ac` run on three identical DUT copies that share DC sources: D (differential +-0.5 V, gives Ad),
+  C (both inputs on one AC 1 source, gives Acm), S (AC 1 on its own VDD, inputs DC only, gives Avdd).
+  CMRR = Ad - Acm, PSRR+ = Ad - Avdd (dB).
+* Slew rate: unity-gain follower, pulse levels from the supply and input range, peak slope from a 1 fF capacitor-current
+  sensor (`cder`/`vder`), result in V/s. The .tran stop time is computed from the same numbers as the pulse.
+"""
+import re
+
+AC_TESTS = ("cmrr", "psrr")
+DET_TESTS = ("cmrr", "psrr", "tran_slew")
+FLO = 10.0
+SENS_C = 1e-15
+
+
+def mode_of(ctx):
+    m = str((ctx.get("rag") or {}).get("detdecks", "off") or "off").lower()
+    return m if m in ("off", "defaults", "slots") else "off"
+
+
+def _g(x):
+    return f"{x:.6g}"
+
+
+def _num(tok):
+    """HSPICE number with SI suffix -> float, or None."""
+    m = re.fullmatch(r"([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*(meg|mil|[tgkmunpfa])?[a-z]*", str(tok).strip().lower())
+    if not m:
+        return None
+    scale = {"t": 1e12, "g": 1e9, "meg": 1e6, "k": 1e3, "m": 1e-3, "u": 1e-6, "n": 1e-9, "p": 1e-12, "f": 1e-15, "a": 1e-18, "mil": 25.4e-6}
+    return float(m.group(1)) * scale.get(m.group(2) or "", 1.0)
+
+
+def defaults(card):
+    b = card.get("bias") or {}
+    vdd = float(b.get("vdd", 1.2))
+    return {"vdd": vdd, "vcm": float(b.get("vcm", 0.9)), "vbias": float(b.get("vbias", 0.5)), "cl": float(b.get("cl", 1e-12)),
+            "vl": round(vdd / 2 + 0.05, 2), "vh": round(vdd - 0.25, 2)}
+
+
+RANGES = {"vcm": (0.3, 1.1), "vbias": (0.3, 0.8), "cl": (1e-13, 2e-11), "vl": (0.3, 1.0), "vh": (0.5, 1.1)}
+
+
+def slots_from_model(text, test_id, card):
+    """Pull the few allowed slots out of the model's own netlist. Returns (slots, from_model_keys)."""
+    d, got = defaults(card), set()
+    if not isinstance(text, str):
+        return d, got
+    low = text.lower()
+
+    def dc_of(name):
+        m = re.search(r"(?im)^\s*" + name + r"\s+\S+\s+\S+\s+(?:dc\s+)?([-+.\w]+)", low)
+        return _num(m.group(1)) if m else None
+    cand = {"vcm": dc_of("vcm"), "vbias": dc_of("vbias")}
+    m = re.search(r"(?im)^\s*cl\w*\s+\S+\s+\S+\s+([-+.\w]+)", low)
+    cand["cl"] = _num(m.group(1)) if m else None
+    if test_id == "tran_slew":
+        m = re.search(r"(?im)^\s*v\w*\s+\S+\s+\S+\s+pulse\s*\(?\s*([-+.\w]+)\s+([-+.\w]+)", low)
+        if m:
+            cand["vl"], cand["vh"] = _num(m.group(1)), _num(m.group(2))
+    for k, v in cand.items():
+        lo, hi = RANGES[k]
+        if v is not None and lo <= v <= hi:
+            d[k] = v
+            got.add(k)
+    if test_id == "tran_slew" and not d["vh"] - d["vl"] >= 0.25:  # a step that cannot fully slew the output
+        d["vl"], d["vh"] = defaults(card)["vl"], defaults(card)["vh"]
+        got -= {"vl", "vh"}
+    return d, got
+
+
+def _inst(card, subckt, name, nodes):
+    return f"{name} " + " ".join(nodes[p] for p in card["pins"]) + f" {subckt}"
+
+
+def build_ac_rej(card, subckt, s):
+    vss = {"vbias": "vbias", "vss": "vss"}
+    L = ["* tMAGE ac_rej (cmrr + psrr), generated: three identical DUT copies with shared DC bias",
+         "vss vss 0 0", f"vbias vbias 0 {_g(s['vbias'])}"]
+    for tag, vdd_line, inp, inn, cmv in (
+        ("d", f"vdd_d vdd_d 0 {_g(s['vdd'])}", "inp_d", "inn_d", f"vcm_d cm_d 0 {_g(s['vcm'])}"),
+        ("c", f"vdd_c vdd_c 0 {_g(s['vdd'])}", "cm_c", "cm_c", f"vcm_c cm_c 0 dc {_g(s['vcm'])} ac 1"),
+        ("s", f"vdd_s vdd_s 0 dc {_g(s['vdd'])} ac 1", "cm_s", "cm_s", f"vcm_s cm_s 0 {_g(s['vcm'])}"),
+    ):
+        L += [vdd_line, cmv]
+        if tag == "d":
+            L += ["vip_d inp_d cm_d dc 0 ac 0.5 0", "vin_d inn_d cm_d dc 0 ac 0.5 180"]
+        nodes = dict(vss, vdd=f"vdd_{tag}", vinn=inn, vinp=inp, vout=f"out_{tag}")
+        L += [_inst(card, subckt, f"x{tag}", nodes), f"cl_{tag} out_{tag} 0 {_g(s['cl'])}"]
+    L += [".op", ".ac dec 20 1 1g"]
+    meas = [f".meas ac ad_db find vdb(out_d) at={FLO:g}", f".meas ac acm_db find vdb(out_c) at={FLO:g}",
+            f".meas ac avdd_db find vdb(out_s) at={FLO:g}", ".meas ac cmrr param='ad_db-acm_db'", ".meas ac psrr param='ad_db-avdd_db'"]
+    return "\n".join(L), "\n".join(meas)
+
+
+def slew_times(s):
+    td, te, pw = 5e-9, 50e-12, 20e-9
+    return td, te, pw, 2 * td + 2 * pw
+
+
+def build_slew(card, subckt, s):
+    td, te, pw, tstop = slew_times(s)
+    vl, vh = s["vl"], s["vh"]
+    lo, hi = vl + 0.2 * (vh - vl), vl + 0.8 * (vh - vl)
+    nodes = {"vbias": "vbias", "vdd": "vdd", "vinn": "out", "vinp": "vin", "vout": "out", "vss": "vss"}
+    L = ["* tMAGE tran_slew, generated: unity-gain follower, vinp = pulse, peak slope from a capacitor-current sensor",
+         f"vdd vdd 0 {_g(s['vdd'])}", "vss vss 0 0", f"vbias vbias 0 {_g(s['vbias'])}",
+         f"vin vin 0 pulse {_g(vl)} {_g(vh)} {_g(td)} {_g(te)} {_g(te)} {_g(pw)} {_g(2 * pw + 2 * td)}",
+         _inst(card, subckt, "xdut", nodes), f"cl out 0 {_g(s['cl'])}",
+         f"cder out dsn {SENS_C:g}", "vder dsn 0 0", f".tran 5p {_g(tstop)}"]
+    sc = f"i(vder)/{SENS_C:g}"
+    meas = [f".meas tran slewrate max par('{sc}') from={_g(td)} to={_g(td + pw)}",
+            f".meas tran slewrate_fall min par('{sc}') from={_g(td + pw)} to={_g(tstop)}",
+            f".meas tran tr2080 trig v(out) val={_g(lo)} rise=1 targ v(out) val={_g(hi)} rise=1",
+            f".meas tran vout_hi find v(out) at={_g(td + pw - 1e-9)}",
+            f".meas tran vout_lo find v(out) at={_g(tstop - 1e-9)}"]
+    return "\n".join(L), "\n".join(meas)
+
+
+def build(test_id, card, subckt, slots):
+    return build_slew(card, subckt, slots) if test_id == "tran_slew" else build_ac_rej(card, subckt, slots)
+
+
+def validate(test_id, vals, slots):
+    """Physical validators that reject the failure signatures seen in the DA lab (0 dB, -560 dB, output did not move)."""
+    bad = []
+    if test_id in AC_TESTS:
+        ad, acm, av = (vals.get(k) for k in ("ad_db", "acm_db", "avdd_db"))
+        if None in (ad, acm, av):
+            return ["ad/acm/avdd measurement missing"]
+        if min(ad, acm, av) < -200:
+            bad.append("no AC excitation on one copy (gain < -200 dB)")
+        if abs(ad - acm) < 1 or abs(ad - av) < 1:
+            bad.append("copies are driven identically (|Ad-Acm| or |Ad-Avdd| < 1 dB)")
+        if not (acm < ad and av < ad):
+            bad.append("Acm/Avdd must be below Ad")
+        if not 10 <= ad <= 80:
+            bad.append(f"Ad {ad:g} dB outside 10..80 dB for a one-stage OTA")
+        c, p = vals.get("cmrr"), vals.get("psrr")
+        if test_id == "cmrr" and (c is None or not 20 <= c <= 140):
+            bad.append(f"cmrr {c} outside 20..140 dB")
+        if test_id == "psrr" and (p is None or not 6 <= p <= 120):
+            bad.append(f"psrr {p} outside 6..120 dB")
+    else:
+        sr, fall, hi, lo = (vals.get(k) for k in ("slewrate", "slewrate_fall", "vout_hi", "vout_lo"))
+        if sr is None or hi is None or lo is None:
+            return ["slewrate/vout_hi/vout_lo missing"]
+        if not 1e6 <= sr <= 1e10:
+            bad.append(f"slewrate {sr:g} V/s outside 1e6..1e10")
+        if hi - lo < 0.8 * (slots["vh"] - slots["vl"]):
+            bad.append("output did not slew over the pulse (vout_hi - vout_lo too small)")
+        if fall is not None and sr and not 0.5 <= abs(fall) / sr <= 2:
+            bad.append("rise and fall slopes differ by more than 2x")
+    return bad

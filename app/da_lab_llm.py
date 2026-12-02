@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import signal
 import shutil
 import sys
 import threading
@@ -32,14 +33,18 @@ PDK = "/opt/synopsys/edk/SAED90nm_PDK_10222017"
 
 HOSTS = {"4060": "http://100.105.14.59:11434", "jetson": "http://100.113.87.120:11434"}
 MODELS = ["qwen3:4b-instruct", "qwen3:8b", "command-r7b:latest"]
-CONFIGS = {"v4": "off", "v4_cards": "cards", "v4_cards_books": "cards_books"}
+CONFIGS = {"v4": "off", "v4_cards": "cards", "v4_cards_books": "cards_books", "v5_mirror": "cards_books",
+           "v4_det_defaults": "cards_books", "v4_det_slots": "cards_books"}
+# engine/detdecks.py: cmrr/psrr/tran_slew decks written by the script (slots = the model only fills VCM/VBIAS/CL/pulse levels)
+DETDECKS = {"v4_det_defaults": "defaults", "v4_det_slots": "slots"}
 GOLDEN_ANALYSES = {"ac_loop": ["gain", "bw", "ugf", "phase_margin"], "cmrr": ["cmrr"], "psrr": ["psrr"],
                    "tran_slew": ["slewrate"], "offset": ["vos"], "power_area": ["power"]}
 METRICS = ["gain", "bw", "ugf", "phase_margin", "cmrr", "psrr", "slewrate", "vos", "power"]
 # card metric -> key of the lab result (metrics / textbook dicts of da_lab.simulate_p)
 LAB_KEY = {"gain": "ad_db", "bw": "bw3db_hz", "ugf": "ugf_hz", "phase_margin": "pm_deg", "cmrr": "cmrr_db",
            "psrr": "psrr_db", "slewrate": "sr_pos", "vos": "vos_v", "power": "p_w"}
-SOURCE_LABEL = {"model": "model", "draft_filled": "draft (model gaps filled from script draft)",
+SOURCE_LABEL = {"model": "model", "skeleton_slots": "script skeleton (model supplied the slots)",
+                "skeleton_default": "script skeleton (card defaults, no model contribution)", "draft_filled": "draft (model gaps filled from script draft)",
                 "draft_stimulus": "draft (stimulus from script draft)", "draft_measure": "draft (.meas from script draft)",
                 "draft_fallback": "draft (whole test fell back to the script draft)"}
 RUN_TIMEOUT = 45 * 60
@@ -57,7 +62,7 @@ class OptionError(ValueError):
 def validate_options(raw):
     raw = raw if isinstance(raw, dict) else {}
     model = raw.get("model", MODELS[0])
-    host = raw.get("host", "4060")
+    host = raw.get("host", "jetson")
     cfg = raw.get("config", "v4_cards")
     n = raw.get("candidates", 1)
     if model not in MODELS:
@@ -87,7 +92,7 @@ def host_status():
         srv = True
     except Exception:  # noqa: BLE001
         srv = False
-    return {"hosts": out, "tmage_server": srv, "models": MODELS, "configs": list(CONFIGS)}
+    return {"active_id": active_id(), "hosts": out, "tmage_server": srv, "models": MODELS, "configs": list(CONFIGS)}
 
 
 # ---------------------------------------------------------------- circuit card for the modified DUT
@@ -125,12 +130,20 @@ def fmt_si(v, unit):
     return "%g%s" % (v, unit)
 
 
+def slew_pulse(vcm, vdd):
+    """DA Lab reference pulse arguments, in HSPICE order."""
+    low = max(vcm - 0.2, 0.2)
+    high = max(low + 0.05, min(vcm + 0.1, vdd - 0.1))
+    return "%.6g %.6g 20n 100p 100p 150n 400n" % (low, high)
+
+
 def build_card(icmr, bias, dut_file):
     """DA90 card with the lab's bias and the modified circuit's ICMR (icmr may be None only for tests)."""
     card = json.loads(CARD_PATH.read_text())
     card["dut_file"] = str(dut_file)
     card["bias"] = dict(card["bias"], vdd=bias["vdd"], vcm=bias["vcm"], vbias=bias["vbias"], cl=bias["cl"])
     card["icmr"] = [round(icmr[0], 2), round(icmr[1], 2)] if icmr else card["icmr"]
+    card["slew_pulse"] = slew_pulse(bias["vcm"], bias["vdd"])
     card["bias_how"] = (
         "Ideal DC source on the bias pin: 'vbias vbias 0 %g'. Inputs share one common-mode source: 'vcm cm 0 %g' with "
         "'vinp vinp cm dc 0 ac 0.5' and 'vinn vinn cm dc 0 ac -0.5' (1 V differential AC); 'vdd vdd 0 %g', 'vss vss 0 0', "
@@ -138,6 +151,16 @@ def build_card(icmr, bias, dut_file):
         % (bias["vbias"], bias["vcm"], bias["vdd"], "%gp" % (bias["cl"] * 1e12)))
     card["notes"] = [n for n in card["notes"] if "0.9 V" not in n and "VCM 0.6" not in n]
     card["notes"].append("Use the input common mode %g V (inside the ICMR %s)." % (bias["vcm"], card["icmr"]))
+    if "iref_ua" in bias:
+        card["pins"].remove("vbias")
+        del card["roles"]["vbias"]
+        card["bias"]["vbias"] = None
+        card["bias_how"] = ("Internal Iref = %g uA biases Mref and the tail mirror. Drive the five "
+                            "external pins in order: vdd vinn vinp vout vss. Do not add an external "
+                            "VBIAS pin or Iref source." % bias["iref_ua"])
+        card["tail_mirror_ua"] = bias["iref_ua"]
+        card["notes"].append("For tran_slew only, connect X0 vdd vout vin vout vss diffamp_basic, "
+                             "Cder vout dsn 1f and Vder dsn 0 0.")
     return card
 
 
@@ -164,7 +187,8 @@ def make_job(card, name, opts, api_get, api_post):
             "circuit": {"path": card["dut_file"], "name": "dut.inc", "parsed": parsed["parsed"]},
             "netlist_text": text, "netlist_original": text,
             "analyses": an, "golden_card": card,
-            "rag": {"prompt": "v4", "rag": opts["rag"], "loo": True, "drafts": False, "num_ctx": 8192},
+            "rag": {"prompt": "v5" if opts["config"] == "v5_mirror" else "v4", "rag": opts["rag"], "loo": True, "drafts": False, "num_ctx": 8192,
+                    "detdecks": DETDECKS.get(opts["config"], "off")},
             "verification": {"method": "voting", "n": opts["n"], "tolerance_pct": 5},
             "llm": {"backend": "ollama", "url": opts["url"], "voters": [opts["model"]] * opts["n"],
                     "agents": {k: opts["model"] for k in ("spec", "scenario", "stimulus", "measure", "judge")}}}
@@ -217,6 +241,8 @@ def compare(card, cand, lab_metrics, lab_book):
     modified schematic (lab_metrics), with the tolerance rule of the card."""
     rows = []
     for metric in METRICS:
+        if metric not in card["metrics"]:
+            continue
         tid = sg.TEST_OF[metric]
         t = (cand.get("tests") or {}).get(tid)
         val = ((t or {}).get("measures") or {}).get(metric)
@@ -272,18 +298,67 @@ def say(job, msg):
         job["log"].append("%s %s" % (time.strftime("%H:%M:%S"), msg))
 
 
+TERMINAL = ("done", "error", "cancelled")
+
+
+def active_id():
+    with JOBS_LOCK:
+        return next((j["id"] for j in JOBS.values() if j["phase"] not in TERMINAL), None)
+
+
+def cancel(cid):
+    with JOBS_LOCK:
+        job = JOBS.get(cid)
+        if job and job["phase"] not in TERMINAL:
+            job["cancel"].set()
+        return job is not None
+
+
+def stop_pipeline(run_dir):
+    """Stop only the session leader launched for this exact pipeline directory."""
+    sf = Path(run_dir) / "logs" / "status.json"
+    st = json.loads(sf.read_text())
+    if st.get("state") in ("done", "failed"):
+        return
+    pid = int(st["pid"])
+    cmd = (Path("/proc") / str(pid) / "cmdline").read_bytes().split(b"\0")
+    expected = [os.fsencode(ROOT / "engine" / "pipeline.py"), os.fsencode(Path(run_dir).resolve())]
+    if cmd[1:3] != expected or os.getpgid(pid) != pid:
+        raise RuntimeError("pipeline process identity could not be verified")
+    os.killpg(pid, signal.SIGTERM)
+    for _ in range(50):
+        if not Path("/proc/%d" % pid).exists():
+            break
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("pipeline termination not confirmed")
+    st.update(state="failed", stage="cancelled", error="Cancelled by user", finished=time.strftime("%Y-%m-%d %H:%M:%S"))
+    tmp = sf.with_suffix(".cancel.tmp")
+    tmp.write_text(json.dumps(st))
+    tmp.replace(sf)
+
+
+class Cancelled(Exception):
+    pass
+
+
+def checkpoint(job):
+    if job["cancel"].is_set():
+        raise Cancelled()
+
+
 def start(p_bias, dut_text, opts, workdir, lab_fn):
     """Starts a check in a background thread and returns its id. lab_fn() -> (golden-TB metrics dict, textbook dict),
     called inside the thread (it runs the lab decks on the same schematic). Only one check runs at a time."""
     with JOBS_LOCK:
         for j in JOBS.values():
-            if j["phase"] not in ("done", "error"):
+            if j["phase"] not in TERMINAL:
                 raise OptionError("another LLM check is still running (%s)" % j["id"])
         cid = "chk_" + time.strftime("%H%M%S")
         while cid in JOBS:
             cid += "x"
         job = {"id": cid, "phase": "icmr", "log": [], "opts": opts, "workdir": str(workdir), "run_id": None, "run_dir": None,
-               "t0": time.time(), "bias": p_bias, "result": None, "error": None}
+               "cancel": threading.Event(), "t0": time.time(), "bias": p_bias, "result": None, "error": None}
         JOBS[cid] = job
     (Path(workdir) / "dut.inc").write_text(dut_text)
     threading.Thread(target=_worker, args=(job, Path(workdir), lab_fn), daemon=True).start()
@@ -295,16 +370,17 @@ def _worker(job, wd, lab_fn):
         opts, bias = job["opts"], job["bias"]
         say(job, "golden-method decks on this schematic ...")
         job["lab"] = lab_fn()
-        say(job, "ICMR of the modified circuit (cardgen, VBIAS fixed at %g V) ..." % bias["vbias"])
+        checkpoint(job)
+        bias_label = ("mirror IREF=%g uA" % bias["iref_ua"] if "iref_ua" in bias else "VBIAS=%g V" % bias["vbias"])
+        say(job, "ICMR of the modified circuit (%s) ..." % bias_label)
         log = []
         icmr = lab_icmr(wd / "dut.inc", bias, wd, log)
+        checkpoint(job)
         for l in log:
             say(job, "  cardgen: " + l)
         job["icmr"] = icmr
         if icmr is None:
-            raise RuntimeError("ICMR could not be found for this schematic at VBIAS=%g V (no VCM with all five devices in "
-                               "saturation); the LLM run needs an ICMR in its circuit card, so it was not started. "
-                               "Change the sizes or VBIAS." % bias["vbias"])
+            raise RuntimeError("ICMR sweep found no usable interval at " + bias_label)
         say(job, "ICMR = %.2f .. %.2f V" % tuple(icmr))
         if not (icmr[0] <= bias["vcm"] <= icmr[1]):
             say(job, "warning: lab VCM %g V is outside the ICMR" % bias["vcm"])
@@ -318,6 +394,7 @@ def _worker(job, wd, lab_fn):
         rid = Path(r["dir"]).name
         run_dir = TMAGE_RUNS / rid
         job["run_id"], job["run_dir"] = rid, str(run_dir)
+        checkpoint(job)
         if not _api_post("/api/run/start", {"dir": rid}).get("ok"):
             raise RuntimeError("tMAGE server refused to start the run")
         job["phase"] = "running"
@@ -326,23 +403,26 @@ def _worker(job, wd, lab_fn):
         t0 = time.time()
         st = {}
         while time.time() - t0 < RUN_TIMEOUT:
-            time.sleep(5)
+            time.sleep(1)
             if sf.exists():
                 try:
                     st = json.loads(sf.read_text())
                 except ValueError:
                     continue
+                if job["cancel"].is_set() and (st.get("pid") or st.get("state") in ("done", "failed")):
+                    stop_pipeline(run_dir)
+                    raise Cancelled()
                 if st.get("state") in ("done", "failed"):
                     break
         else:
-            try:
-                os.kill(int(st.get("pid")), 15)
-            except Exception:  # noqa: BLE001
-                pass
+            stop_pipeline(run_dir)
             raise RuntimeError("timeout after %d min; run stopped" % (RUN_TIMEOUT // 60))
         run = read_run(run_dir)
         res = summarize(card, run, job["lab"][0], job["lab"][1])
         res["run_dir"], res["run_id"] = str(run_dir), rid
+        if "iref_ua" in bias:
+            res["mirror"] = {"iref_ua": bias["iref_ua"], "vbias": bias["vbias"],
+                             "baseline_sr": job["lab"][0]["voltage_sr"], "mirror_sr": job["lab"][0]["sr_pos"]}
         res["icmr"] = icmr
         res["lab_dir"] = str(wd)
         res["minutes"] = round((time.time() - job["t0"]) / 60.0, 1)
@@ -351,6 +431,9 @@ def _worker(job, wd, lab_fn):
         job["result"] = res
         job["phase"] = "done"
         say(job, "finished: %s, winner=%s" % (run["status"], run["winner"]))
+    except Cancelled:
+        say(job, "Cancelled by user")
+        job["phase"] = "cancelled"
     except Exception as e:  # noqa: BLE001
         job["error"] = "%s: %s" % (type(e).__name__, e)
         job["phase"] = "error"
@@ -378,6 +461,6 @@ def status(cid, since=0):
                 st = json.loads(sf.read_text())
             except ValueError:
                 pass
-    return {"id": cid, "phase": job["phase"], "lines": lines[since:], "total": len(lines), "stage": (st or {}).get("stage"),
+    return {"id": cid, "phase": "cancelling" if job["cancel"].is_set() and job["phase"] not in TERMINAL else job["phase"], "lines": lines[since:], "total": len(lines), "stage": (st or {}).get("stage"),
             "elapsed_s": int(time.time() - job["t0"]), "error": job["error"], "result": job["result"],
             "run_dir": job.get("run_dir"), "lab_dir": job["workdir"], "icmr": job.get("icmr")}
