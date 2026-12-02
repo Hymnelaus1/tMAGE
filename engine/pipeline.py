@@ -428,15 +428,19 @@ class Pipeline:
             by_test.setdefault(safe(m["test_id"]), []).append(m["statement"].replace("\\n", "\n"))
         metrics, issues, tests = {}, [], {}
         det_mode = "off"
+        self.phys = []
         if self.card and str(self.card.get("id", "")).upper() == "DA90":
             import detdecks
             det_mode = detdecks.mode_of(self.ctx)
         det_done = set()
         for tb in stim["testbenches"]:
             tid = safe(tb["test_id"])
-            if det_mode != "off" and tid in detdecks.DET_TESTS:
+            if detdecks.scripted(det_mode) and tid in detdecks.DET_TESTS:
                 det_done.add(tid)
                 self.run_det_test(ci, wd, tid, tb.get("netlist_text"), det_mode, metrics, issues, tests)
+                continue
+            if det_mode == "agent" and tid in detdecks.DET_TESTS:
+                det_done.add(tid)  # planned and measured by the agent loop after this loop
                 continue
             statements = by_test.get(tid)
             if not statements:
@@ -474,14 +478,19 @@ class Pipeline:
             elif not vals:
                 issues.append(f"{tid}: no measurement produced (.meas statements gave no result)")
             metrics.update(vals)
+            if det_mode == "recipes" and tid in detdecks.DET_TESTS and vals and not used_fallback and not prob["errors"]:
+                slots = detdecks.slots_from_model(tb.get("netlist_text"), tid, self.card)[0]
+                self.phys += [f"{tid}: {p}" for p in detdecks.validate(tid, vals, slots)]
             filled = {k: {safe(x) for x in v} for k, v in self.filled.items()}
             fs, fm = tid in filled.get("stimulus", set()), tid in filled.get("measure", set())
             src = "draft_fallback" if used_fallback else ("draft_filled" if fs and fm else "draft_stimulus" if fs else "draft_measure" if fm else "model")
             tests[tid] = {"measures": vals, "errors": prob["errors"], "fallback": used_fallback, "source": src}
-        if det_mode != "off":  # tests the model left out are still built by the script skeleton
+        if detdecks.scripted(det_mode):  # tests the model left out are still built by the script skeleton
             for tid in detdecks.DET_TESTS:
                 if tid in self.analyses and tid not in det_done:
                     self.run_det_test(ci, wd, tid, None, det_mode, metrics, issues, tests)
+        if det_mode == "agent":
+            self.run_agent_tests(ci, wd, metrics, issues, tests)
         if "cmrr" not in metrics and "gain" in metrics and "gaincm" in metrics:  # CMRR iki testten türetilir (in-deck 'cmrr' wins)
             metrics["cmrr"] = metrics["gain"] - metrics["gaincm"]
         return metrics, issues, tests
@@ -491,7 +500,37 @@ class Pipeline:
         if not (self.card and str(self.card.get("id", "")).upper() == "DA90"):
             return False
         import detdecks
-        return detdecks.mode_of(self.ctx) != "off" and safe(test_id) in detdecks.DET_TESTS
+        return detdecks.owned(detdecks.mode_of(self.ctx)) and safe(test_id) in detdecks.DET_TESTS
+
+    def run_agent_tests(self, ci, wd, metrics, issues, tests):
+        """cmrr / psrr / tran_slew / offset by the agent loop (engine/agent.py): the model chooses method and parameters, the script builds,
+        simulates, validates (physics + textbook) and feeds the observation back. The result of a candidate is computed once and cached."""
+        import agent
+        import detdecks
+        ids = [t for t in detdecks.DET_TESTS if t in self.analyses]
+        if not ids:
+            return
+        cache = self.__dict__.setdefault("_agent_cache", {})
+        if ci not in cache:
+            cache[ci] = agent.Agent(self).run(ci, wd, ids, self.model_for("stimulus"))
+        out = cache[ci]
+        if out is None:  # methods not applicable to this card: the script skeleton with defaults takes over
+            for tid in ids:
+                self.run_det_test(ci, wd, tid, None, "defaults", metrics, issues, tests)
+            return
+        want = {"cmrr": "cmrr", "psrr": "psrr", "tran_slew": "slewrate", "offset": "vos"}
+        for tid, R in out.items():
+            fin = R["final"]
+            vals, probs = fin["vals"], fin["problems"]
+            hard = [p for p in probs if re.search(r"HSPICE error|measurement missing|failed \.meas|no measurement", p)]
+            if want[tid] in vals and not hard:
+                metrics[want[tid]] = vals[want[tid]]
+            if hard:
+                issues.append(f"{tid}: agent result unusable: " + " | ".join(hard[:2]))
+            elif probs:
+                self.lg.warn(f"{tid}: {R['source']} result kept with open findings: " + " | ".join(probs[:2]), test=tid, source=R["source"])
+            tests[tid] = {"measures": vals, "errors": probs, "fallback": False, "source": R["source"], "plan": R["plan"], "rounds": R["rounds"],
+                          "history": R["history"], "textbook": fin["obs"].get("textbook")}
 
     def run_det_test(self, ci, wd, tid, model_text, mode, metrics, issues, tests):
         """cmrr / psrr / tran_slew from the script skeleton (engine/detdecks.py); the model only supplies range-checked slots."""
@@ -534,6 +573,7 @@ class Pipeline:
                 bad.append(f"{k}={v:g} is outside the plausible range {lo_hi}")
         if not metrics:
             bad.append("no measurements at all")
+        bad += list(getattr(self, "phys", []))  # physical validators of engine/detdecks.py (mode "recipes")
         return bad
 
     def autofix_stimulus(self, tb):

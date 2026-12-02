@@ -23,7 +23,17 @@ SENS_C = 1e-15
 
 def mode_of(ctx):
     m = str((ctx.get("rag") or {}).get("detdecks", "slots") or "off").lower()  # default on; jobs pass "off" to get the old behaviour
-    return m if m in ("off", "defaults", "slots") else "off"
+    return m if m in ("off", "defaults", "slots", "recipes", "agent") else "off"
+
+
+def owned(mode):
+    """True when the model's own deck for the DET tests is not used (script skeleton or agent loop)."""
+    return mode in ("defaults", "slots", "agent")
+
+
+def scripted(mode):
+    """True when the script writes the decks (the model's own deck for these tests is ignored)."""
+    return mode in ("defaults", "slots")
 
 
 def _g(x):
@@ -144,26 +154,45 @@ def build(test_id, card, subckt, slots):
     return build_ac_rej(card, subckt, slots)
 
 
+RECIPE_NOTE = ("RECIPES: for every test listed in 'recipes' copy 'netlist_text' (stimulus stage) or 'meas' (measure stage) EXACTLY. "
+               "These are verified methods: three identical DUT copies for cmrr/psrr (D differential, C common mode, S supply), "
+               "a unity-gain follower with a capacitor-current sensor for tran_slew, a unity-gain follower DC sweep for offset. "
+               "You may change only the numbers of VCM, VBIAS, CL and the pulse levels to fit the circuit card. "
+               "Do not add, remove or rename elements, nodes or .meas names; do not change the instance pin order.")
+
+
+def recipes(card, subckt, test_ids, stage):
+    """Method text for the prompt: the same builders the script path uses, so prompt and script cannot drift apart."""
+    s, out = defaults(card), {}
+    for tid in test_ids:
+        if tid in DET_TESTS:
+            body, meas = build(tid, card, subckt, s)
+            out[tid] = {"meas": meas} if stage == "measure" else {"netlist_text": body, "note": "copy exactly"}
+    return out
+
+
 def validate(test_id, vals, slots):
     """Physical validators that reject the failure signatures seen in the DA lab (0 dB, -560 dB, output did not move)."""
     bad = []
     if test_id in AC_TESTS:
-        ad, acm, av = (vals.get(k) for k in ("ad_db", "acm_db", "avdd_db"))
-        if None in (ad, acm, av):
-            return ["ad/acm/avdd measurement missing"]
-        if min(ad, acm, av) < -200:
+        # cmrr needs Ad and Acm, psrr needs Ad and Avdd (a model may legitimately measure only what the test needs)
+        need = ("ad_db", "acm_db") if test_id == "cmrr" else ("ad_db", "avdd_db")
+        got = {k: vals.get(k) for k in need}
+        if None in got.values():
+            return [f"{' / '.join(k for k in need if got[k] is None)} measurement missing"]
+        ad, other = got["ad_db"], got[need[1]]
+        if min(got.values()) < -200:
             bad.append("no AC excitation on one copy (gain < -200 dB)")
-        if abs(ad - acm) < 1 or abs(ad - av) < 1:
-            bad.append("copies are driven identically (|Ad-Acm| or |Ad-Avdd| < 1 dB)")
-        if not (acm < ad and av < ad):
+        if abs(ad - other) < 1:
+            bad.append("copies are driven identically (|Ad - second gain| < 1 dB)")
+        if not other < ad:
             bad.append("Acm/Avdd must be below Ad")
         if not 10 <= ad <= 80:
             bad.append(f"Ad {ad:g} dB outside 10..80 dB for a one-stage OTA")
-        c, p = vals.get("cmrr"), vals.get("psrr")
-        if test_id == "cmrr" and (c is None or not 20 <= c <= 140):
-            bad.append(f"cmrr {c} outside 20..140 dB")
-        if test_id == "psrr" and (p is None or not 6 <= p <= 120):
-            bad.append(f"psrr {p} outside 6..120 dB")
+        r = vals.get(test_id)
+        lo, hi = (20, 140) if test_id == "cmrr" else (6, 120)
+        if r is None or not lo <= r <= hi:
+            bad.append(f"{test_id} {r} outside {lo}..{hi} dB")
     elif test_id == "offset":
         vos, vout = vals.get("vos"), vals.get("vout_dc")
         if vos is None or vout is None:
