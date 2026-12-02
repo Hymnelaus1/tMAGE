@@ -156,7 +156,7 @@
   <div class="lc">
     <label>Model<select id="lcModel"><option>qwen3:4b-instruct</option><option>qwen3:8b</option><option>command-r7b:latest</option></select></label>
     <label>Host<select id="lcHost"><option value="jetson" selected>Jetson (100.113.87.120)</option><option value="4060">4060 (100.105.14.59)</option></select></label>
-    <label>Configuration<select id="lcCfg"><option value="v4">v4, no RAG</option><option value="v4_cards" selected>v4 + cards</option><option value="v4_cards_books">v4 + cards + books</option><option value="v5_mirror">V5 · current mirror · full DA analysis</option></select></label>
+    <label>Configuration<select id="lcCfg"><option value="v4">v4, no RAG</option><option value="v4_cards" selected>v4 + cards</option><option value="v4_cards_books">v4 + cards + books</option><option value="v5_mirror">V5 · current mirror · full DA analysis</option><optgroup label="detdecks (script-built decks, docs/39)"><option value="v4_det_defaults">v4 · script decks · card defaults (model writes ac_loop, power)</option><option value="v4_det_slots">v4 · script decks · model fills slots</option><option value="v6_recipes">v6 · model copies the recipes (validated)</option><option value="v7_agent">v7 · agent: model chooses method and parameters, script builds and checks</option></optgroup></select></label>
     <label id="irefLabel" hidden>IREF (µA)<input id="irefUa" type="number" min="1" max="1000" value="160"></label>
     <label>Candidates<select id="lcN"><option>1</option><option>3</option></select></label>
     <button id="lcRun" class="on">Run LLM testbench</button> <button id="lcCancel" disabled>Cancel run</button>

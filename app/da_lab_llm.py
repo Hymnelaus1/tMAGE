@@ -34,16 +34,17 @@ PDK = "/opt/synopsys/edk/SAED90nm_PDK_10222017"
 HOSTS = {"4060": "http://100.105.14.59:11434", "jetson": "http://100.113.87.120:11434"}
 MODELS = ["qwen3:4b-instruct", "qwen3:8b", "command-r7b:latest"]
 CONFIGS = {"v4": "off", "v4_cards": "cards", "v4_cards_books": "cards_books", "v5_mirror": "cards_books",
-           "v4_det_defaults": "cards_books", "v4_det_slots": "cards_books"}
+           "v4_det_defaults": "cards_books", "v4_det_slots": "cards_books", "v6_recipes": "cards_books", "v7_agent": "cards_books"}
 # engine/detdecks.py: cmrr/psrr/tran_slew decks written by the script (slots = the model only fills VCM/VBIAS/CL/pulse levels)
-DETDECKS = {"v4_det_defaults": "defaults", "v4_det_slots": "slots"}
+DETDECKS = {"v4_det_defaults": "defaults", "v4_det_slots": "slots", "v6_recipes": "recipes", "v7_agent": "agent"}
 GOLDEN_ANALYSES = {"ac_loop": ["gain", "bw", "ugf", "phase_margin"], "cmrr": ["cmrr"], "psrr": ["psrr"],
                    "tran_slew": ["slewrate"], "offset": ["vos"], "power_area": ["power"]}
 METRICS = ["gain", "bw", "ugf", "phase_margin", "cmrr", "psrr", "slewrate", "vos", "power"]
 # card metric -> key of the lab result (metrics / textbook dicts of da_lab.simulate_p)
 LAB_KEY = {"gain": "ad_db", "bw": "bw3db_hz", "ugf": "ugf_hz", "phase_margin": "pm_deg", "cmrr": "cmrr_db",
            "psrr": "psrr_db", "slewrate": "sr_pos", "vos": "vos_v", "power": "p_w"}
-SOURCE_LABEL = {"model": "model", "skeleton_slots": "script skeleton (model supplied the slots)",
+SOURCE_LABEL = {"model": "model", "agent_plan": "model decided method and parameters, script built and validated the deck",
+                "agent_default": "script defaults (the model's plan did not pass the checks)", "skeleton_slots": "script skeleton (model supplied the slots)",
                 "skeleton_default": "script skeleton (card defaults, no model contribution)", "draft_filled": "draft (model gaps filled from script draft)",
                 "draft_stimulus": "draft (stimulus from script draft)", "draft_measure": "draft (.meas from script draft)",
                 "draft_fallback": "draft (whole test fell back to the script draft)"}
@@ -256,7 +257,7 @@ def compare(card, cand, lab_metrics, lab_book):
         if t is not None:
             if src_raw is None:
                 src_raw = "model" if sg.source_of(cand, tid) == "model" else "draft_filled"
-            src = "model" if src_raw == "model" else "draft"
+            src = "model" if src_raw in ("model", "agent_plan") else "draft"
             src_label = SOURCE_LABEL.get(src_raw, src_raw)
         llm = sg.to_golden_unit(metric, val) if isinstance(val, (int, float)) else None
         cm = card["metrics"][metric]

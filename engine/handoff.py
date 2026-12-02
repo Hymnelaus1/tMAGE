@@ -314,10 +314,19 @@ def _build_messages_v4(run_dir, stage, ctx, prev):
             system += (f"\nFor this DUT put 'Vbias_source vbias 0 DC {card['bias']['vbias']:g}' in EVERY independent "
                        "testbench that uses node vbias. Vcm drives the input common mode; it cannot drive the tail bias.")
         tests = _tests_view(ctx, prev.get("scenario"))
+        if str((ctx.get("rag") or {}).get("detdecks")) == "agent" and card.get("id") == "DA90":
+            import detdecks  # these four tests are planned by the agent loop, not by the stimulus/measure stages
+            tests = [t for t in tests if t.get("id") not in detdecks.DET_TESTS]
         user["tests"] = tests
         if stage == "measure":
             user["testbenches"] = [{"test_id": t.get("test_id"), "netlist_text": t.get("netlist_text")}
                                    for t in (prev.get("stimulus") or {}).get("testbenches", [])]
+        if stage in ("stimulus", "measure") and card.get("id") == "DA90" and str((ctx.get("rag") or {}).get("detdecks")) == "recipes":
+            import detdecks
+            rec = detdecks.recipes(card, ctx["circuit"]["subckt"], [t.get("id") for t in tests], stage)
+            if rec:
+                user["recipes"] = rec
+                system += "\n\n" + detdecks.RECIPE_NOTE
         if cfg["rag"] != "off" and stage in ("stimulus", "measure"):
             import rag90
             ids = []
