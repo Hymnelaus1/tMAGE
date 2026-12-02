@@ -5,6 +5,7 @@ Kullanım: python3 engine/pipeline.py runs/<koşu klasörü>
 Her adım logs/ altına kaydedilir (bkz. log.py).
 """
 import inspect
+import math
 import json
 import os
 import re
@@ -16,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import socket  # noqa: E402
+from cardgen import parse_number
 import handoff  # noqa: E402
 import llm  # noqa: E402
 import rag  # noqa: E402
@@ -127,7 +129,9 @@ class Pipeline:
         return m
 
     def call_stage(self, stage, check, overrides=None, feedback=None, temperature=0.2, tag=""):
-        msgs = handoff.build_messages(self.run, stage, overrides) + (feedback or [])
+        base_msgs = handoff.build_messages(self.run, stage, overrides) + (feedback or [])
+        msgs = base_msgs
+        previous_reply = None
         model = self.model_for(stage)
         t_start, tok, ms_llm = time.time(), 0, 0
         self.last = {"attempts": 0, "ms_total": 0, "ms_llm": 0, "out_tokens": 0}
@@ -149,14 +153,39 @@ class Pipeline:
                     kw["num_predict"] = max(1500, min(handoff.MAX_TOKENS_V4[stage], nc - est - 300))
                 r = llm.chat(self.url, model, msgs, temperature=temperature, timeout=int(os.environ.get("TMAGE_LLM_TIMEOUT", "600")),
                              json_mode=not free, **kw)
+            except llm.ContextLengthError as e:
+                message = (f"E_CONTEXT_LENGTH: {stage}, num_ctx={nc}. Bağlam sınırı aşıldı. "
+                           "Çok testli koşuda her analizi ayrı LLM çağrısında üretip test_id ile birleştirme "
+                           "uygulanabilir. Tek testte RAG örneklerini ve retry geçmişini kısaltın.")
+                self.lg.error(message, stage=stage, code="E_CONTEXT_LENGTH")
+                raise RuntimeError(message) from e
             except Exception as e:  # ağ/zaman aşımı
                 self.lg.error(f"LLM call failed: {e}", stage=stage)
                 time.sleep(3)
                 continue
+            diagnostics = {}
+            if r["text"] and r["text"] == previous_reply:
+                diagnostics["identical_to_previous"] = True
+                self.lg.warn(f"{stage} attempt {attempt}: reply identical to previous attempt", stage=stage, attempt=attempt)
+            previous_reply = r["text"]
             errs, data = [], None
             try:
                 if r.get("done_reason") == "length":
-                    raise ValueError("output was cut off at the token limit; answer with shorter, compact single-line JSON")
+                    from retry2 import loop_info
+                    loop = loop_info(r["text"], tail_slack=400)
+                    seen = re.findall(r'"test_id"\s*:\s*"([\w.-]+)"', r["text"])
+                    diagnostics.update(done_reason="length", seen_tests=seen, num_predict=kw.get("num_predict"), num_ctx=nc)
+                    if loop:
+                        before = re.findall(r'"test_id"\s*:\s*"([\w.-]+)"', r["text"][:loop["start"]])
+                        tid = before[-1] if before else "unknown"
+                        diagnostics.update(loop_test=tid, repetitions=loop["repeats"])
+                        self.lg.warn(f"E_REPEAT_LOOP: {stage} attempt {attempt}, test={tid}, repeated blocks={loop['repeats']}",
+                                     stage=stage, attempt=attempt, code="E_REPEAT_LOOP", test=tid)
+                    self.lg.warn(f"E_JSON_CUT: {stage}, prompt={r.get('prompt_tokens')}, "
+                                 f"output={r.get('output_tokens')}, num_ctx={nc}. Yanıt token sınırında kesildi. "
+                                 "Tekrarlanırsa her analizi ayrı LLM çağrısında üretme uygulanabilir.",
+                                 stage=stage, code="E_JSON_CUT")
+                    raise ValueError("E_JSON_CUT: output was cut off at the token limit; answer with shorter, compact single-line JSON")
                 data = self.post(stage, llm.parse_json(r["text"]))
                 errs = handoff.validate(stage, data) + check(data)
             except ValueError as e:
@@ -165,11 +194,28 @@ class Pipeline:
             ms_llm += r["ms"]
             self.last = {"attempts": attempt, "ms_total": int((time.time() - t_start) * 1000), "ms_llm": ms_llm, "out_tokens": tok}
             name = self.lg.llm_call(stage + tag, {"stage": stage, "model": model, "attempt": attempt, "ms": r["ms"], "prompt_tokens": r["prompt_tokens"],
-                                                  "output_tokens": r["output_tokens"], "errors": errs, "messages": msgs, "response": r["text"]})
+                                                  "output_tokens": r["output_tokens"], "errors": errs, "diagnostics": diagnostics, "messages": msgs, "response": r["text"]})
             self.lg.info(f"LLM reply: {stage}{tag} {r['ms']} ms, {r['output_tokens']} output tokens, errors={len(errs)}  [{name}]",
                          stage=stage, ms=r["ms"], tokens=r["output_tokens"], errors=errs)
             if not errs:
                 return data
+            if (stage == "stimulus" and self.card and self.card.get("id") == "DA90"
+                    and handoff.v4_active(self.ctx) and r.get("done_reason") == "length"):
+                # The truncated reply may end halfway through a SPICE block. Never feed it back.
+                if attempt < 3:
+                    msgs = base_msgs + [{"role": "user", "content":
+                        "Previous JSON exceeded the output limit. Return a compact testbenches array. "
+                        "Write each test once, with only the sources, DUT instances, load and analysis it needs. "
+                        "Keep each netlist independent; never append one test's circuit to another."}]
+                    continue
+                repaired = self.recover_truncated_stimulus(r["text"], check)
+                if repaired is not None:
+                    return repaired
+            if (attempt == 3 and stage == "stimulus" and isinstance(data, dict) and self.card
+                    and self.card.get("id") == "DA90" and isinstance(data.get("testbenches"), list)):
+                repaired = self.recover_stimulus_entries(data["testbenches"], check)
+                if repaired is not None:
+                    return repaired
             hint = ""
             if hasattr(handoff, "retry_hint"):
                 try:
@@ -256,11 +302,54 @@ class Pipeline:
             self._dr = rag.drafts(self.ctx, handoff.load_stage(self.run, "spec"), handoff.load_stage(self.run, "scenario"))
         return self._dr
 
+    def recover_truncated_stimulus(self, text, check):
+        """Keep complete, validated tests and use marked drafts for the rest."""
+        from retry2 import salvage_json, prepare_salvage
+        tests = handoff.load_stage(self.run, "scenario")["tests"]
+        ids = [t["id"] for t in tests]
+        partial = salvage_json(text)
+        entries = []
+        if partial and isinstance(partial.get("testbenches"), list):
+            clean, _ = prepare_salvage("stimulus", partial, ids, "")
+            entries = clean["testbenches"]
+        self.filled["stimulus"] = []  # salvaged entries come directly from the current reply
+        return self.recover_stimulus_entries(entries, check)
+
+    def recover_stimulus_entries(self, entries, check):
+        ids = [t["id"] for t in handoff.load_stage(self.run, "scenario")["tests"]]
+        usable, reasons = {}, {}
+        for tb in entries:
+            if not isinstance(tb, dict) or tb.get("test_id") not in ids:
+                continue
+            tid = tb["test_id"]
+            errors = (check({"testbenches": [tb]}) if tb.get("file") and isinstance(tb.get("netlist_text"), str)
+                      else ["missing file or netlist text"])
+            if errors:
+                reasons[tid] = errors
+            else:
+                usable[tid] = tb
+        drafts = {tb["test_id"]: tb for tb in self.drafts()["draft_testbenches"]}
+        missing = [tid for tid in ids if tid not in usable]
+        if not ids or any(tid not in drafts for tid in missing):
+            return None
+        repaired = {"testbenches": [usable[tid] if tid in usable else drafts[tid] for tid in ids]}
+        if handoff.validate("stimulus", repaired) or check(repaired):
+            return None
+        previously_filled = set(self.filled.get("stimulus", []))
+        self.filled["stimulus"] = [tid for tid in ids if tid in missing or tid in previously_filled]
+        for tid in missing:
+            why = reasons.get(tid, ["no complete test entry available"])
+            self.lg.warn(f"{tid}: draft_stimulus selected: " + " | ".join(why),
+                         stage="stimulus", test=tid, source="draft_stimulus", reasons=why)
+        self.lg.warn("stimulus recovery: script stimulus used for " + ", ".join(self.filled["stimulus"]))
+        return repaired
+
     def post(self, stage, d):
         """Model çıktısını onarır: çift kaçışlı \\n, eksik test_id, eksik testlerin script taslağıyla tamamlanması (loga işaretlenir)."""
         if not isinstance(d, dict) or not handoff.improved():
             return d
         if stage == "stimulus" and isinstance(d.get("testbenches"), list):
+            self.filled["stimulus"] = []
             tbs = [x for x in d["testbenches"] if isinstance(x, dict)]
             for x in tbs:
                 if not x.get("test_id") and x.get("file"):
@@ -338,8 +427,17 @@ class Pipeline:
         for m in meas["measurements"]:
             by_test.setdefault(safe(m["test_id"]), []).append(m["statement"].replace("\\n", "\n"))
         metrics, issues, tests = {}, [], {}
+        det_mode = "off"
+        if self.card and str(self.card.get("id", "")).upper() == "DA90":
+            import detdecks
+            det_mode = detdecks.mode_of(self.ctx)
+        det_done = set()
         for tb in stim["testbenches"]:
             tid = safe(tb["test_id"])
+            if det_mode != "off" and tid in detdecks.DET_TESTS:
+                det_done.add(tid)
+                self.run_det_test(ci, wd, tid, tb.get("netlist_text"), det_mode, metrics, issues, tests)
+                continue
             statements = by_test.get(tid)
             if not statements:
                 issues.append(f"{tid}: no measurement statements")
@@ -358,7 +456,14 @@ class Pipeline:
             if (prob["errors"] or not vals or failed) and handoff.improved():
                 fb = self.fallback(wd, tid)
                 if fb:
-                    self.lg.warn(f"{tid}: model output failed ({(prob['errors'] or ['failed .meas: ' + ', '.join(failed)] if failed else ['no measures'])[0][:90]}); script draft used")
+                    reasons = list(prob["errors"])
+                    if failed:
+                        reasons.append("failed .meas: " + ", ".join(failed))
+                    if not vals:
+                        reasons.append("no measures")
+                    reasons.extend(w for w in prob["warnings"] if re.search(r"undefined|ignored|omitted", w, re.I))
+                    self.lg.warn(f"{tid}: draft_fallback selected: " + " | ".join(reasons),
+                                 test=tid, source="draft_fallback", reasons=reasons)
                     vals, prob, used_fallback, failed = fb[0], fb[1], True, []
             for w in prob["warnings"][:3]:
                 self.lg.warn(f"{tid}: {w}")
@@ -373,9 +478,53 @@ class Pipeline:
             fs, fm = tid in filled.get("stimulus", set()), tid in filled.get("measure", set())
             src = "draft_fallback" if used_fallback else ("draft_filled" if fs and fm else "draft_stimulus" if fs else "draft_measure" if fm else "model")
             tests[tid] = {"measures": vals, "errors": prob["errors"], "fallback": used_fallback, "source": src}
+        if det_mode != "off":  # tests the model left out are still built by the script skeleton
+            for tid in detdecks.DET_TESTS:
+                if tid in self.analyses and tid not in det_done:
+                    self.run_det_test(ci, wd, tid, None, det_mode, metrics, issues, tests)
         if "cmrr" not in metrics and "gain" in metrics and "gaincm" in metrics:  # CMRR iki testten türetilir (in-deck 'cmrr' wins)
             metrics["cmrr"] = metrics["gain"] - metrics["gaincm"]
         return metrics, issues, tests
+
+    def det_skips(self, test_id):
+        """True when the script skeleton builds this test, so the model's own deck/.meas for it is not validated."""
+        if not (self.card and str(self.card.get("id", "")).upper() == "DA90"):
+            return False
+        import detdecks
+        return detdecks.mode_of(self.ctx) != "off" and safe(test_id) in detdecks.DET_TESTS
+
+    def run_det_test(self, ci, wd, tid, model_text, mode, metrics, issues, tests):
+        """cmrr / psrr / tran_slew from the script skeleton (engine/detdecks.py); the model only supplies range-checked slots."""
+        import detdecks
+        if mode == "slots":
+            slots, got = detdecks.slots_from_model(model_text, tid, self.card)
+        else:
+            slots, got = detdecks.defaults(self.card), set()
+        tries = ([("skeleton_slots", slots)] if got else []) + [("skeleton_default", detdecks.defaults(self.card))]
+        vals, prob, problems, src, used = {}, {"errors": [], "warnings": [], "license": ""}, [], "skeleton_default", slots
+        for src, used in tries:
+            body, meas = detdecks.build(tid, self.card, self.circ["subckt"], used)
+            (wd / f"{tid}.sp").write_text(self.assemble(tid, body, meas))
+            r = sim.run_hspice(wd, f"{tid}.sp")
+            self.lg.sim_output(f"cand{ci}_{tid}", r["stdout"])
+            prob = sim.lis_problems(wd, tid)
+            if "Unable to checkout" in r["stdout"] or "Unable to checkout" in (wd / f"{tid}.lis").read_text(errors="replace"):
+                raise LicenseError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
+            vals, failed = sim.read_measures(wd, tid, with_failed=True)
+            problems = list(prob["errors"]) + ([f"failed .meas: {', '.join(failed)}"] if failed else []) + detdecks.validate(tid, vals, used)
+            self.lg.info(f"HSPICE {tid} ({src}): rc={r['rc']} {r['ms']} ms, measures={len(vals)}, problems={len(problems)}  {prob['license']}",
+                         test=tid, ms=r["ms"], measures=vals, errors=problems, source=src)
+            if not problems:
+                break
+            self.lg.warn(f"{tid}: {src} rejected: " + " | ".join(problems[:3]), test=tid, source=src, reasons=problems)
+        if problems:
+            issues.append(f"{tid}: skeleton deck rejected: " + " | ".join(problems[:3]))
+        else:
+            want = {"cmrr": "cmrr", "psrr": "psrr", "tran_slew": "slewrate"}[tid]
+            if want in vals:
+                metrics[want] = vals[want]
+        tests[tid] = {"measures": vals, "errors": problems, "fallback": False, "source": src,
+                      "slots": {k: used[k] for k in sorted(got)} if src == "skeleton_slots" else {}, "model_slots": sorted(got)}
 
     def rules_check(self, metrics):
         bad = []
@@ -387,13 +536,30 @@ class Pipeline:
             bad.append("no measurements at all")
         return bad
 
+    def autofix_stimulus(self, tb):
+        """Deterministic repairs (engine/autofix.py) before validation; every repair is logged."""
+        if not (self.card and str(self.card.get("id", "")).upper() == "DA90"):
+            return
+        import autofix
+        for x in tb:
+            if isinstance(x, dict) and isinstance(x.get("netlist_text"), str):
+                x["netlist_text"], notes = autofix.fix_stimulus(x["netlist_text"], x.get("test_id"), self.card, self.circ["subckt"])
+                for n in notes:
+                    self.lg.info(f"autofix {x.get('test_id')}: {n}", stage="stimulus", code="AUTOFIX")
+
     def check_stimulus(self, d):
         tb = d.get("testbenches")
         if not isinstance(tb, list) or not tb:
             return ["testbenches must not be empty"]
         errs = []
+        bias_pin = None
+        self.autofix_stimulus(tb)
+        if self.card and str(self.card.get("id", "")).upper() == "DA90":
+            bias_pin = next((i for i, pin in enumerate(self.card["pins"]) if pin.lower() == "vbias"), None)
         for x in tb:
             t, n = x.get("test_id"), str(x.get("netlist_text", ""))
+            if self.det_skips(t):
+                continue
             if not n.strip():
                 errs.append(f"{t}: netlist_text is empty")
                 continue
@@ -403,9 +569,68 @@ class Pipeline:
                 errs.append(f"{t}: missing CUT instance (X0 ... {self.circ['subckt']})")
             elif self.card:  # several (twin) instances allowed; each needs the exact pin count of the card
                 npin = len(self.card["pins"])
+                bias_nodes = set()
+                check_follower = t == "tran_slew" and self.card.get("id") == "DA90"
+                if check_follower:
+                    pulse_nodes = set(re.findall(r"(?im)^[ \t]*v\S+\s+(\S+)[ \t]+\S+[ \t]+[^\n$]*?\bpulse\b", n.lower()))
                 for m in re.finditer(r"(?im)^\s*x\w*\s+(.*?)\s+" + re.escape(self.circ["subckt"]) + r"\s*$", n):
-                    if len(m.group(1).split()) != npin:
-                        errs.append(f"{t}: instance line has {len(m.group(1).split())} nodes, {self.circ['subckt']} needs exactly {npin} in the order: {' '.join(self.card['pins'])}")
+                    nodes = m.group(1).lower().split()
+                    if len(nodes) != npin:
+                        errs.append(f"{t}: instance line has {len(nodes)} nodes, {self.circ['subckt']} needs exactly {npin} in the order: {' '.join(self.card['pins'])}")
+                        continue
+                    if bias_pin is not None:
+                        bias_nodes.add(nodes[bias_pin])
+                    if check_follower:
+                        pins = dict(zip(self.card["pins"], nodes))
+                        if self.card.get("tail_mirror_ua"):
+                            sensor = re.search(r"(?im)^\s*cder[ \t]+" + re.escape(pins["vout"]) +
+                                               r"[ \t]+dsn[ \t]+(\S+)", n)
+                            if not sensor or parse_number(sensor[1]) != 1e-15 or not re.search(
+                                    r"(?im)^\s*vder[ \t]+dsn[ \t]+0[ \t]+(?:dc[ \t]+)?0(?:\.0*)?\s*$", n):
+                                errs.append("tran_slew: connect Cder (1f) from the actual DUT output to dsn, and Vder dsn 0 0.")
+                        if pins["vinn"] != pins["vout"]:
+                            errs.append(f"{t}: connect the negative input to the same node as the output in the DUT instance. Keep the card pin order and remove output voltage clamps.")
+                        if pins["vinp"] not in pulse_nodes:
+                            errs.append(f"{t}: use Vin vin 0 PULSE(...) with the actual step levels inside the card ICMR; connect vin to the DUT positive input.")
+                        elif self.card.get("slew_pulse"):
+                            expected = self.card["slew_pulse"]
+                            pulse = re.search(r"(?im)^[ \t]*v\S+[ \t]+" + re.escape(pins["vinp"])
+                                              + r"[ \t]+0[ \t]+[^\n$]*?\bpulse[ \t(]+([^)$\n]+)", n)
+                            args = re.split(r"[\s,]+", pulse[1].strip()) if pulse else []
+                            want = expected.split()
+                            if len(args) != len(want) or not all(
+                                parse_number(a) is not None and math.isclose(parse_number(a), parse_number(b))
+                                for a, b in zip(args, want)
+                            ):
+                                errs.append(f"{t}: match the DA Lab reference stimulus: Vin {pins['vinp']} 0 PULSE({expected}).")
+                if t in ("cmrr", "psrr") and "vout" in [q.lower() for q in self.card["pins"]]:
+                    oi = [q.lower() for q in self.card["pins"]].index("vout")
+                    outs = {m.group(1).lower().split()[oi] for m in re.finditer(
+                        r"(?im)^\s*x\w*\s+(.*?)\s+" + re.escape(self.circ["subckt"]) + r"\s*$", n)
+                        if len(m.group(1).split()) == npin}
+                    if len(outs) < 2:
+                        errs.append(f"{t}: the two DUT copies share one output node. Copy 1 ({'common-mode input' if t == 'cmrr' else 'own supply vddn with ac 1'}) "
+                                    "drives vout, copy 2 (balanced +0.5/-0.5 differential) drives vout2; each copy has its own CL.")
+                    if t == "cmrr" and not re.search(r"(?im)^\s*v\S+\s+\S+\s+0\s+(?:dc\s+)?\S+\s+ac\s+1\b", n):
+                        errs.append("cmrr: no common-mode source. Use 'vcm cm 0 dc <VCM> ac 1' and tie both copy-1 inputs to cm with 'dc 0' sources.")
+                if bias_nodes:
+                    dc_sources = re.findall(
+                        r"(?im)^[ \t]*v\S+[ \t]+(\S+)[ \t]+(\S+)[ \t]+(?:dc[ \t]+)?"
+                        r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?[a-z]*(?=[ \t\r\n$]|$)", n,
+                    )
+                    dc_driven = {"0"}
+                    # A source referenced to an independently driven rail also sets a DC bias.
+                    while True:
+                        connected = {node.lower() for a, b in dc_sources for node, ref in ((a, b), (b, a))
+                                     if ref.lower() in dc_driven}
+                        if connected <= dc_driven:
+                            break
+                        dc_driven.update(connected)
+                    value = (self.card.get("bias") or {}).get("vbias")
+                    value = f"{value:g}" if isinstance(value, (int, float)) else "<card vbias>"
+                    for node in sorted(bias_nodes - (dc_driven - {"0"})):
+                        errs.append(f"{t}: DA90 vbias pin uses node '{node}' without a DC voltage source. "
+                                    f"Drive it with the card bias, e.g. Vbias_source {node} 0 DC {value}.")
             if not re.search(r"(?im)^\s*v\w+\s", n):
                 errs.append(f"{t}: no voltage source (V...); write supply and input sources")
             if not re.search(r"(?im)^\s*\.(ac|tran|dc|op|noise)\b", n):
@@ -424,12 +649,38 @@ class Pipeline:
         if not isinstance(ms, list) or not ms:
             return ["measurements must not be empty"]
         errs = []
+        if self.card and str(self.card.get("id", "")).upper() == "DA90":
+            import autofix
+            for x in ms:
+                if isinstance(x, dict) and isinstance(x.get("statement"), str):
+                    x["statement"], notes = autofix.fix_measure(x["statement"], x.get("test_id"))
+                    for n in notes:
+                        self.lg.info(f"autofix {x.get('test_id')}: {n}", stage="measure", code="AUTOFIX")
         for x in ms:
             st = str(x.get("statement", ""))
+            if self.det_skips(x.get("test_id")):
+                continue
+            if x.get("test_id") == "tran_slew" and re.search(r"\b(?:max|min)\s+deriv(?:ative)?\s*\(", st, re.I):
+                errs.append("tran_slew: invalid peak derivative syntax. Measure the peak capacitor current divided by its capacitance using MAX PAR, with the actual stimulus element names and rising-edge window.")
+            if x.get("test_id") == "tran_slew":
+                for line in st.splitlines():
+                    if re.match(r"\s*\.meas(?:ure)?\s+tran\s+slewrate\s", line, re.I) and re.search(
+                        r"(?:\*\s*(?:1(?:\.0*)?e-0?6|1u)|/\s*(?:1(?:\.0*)?e\+?0?6|1meg|1000000))(?=[\s')]|$)", line, re.I
+                    ):
+                        errs.append("tran_slew: return peak dV/dt in V/s (sensor current divided by capacitance in F). Remove the V/us scale factor; the report converts units.")
             if not re.match(r"\s*\.meas", st, re.I):
                 errs.append(f"{x.get('test_id')}: statement must start with '.meas'")
             if "{" in st or "context." in st:
                 errs.append(f"{x.get('test_id')}: placeholder found; write literal numbers/node names")
+        if self.card and self.card.get("tail_mirror_ua") and not self.det_skips("tran_slew"):
+            peak = re.compile(r"\.meas(?:ure)?\s+tran\s+slewrate\s+max\s+par\(\s*'\s*i\(vder\)\s*/\s*([.\w+-]+)\s*'\s*\)"
+                              r"\s+from\s*=\s*([.\w+-]+)\s+to\s*=\s*([.\w+-]+)", re.I)
+            lines = [line.strip() for x in ms if x.get("test_id") == "tran_slew"
+                     for line in str(x.get("statement", "")).splitlines() if line.strip()]
+            match = peak.fullmatch(lines[0]) if len(lines) == 1 else None
+            if not match or not all(parse_number(v) is not None and math.isclose(parse_number(v), expected)
+                                    for v, expected in zip(match.groups(), (1e-15, 20e-9, 100e-9))):
+                errs.append("tran_slew: V5 reference requires .meas tran slewrate max par('i(vder)/1e-15') from=20n to=100n (V/s).")
         return errs
 
     def candidate(self, ci):

@@ -20,7 +20,7 @@ from pathlib import Path
 CARDS_FILE = Path(__file__).resolve().parent.parent / "knowledge" / "error_cards.json"
 LIST_KEY = {"stimulus": "testbenches", "measure": "measurements"}
 # codes that make the whole reply unusable: the model must answer all tests again
-FATAL = {"E_JSON_CUT", "E_JSON_PARSE", "E_INFRA"}
+FATAL = {"E_CONTEXT_LENGTH", "E_JSON_CUT", "E_JSON_PARSE", "E_INFRA"}
 # benign HSPICE noise that is never an error for the model
 IGNORE = [re.compile(p, re.I) for p in (
     r"Acde = .* may be too small", r"\.PLOT is obsolete", r"Capacitance of .* is too high", r"Inductance for the inductor",

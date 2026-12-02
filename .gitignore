@@ -35,3 +35,6 @@ knowledge/inputs/*.dump0*
 # Golden90 textbook text (copyrighted, never commit)
 knowledge/golden90/books/
 knowledge/books_extra/
+
+# Synopsys-derived manual notes (never commit)
+knowledge/golden90/index/hspice_guide.json

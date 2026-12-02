@@ -61,9 +61,9 @@
     "Use circuit_card.bias literally: VDD, VSS, VCM (never assume VDD/2), VBIAS or IBIAS (its own source per DUT copy) and CL. Keep VCM inside circuit_card.icmr.",
     "Every deck contains '.op' and exactly one analysis card; numbers are literals, no placeholders. One testbench per test, each deck standalone, test_id = scenario test id.",
     "Open-loop AC (ac_loop): DC servo 'lfb vout nx 1g' + 'cfb nx 0 1g' with vinn = nx and 'ac 1' on vinp only; if both inputs are driven instead use +0.5/-0.5 (differential). Total AC excitation is always 1 V. '.ac dec 20 1 10g'.",
-    "CMRR and PSRR (cmrr, psrr): ONE deck with twin DUT copies, each with its own bias source and CL to AC ground. Copy 1 = differential gain Ad (open loop, servo, ac 1 V). CMRR: copy 2 with both inputs driven by the same ac 1 (Acm). PSRR: copy 2 with ac 1 on its VDD and no input AC (Avdd). Keep each copy at the same DC point.",
-    "Slew (tran_slew): unity-gain follower (vinn tied to vout), input PULSE step inside ICMR and the output swing (about 0.4 V high), '.tran' long enough for the edge.",
-    "Offset (offset): unity-gain follower, input DC = VCM, single-point '.dc vin <vcm> <vcm> 0.1' (or .op).",
+    "CMRR and PSRR: ONE deck, TWO different DUT copies with DIFFERENT output nodes (vout, vout2) and their own CL. CMRR: copy 1 = common mode: 'vcm cm 0 dc <VCM> ac 1', 'vinp vinp cm dc 0', 'vinn vinn cm dc 0' (both inputs same AC); copy 2 = differential: 'vcm2 cm2 0 <VCM>', 'vinp2 vinp2 cm2 dc 0 ac 0.5', 'vinn2 vinn2 cm2 dc 0 ac -0.5', output vout2. PSRR: copy 1 on its own supply 'vddn vddn 0 dc <VDD> ac 1' with NO input AC, output vout; copy 2 differential as above on clean vdd, output vout2. Both copies may share the vbias source. One '.op' and one '.ac dec 20 10 1g'. Never clone copy 1.",
+    "Slew (tran_slew): use the exact PULSE arguments in circuit_card.slew_pulse when present. Otherwise choose both levels inside circuit_card.icmr and the follower's output swing. Connect the PULSE-driven node to the DUT positive input and tie the negative input directly to the output. Keep the specified load. Add 'cder vout dsn 1e-15' and 'vder dsn 0 0' on the actual output. Choose a transient time step that resolves the rising edge and a stop time that covers the response.",
+    "Offset (offset): unity-gain follower ONLY: instance '<vbias> vdd vout vinp vout vss' (vinn = vout), 'vin vinp 0 dc <VCM>', '.dc vin <VCM-0.2> <VCM+0.15> 0.01'. No AC sources, no vinn source, no open loop.",
     "Power (power_area): inputs at VCM, single-point '.dc' or '.op'; the supply current is -i(vdd).",
     "Noise: '.noise v(vout) <source>' follows an '.ac' card and takes no 'dec'."
    ],
@@ -83,6 +83,10 @@
     {
      "error": "Wrong pin order in the DUT line.",
      "fix": "Copy circuit_card.pins in order."
+    },
+    {
+     "error": "The DUT's vbias pin is left floating, tied to a supply or VCM, or driven by a voltage copied from an example.",
+     "fix": "For every DUT instance with a vbias pin, connect an independent DC voltage source from that instance's vbias node to node 0. Use the literal value from circuit_card.bias.vbias (the per-pin value if it is a map)."
     }
    ]
   },
@@ -93,9 +97,9 @@
     "Metric names exactly as given in tests[].metrics (gain, bw, ugf, phase_margin, cmrr, psrr, slewrate, vos, power). One measurement entry per metric; statement = complete '.meas' lines separated by newline escapes.",
     "Use only node and instance names that exist in that test's testbench. Each deck is standalone: a .meas sees only its own deck. Place every .meas after the analysis card it measures.",
     "Gain at 10 Hz: '.meas ac gain find vdb(vout) at=10'; bw: '.meas ac bw when vdb(vout)='gain-3.0103' fall=1'; ugf: '.meas ac ugf when vdb(vout)=0 fall=1'; phase margin: '.meas ac ph find vp(vout) when vdb(vout)=0 fall=1' then '.meas ac phase_margin param='180+ph''.",
-    "CMRR and PSRR are measured in ONE deck: Ad and Acm (or Avdd) with '.meas ac ... find vdb(<out of that copy>) at=10', then cmrr = Ad - Acm and psrr = Ad - Avdd via '.meas ac cmrr param='ad-acm''. Never use another deck.",
-    "Slew rate in V/s, max dV/dt: '.meas tran slewrate max deriv(v(vout))' (or max i(cl)/CL).",
-    "Offset: follower, '.meas dc vos find par('v(vout)-v(vin)') at=<vcm>' (at= inside the sweep). Power: '.meas dc power find par('-i(vdd)*<VDD>') at=<vcm>' or avg from an .op/.dc point.",
+    "CMRR: '.meas ac ad_db find vdb(vout2) at=10', '.meas ac acm_db find vdb(vout) at=10', '.meas ac cmrr param='ad_db-acm_db''. PSRR: '.meas ac ad_db find vdb(vout2) at=10', '.meas ac avdd_db find vdb(vout) at=10', '.meas ac psrr param='ad_db-avdd_db''. Ad and Acm/Avdd always read DIFFERENT outputs; same node twice gives 0 and is wrong.",
+    "Slew rate is the positive peak dVout/dt in raw V/s. With 'cder vout dsn 1e-15' and 'vder dsn 0 0', use .meas tran slewrate max par('i(vder)/1e-15') from=20n to=100n when that window matches the supplied PULSE. Use the actual sensor and capacitance, and the rising-edge window specified by the circuit card or determined from the supplied testbench. Do not multiply by 1e-6 or use 20-80 percent crossing times. Use V/s for expect as well; the report converts to V/us.",
+    "Offset: '.meas dc vos find par('v(vout)-v(vinp)') at=<VCM>'. Power: '.meas dc power find par('-i(vdd)*<VDD>') at=<VCM>' on a single-point '.dc'.",
     "A failed .meas prints 0, so exactly 0 means it did not run: check the trigger level, at= and the fall/rise index. Measure names must differ from node and .param names. Never write v(x)(t); never put node voltages inside param=.",
     "expect.min/max are numbers (min < max) with a unit string, realistic for the circuit (gain 20-80 dB, PM 45-90 deg, power 1e-5..1e-3 W)."
    ],

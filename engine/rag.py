@@ -255,7 +255,7 @@ def card_draft(aid, card, params=None):
     if not all(k in r for k in ("input_pos", "input_neg", "output", "supply_pos")):
         return None
     ip, im, op_, vp = r["input_pos"], r["input_neg"], r["output"], r["supply_pos"]
-    dasty = "bias_voltage" in r      # externally biased (DA): open loop is balanced, no servo
+    dasty = "bias_voltage" in r or bool(card.get("tail_mirror_ua"))  # DA uses balanced open-loop drive
     vcm = d.vcm
     fs, fe, pts = params.get("fstart", "1"), params.get("fstop", "1e10"), params.get("pts", "20")
     ac = f".ac dec {pts} {fs} {fe}"
@@ -315,10 +315,13 @@ def card_draft(aid, card, params=None):
     if aid in ("tran_slew", "offset", "power_area"):
         d.rails()
         if aid == "tran_slew":
-            lo, hi = _slew_levels(card)
-            d.add(f"Vin vin 0 pulse({_fmt(lo)} {_fmt(hi)} 20n 1n 1n 150n 400n)")
+            pulse = card.get("slew_pulse")
+            if not pulse:
+                lo, hi = _slew_levels(card)
+                pulse = f"{_fmt(lo)} {_fmt(hi)} 20n 1n 1n 150n 400n"
+            d.add(f"Vin vin 0 pulse({pulse})")
             d.dut("X0", "", vp, "vin", op_, op_)
-            d.add("Cder vout dsn 1f", "Vder dsn 0 0", ".op", ".tran 20p 350n")
+            d.add("Cder vout dsn 1f", "Vder dsn 0 0", ".op", ".tran 5p 350n" if card.get("slew_pulse") else ".tran 20p 350n")
             return d.text(), [("slewrate", ".meas tran slewrate max par('i(vder)/1e-15') from=20n to=100n")]
         d.add(f"Vin vin 0 {_fmt(vcm)}")
         d.dut("X0", "", vp, "vin", op_, op_)

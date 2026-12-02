@@ -39,6 +39,22 @@ def _cli_chat(model, messages, timeout, json_mode):
         return {"text": p.stdout, "ms": int((time.time() - t0) * 1000), "prompt_tokens": None, "output_tokens": None, "model": model, "done_reason": None}
 
 
+class ContextLengthError(RuntimeError):
+    pass
+
+
+def _post_chat(req, timeout):
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as e:
+        from errcodes import card_by_code
+        detail = e.read(8192).decode(errors="replace")
+        if any(rx.search(detail) for rx in card_by_code("E_CONTEXT_LENGTH")["_re"]):
+            raise ContextLengthError("backend reported context overflow") from e
+        raise
+
+
 def chat(url, model, messages, temperature=0.2, timeout=600, json_mode=True, schema=None, num_predict=None, num_ctx=8192):
     if str(model).startswith("cli:"):
         return _cli_chat(model, messages, timeout, json_mode)
@@ -55,15 +71,13 @@ def chat(url, model, messages, temperature=0.2, timeout=600, json_mode=True, sch
     t0 = time.time()
     req = urllib.request.Request(base + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            d = json.load(r)
+        d = _post_chat(req, timeout)
     except urllib.error.HTTPError as e:
         if e.code != 400:
             raise
         body.pop("think", None)  # bazı modeller "think" alanını desteklemez
         req = urllib.request.Request(base + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            d = json.load(r)
+        d = _post_chat(req, timeout)
     return {"text": d.get("message", {}).get("content", ""), "ms": int((time.time() - t0) * 1000),
             "prompt_tokens": d.get("prompt_eval_count"), "output_tokens": d.get("eval_count"), "model": model, "done_reason": d.get("done_reason")}
 

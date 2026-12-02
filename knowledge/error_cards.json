@@ -1,5 +1,23 @@
 [
  {
+  "code": "E_CONTEXT_LENGTH",
+  "stage": "any",
+  "severity": "fatal",
+  "short": "context window exceeded -> split calls by analysis",
+  "meaning": "The backend reports that the request exceeds its context window.",
+  "typical_cause": "The prompt, history or requested completion exceeds the backend context capacity.",
+  "fix": "For multi-test jobs, implement one LLM call per analysis and merge by test_id. For a single test, shorten retrieved examples and retry history.",
+  "patterns": [
+   "context_length_exceeded",
+   "maximum context length",
+   "context (?:length|window).{0,40}(?:exceed|overflow|too (?:small|long)|full)",
+   "(?:exceeds?|exceeded).{0,30}context (?:length|window)",
+   "(?:input|prompt) (?:is )?too long"
+  ],
+  "table": false,
+  "count": 0
+ },
+ {
   "code": "E_JSON_CUT",
   "stage": "any",
   "severity": "fatal",

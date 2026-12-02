@@ -242,11 +242,14 @@ def rag_cfg(ctx):
 
 
 def v4_active(ctx):
-    return rag_cfg(ctx)["prompt"] == "v4" and bool((ctx.get("circuit") or {}).get("card"))
+    return rag_cfg(ctx)["prompt"] in ("v4", "v5") and bool((ctx.get("circuit") or {}).get("card"))
 
 
-def system_prompt_v4(stage):
-    P = json.loads((CONFIG / "agent_prompts_v4.json").read_text())
+def system_prompt_v4(stage, version="v4"):
+    path = CONFIG / "agent_prompts_v4.json"
+    if version == "v5":
+        path = CONFIG / "prompt_versions" / "v5_mirror" / "agent_prompts.json"
+    P = json.loads(path.read_text())
     st = P["stages"].get(stage)
     if not st:
         return None
@@ -278,7 +281,7 @@ MAX_TOKENS_V4 = {"stimulus": 3500, "measure": 2500}
 
 
 def _card_view(card):
-    return {k: card.get(k) for k in ("subckt", "pins", "roles", "bias", "bias_how", "icmr", "notes") if card.get(k) is not None}
+    return {k: card.get(k) for k in ("subckt", "pins", "roles", "bias", "bias_how", "icmr", "slew_pulse", "notes") if card.get(k) is not None}
 
 
 def _tests_view(ctx, scenario):
@@ -294,7 +297,7 @@ def _tests_view(ctx, scenario):
 def _build_messages_v4(run_dir, stage, ctx, prev):
     cfg = rag_cfg(ctx)
     card = ctx["circuit"]["card"]
-    system = system_prompt_v4(stage)
+    system = system_prompt_v4(stage, cfg["prompt"])
     if system is None:
         system = (f"You are the '{stage}' agent of tMAGE. Task: {STAGES['stages'][stage]['goal']}\nOutput: one JSON object.\n"
                   + json.dumps(STAGES["stages"][stage]["output"], ensure_ascii=False))
@@ -307,6 +310,9 @@ def _build_messages_v4(run_dir, stage, ctx, prev):
         user["analyses"] = [{"id": a["id"], "metrics": a.get("metrics", [])} for a in ctx.get("analyses", [])]
     else:
         user["circuit_card"] = _card_view(card)
+        if stage == "stimulus" and card.get("id") == "DA90" and isinstance(card["bias"].get("vbias"), (float, int)):
+            system += (f"\nFor this DUT put 'Vbias_source vbias 0 DC {card['bias']['vbias']:g}' in EVERY independent "
+                       "testbench that uses node vbias. Vcm drives the input common mode; it cannot drive the tail bias.")
         tests = _tests_view(ctx, prev.get("scenario"))
         user["tests"] = tests
         if stage == "measure":
