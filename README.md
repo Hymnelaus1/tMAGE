@@ -45,6 +45,9 @@ Design rules that came out of testing small models:
 | ✅ | End-to-end runs on DA, FCO and TSO |
 | ✅ | Model benchmark on the Jetson (9 models, 3 circuits, 3 runs each) |
 | ✅ | Verilog-A toolchain works (smoke test) |
+| ✅ | Golden90 ground truth (SAED90 DUTs, golden values, textbook check) and the DA lab (`./run_da_lab.sh`) |
+| ✅ | Script-built CMRR, PSRR and slew-rate decks with validators (`engine/detdecks.py`, `rag.detdecks`), see `docs/39` |
+| 🔄 | Offset test still written by the model (wrong in most runs); script skeleton next |
 | ✅ | GitHub repository, versions as tags, automatic local and GitHub backup |
 | ✅ | Failed-`.meas` parsing bug fixed, all scores recomputed |
 | 🔄 | Mixed-model voting (command-r7b, qwen3:4b-instruct, deepseek-coder:6.7b) |
@@ -122,10 +125,14 @@ Earlier prompt sets are kept as files in `config/prompt_versions/` (`v1_old`, `v
 * Models of different families rarely agree on small circuits without script drafts; see the benchmark report.
 * Sizes come from 130 nm kit netlists, so results validate the flow, not a real 90 nm design.
 * `gpt-oss:20b` crashes Ollama on the 8 GB Jetson.
+* Small models never wrote a working CMRR, PSRR or slew-rate deck; with `rag.detdecks=defaults|slots` (off by default) the script writes them and the model only fills VCM, VBIAS, CL and pulse levels. The model-written offset deck is still wrong (docs/39).
+* The old sanity range for CMRR/PSRR (0..220 dB) accepts 0 dB and 0.129 dB results; the validators in `engine/detdecks.py` only run for the script-built tests.
 
 ## Documentation
 
 `docs/` also opens as an Obsidian vault (Obsidian > *Open folder as vault* > `docs/`).
+
+Latest state (2026-12-02): `docs/39_Deterministic_Decks_and_Prompt_Runs_2026-12-02.md` (why CMRR/PSRR/slew decks are now written by the script, the method, results of 12 LLM runs on two hosts) and `docs/38_Weekly_Breakage_Log_2026-12-02.md` (what was broken).
 
 Start with `docs/17_Handoff_for_new_chat.md` (project state, access, lessons) and `docs/18_Change_Log_Benchmark.md` (chronological change log).
 
