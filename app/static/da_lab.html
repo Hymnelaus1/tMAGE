@@ -676,7 +676,7 @@ function lcRender(res) {
   if (!c) { $("lcOut").innerHTML = h + '<div class="hint bad">The run produced no candidate result. ' + esc(res.error || "") + "</div>"; return; }
   var pass = c.rows.filter(function (r) { return r.ok === true; }).length, have = c.rows.filter(function (r) { return r.ok !== null; }).length;
   if (!edited) h += '<p class="sub">Candidate ' + c.candidate + " (" + esc(c.model || "?") + "), " + (c.rules_passed ? "sanity rules passed" : '<span class="amber">sanity rules NOT passed</span>') + ", attempts " + c.attempts + ". LLM vs Golden TB: <b>" + pass + " of " + have + "</b> metrics within tolerance." + (c.draft_tests.length ? ' <span class="amber">' + c.draft_tests.length + " metric(s) come from a script draft, not the model.</span>" : "") + "</p>";
-  h += '<div class="lcw"><table id="lcTable"><thead><tr><th>Metric</th><th class="num">LLM TB</th><th>Source</th><th class="num">Golden TB (this schematic)</th><th class="num">Textbook (this op point)</th><th class="num">LLM vs golden TB</th><th>Tol.</th><th>Result</th><th class="num grey">golden.json (original sizes)</th></tr></thead><tbody>';
+  h += '<div class="lcw"><table id="lcTable"><thead><tr><th>Metric</th><th class="num">LLM TB</th><th>Source</th><th>Changed vs suggestion</th><th class="num">Golden TB (this schematic)</th><th class="num">Textbook (this op point)</th><th class="num">LLM vs golden TB</th><th>Tol.</th><th>Result</th><th class="num grey">golden.json (original sizes)</th></tr></thead><tbody>';
   var keys = {gain:"ad_db", bw:"bw3db_hz", ugf:"ugf_hz", phase_margin:"pm_deg", cmrr:"cmrr_db", psrr:"psrr_db", slewrate:"sr_pos", vos:"vos_v", power:"p_w"};
   c.rows.forEach(function (r) {
     if (edited) {
@@ -685,8 +685,8 @@ function lcRender(res) {
         source: "none", source_label: "-", dev: null, ok: null});
     }
     var dev = r.dev === null ? "-" : lcFmt(r.dev, r.unit) + (r.dev_pct === null ? "" : " (" + (r.dev_pct >= 0 ? "+" : "") + r.dev_pct.toFixed(1) + " %)");
-    var src = r.source === "model" ? "model" : (r.source === "draft" ? '<span class="dtag">draft, not the model</span> <small>' + esc(r.source_label) + "</small>" : '<span class="dim">' + esc(r.source_label) + "</span>");
-    h += "<tr><td class=lab>" + r.metric + ' <small>' + r.unit + "</small></td><td class=num>" + lcFmt(r.llm, r.unit) + "</td><td>" + src + "</td><td class=num>" + lcFmt(r.golden_tb, r.unit) + "</td><td class=num>" + lcFmt(r.textbook, r.unit) + "</td><td class=num>" + dev + "</td><td>" + lcTol(r.tol) + "</td><td>" +
+    var src = r.source === "model" ? "model" : (r.source === "accepted" ? "model <small>(accepted suggestion)</small>" : r.source === "draft" ? '<span class="dtag">draft, not the model</span> <small>' + esc(r.source_label) + "</small>" : '<span class="dim">' + esc(r.source_label) + "</span>");
+    h += "<tr><td class=lab>" + r.metric + ' <small>' + r.unit + "</small></td><td class=num>" + lcFmt(r.llm, r.unit) + "</td><td>" + src + "</td><td>" + (r.changed && r.changed.length ? esc(r.changed.join(", ")) : (r.source === "accepted" ? '<span class="dim">none (accepted)</span>' : "-")) + "</td><td class=num>" + lcFmt(r.golden_tb, r.unit) + "</td><td class=num>" + lcFmt(r.textbook, r.unit) + "</td><td class=num>" + dev + "</td><td>" + lcTol(r.tol) + "</td><td>" +
       (r.ok === null ? '<span class="dim">n/a</span>' : r.ok ? '<span class="pf-ok">pass</span>' : '<span class="pf-bad">fail</span>') + (r.ok !== null && r.source === "draft" ? ' <small class="amber">(draft)</small>' : "") + '</td><td class="num grey">' + lcFmt(r.golden_json, r.unit) + "</td></tr>";
   });
   h += "</tbody></table></div>";
@@ -988,7 +988,8 @@ function llmHow(r, c) {
   var rows = [["test / deck", esc(r.test) + " / <code>" + esc(r.deck || "-") + "</code>" + (r.deck && !r.deck_found ? ' <span class="redtxt">dosya bulunamadı</span>' : "") + (r.extra_decks.length ? " (swing deck: " + esc(r.extra_decks.join(", ")) + ")" : "")],
     ["karar veren", esc(r.decided_by) + (r.source ? ' <span class="dim">(' + esc(r.source) + ")</span>" : "")], ["method", esc(raw(r.method))],
     ["params", "<code>" + esc(raw(r.params)) + "</code>" + (r.source === "agent_default_rail" ? ' <span class="amber">modelin son planı; ölçüm rail-step deck ile yapıldı (deck içine bakın)</span>' : "")],
-    ["why (modelin gerekçesi)", esc(r.why || "-")], ["tur sayısı", esc(raw(r.rounds))], [".meas satırları", measPre(r.meas_lines)], ["test .meas sonuçları", "<code>" + esc(raw(r.test_measures)) + "</code>"],
+    ["session", esc(r.session || "-")], ["öneriden fark (suggested → chosen)", "<code>" + esc(raw(r.deviation)) + "</code>"], ["parse hatası", esc(raw(r.parse_errors))],
+    ["ölçülü kontrol (model vs öneri)", (r.checks && r.checks.length) ? r.checks.map(function (k) { return "<div><b>" + esc(k.decision) + "</b> (tur " + esc(raw(k.round)) + "): <code>" + esc(raw(k.checks)) + "</code> why-check (bilgi amaçlı): <code>" + esc(raw(k.why_check)) + "</code></div>"; }).join("") : "-"], ["why (modelin gerekçesi, sadece log)", esc(r.why || "-")], ["tur sayısı", esc(raw(r.rounds))], [".meas satırları", measPre(r.meas_lines)], ["test .meas sonuçları", "<code>" + esc(raw(r.test_measures)) + "</code>"],
     ["ölçülen (" + esc(r.unit) + ")", esc(raw(r.measured))], ["golden TB (bu şema)", esc(raw(r.golden_tb))], ["sapma", esc(raw(r.dev)) + (r.dev_pct === null ? "" : " (" + esc(raw(r.dev_pct)) + " %)") + " &nbsp; " + passText(r.ok)],
     ["textbook karşılaştırması", "<code>" + esc(raw(r.textbook)) + "</code>"],
     ["hatalar / açık bulgular", r.errors.length ? r.errors.map(function (e) { return '<div class="redtxt">' + esc(raw(e)) + "</div>"; }).join("") : "yok"]];

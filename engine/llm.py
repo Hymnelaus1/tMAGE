@@ -69,17 +69,25 @@ def chat(url, model, messages, temperature=0.2, timeout=600, json_mode=True, sch
         body["options"]["num_predict"] = num_predict
     body["options"]["stop"] = ["\\n\\n\\n\\n\\n\\n"]  # JSON içinde satır sonu döngüsü (\n\n\n...) başlarsa üretimi erken kes
     t0 = time.time()
-    req = urllib.request.Request(base + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
-    try:
-        d = _post_chat(req, timeout)
-    except urllib.error.HTTPError as e:
-        if e.code != 400:
-            raise
-        body.pop("think", None)  # bazı modeller "think" alanını desteklemez
-        req = urllib.request.Request(base + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
-        d = _post_chat(req, timeout)
+    # request variants: as built; without "think" (some models reject the field); for a schema also with plain "json" format
+    variants = [body]
+    b2 = {k: v for k, v in body.items() if k != "think"}
+    variants.append(b2)
+    if schema:
+        variants.append(dict(b2, format="json"))
+    d, used = None, None
+    for i, bd in enumerate(variants):
+        req = urllib.request.Request(base + "/api/chat", json.dumps(bd).encode(), {"Content-Type": "application/json"})
+        try:
+            d = _post_chat(req, timeout)
+            used = "schema" if isinstance(bd.get("format"), dict) else ("json" if bd.get("format") == "json" else "none")
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 400 or i == len(variants) - 1:
+                raise
     return {"text": d.get("message", {}).get("content", ""), "ms": int((time.time() - t0) * 1000),
-            "prompt_tokens": d.get("prompt_eval_count"), "output_tokens": d.get("eval_count"), "model": model, "done_reason": d.get("done_reason")}
+            "prompt_tokens": d.get("prompt_eval_count"), "output_tokens": d.get("eval_count"), "model": model, "done_reason": d.get("done_reason"),
+            "format_used": used}
 
 
 def parse_json(text):

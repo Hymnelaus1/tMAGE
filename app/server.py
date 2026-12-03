@@ -26,7 +26,7 @@ CONFIG = ROOT / "config"
 RUNS = ROOT / "runs"
 STATE = CONFIG / "ui_state.json"
 HOST = os.environ.get("TMAGE_HOST", "127.0.0.1")
-PORT = int(os.environ.get("TMAGE_PORT", "8765"))
+PORT = int(os.environ.get("TMAGE_PORT", "8865"))
 
 # Dosya tarayıcısının görebileceği kökler
 FS_ROOTS = [Path.home(), Path("/run/media"), Path("/data"), Path("/opt/synopsys")]

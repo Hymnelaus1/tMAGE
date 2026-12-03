@@ -23,12 +23,12 @@ SENS_C = 1e-15
 
 def mode_of(ctx):
     m = str((ctx.get("rag") or {}).get("detdecks", "slots") or "off").lower()  # default on; jobs pass "off" to get the old behaviour
-    return m if m in ("off", "defaults", "slots", "recipes", "agent") else "off"
+    return m if m in ("off", "defaults", "slots", "recipes", "agent", "sessions") else "off"
 
 
 def owned(mode):
     """True when the model's own deck for the DET tests is not used (script skeleton or agent loop)."""
-    return mode in ("defaults", "slots", "agent")
+    return mode in ("defaults", "slots", "agent", "sessions")
 
 
 AGENT_TESTS = ("ac_loop", "cmrr", "psrr", "tran_slew", "offset", "power_area")
@@ -41,7 +41,7 @@ def agent_ok(card):
 
 def agent_tests(card, mode):
     """Tests the script/agent owns: in agent mode all six method tests (DA90 and generated cards), otherwise the original four."""
-    return AGENT_TESTS if mode == "agent" and agent_ok(card) else DET_TESTS
+    return AGENT_TESTS if mode in ("agent", "sessions") and agent_ok(card) else DET_TESTS
 
 
 def scripted(mode):

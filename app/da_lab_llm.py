@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import score_golden as sg  # noqa: E402  (read-only: TEST_OF, source_of, to_golden_unit)
 import da_lab_wave as wave  # noqa: E402  (helper module in app/: .meas lines of a deck)
 
-API = os.environ.get("TMAGE_API", "http://127.0.0.1:8765")
+API = os.environ.get("TMAGE_API", "http://127.0.0.1:8865")
 TMAGE_RUNS = ROOT / "runs"
 CARD_PATH = ROOT / "knowledge" / "golden90" / "circuits" / "DA90.json"
 PDK = "/opt/synopsys/edk/SAED90nm_PDK_10222017"
@@ -36,16 +36,20 @@ PDK = "/opt/synopsys/edk/SAED90nm_PDK_10222017"
 HOSTS = {"4060": "http://100.105.14.59:11434", "jetson": "http://100.113.87.120:11434"}
 MODELS = ["qwen3:4b-instruct", "qwen3:8b", "command-r7b:latest"]
 CONFIGS = {"v4": "off", "v4_cards": "cards", "v4_cards_books": "cards_books", "v5_mirror": "cards_books",
-           "v4_det_defaults": "cards_books", "v4_det_slots": "cards_books", "v6_recipes": "cards_books", "v7_agent": "cards_books"}
+           "v4_det_defaults": "cards_books", "v4_det_slots": "cards_books", "v6_recipes": "cards_books", "v7_agent": "cards_books", "v8_sessions": "cards_books"}
 # engine/detdecks.py: cmrr/psrr/tran_slew decks written by the script (slots = the model only fills VCM/VBIAS/CL/pulse levels)
-DETDECKS = {"v4_det_defaults": "defaults", "v4_det_slots": "slots", "v6_recipes": "recipes", "v7_agent": "agent"}
+DETDECKS = {"v4_det_defaults": "defaults", "v4_det_slots": "slots", "v6_recipes": "recipes", "v7_agent": "agent", "v8_sessions": "sessions"}
 GOLDEN_ANALYSES = {"ac_loop": ["gain", "bw", "ugf", "phase_margin"], "cmrr": ["cmrr"], "psrr": ["psrr"],
                    "tran_slew": ["slewrate"], "offset": ["vos"], "power_area": ["power"]}
 METRICS = ["gain", "bw", "ugf", "phase_margin", "cmrr", "psrr", "slewrate", "vos", "power"]
 # card metric -> key of the lab result (metrics / textbook dicts of da_lab.simulate_p)
 LAB_KEY = {"gain": "ad_db", "bw": "bw3db_hz", "ugf": "ugf_hz", "phase_margin": "pm_deg", "cmrr": "cmrr_db",
            "psrr": "psrr_db", "slewrate": "sr_pos", "vos": "vos_v", "power": "p_w"}
-SOURCE_LABEL = {"model": "model", "agent_plan": "model decided method and parameters, script built and validated the deck",
+SOURCE_LABEL = {"model": "model", "agent_accepted": "model accepted the script suggestion (method and params unchanged)",
+                "agent_changed": "model changed {X} from the script suggestion",
+                "agent_changed_verified": "model changed {X}; the measured check found it not worse than the suggestion",
+                "script_shared": "script: shared operating point (vcm, servo) of the ac session; vos and power are defined there, no model parameters",
+                "agent_reverted": "model changed {X}, the measured check rejected it; suggestion used", "agent_plan": "model decided method and parameters, script built and validated the deck",
                 "agent_default": "script defaults (the model's plan did not pass the checks)", "agent_default_rail": "script rail-step fallback for slew rate (no valid value inside the input range)", "skeleton_slots": "script skeleton (model supplied the slots)",
                 "skeleton_default": "script skeleton (card defaults, no model contribution)", "draft_filled": "draft (model gaps filled from script draft)",
                 "draft_stimulus": "draft (stimulus from script draft)", "draft_measure": "draft (.meas from script draft)",
@@ -254,6 +258,7 @@ def compare(card, cand, lab_metrics, lab_book):
         if val is None and metric == "power" and t:
             val = (t.get("measures") or {}).get("zpower")
         src_raw = (t or {}).get("source")
+        changed = []
         if t is None:
             src, src_label = "none", "no test"
         elif t.get("fallback"):
@@ -261,8 +266,9 @@ def compare(card, cand, lab_metrics, lab_book):
         if t is not None:
             if src_raw is None:
                 src_raw = "model" if sg.source_of(cand, tid) == "model" else "draft_filled"
-            src = "model" if src_raw in ("model", "agent_plan") else "draft"
-            src_label = SOURCE_LABEL.get(src_raw, src_raw)
+            src = "model" if src_raw in ("model", "agent_plan", "agent_changed", "agent_changed_verified") else ("accepted" if src_raw == "agent_accepted" else ("reverted" if src_raw == "agent_reverted" else ("script" if src_raw == "script_shared" else "draft")))
+            src_label = SOURCE_LABEL.get(src_raw, src_raw).replace("{X}", ", ".join(t.get("changed") or []) or "-")
+            changed = [] if src_raw == "agent_reverted" else list(t.get("changed") or [])
         llm = sg.to_golden_unit(metric, val) if isinstance(val, (int, float)) else None
         cm = card["metrics"][metric]
         tol = cm["tol"]
@@ -273,7 +279,7 @@ def compare(card, cand, lab_metrics, lab_book):
             dev = llm - g_tb
             dev_pct = dev / abs(g_tb) * 100.0 if g_tb else None
             ok = abs(dev) <= tol["abs"] if "abs" in tol else abs(dev) <= tol["rel"] * abs(g_tb)
-        rows.append({"metric": metric, "unit": cm["unit"], "llm": llm, "source": src, "source_label": src_label,
+        rows.append({"metric": metric, "unit": cm["unit"], "llm": llm, "source": src, "source_label": src_label, "changed": changed,
                      "golden_tb": g_tb, "textbook": tb, "dev": dev, "dev_pct": dev_pct, "ok": ok, "tol": tol,
                      "golden_json": cm["golden"]})
     return rows
@@ -286,7 +292,7 @@ def deck_used(tid, test):
         return tid + "_taslak.sp"
     if src == "agent_default_rail":
         return tid + "_rail.sp"
-    if src in ("agent_plan", "agent_default"):
+    if src in ("agent_plan", "agent_default", "agent_accepted", "agent_changed", "agent_changed_verified", "agent_reverted", "script_shared"):
         return tid + "_agent.sp"
     return tid + ".sp"
 
@@ -311,6 +317,7 @@ def how_rows(card, cand, lab_metrics):
                     "deck_found": deck in (cand.get("decks") or {}), "extra_decks": extra,
                     "source": t.get("source"), "decided_by": row["source_label"], "method": plan.get("method"),
                     "params": plan.get("params", t.get("slots")), "why": plan.get("why"), "rounds": t.get("rounds"),
+                    "deviation": t.get("deviation"), "checks": t.get("checks"), "session": t.get("session"), "changed": row.get("changed"), "parse_errors": t.get("parse_errors"),
                     "history": [{"round": h.get("round"), "params": h.get("params"), "problems": h.get("problems")}
                                 for h in t.get("history") or []],
                     "errors": t.get("errors") or [], "textbook": book, "meas_lines": lines, "test_measures": t.get("measures"),

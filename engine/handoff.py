@@ -314,7 +314,7 @@ def _build_messages_v4(run_dir, stage, ctx, prev):
             system += (f"\nFor this DUT put 'Vbias_source vbias 0 DC {card['bias']['vbias']:g}' in EVERY independent "
                        "testbench that uses node vbias. Vcm drives the input common mode; it cannot drive the tail bias.")
         tests = _tests_view(ctx, prev.get("scenario"))
-        if str((ctx.get("rag") or {}).get("detdecks")) == "agent" and (card.get("id") == "DA90" or card.get("agent")):
+        if str((ctx.get("rag") or {}).get("detdecks")) in ("agent", "sessions") and (card.get("id") == "DA90" or card.get("agent")):
             import detdecks  # these tests are planned by the agent loop, not by the stimulus/measure stages
             tests = [t for t in tests if t.get("id") not in detdecks.agent_tests(card, "agent")]
         user["tests"] = tests

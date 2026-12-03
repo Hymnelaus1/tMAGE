@@ -1,0 +1,492 @@
+[
+ {
+  "id": "P01_meas_undefined_name",
+  "test": [
+   "ac_loop",
+   "cmrr",
+   "psrr",
+   "tran_slew",
+   "cl_gain"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "In every .meas use only names defined by an earlier .meas of the SAME deck (gain, ad_db, bw_*, ph, t20 are not shared between test files); if CMRR/PSRR need Ad, measure it in the same deck.",
+  "detect": "parse each deck: collect '.meas <type> <name>' names, flag any identifier inside param='...' or after at=/when not in node/name set",
+  "count": 632,
+  "example_ref": "/home/hym/tmage/runs/20261025_194626_da_ui_deneme/work/cand0/cmrr.lis (Undefined parameter \"gainvv\" for \"cmrr\")"
+ },
+ {
+  "id": "P02_json_cut_repeat",
+  "test": [
+   "all"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Reply with ONE compact single-line JSON object, no pretty printing, no explanations, write each test once; if you notice you are repeating a block, stop and close the JSON.",
+  "detect": "stop_reason/length or json.loads failure + repeated-line counter (E_JSON_CUT/E_REPEAT_LOOP already exist); split one LLM call per test",
+  "count": 708,
+  "example_ref": "/home/hym/tmage/runs/20261025_202536_da_prompt_testi/logs/llm/001_stimulus_c0_a1.json (cut off at token limit)"
+ },
+ {
+  "id": "P03_json_syntax",
+  "test": [
+   "all"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Output pure JSON: escape line breaks inside netlist_text as \\n, no markdown fences, no trailing text, no concatenated strings.",
+  "detect": "json.loads; strip ``` fences; retry with compact repair prompt",
+  "count": 166,
+  "example_ref": "/home/hym/tmage/runs/20261027_030125_batch_DA_r2/logs/llm/015_measure_c2_a1.json (Expecting ',' delimiter)"
+ },
+ {
+  "id": "P04_psrr_supply_no_ac",
+  "test": [
+   "psrr"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "PSRR: the AC stimulus goes on the supply source (Vdd vdd 0 <v> AC 1) of the copy under test and the inputs carry no AC; do not put AC on the input.",
+  "detect": "regex: psrr deck must have a V source on the vdd node with 'ac' and no ac on input sources of that copy",
+  "count": 155,
+  "example_ref": "/home/hym/tmage/runs/20261027_024235_batch_DA_r1/logs/llm/010_stimulus_c2_a1.json"
+ },
+ {
+  "id": "P05_dut_pin_count",
+  "test": [
+   "all"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "The DUT instance line must have exactly the subcircuit's port count in the card order (including bias/ibias/vbias pins); copy the pin list from the card, never from memory.",
+  "detect": "count nodes of X line against .subckt port list (already a validator: E_PIN_COUNT)",
+  "count": 152,
+  "example_ref": "/home/hym/tmage/runs/20261128_204550_batch_TSO90_r1/logs/llm/001_stimulus_c0_a1.json (5 nodes, tso needs 6)"
+ },
+ {
+  "id": "P06_missing_dut_instance",
+  "test": [
+   "all"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Every testbench must contain an X instance of the DUT subcircuit; do not write only sources and analysis.",
+  "detect": "regex ^x\\w+ ... <subckt name>$ present (E_CUT_MISSING)",
+  "count": 139,
+  "example_ref": "/home/hym/tmage/runs/20261025_202536_da_prompt_testi/logs/llm/002_stimulus_c0_a1.json"
+ },
+ {
+  "id": "P07_floating_input_or_bias",
+  "test": [
+   "ac_loop",
+   "offset",
+   "power_area",
+   "tran_slew",
+   "cmrr",
+   "psrr"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Every DUT input and bias pin needs a DC path: drive vinp, vinn (and vbias) with V sources; a pin that appears only on the X line floats and HSPICE terminates it with a 1 meg resistor, giving a wrong operating point (e.g. power 32.6 uW instead of 195.5 uW).",
+  "detect": "for each X pin node (not 0): require a V/R/E/G/L element touching it; also grep .lis for 'singular supplies were terminated to 1 meg resistor' and fail the test",
+  "count": 151,
+  "example_ref": "/home/hym/tmage/runs/20261203_103617_da_lab_chk_103558/work/cand0/power_area.sp (only vin vin 0 0.9, vinp/vinn undriven; power=3.261e-05)"
+ },
+ {
+  "id": "P08_deriv_function_in_meas",
+  "test": [
+   "tran_slew"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "HSPICE has no deriv(): never write '.meas ... max deriv(v(vout))'; measure slew with two crossings (when v(vout)=lo/hi rise=1) and divide, or use a derivative element/sensor.",
+  "detect": "regex deriv\\( or d\\(v inside .meas lines -> reject before simulation",
+  "count": 156,
+  "example_ref": "/home/hym/tmage/runs/20261128_193615_batch_DA90_r1/work/cand0/tran_slew.sp ('.meas tran slewrate max deriv(v(vout))' -> syntax error at or before \"v\" \"vout\")"
+ },
+ {
+  "id": "P09_twin_dut_duplicate_names",
+  "test": [
+   "cmrr",
+   "psrr"
+  ],
+  "topology": [
+   "5T",
+   "two-stage",
+   "folded-cascode"
+  ],
+  "rule": "In twin/triple-DUT decks give every element and node a unique name per copy (xd/xc, cld/clc, vinpd/vinpc, one .ac line); never repeat cl, vdd, vbias, vin or x0.",
+  "detect": "duplicate-element check on deck (names of lines starting with a letter) + count of .ac lines == 1",
+  "count": 225,
+  "example_ref": "/home/hym/tmage/runs/20261129_021708_batch_DA90_r1/work/cand0/cmrr.lis ('attempts to redefine cl')"
+ },
+ {
+  "id": "P10_cmrr_psrr_clone_wrong_excitation",
+  "test": [
+   "cmrr",
+   "psrr"
+  ],
+  "topology": [
+   "5T",
+   "two-stage",
+   "folded-cascode",
+   "pmos-input"
+  ],
+  "rule": "CMRR needs two different drives: copy 1 common-mode (both inputs same node, AC 1 -> acm), copy 2 differential +0.5/-0.5 (-> ad), measured on DIFFERENT outputs; do not clone the differential copy, a clone gives cmrr=0 which passes the range check.",
+  "detect": "twin deck: require >=2 distinct measured output nodes, one AC source feeding both inputs of copy 1, ad != acm; reject cmrr/psrr == 0",
+  "count": null,
+  "example_ref": "/home/hym/tmage/docs/38_Weekly_Breakage_Log_2026-12-02.md section 5 (runs 155038/160902)"
+ },
+ {
+  "id": "P11_meas_syntax_hspice",
+  "test": [
+   "ac_loop",
+   "cmrr",
+   "psrr",
+   "tran_slew",
+   "offset"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Use only plain HSPICE .meas forms: 'find <expr> at=<x>' and 'when <expr>=<v> cross=1'; no if/then, no 'find vp() when vdb()=0', no meas name starting with a digit, quote expressions with par('...').",
+  "detect": "regex for 'then', 'else', 'when' after 'find', names matching ^\\d, unbalanced quotes/parentheses",
+  "count": 233,
+  "example_ref": "/home/hym/tmage/runs/20261129_010114_batch_TSO90_r3/work/cand0/ac_loop.lis (syntax error at or before \"then\" .meas ac phase_margin)"
+ },
+ {
+  "id": "P12_analysis_without_output",
+  "test": [
+   "tran_slew",
+   "psrr",
+   "cl_gain",
+   "cmrr",
+   "power_area"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Every .ac/.tran/.dc card in a deck needs at least one .meas of the same analysis type in that deck; a .meas tran in an .ac deck leaves the analysis omitted.",
+  "detect": "match each .meas <type> with an analysis card of that type; grep .lis for 'no (ac|tran|dc) outputs specified, analysis omitted'",
+  "count": 305,
+  "example_ref": "/home/hym/tmage/runs/20261025_201059_da_yeni_analizler/work/cand0/cmrr.lis ('no ac outputs specified, analysis omitted')"
+ },
+ {
+  "id": "P13_node_name_not_in_deck",
+  "test": [
+   "offset",
+   "cmrr",
+   "psrr",
+   "cl_gain"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Measure only nodes that exist in this deck (vout, vinp ...); do not invent vout_cm, vout5, vout_ps, clout.",
+  "detect": "node set of netlist vs v(...) names inside .meas/.print",
+  "count": 135,
+  "example_ref": "/home/hym/tmage/runs/20261025_204154_batch_DA_r1/work/cand1/cmrr.lis ('Unable to find referenced node vout5')"
+ },
+ {
+  "id": "P14_meas_point_outside_sweep",
+  "test": [
+   "offset",
+   "ac_loop",
+   "tran_slew"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "at=/td= must lie inside the sweep: for '.dc Vin -0.05 0.05' use at=0 (not at=0.6); phase/gain at= frequencies inside the .ac range.",
+  "detect": "parse .dc/.ac/.tran range and compare with at= value",
+  "count": 69,
+  "example_ref": "/home/hym/tmage/runs/20261025_230041_batch_FCO_r1/work/cand1/offset.sp ('.dc Vin -0.05 0.05 0.05' with '.meas dc vos find ... at=0.6' -> vos=25)"
+ },
+ {
+  "id": "P15_servo_missing_open_loop",
+  "test": [
+   "ac_loop",
+   "cmrr",
+   "psrr"
+  ],
+  "topology": [
+   "two-stage",
+   "folded-cascode"
+  ],
+  "rule": "High-gain (open-loop above about 60 dB) circuits need the DC servo from the card (large L from vout to vinn, large C to ground) or the output sits at a rail and gain/CMRR are taken at a wrong DC point; low-gain 5T (about 36 dB) must NOT get a servo.",
+  "detect": "if .op/precheck open-loop gain >60 dB and deck has no servo (L/C or feedback) -> reject; if gain <60 dB and servo present -> warn (E_NO_SERVO/E_SERVO_ON_BALANCED)",
+  "count": 674,
+  "example_ref": "/home/hym/tmage/docs/34_Old_vs_Golden_Check.md section 0 (TSO gain 43.2 dB without servo vs 59.7 dB with) ; decks: 674 ac_loop decks without servo vs 26 with (heuristic regex)"
+ },
+ {
+  "id": "P16_wrong_dc_point_vcm",
+  "test": [
+   "all"
+  ],
+  "topology": [
+   "pmos-input",
+   "folded-cascode",
+   "two-stage",
+   "5T"
+  ],
+  "rule": "Take VCM from the card ICMR (middle of the range where all devices are saturated), never VDD/2 or 0.6 by default; check with .op that no device is in triode.",
+  "detect": ".op region table: all devices saturated and |Vds|>=|Vdsat|; vcm inside card.icmr (E_TRIODE, E_VCM_OUTSIDE_ICMR)",
+  "count": null,
+  "example_ref": "/home/hym/tmage/docs/34_Old_vs_Golden_Check.md section 3 (DA VCM 0.6 V outside ICMR 0.15-0.50; FCO 4 devices in triode)"
+ },
+ {
+  "id": "P17_value_passes_sanity_but_wrong",
+  "test": [
+   "offset",
+   "power_area",
+   "tran_slew",
+   "cmrr",
+   "psrr"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "A number inside the plausible range can still be wrong: check power against VDD*Itail estimate, vos against a few mV, cmrr/psrr against Ad, and reject exact 0 dB for cmrr/psrr.",
+  "detect": "textbook/first-order cross check (Itail*VDD, Itail/Ctot, Ad) and non-zero rule; compare to 2 independent runs",
+  "count": null,
+  "example_ref": "/home/hym/tmage/docs/42_Own_Netlist_Agent_Mode_2026-12-03.md (power 32.6 uW passed, golden 195.5 uW); docs/38 B4/B5 (vos +0.1358 V; SR 71.4 from par('i(vdiff)*1e-6'))"
+ },
+ {
+  "id": "P18_implausible_value_range_fail",
+  "test": [
+   "offset",
+   "cl_gain",
+   "cmrr",
+   "psrr",
+   "power_area"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "If vos, cl_gain, cmrr, psrr or power land at a sentinel (vos 25, cl_gain -560 dB, psrr 560, power 5e-11) the setup is wrong: recheck probe node, AC source, resistor values, supply current node.",
+  "detect": "sanity table with sentinel values: 25, +-560, 5e-11, 586",
+  "count": 290,
+  "example_ref": "/home/hym/tmage/runs/20261026_121951_batch_DA_r1/work/cand0/cl_gain.sp ('Rf vout f 0 1k': value field 0 -> cl_gain=-560)"
+ },
+ {
+  "id": "P19_resistor_value_field",
+  "test": [
+   "cl_gain"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Resistor syntax is 'Rname n1 n2 value': never put 0 or a node name in the value field ('Rf fb vout 0 1k' shorts the resistor).",
+  "detect": "regex ^r\\w+\\s+\\S+\\s+\\S+\\s+(0|0\\.0+)\\s+\\S+",
+  "count": 11,
+  "example_ref": "/home/hym/tmage/runs/20261026_121951_batch_DA_r1/work/cand0/cl_gain.sp"
+ },
+ {
+  "id": "P20_tran_card_args",
+  "test": [
+   "tran_slew"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "'.tran <tstep> <tstop>': step first, stop second; tstop must cover the pulse delay + rise + width ('.tran 1n 0 0.1' is wrong); PULSE period > rise+fall+width.",
+  "detect": "parse .tran: tstop>tstep>0; PULSE: period>td-free sum",
+  "count": 19,
+  "example_ref": "/home/hym/tmage/runs/20261128_193615_batch_DA90_r1/work/cand0/tran_slew.sp ('.tran 1n 0 0.1' then '.plot vout')"
+ },
+ {
+  "id": "P21_print_plot_probe_lines",
+  "test": [
+   "all"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Do not write .print/.plot/.probe/.option post lines; results come from .meas only.",
+  "detect": "strip/reject lines starting .print .plot .probe .option post (E_PRINT_DIRECTIVE)",
+  "count": 117,
+  "example_ref": "/home/hym/tmage/runs/20261027_185306_batch_TSO_r1/work/cand1/ac_loop.sp"
+ },
+ {
+  "id": "P22_multiple_analysis_cards",
+  "test": [
+   "cmrr",
+   "psrr"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "One analysis card per type in a deck: a twin-DUT deck has ONE .ac line.",
+  "detect": "count .ac/.tran/.dc lines per deck",
+  "count": 56,
+  "example_ref": "/home/hym/tmage/runs/20261129_032832_batch_TSO90_r1/work/cand0/cmrr.lis ('Multiple analysis statements are not allowed')"
+ },
+ {
+  "id": "P23_meas_name_redefined",
+  "test": [
+   "ac_loop"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Each .meas name once per deck (bw/ugf/phase_margin written twice: the second wins silently).",
+  "detect": "duplicate .meas names in one deck",
+  "count": 48,
+  "example_ref": "/home/hym/tmage/runs/20261025_195854_da_oylama/work/cand2/ac_loop.lis ('measure result bw redefined')"
+ },
+ {
+  "id": "P24_unknown_dot_commands",
+  "test": [
+   "tran_slew",
+   "ac_loop"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Only real HSPICE dot commands: no .pulse, .cder, .lfb, .cfb, .cross, .vbias; sources and elements are lines without a dot.",
+  "detect": "whitelist of dot commands (.lib .inc .param .subckt .ends .op .dc .ac .tran .meas .ic .nodeset .temp .end)",
+  "count": 27,
+  "example_ref": "/home/hym/tmage/runs/20261129_024440_batch_DA90_r2/work/cand0/tran_slew.lis ('unknown command \".pulse\" is ignored')"
+ },
+ {
+  "id": "P25_vsource_loop_shorted_source",
+  "test": [
+   "tran_slew",
+   "psrr",
+   "offset"
+  ],
+  "topology": [
+   "folded-cascode",
+   "any"
+  ],
+  "rule": "Never connect two ideal voltage sources in parallel or tie both nodes of a source together; a follower input source must not also be tied to vout.",
+  "detect": "graph check for V-source loops and V with both nodes equal",
+  "count": 21,
+  "example_ref": "/home/hym/tmage/runs/20261129_012505_batch_FCO90_r1/work/cand0/tran_slew.lis ('Inductor/voltage source loop')"
+ },
+ {
+  "id": "P26_hspice_node_mismatch",
+  "test": [
+   "cl_gain",
+   "power_area",
+   "cmrr",
+   "offset"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Count the subcircuit ports before writing X: DA/fco have 5 ports plus bias pins if the card lists them.",
+  "detect": "see P05; HSPICE message 'Number of nodes mismatch between instance'",
+  "count": 14,
+  "example_ref": "/home/hym/tmage/runs/20261025_230041_batch_FCO_r1/work/cand1/power_area.lis (6 nodes vs 5)"
+ },
+ {
+  "id": "P27_slew_not_slewing_or_unit_slip",
+  "test": [
+   "tran_slew"
+  ],
+  "topology": [
+   "pmos-input",
+   "5T",
+   "two-stage",
+   "folded-cascode"
+  ],
+  "rule": "Slew: unity-gain follower, step at least 0.25 V inside the card input range, rise/fall 100 ps, measure the 20%-80% slope; output V/s -> V/us conversion only once; a peak slope more than 2x the average is an edge spike.",
+  "detect": "textbook SR = Itail/Ctot within 15%; peak/average slope < 2; follower output reaches 80% level",
+  "count": null,
+  "example_ref": "/home/hym/tmage/docs/41_Agent_Mode_Wired_and_Bench_2026-12-03.md (12 of 108 slew misses, DAX90/DAP90); v7 agent: 35 tran_slew rounds not ok vs 19 ok in 30 agent runs"
+ },
+ {
+  "id": "P28_agent_plan_param_format",
+  "test": [
+   "cmrr",
+   "psrr",
+   "offset",
+   "tran_slew",
+   "ac_loop",
+   "power_area"
+  ],
+  "topology": [
+   "pmos-input",
+   "any"
+  ],
+  "rule": "Plan fields vcm, cl, flo are ONE plain number each (0.33, 5e-13), never a range or text like '0.03..0.63 V'; method names exactly as offered.",
+  "detect": "float() parse of each plan field; method in allowed set",
+  "count": 30,
+  "example_ref": "/home/hym/tmage/runs/20261203_101316_own_netlist_pmos2 (vcm got '0.03..0.63 V')"
+ },
+ {
+  "id": "P29_wrong_measure_definition",
+  "test": [
+   "ac_loop"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "bw is the -3 dB frequency, ugf the 0 dB crossing; phase margin = 180 + phase at ugf; CMRR = Ad - Acm in dB; do not call the 0 dB crossing bw.",
+  "detect": "textbook check bw<ugf for gain>0 dB; cmrr formula test on a known deck",
+  "count": null,
+  "example_ref": "/home/hym/tmage/docs/34_Old_vs_Golden_Check.md section 0 and 5.1"
+ },
+ {
+  "id": "P30_expect_range_inverted",
+  "test": [
+   "power_area",
+   "offset"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "In the measure JSON write expect.min < expect.max in the unit of the metric (W for power, V for vos).",
+  "detect": "min<max and unit/exponent check in JSON",
+  "count": 114,
+  "example_ref": "/home/hym/tmage/runs/20261025_194626_da_ui_deneme/stages/04_measure.json (zPOWER min 1.0 max 0.01)"
+ },
+ {
+  "id": "P31_omitted_tests",
+  "test": [
+   "all"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Return one entry for every requested test id (ac_loop, cmrr, psrr, tran_slew, offset, power_area); missing tests are filled by a script draft and cost accuracy.",
+  "detect": "set(test_ids) == requested (E_TEST_MISSING)",
+  "count": 1421,
+  "example_ref": "/home/hym/tmage/runs/20261026_110750_batch_FCO_r2/logs/run.log (tran_slew, cl_gain completed from script draft)"
+ },
+ {
+  "id": "P32_markdown_or_placeholder_text",
+  "test": [
+   "all"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "Write literal numbers and plain text; no {vdd}, <value>, context.x, markdown fences or ellipses.",
+  "detect": "regex \\{\\w+\\}, <[a-z_ ]+>, context\\., ```",
+  "count": 111,
+  "example_ref": "/home/hym/tmage/runs/20261025_181948_da_test1/logs/llm/003_stimulus_c0_a1.json"
+ },
+ {
+  "id": "P33_infra_timeout_http",
+  "test": [
+   "all"
+  ],
+  "topology": [
+   "any"
+  ],
+  "rule": "(Not a model rule) Transport failures: retry with the same prompt, do not count as a model error.",
+  "detect": "classify HTTP 400/500, connection refused/closed/timed out as E_INFRA",
+  "count": 80,
+  "example_ref": "/home/hym/tmage/runs/20261120_031040_batch_FCO_r1/logs/run.log (HTTP Error 400: Bad Request, 45 events in 6 runs)"
+ }
+]
