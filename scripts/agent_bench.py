@@ -8,11 +8,23 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "engine")); sys.path.insert(0, str(ROOT / "scripts"))
 import agent, cardgen, llm, methods as M, sim, textbook as TB  # noqa: E402
 
-CIRCUITS = {"DA90": (ROOT / "knowledge/golden90/circuits/DA90.json", [0.5]),
+CIRCUITS = {"TSO90": (ROOT / "knowledge/golden90/circuits/TSO90.json", [None]), "FCO90": (ROOT / "knowledge/golden90/circuits/FCO90.json", [None]),
+            "DA90": (ROOT / "knowledge/golden90/circuits/DA90.json", [0.5]),
             "DAX90": (ROOT / "knowledge/da_variants/DAX90.json", [0.5, 0.45]),
             "DAP90": (ROOT / "knowledge/da_variants/DAP90.json", [0.7]),
             "DAI90": (ROOT / "knowledge/da_variants/DAI90.json", [None])}
-SIZINGS = {"S1": (1.0, 0.3, 2), "S2": (0.5, 0.6, 1), "S3": (1.5, 0.4, 4)}      # (W scale, L um, nf)
+SIZINGS = {"S1": (1.0, 0.3, 2), "S2": (0.5, 0.6, 1), "S3": (1.5, 0.4, 4), "N": (1.0, None, None)}      # (W scale, L um, nf); None keeps the netlist value
+ONE_STAGE = ("DA90", "DAX90", "DAP90", "DAI90")
+
+
+def random_sizing(circuit, k):
+    """Seeded random sizing R<k>: all W scaled; one-stage amplifiers also get a random L and nf (all devices equal), larger circuits keep L and nf."""
+    import random
+    rng = random.Random(f"{circuit}-{k}")
+    ws = round(rng.uniform(0.6, 1.6) if circuit in ONE_STAGE else rng.uniform(0.7, 1.4), 2)
+    if circuit in ONE_STAGE:
+        return (ws, rng.choice([0.3, 0.4, 0.5, 0.6]), rng.choice([1, 2, 3, 4]))
+    return (ws, None, None)
 TESTS = ["ac_loop", "cmrr", "psrr", "tran_slew", "offset", "power_area"]
 KEY = {"ac_loop": ["gain", "bw", "ugf", "phase_margin"], "cmrr": ["cmrr"], "psrr": ["psrr"], "tran_slew": ["slewrate"], "offset": ["vos"], "power_area": ["power"]}
 LIB = ".lib '/opt/synopsys/edk/SAED90nm_PDK_10222017/hspice/SAED90nm.lib' TT_12"
@@ -23,8 +35,8 @@ def size_dut(text, ws, l, nf):
     for ln in text.splitlines():
         if re.match(r"\s*m\w*\s", ln, re.I):
             ln = re.sub(r"\bw=([\d.]+)u", lambda m: f"w={float(m.group(1)) * ws:g}u", ln, flags=re.I)
-            ln = re.sub(r"\bl=[\d.]+u", f"l={l:g}u", ln, flags=re.I)
-            ln = re.sub(r"\bnf=\d+", f"nf={nf}", ln, flags=re.I)
+            if l is not None: ln = re.sub(r"\bl=[\d.]+u", f"l={l:g}u", ln, flags=re.I)
+            if nf is not None: ln = re.sub(r"\bnf=\d+", f"nf={nf}", ln, flags=re.I)
         out.append(ln)
     return "\n".join(out) + "\n"
 
@@ -53,11 +65,18 @@ def icmr_for(card, dut_path, vbias, work):
     return c.get("icmr")
 
 
+def sizing_of(name, size):
+    return random_sizing(name, int(size[1:])) if size.startswith("R") else SIZINGS[size]
+
+
 def prepare(name, size, out):
     cpath, vbs = CIRCUITS[name]
+    cache = out / f"{name}_{size}" / "card.json"
+    if cache.exists():
+        return json.load(open(cache)), cache.parent, None
     card = json.load(open(cpath)); src = (ROOT / card["dut_file"]).read_text()
     d = out / f"{name}_{size}"; d.mkdir(parents=True, exist_ok=True)
-    dut = d / "dut.inc"; dut.write_text(size_dut(src, *SIZINGS[size]))
+    dut = d / "dut.inc"; dut.write_text(size_dut(src, *sizing_of(name, size)))
     best = None
     for vb in vbs:
         try:
@@ -71,10 +90,12 @@ def prepare(name, size, out):
     vb, ic = best
     card = dict(card, dut_file=str(dut))
     if card["bias"].get("ibias"):   # current bias scales with W/L of the sized devices so that the operating point stays comparable
-        ws, l, nf = SIZINGS[size]
-        card["bias"] = dict(card["bias"], ibias=card["bias"]["ibias"] * ws * (0.3 / l) * (nf / 2))
+        ws, l, nf = sizing_of(name, size)
+        card["bias"] = dict(card["bias"], ibias=card["bias"]["ibias"] * ws * (0.3 / l if l else 1.0) * (nf / 2 if nf else 1.0))
     card["icmr"] = [round(ic[0] + 0.01, 2), round(ic[1] - 0.01, 2)]
     card["bias"] = dict(card["bias"], vcm=round((card["icmr"][0] + card["icmr"][1]) / 2, 2), vbias=vb if vb is not None else card["bias"].get("vbias"))
+    card["_sizing"] = list(sizing_of(name, size))
+    json.dump(card, open(cache, "w"), indent=1)
     return card, d, src
 
 

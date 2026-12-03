@@ -81,6 +81,19 @@ def license_reachable(spec=None, timeout=4):
         return False
 
 
+# section layout of every generated deck (after the lab template circuit_tb_template.txt); comments only, no value changes
+TB_TITLES = {"ac_loop": "open loop gain, bandwidth, UGF and phase margin", "cmrr": "CMRR", "psrr": "PSRR (positive supply)",
+             "tran_slew": "slew rate (unity-gain follower)", "offset": "input offset voltage", "power_area": "static supply power"}
+
+
+def deck_layout(test_id, corner, lib, dut, tb, meas):
+    title = TB_TITLES.get(test_id, test_id)
+    return (f"* tMAGE test={test_id} corner={corner}\n\n** Library\n{lib.rstrip()}\n\n"
+            f"** Subcircuit Definition start\n{dut.strip()}\n** Subcircuit Definition end\n\n"
+            f"*** TB Definitions start\n*** {title} measurement\n{tb.strip()}\n*** TB Definitions end\n\n"
+            f"*** MEAS Commands start\n{meas.strip()}\n*** MEAS Commands end\n\n.end\n")
+
+
 class LicenseError(RuntimeError):
     pass
 
@@ -113,6 +126,32 @@ class Pipeline:
         if self.job.get("rag") and not self.ctx.get("rag"):
             self.ctx["rag"] = self.job["rag"]
         self.card = self.circ.get("card") or None
+        if not self.card and self.job.get("pin_map"):  # without agent mode the user's pin map replaces the name-based port hints
+            import autocard
+            try:
+                roles = autocard.user_roles(self.job["pin_map"], self.circ.get("ports") or [])
+            except autocard.CardError as e:
+                roles = None
+                self.lg.warn(str(e))
+            if roles:
+                self.circ["port_hints"] = {p: ("reference" if roles[p.lower()].startswith("bias") else roles[p.lower()]) for p in self.circ["ports"]}
+                self.ctx["circuit"] = self.circ
+                (self.run / "context.json").write_text(json.dumps(self.ctx, ensure_ascii=False, indent=2))
+
+    def ensure_card(self):
+        """Agent mode on a user netlist: generate the circuit card (roles, bias, input range) and store it in the run context."""
+        if self.card or str((self.ctx.get("rag") or {}).get("detdecks")) != "agent":
+            return
+        import autocard
+        try:
+            card = autocard.build(self.ctx, self.run, self.lg, self.job.get("pin_map"))
+        except autocard.CardError as e:
+            raise PrecheckError(str(e))
+        self.card = card
+        self.circ["card"] = card
+        self.ctx["rag"] = dict(self.ctx.get("rag") or {}, prompt="v4")
+        (self.run / "context.json").write_text(json.dumps(self.ctx, ensure_ascii=False, indent=2))
+        (self.run / "card.json").write_text(json.dumps(card, ensure_ascii=False, indent=1))
 
     def role_of(self, pin):
         if self.card:
@@ -286,7 +325,7 @@ class Pipeline:
         extra = f".lib '{path}' BJT_12\n" if self.corner.upper() != "TT" and re.search(r"\b[VL]PNP\b", src) else ""
         dut = extract_dut(src, self.circ["subckt"])
         tb = re.sub(r"(?im)^\s*\.(end|lib|inc|include|meas|measure)\b.*$", "", tb)
-        return (f"* tMAGE test={test_id} corner={self.corner}\n.lib '{path}' {sec}\n{extra}{dut}\n\n{tb}\n\n{meas}\n.end\n")
+        return deck_layout(test_id, self.corner, f".lib '{path}' {sec}\n{extra}", dut, tb, meas)
 
     def copy_includes(self, workdir):
         src_dir = Path(self.job.get("circuit", {}).get("path") or "").parent
@@ -429,8 +468,8 @@ class Pipeline:
         metrics, issues, tests = {}, [], {}
         det_mode = "off"
         self.phys = []
-        if self.card and str(self.card.get("id", "")).upper() == "DA90":
-            import detdecks
+        import detdecks
+        if detdecks.agent_ok(self.card):
             det_mode = detdecks.mode_of(self.ctx)
         det_done = set()
         for tb in stim["testbenches"]:
@@ -439,7 +478,7 @@ class Pipeline:
                 det_done.add(tid)
                 self.run_det_test(ci, wd, tid, tb.get("netlist_text"), det_mode, metrics, issues, tests)
                 continue
-            if det_mode == "agent" and tid in detdecks.DET_TESTS:
+            if det_mode == "agent" and tid in detdecks.agent_tests(self.card, det_mode):
                 det_done.add(tid)  # planned and measured by the agent loop after this loop
                 continue
             statements = by_test.get(tid)
@@ -497,17 +536,18 @@ class Pipeline:
 
     def det_skips(self, test_id):
         """True when the script skeleton builds this test, so the model's own deck/.meas for it is not validated."""
-        if not (self.card and str(self.card.get("id", "")).upper() == "DA90"):
-            return False
         import detdecks
-        return detdecks.owned(detdecks.mode_of(self.ctx)) and safe(test_id) in detdecks.DET_TESTS
+        if not detdecks.agent_ok(self.card):
+            return False
+        mode = detdecks.mode_of(self.ctx)
+        return detdecks.owned(mode) and safe(test_id) in detdecks.agent_tests(self.card, mode)
 
     def run_agent_tests(self, ci, wd, metrics, issues, tests):
         """cmrr / psrr / tran_slew / offset by the agent loop (engine/agent.py): the model chooses method and parameters, the script builds,
         simulates, validates (physics + textbook) and feeds the observation back. The result of a candidate is computed once and cached."""
         import agent
         import detdecks
-        ids = [t for t in detdecks.DET_TESTS if t in self.analyses]
+        ids = [t for t in detdecks.agent_tests(self.card, "agent") if t in self.analyses]
         if not ids:
             return
         cache = self.__dict__.setdefault("_agent_cache", {})
@@ -516,15 +556,15 @@ class Pipeline:
         out = cache[ci]
         if out is None:  # methods not applicable to this card: the script skeleton with defaults takes over
             for tid in ids:
-                self.run_det_test(ci, wd, tid, None, "defaults", metrics, issues, tests)
+                if tid in detdecks.DET_TESTS:
+                    self.run_det_test(ci, wd, tid, None, "defaults", metrics, issues, tests)
             return
-        want = {"cmrr": "cmrr", "psrr": "psrr", "tran_slew": "slewrate", "offset": "vos"}
         for tid, R in out.items():
             fin = R["final"]
             vals, probs = fin["vals"], fin["problems"]
             hard = [p for p in probs if re.search(r"HSPICE error|measurement missing|failed \.meas|no measurement", p)]
-            if want[tid] in vals and not hard:
-                metrics[want[tid]] = vals[want[tid]]
+            if not hard:
+                metrics.update({k: vals[k] for k in agent.METRIC[tid] if k in vals})
             if hard:
                 issues.append(f"{tid}: agent result unusable: " + " | ".join(hard[:2]))
             elif probs:
@@ -728,6 +768,14 @@ class Pipeline:
         temp = 0.2 + 0.25 * ci
         fb_s = fb_m = None
         stim = meas = None
+        import detdecks
+        if (detdecks.agent_ok(self.card) and detdecks.mode_of(self.ctx) == "agent"
+                and set(self.analyses) <= set(detdecks.AGENT_TESTS)):  # the agent loop covers every selected analysis
+            stim, meas = {"testbenches": []}, {"measurements": []}
+            metrics, issues, tests = self.run_tests(ci, stim, meas)
+            bad = self.rules_check(metrics)
+            return {"candidate": ci, "metrics": metrics, "rules_passed": not issues and not bad, "issues": issues + bad, "tests": tests,
+                    "attempts": 1, "filled": {}, "stimulus": stim, "measure": meas}
         for attempt in range(1, 4):
             chk_s, chk_m = self.check_stimulus, self.check_measure
             tag = f"_c{ci}_a{attempt}"
@@ -820,11 +868,28 @@ class Pipeline:
                 chk = "-" if not rng else (f"{rng[0]:g} … {rng[1]:g} " + ("✓" if rng[0] <= v <= rng[1] else "✗"))
                 L.append(f"| {k} | {v:.6g} | {chk} |")
             L.append("")
+        if win and any(str(x.get("source", "")).startswith("agent") for x in win["tests"].values()):
+            L += ["## Agent decisions and textbook check", "", "| Test | Source | Rounds | Textbook (first order, from the deck's .op) | Open findings |", "|---|---|---|---|---|"]
+            for t, x in win["tests"].items():
+                if not str(x.get("source", "")).startswith("agent"):
+                    continue
+                tbk = x.get("textbook")
+                txt = "; ".join(f"{r['metric']} {r['measured']:.4g} vs {r['predicted']:.4g} {'ok' if r['ok'] else 'OUT'}" for r in tbk) if isinstance(tbk, list) and tbk else "no formula"
+                L.append(f"| {t} | {x.get('source')} | {x.get('rounds')} | {txt} | {'; '.join(x.get('errors') or [])[:160] or '-'} |")
+            L.append("")
+            dflt = [t for t, x in win["tests"].items() if str(x.get("source", "")).startswith("agent_default")]
+            if any(x.get("source") == "agent_default_rail" for x in win["tests"].values()):
+                L += ["Slew rate by the **rail-step fallback**: no valid value inside the input range (missing or rejected as an edge spike), so the script stepped 0 to VDD and took the average slope between 40 % and 60 % of the output swing.", ""]
+            if dflt:
+                L += ["**Not decided by the model** (script defaults used; the model was unreachable or its plans never passed): " + ", ".join(dflt), ""]
+            if (self.card or {}).get("agent"):
+                L += ["## Circuit card (generated from the netlist)", "", "- Roles: " + ", ".join(f"{p}={r}" for p, r in self.card["roles"].items()),
+                      f"- Input common-mode range: {self.card.get('icmr')} V, VCM {self.card['bias'].get('vcm')} V", ""]
         if ver["flags"]:
             L += ["## Warnings", ""] + [f"- {f}" for f in ver["flags"]] + [""]
         if ver.get("spec"):
             L += ["## Specification check", ""] + [f"- {'✓' if x['ok'] else '✗'} {x['name']}: {x['detail']}" for x in ver["spec"]] + [""]
-        if win:
+        if win and win["stimulus"]["testbenches"]:
             n_tb = len(win["stimulus"]["testbenches"])
             fs, fm = win.get("filled", {}).get("stimulus", []), win.get("filled", {}).get("measure", [])
             L += ["## Model contribution", "", f"- Testbenches: {n_tb - len(fs)}/{n_tb} written by the model" + (f"; completed from the script draft: {', '.join(fs)}" if fs else ""),
@@ -849,10 +914,11 @@ class Pipeline:
         self.lg.info(f"Run started: {self.job.get('name')} · {self.ctx['topology'].get('id')} · {self.tech.get('id')} · corner {self.corner} · N={self.n_cand}")
         try:
             self.lg.status("running", stage="spec")
+            self.ensure_card()
             self.stage_spec()
             self.lg.status("running", stage="scenario")
             self.stage_scenario()
-            if handoff.improved():
+            if handoff.improved() and not (self.card and self.card.get("agent")):  # a generated card is already checked in HSPICE
                 self.precheck()
             cands = []
             for ci in range(self.n_cand):

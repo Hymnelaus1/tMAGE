@@ -31,6 +31,19 @@ def owned(mode):
     return mode in ("defaults", "slots", "agent")
 
 
+AGENT_TESTS = ("ac_loop", "cmrr", "psrr", "tran_slew", "offset", "power_area")
+
+
+def agent_ok(card):
+    """Cards that may use detdecks: the DA90 golden card and the cards generated from a user netlist (engine/autocard.py)."""
+    return bool(card) and (str(card.get("id", "")).upper() == "DA90" or bool(card.get("agent")))
+
+
+def agent_tests(card, mode):
+    """Tests the script/agent owns: in agent mode all six method tests (DA90 and generated cards), otherwise the original four."""
+    return AGENT_TESTS if mode == "agent" and agent_ok(card) else DET_TESTS
+
+
 def scripted(mode):
     """True when the script writes the decks (the model's own deck for these tests is ignored)."""
     return mode in ("defaults", "slots")

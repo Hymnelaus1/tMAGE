@@ -8,6 +8,7 @@ Serves app/static/da_lab.html and a small JSON API on 127.0.0.1:8766:
                      -> same result JSON; strict validation (only those 5 devices, only numeric W/L in range)
   POST /api/llm_check {devices, bias, llm:{model,host,config,candidates}} -> starts the tMAGE LLM run in the background
   GET  /api/llm_status?id=&since=  /  GET /api/llm_hosts   -> progress + comparison result / Ollama host reachability
+  POST /api/waves {"kind":"lab","run_dir"} | {"kind":"llm","lab_dir","cand"} -> waveforms of COPIES of those decks
   GET  /api/golden                                                -> golden parameter set + limits
   GET  /api/decks?p=<json>                                        -> DUT + decks as text (no simulation)
   GET  /api/zip?p=<json>                                          -> the same as a zip file
@@ -38,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sim  # noqa: E402  (read-only use: hspice_env, parse_measure_file)
 import score_golden as sg  # noqa: E402  (read-only use: parse_op, pick, num)
 import da_lab_llm as llm  # noqa: E402  (LLM testbench check, helper module in app/)
+import da_lab_wave as wave  # noqa: E402  (waveforms of re-simulated deck copies, helper module in app/)
 
 STATIC = Path(__file__).resolve().parent / "static"
 HOST = os.environ.get("DA_LAB_HOST", "127.0.0.1")
@@ -45,6 +47,7 @@ PORT = int(os.environ.get("DA_LAB_PORT", "8766"))
 RUNS = Path(os.environ.get("DA_LAB_RUNS", os.path.join(os.environ.get("TMPDIR", "/tmp"), "da_lab_runs")))
 MAX_PAR = 4                      # at most 4 HSPICE processes at once
 KEEP_DIRS = 30                   # run directories kept
+KEEP_WAVE_DIRS = 10              # waveform re-simulation directories kept (counted separately)
 KEEP_AGE_S = 3600
 PDK_LINE = ".lib '/opt/synopsys/edk/SAED90nm_PDK_10222017/hspice/SAED90nm.lib' TT_12"
 GOLD_DIR = ROOT / "knowledge" / "golden90"
@@ -479,9 +482,11 @@ def clean_runs():
     except OSError:
         return
     now = time.time()
-    for i, d in enumerate(dirs):
-        if i < len(dirs) - KEEP_DIRS or now - d.stat().st_mtime > KEEP_AGE_S:
-            shutil.rmtree(str(d), ignore_errors=True)
+    for group, keep in (([d for d in dirs if not d.name.startswith("wave_")], KEEP_DIRS),
+                        ([d for d in dirs if d.name.startswith("wave_")], KEEP_WAVE_DIRS)):
+        for i, d in enumerate(group):
+            if i < len(group) - keep or now - d.stat().st_mtime > KEEP_AGE_S:
+                shutil.rmtree(str(d), ignore_errors=True)
 
 
 def simulate(params, client=None, seq=0):
@@ -492,7 +497,7 @@ def simulate_p(p, client=None, seq=0):
     """Runs the four golden-method decks for an already cleaned/validated parameter dict."""
     key = json.dumps(p, sort_keys=True)
     with CACHE_LOCK:
-        if key in CACHE:
+        if key in CACHE and Path(CACHE[key]["run_dir"]).is_dir():   # the page re-reads the decks of run_dir
             hit = dict(CACHE[key])
             hit["cached"] = True
             hit["seq"] = seq
@@ -558,13 +563,163 @@ def simulate_p(p, client=None, seq=0):
     out = {"ok": True, "seq": seq, "params": p, "metrics": m, "rows": rows, "op": op,
            "curve": [[round(a, 4), round(b, 3), round(c, 2)] for a, b, c in curve],
            "hints": make_hints(p, op, m, errors), "errors": errors,
-           "deck_ms": times, "total_ms": int((time.time() - t0) * 1000), "run_dir": str(wd), "cached": False}
+           "deck_ms": times, "total_ms": int((time.time() - t0) * 1000), "run_dir": str(wd), "cached": False,
+           "how": golden_how(decks, meas, m, rows), "dut": dut_text(p)}
     if not errors and op:
         with CACHE_LOCK:
             CACHE[key] = out
             while len(CACHE) > CACHE_MAX:
                 CACHE.popitem(last=False)
     return out
+
+
+# ---------------------------------------------------------------- how a golden-method value was obtained
+# metric key -> (deck, .meas names used for it)
+GOLD_HOW = OrderedDict([
+    ("ad_db", ("tb_ac_loop.sp", ("ad_db",))), ("bw3db_hz", ("tb_ac_loop.sp", ("ad_db", "bw3db_hz"))),
+    ("ugf_hz", ("tb_ac_loop.sp", ("ugf_hz",))), ("pm_deg", ("tb_ac_loop.sp", ("ugf_hz", "phase_ugf_deg", "pm_deg"))),
+    ("cmrr_db", ("tb_cmrr.sp", ("ad_db", "acm_10hz_db", "cmrr_10hz_db"))),
+    ("psrr_db", ("tb_psrr.sp", ("ad_db", "avdd_10hz_db", "psrr_10hz_db"))),
+    ("sr_pos", ("tb_tran_slew.sp", ("sr_pos_raw", "sr_pos_vus"))), ("sr_neg", ("tb_tran_slew.sp", ("sr_neg_raw", "sr_neg_vus"))),
+    ("vos_v", ("tb_tran_slew.sp", ("vos_v",))), ("p_w", ("tb_ac_loop.sp", ("p_w",))), ("area_um2", (None, ())),
+])
+
+
+def golden_how(decks, meas, m, rows):
+    """One entry per lab metric: deck, its .meas lines, the measured value and the comparison already in `rows`."""
+    out = []
+    for row in rows:
+        deck, names = GOLD_HOW[row["key"]]
+        lines, note, raw = [], None, OrderedDict()
+        if deck:
+            for ln in wave.meas_lines(decks[deck]):
+                x = wave.parse_meas(ln)
+                if x and x["name"] in names:
+                    lines.append(ln)
+            got = meas.get(deck[:-3]) or {}
+            raw = OrderedDict((n, got.get(n)) for n in names)
+            if m.get(row["key"]) is not None and got.get(names[-1]) is None:
+                note = ".meas %s failed: the value was taken from the printed AC curve" % names[-1]
+        else:
+            note = "no simulation: sum of W*L of the devices"
+        out.append({"key": row["key"], "label": row["label"], "unit": row["unit"], "deck": deck,
+                    "method": "golden method" if deck else "computed", "title": decks[deck].split("\n")[0] if deck else None,
+                    "meas_lines": lines, "meas": raw, "note": note, "measured": row["value"], "golden": row["golden"],
+                    "dev": row["delta"], "dev_pct": row["delta_pct"], "ok": row["ok"], "tol": row["tol"], "textbook": row["book"],
+                    "textbook_ok": row["book_ok"], "deck_text": decks[deck] if deck else None})
+    return out
+
+
+# ---------------------------------------------------------------- waveforms (copies are re-simulated, sources only read)
+GOLD_DECKS = ("tb_ac_loop.sp", "tb_cmrr.sp", "tb_psrr.sp", "tb_tran_slew.sp")
+GOLD_TEST = {"tb_ac_loop.sp": "ac_loop", "tb_cmrr.sp": "cmrr", "tb_psrr.sp": "psrr", "tb_tran_slew.sp": "tran_slew"}
+TEST_ORDER = ("ac_loop", "cmrr", "psrr", "tran_slew", "offset", "power_area")
+
+
+def wave_run(wd, name):
+    return run_deck(wd, name, None, 0, timeout=120)[0]
+
+
+def wave_dirs():
+    return [RUNS, llm.TMAGE_RUNS]
+
+
+def read_json(path):
+    try:
+        d = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def golden_sources(base):
+    """Golden decks of the schematic an LLM check ran on, rebuilt from its circuit card (bias) and DUT -> files or None."""
+    card, dut = read_json(base / "card.json"), None
+    if card and (base / "dut.inc").is_file():
+        dut = (base / "dut.inc").read_text()
+    else:
+        job = read_json(base / "job.json")
+        card, dut = job.get("golden_card") or {}, job.get("netlist_text")
+    b = card.get("bias") or {}
+    try:
+        p = {"vdd": float(b["vdd"]), "vcm": float(b["vcm"]), "cl_pf": float(b["cl"]) * 1e12}
+        if "tail_mirror_ua" in card:
+            p["iref_ua"], p["vbias"] = float(card["tail_mirror_ua"]), 0.0
+        else:
+            p["vbias"] = float(b["vbias"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not dut:
+        return None
+    files = OrderedDict(make_decks(p))
+    files["dut.inc"] = dut
+    return files
+
+
+def waves(req):
+    """-> (json, http code)."""
+    try:
+        kind = req.get("kind")
+        if kind == "lab":
+            src = wave.safe_dir(req.get("run_dir"), wave_dirs())
+            names = [n for n in GOLD_DECKS if (src / n).is_file()]
+            if not names:
+                raise ValueError("no golden-method decks in %s" % src)
+            clean_runs()
+            decks, wd = wave.run_waves(src, names, RUNS, wave_run)
+            for n, d in decks.items():
+                d["test"] = GOLD_TEST[n]
+            return {"ok": True, "kind": kind, "source_dir": str(src), "wave_dir": wd, "decks": decks}, 200
+        if kind != "llm":
+            raise ValueError("kind must be 'lab' or 'llm'")
+        cand = req.get("cand")
+        if isinstance(cand, bool) or not isinstance(cand, int) or not 0 <= cand < 100:
+            raise ValueError("cand must be a candidate number")
+        try:
+            base = wave.safe_dir(req.get("lab_dir"), wave_dirs())
+        except ValueError as e:
+            if "no longer exists" not in str(e) or not req.get("run_dir"):
+                raise
+            base = wave.safe_dir(req.get("run_dir"), [llm.TMAGE_RUNS])     # lab copy cleaned up: read the original run
+        sub = "cand%d" % cand
+        work = next((w for w in (base / "tmage_run" / "work" / sub, base / "work" / sub) if w.is_dir()), None)
+        if work is None:
+            orig = read_json(base / "result.json").get("run_dir")
+            if not orig:
+                raise ValueError("no work/%s below %s" % (sub, base))
+            work = wave.safe_dir(orig, [llm.TMAGE_RUNS]) / "work" / sub
+        work = wave.safe_dir(str(work), wave_dirs())
+        tests = read_json(work / "result.json").get("tests") or {}
+        used = OrderedDict()
+        for tid in TEST_ORDER:
+            if tid not in tests:
+                continue
+            name = llm.deck_used(tid, tests[tid])
+            if name == "tran_slew_rail.sp":
+                used["tran_slew_rail_swing.sp"] = tid
+            used[name] = tid
+        names = [n for n in used if (work / n).is_file()]
+        if not names:
+            raise ValueError("no testbench decks in %s" % work)
+        clean_runs()
+        decks, wd = wave.run_waves(work, names, RUNS, wave_run)
+        for n, d in decks.items():
+            t = tests[used[n]]
+            d["test"], d["source"] = used[n], t.get("source")
+            d["params"] = (t.get("plan") or {}).get("params")
+        golden, files = None, golden_sources(base)
+        if files:
+            src = wave.copy_source(RUNS, files)
+            try:
+                golden, _ = wave.run_waves(src, list(GOLD_DECKS), RUNS, wave_run)
+            finally:
+                wave.remove(src)
+            for n, d in golden.items():
+                d["test"] = GOLD_TEST[n]
+        return {"ok": True, "kind": kind, "cand": cand, "source_dir": str(work), "wave_dir": wd, "decks": decks,
+                "missing": [n for n in used if n not in names], "golden": golden}, 200
+    except ValueError as e:
+        return {"ok": False, "invalid": True, "error": str(e)}, 400
 
 
 # ---------------------------------------------------------------- netlist editor (strict validation)
@@ -751,6 +906,10 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/api/llm_cancel":
                 ok = llm.cancel(req.get("id"))
                 self.jsend({"ok": ok}, 200 if ok else 404)
+                return
+            if self.path == "/api/waves":
+                obj, code = waves(req if isinstance(req, dict) else {})
+                self.jsend(obj, code)
                 return
             if self.path == "/api/llm_check":
                 obj, code = llm_check(req)
