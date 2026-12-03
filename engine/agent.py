@@ -14,10 +14,12 @@ from pathlib import Path
 
 import llm
 import methods as M
+import plan_schema
 import sim
 import textbook as TB
 
 ROUNDS = 3
+MAX_PARSE_RETRIES = 2   # a malformed reply is asked again without using up a planning round
 PROBED = ("cmrr", "psrr", "ac_loop", "power_area")   # tests whose servo decision depends on the plain open-loop gain
 METRIC = {"cmrr": ["cmrr"], "psrr": ["psrr"], "tran_slew": ["slewrate"], "offset": ["vos"],
           "ac_loop": ["gain", "bw", "ugf", "phase_margin"], "power_area": ["power"]}
@@ -69,17 +71,21 @@ class Agent:
         self.pl = pl
         self.card = pl.card
         self.subckt = pl.circ["subckt"]
+        self.handoff = None      # sessions mode: the latest handoff (limits vl/vh to the measured output swing)
         self.pred = {}           # textbook prediction from the plain (no servo) operating point, reused for the slew-rate check
 
     # ---- one test, one parameter set -> deck, HSPICE, validators, observations
-    def evaluate(self, wd, tid, params):
+    def evaluate(self, wd, tid, params, tag="agent"):
+        """tag names the deck files ({tid}_{tag}.sp/.lis); the measured check of sessions mode evaluates the script suggestion as tag "sugg"."""
         pl = self.pl
         if tid == "tran_slew" and not self.pred and TB.has_textbook(self.card):
             self.probe(wd, "cmrr", M.resolve("cmrr", {}, self.card))
-        errs = M.check_params(tid, params, self.card)
+        errs = M.check_params(tid, params, self.card, self.handoff)
         (body, meas), p = M.build(tid, self.card, self.subckt, params)
-        res = {"p": p, "vals": {}, "problems": list(errs), "obs": {}}
-        name = f"{tid}_agent"
+        res = {"p": p, "vals": {}, "problems": list(errs), "obs": {}, "name": f"{tid}_{tag}"}
+        name = res["name"]
+        if self.handoff is not None and tid in ("offset", "power_area"):   # sessions mode: operating point of these decks for the measured check
+            body += "\n.op"
         (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
         r = sim.run_hspice(wd, f"{name}.sp")
         pl.lg.sim_output(f"{wd.name}_{name}", r["stdout"])
@@ -96,7 +102,7 @@ class Agent:
                 res["problems"].append(f"the follower output only reached {vals['vout_hi']:.3g} V for vh={p['vh']:.3g} V, so the 80% level is never crossed: "
                                        f"the output swing ends below the input range; choose vh below {vals['vout_hi'] - 0.03:.3g} V (keep vh - vl >= 0.25 V by lowering vl if the input range allows)")
         if tid in PROBED and not prob["errors"]:
-            res["obs"].update(self.probe(wd, tid, p))
+            res["obs"].update(self.probe(wd, tid, p, "" if tag == "agent" else "_" + tag))
             try:
                 from score_golden import parse_op
                 lis = (wd / f"{name}.lis").read_text(errors="replace")
@@ -160,9 +166,9 @@ class Agent:
             out["problems"] = [f"textbook check: slew rate (rail step) {r['measured']:.4g} V/us vs {r['predicted']:.4g} V/us (band {r['band']})" for r in rows if not r["ok"]]
         return out
 
-    def probe(self, wd, tid, p):
+    def probe(self, wd, tid, p, suffix=""):
         """Plain (no servo) copy D: open-loop gain and DC output, the observation behind the servo decision."""
-        pl, name = self.pl, f"{tid}_probe"
+        pl, name = self.pl, f"{tid}_probe{suffix}"
         body, meas = M.build_probe(self.card, self.subckt, p)
         (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
         sim.run_hspice(wd, f"{name}.sp")
@@ -173,6 +179,31 @@ class Agent:
             self.pred = TB.predict(self.card, lis, p["cl"], p["vdd"])
         return {"ad_plain": vals.get("ad_plain"), "dc_out_plain": nodes.get("out_d")}
 
+    def default_result(self, wd, tid, params=None):
+        """Script default for a test whose plans never passed: suggestions + the deterministic servo rule (+ slew follow-the-swing, rail fallback).
+        Returns (result, source) with source agent_default or agent_default_rail."""
+        pl = self.pl
+        params = dict(params or {})
+        if tid in PROBED and "servo" not in params:
+            ad = self.probe(wd, tid, M.resolve(tid, {}, self.card)).get("ad_plain")
+            params["servo"] = bool(ad is not None and ad > M.HIGH_GAIN_DB)
+        res = self.evaluate(wd, tid, params)
+        for _ in range(2):  # script default for the slew step: follow the output swing that was just observed
+            hi = res["vals"].get("vout_hi")
+            if tid != "tran_slew" or not res["problems"] or hi is None or "t80" not in " ".join(res["problems"]):
+                break
+            vh = round(hi - 0.04, 3)
+            params = {"vh": vh, "vl": round(min(res["p"]["vl"], vh - 0.25), 3)}
+            res = self.evaluate(wd, tid, params)
+        src = "agent_default"
+        # physical trigger only: no slew rate at all, or the validator rejected it as an edge spike
+        if tid == "tran_slew" and (not res["vals"].get("slewrate") or any("edge spike" in x for x in res["problems"])):
+            rail = self.rail_slew(wd, res)
+            if rail:
+                pl.lg.info("agent tran_slew: no valid slew rate inside the input range; rail-step fallback used", stage="agent", test=tid)
+                res, src = rail, "agent_default_rail"
+        return res, src
+
     # ---- the loop
     def run(self, ci, wd, test_ids, model):
         pl = self.pl
@@ -182,9 +213,10 @@ class Agent:
             return None
         tests = [{"id": t, "metrics": METRIC[t], "method": M.METHODS[t]} for t in test_ids]
         msgs = first_messages(self.card, tests)
-        results = {t: {"rounds": 0, "plan": None, "final": None, "history": []} for t in test_ids}
-        pending, reply = list(test_ids), ""
-        for rnd in range(1, ROUNDS + 1):
+        results = {t: {"rounds": 0, "plan": None, "final": None, "history": [], "parse_errors": 0} for t in test_ids}
+        pending, reply, parse_errors, rnd = list(test_ids), "", 0, 0
+        while rnd < ROUNDS:
+            rnd += 1
             pl.lg.info(f"LLM call: agent_plan round {rnd} model={model} tests={pending}", stage="agent", model=model, attempt=rnd)
             try:
                 r = llm.chat(pl.url, model, msgs, temperature=0.2 + 0.1 * (rnd - 1), timeout=600, json_mode=True, num_predict=1200)
@@ -194,26 +226,40 @@ class Agent:
             reply = r["text"]
             pl.lg.llm_call(f"agent_plan_c{ci}_r{rnd}", {"stage": "agent", "model": model, "attempt": rnd, "ms": r["ms"], "prompt_tokens": r["prompt_tokens"],
                                                          "output_tokens": r["output_tokens"], "errors": [], "diagnostics": {}, "messages": msgs, "response": reply})
-            try:
-                plans = (llm.parse_json(reply) or {}).get("plans") or {}
-            except ValueError:
-                plans = {}
+            plans, err = plan_schema.parse_plans(reply)
+            if err:  # not valid JSON: no deck is run, the planning round is not used up; ask for the same plans again
+                parse_errors += 1
+                pl.lg.warn(f"agent_plan round {rnd}: {err[:200]}", stage="agent")
+                if parse_errors > MAX_PARSE_RETRIES:
+                    break
+                rnd -= 1
+                msgs = msgs + [{"role": "assistant", "content": reply}, {"role": "user", "content": json.dumps({"parse_error": err, "task": "Re-send the same plans as valid JSON only."}, ensure_ascii=False)}]
+                continue
             pl.lg.info(f"LLM reply: agent_plan round {rnd} {r['ms']} ms, {r['output_tokens']} output tokens, plans for {sorted(plans)}", stage="agent")
             observations = []
             for tid in list(pending):
-                pj = plans.get(tid) if isinstance(plans.get(tid), dict) else {}
+                R = results[tid]
+                R["parse_errors"] = parse_errors
+                pj = plans.get(tid)
+                if pj is None:  # the test is simply missing from a valid reply: say so, do not blame the method
+                    R["rounds"] = rnd
+                    msg = f"test {tid} missing from your plans"
+                    R["history"].append({"round": rnd, "params": {}, "problems": [msg]})
+                    observations.append({"test": tid, "verdict": [msg]})
+                    pl.lg.info(f"agent {tid} round {rnd}: {msg}", stage="agent", test=tid)
+                    continue
                 method = pj.get("method")
                 params = pj.get("params") if isinstance(pj.get("params"), dict) else {}
                 res = self.evaluate(wd, tid, params)
-                if method != M.METHODS[tid]:
+                if isinstance(method, str) and method and method != M.METHODS[tid]:
                     res["problems"].insert(0, f"method must be {M.METHODS[tid]} for test {tid} (got {method!r})")
-                R = results[tid]
                 R["rounds"] = rnd
                 R["plan"] = {"method": method, "params": params, "why": str(pj.get("why", ""))[:160]}
                 R["history"].append({"round": rnd, "params": params, "problems": res["problems"]})
                 R["final"] = res
                 if not res["problems"]:
                     pending.remove(tid)
+                    R["deviation"] = plan_schema.diff_vs_suggestion(tid, params, self.card)
                 else:
                     observations.append(observation(tid, pj, res))
                 pl.lg.info(f"agent {tid} round {rnd}: {'ok' if not res['problems'] else '; '.join(res['problems'])[:200]}", stage="agent", test=tid)
@@ -224,26 +270,9 @@ class Agent:
         for tid in test_ids:
             R = results[tid]
             if tid in pending:  # never passed: suggestions plus the deterministic servo rule are used and tagged as defaults
-                params = {}
-                if tid in PROBED:
-                    ad = self.probe(wd, tid, M.resolve(tid, {}, self.card)).get("ad_plain")
-                    params["servo"] = bool(ad is not None and ad > M.HIGH_GAIN_DB)
-                res = self.evaluate(wd, tid, params)
-                for _ in range(2):  # script default for the slew step: follow the output swing that was just observed
-                    hi = res["vals"].get("vout_hi")
-                    if tid != "tran_slew" or not res["problems"] or hi is None or "t80" not in " ".join(res["problems"]):
-                        break
-                    vh = round(hi - 0.04, 3)
-                    params = {"vh": vh, "vl": round(min(res["p"]["vl"], vh - 0.25), 3)}
-                    res = self.evaluate(wd, tid, params)
-                R["final"], R["source"] = res, "agent_default"
-                # physical trigger only: no slew rate at all, or the validator rejected it as an edge spike
-                if tid == "tran_slew" and (not res["vals"].get("slewrate") or any("edge spike" in x for x in res["problems"])):
-                    rail = self.rail_slew(wd, res)
-                    if rail:
-                        pl.lg.info("agent tran_slew: no valid slew rate inside the input range; rail-step fallback used", stage="agent", test=tid)
-                        R["final"], R["source"] = rail, "agent_default_rail"
+                R["final"], R["source"] = self.default_result(wd, tid)
             else:
-                R["source"] = "agent_plan"
+                R["source"] = "agent_plan"   # v7 keeps this label (ablation); `deviation` tells whether the plan equals the suggestion
+                R["changed"] = sorted(R.get("deviation") or {})
             out[tid] = R
         return out

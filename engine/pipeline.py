@@ -140,7 +140,7 @@ class Pipeline:
 
     def ensure_card(self):
         """Agent mode on a user netlist: generate the circuit card (roles, bias, input range) and store it in the run context."""
-        if self.card or str((self.ctx.get("rag") or {}).get("detdecks")) != "agent":
+        if self.card or str((self.ctx.get("rag") or {}).get("detdecks")) not in ("agent", "sessions"):
             return
         import autocard
         try:
@@ -316,16 +316,20 @@ class Pipeline:
         self.lg.info(f"scenario done: {len(data['tests'])} tests: " + ", ".join(str(t.get("id")) for t in data["tests"]))
         return data
 
-    def assemble(self, test_id, tb, meas):
+    def deck_parts(self):
+        """(lib text, dut text) as every generated deck carries them."""
         lib = self.tech["lib_lines"].get(self.corner, "")
         if self.tech["id"] != "saed90" or not lib:
             raise RuntimeError("v0 runs SAED90 only.")
         path, sec = lib.rsplit(" ", 1)
         src = (self.run / "circuit.sp").read_text()
         extra = f".lib '{path}' BJT_12\n" if self.corner.upper() != "TT" and re.search(r"\b[VL]PNP\b", src) else ""
-        dut = extract_dut(src, self.circ["subckt"])
+        return f".lib '{path}' {sec}\n{extra}", extract_dut(src, self.circ["subckt"])
+
+    def assemble(self, test_id, tb, meas):
+        lib, dut = self.deck_parts()
         tb = re.sub(r"(?im)^\s*\.(end|lib|inc|include|meas|measure)\b.*$", "", tb)
-        return deck_layout(test_id, self.corner, f".lib '{path}' {sec}\n{extra}", dut, tb, meas)
+        return deck_layout(test_id, self.corner, lib, dut, tb, meas)
 
     def copy_includes(self, workdir):
         src_dir = Path(self.job.get("circuit", {}).get("path") or "").parent
@@ -478,7 +482,7 @@ class Pipeline:
                 det_done.add(tid)
                 self.run_det_test(ci, wd, tid, tb.get("netlist_text"), det_mode, metrics, issues, tests)
                 continue
-            if det_mode == "agent" and tid in detdecks.agent_tests(self.card, det_mode):
+            if det_mode in ("agent", "sessions") and tid in detdecks.agent_tests(self.card, det_mode):
                 det_done.add(tid)  # planned and measured by the agent loop after this loop
                 continue
             statements = by_test.get(tid)
@@ -528,8 +532,8 @@ class Pipeline:
             for tid in detdecks.DET_TESTS:
                 if tid in self.analyses and tid not in det_done:
                     self.run_det_test(ci, wd, tid, None, det_mode, metrics, issues, tests)
-        if det_mode == "agent":
-            self.run_agent_tests(ci, wd, metrics, issues, tests)
+        if det_mode in ("agent", "sessions"):
+            self.run_agent_tests(ci, wd, metrics, issues, tests, det_mode)
         if "cmrr" not in metrics and "gain" in metrics and "gaincm" in metrics:  # CMRR iki testten türetilir (in-deck 'cmrr' wins)
             metrics["cmrr"] = metrics["gain"] - metrics["gaincm"]
         return metrics, issues, tests
@@ -542,17 +546,21 @@ class Pipeline:
         mode = detdecks.mode_of(self.ctx)
         return detdecks.owned(mode) and safe(test_id) in detdecks.agent_tests(self.card, mode)
 
-    def run_agent_tests(self, ci, wd, metrics, issues, tests):
+    def run_agent_tests(self, ci, wd, metrics, issues, tests, det_mode="agent"):
         """cmrr / psrr / tran_slew / offset by the agent loop (engine/agent.py): the model chooses method and parameters, the script builds,
         simulates, validates (physics + textbook) and feeds the observation back. The result of a candidate is computed once and cached."""
         import agent
         import detdecks
-        ids = [t for t in detdecks.agent_tests(self.card, "agent") if t in self.analyses]
+        ids = [t for t in detdecks.agent_tests(self.card, det_mode) if t in self.analyses]
         if not ids:
             return
         cache = self.__dict__.setdefault("_agent_cache", {})
         if ci not in cache:
-            cache[ci] = agent.Agent(self).run(ci, wd, ids, self.model_for("stimulus"))
+            if det_mode == "sessions":
+                import sessions
+                cache[ci] = sessions.Sessions(self).run(ci, wd, ids, self.model_for("stimulus"))
+            else:
+                cache[ci] = agent.Agent(self).run(ci, wd, ids, self.model_for("stimulus"))
         out = cache[ci]
         if out is None:  # methods not applicable to this card: the script skeleton with defaults takes over
             for tid in ids:
@@ -570,7 +578,9 @@ class Pipeline:
             elif probs:
                 self.lg.warn(f"{tid}: {R['source']} result kept with open findings: " + " | ".join(probs[:2]), test=tid, source=R["source"])
             tests[tid] = {"measures": vals, "errors": probs, "fallback": False, "source": R["source"], "plan": R["plan"], "rounds": R["rounds"],
-                          "history": R["history"], "textbook": fin["obs"].get("textbook")}
+                          "history": R["history"], "textbook": fin["obs"].get("textbook"), "deviation": R.get("deviation"),
+                          "changed": R.get("changed"), "session": R.get("session"), "parse_errors": R.get("parse_errors", 0),
+                          "checks": R.get("checks")}
 
     def run_det_test(self, ci, wd, tid, model_text, mode, metrics, issues, tests):
         """cmrr / psrr / tran_slew from the script skeleton (engine/detdecks.py); the model only supplies range-checked slots."""
@@ -769,7 +779,7 @@ class Pipeline:
         fb_s = fb_m = None
         stim = meas = None
         import detdecks
-        if (detdecks.agent_ok(self.card) and detdecks.mode_of(self.ctx) == "agent"
+        if (detdecks.agent_ok(self.card) and detdecks.mode_of(self.ctx) in ("agent", "sessions")
                 and set(self.analyses) <= set(detdecks.AGENT_TESTS)):  # the agent loop covers every selected analysis
             stim, meas = {"testbenches": []}, {"measurements": []}
             metrics, issues, tests = self.run_tests(ci, stim, meas)
@@ -868,15 +878,39 @@ class Pipeline:
                 chk = "-" if not rng else (f"{rng[0]:g} … {rng[1]:g} " + ("✓" if rng[0] <= v <= rng[1] else "✗"))
                 L.append(f"| {k} | {v:.6g} | {chk} |")
             L.append("")
-        if win and any(str(x.get("source", "")).startswith("agent") for x in win["tests"].values()):
-            L += ["## Agent decisions and textbook check", "", "| Test | Source | Rounds | Textbook (first order, from the deck's .op) | Open findings |", "|---|---|---|---|---|"]
+        if win and any(str(x.get("source", "")).startswith(("agent", "script_shared")) for x in win["tests"].values()):
+            L += ["## Agent decisions and textbook check", "", "| Test | Session | Source | Changed vs suggestion | Rounds | Parse errors | Textbook (first order, from the deck's .op) | Open findings |", "|---|---|---|---|---|---|---|---|"]
             for t, x in win["tests"].items():
-                if not str(x.get("source", "")).startswith("agent"):
+                if not str(x.get("source", "")).startswith(("agent", "script_shared")):
                     continue
                 tbk = x.get("textbook")
                 txt = "; ".join(f"{r['metric']} {r['measured']:.4g} vs {r['predicted']:.4g} {'ok' if r['ok'] else 'OUT'}" for r in tbk) if isinstance(tbk, list) and tbk else "no formula"
-                L.append(f"| {t} | {x.get('source')} | {x.get('rounds')} | {txt} | {'; '.join(x.get('errors') or [])[:160] or '-'} |")
+                src = x.get("source")
+                if src == "script_shared":
+                    chg = "shared operating point of the ac session (no model parameters)"
+                elif src == "agent_accepted":
+                    chg = "suggestion accepted"
+                elif src == "agent_changed_verified":
+                    chg = "model changed " + ", ".join(x.get("changed") or []) + " (measured check: not worse)"
+                elif src == "agent_reverted":
+                    chg = f"model changed {', '.join(x.get('changed') or [])}, the measured check rejected it; suggestion used"
+                elif src == "agent_changed":
+                    chg = "model changed " + ", ".join(x.get("changed") or [])
+                elif src == "agent_plan":
+                    chg = ("model changed " + ", ".join(x["changed"])) if x.get("changed") else ("suggestion accepted" if x.get("deviation") is not None else "-")
+                else:
+                    chg = "script default"
+                for c in x.get("checks") or []:
+                    for w in c.get("why_check") or []:
+                        chg += f"; why check (advisory): '{w['claim']}' {w['verdict']} ({w['detail']})"
+                L.append(f"| {t} | {x.get('session') or '-'} | {src} | {chg} | {x.get('rounds')} | {x.get('parse_errors', 0)} | {txt} | {'; '.join(x.get('errors') or [])[:160] or '-'} |")
             L.append("")
+            hf = sorted((self.run / "handoff").glob("handoff_*.json")) if (self.run / "handoff").is_dir() else []
+            if hf:
+                L += ["## Handoff files", ""] + [f"- [{f.name}](handoff/{f.name})" for f in hf] + [""]
+            if (self.run / "tb_all.sp").exists():
+                sh = (json.loads(hf[-1].read_text()).get("shared") if hf else None) or {}
+                L += [f"- Combined testbench: [tb_all.sp](tb_all.sp) (shared vcm={sh.get('vcm')}, servo={sh.get('servo')}; if a session justified different vcm/servo, tb_all uses the ac_loop values)", ""]
             dflt = [t for t, x in win["tests"].items() if str(x.get("source", "")).startswith("agent_default")]
             if any(x.get("source") == "agent_default_rail" for x in win["tests"].values()):
                 L += ["Slew rate by the **rail-step fallback**: no valid value inside the input range (missing or rejected as an edge spike), so the script stepped 0 to VDD and took the average slope between 40 % and 60 % of the output swing.", ""]

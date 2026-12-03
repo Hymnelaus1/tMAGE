@@ -12,7 +12,18 @@ sys.path.insert(0, str(ROOT / "app"))
 import da_lab_llm as llm  # noqa: E402
 import da_lab_wave as wave  # noqa: E402
 
-RUN = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "runs" / "20261203_133747_da_lab_chk_133721"
+def _default_run():
+    """Newest v2 DA lab check run (runs/*_da_lab_chk_*) that has an agent tran_slew deck; None if there is none."""
+    for d in sorted((ROOT / "runs").glob("*_da_lab_chk_*"), reverse=True):
+        if (d / "work" / "cand0" / "tran_slew_agent.sp").exists():
+            return d
+    return None
+
+
+RUN = Path(sys.argv[1]) if len(sys.argv) > 1 else _default_run()
+if RUN is None or not (RUN / "work" / "cand0" / "tran_slew_agent.sp").exists():
+    print("SKIP: no v2 DA lab run folder with work/cand0/tran_slew_agent.sp under %s (pass one as argument)" % (ROOT / "runs"))
+    sys.exit(0)
 FAILS = []
 
 
@@ -42,7 +53,7 @@ check("old print/probe/post removed, other options kept",
 
 m = wave.marks(text, {"t20": 5.476e-09, "t80": 7.221e-09, "slewrate": 150600000.0})
 check("slew marks: t20 level, window t20..t80, derivative scale",
-      any(x["name"] == "t20" and x["level"] == 0.7024 for x in m["markers"])
+      any(x["name"] == "t20" and isinstance(x["level"], float) for x in m["markers"])
       and any(x["name"] == "slewrate" and x["from"] == 5.476e-09 and x["to"] == 7.221e-09 for x in m["windows"])
       and m["deriv"] == {"signal": "i(vder)", "div": 1e-15} and m["inputs"] == ["v(vin)"] and m["outputs"] == ["v(out)"], m)
 

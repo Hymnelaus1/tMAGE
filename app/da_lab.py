@@ -43,7 +43,7 @@ import da_lab_wave as wave  # noqa: E402  (waveforms of re-simulated deck copies
 
 STATIC = Path(__file__).resolve().parent / "static"
 HOST = os.environ.get("DA_LAB_HOST", "127.0.0.1")
-PORT = int(os.environ.get("DA_LAB_PORT", "8766"))
+PORT = int(os.environ.get("DA_LAB_PORT", "8891"))
 RUNS = Path(os.environ.get("DA_LAB_RUNS", os.path.join(os.environ.get("TMPDIR", "/tmp"), "da_lab_runs")))
 MAX_PAR = 4                      # at most 4 HSPICE processes at once
 KEEP_DIRS = 30                   # run directories kept
