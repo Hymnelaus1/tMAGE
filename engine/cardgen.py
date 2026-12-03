@@ -750,6 +750,24 @@ def analyse(mos, pas, srcs, pins):
     return A
 
 
+def apply_user_roles(A, mos, user_roles):
+    """Replaces the name/structure guess by the pin roles the user entered ({pin: role}); the input pair is then looked up."""
+    A.roles = dict((p.lower(), r) for p, r in user_roles.items())
+    A.conf = dict((p, 0.99) for p in A.roles)
+    A.evidence = dict((p, "entered by the user (pin map)") for p in A.roles)
+    A.questions = []
+    one = lambda role: next((p for p, r in A.roles.items() if r == role), None)
+    A.vdd_pin, A.vss_pin, A.out_pin = one("supply_pos"), one("supply_neg"), one("output")
+    inp, inn = one("input_pos"), one("input_neg")
+    rails = set((A.vdd_pin, A.vss_pin, "0"))
+    on_p = [m for m in mos if m.g == inp and m.s not in rails]
+    on_n = [m for m in mos if m.g == inn and m.s not in rails]
+    A.pair = next(((a, b) for a in on_p for b in on_n if a.s == b.s and a.typ == b.typ), None)
+    A.pair_prior = None
+    if A.pair is None:
+        raise ValueError("pin map: no differential pair has its two gates on %s and %s; check the input pins" % (inp, inn))
+
+
 def structural_polarity(mos, a, b, out_pin, supply_nodes):
     """+1 if a.g is non-inverting w.r.t. out_pin, -1 if inverting, None if unknown.
 
@@ -1226,7 +1244,7 @@ def default_id(path, subckt):
 
 
 def generate_card(netlist, subckt=None, vdd=1.2, vss=0.0, cl=1e-12, ibias=20e-6, card_id=None,
-                  work=None, out_dir=None, simulate=True, temp=25, verbose=False):
+                  work=None, out_dir=None, simulate=True, temp=25, verbose=False, user_roles=None):
     log = []
     nlpath = os.path.abspath(netlist)
     nl = parse_netlist(nlpath)
@@ -1259,6 +1277,8 @@ def generate_card(netlist, subckt=None, vdd=1.2, vss=0.0, cl=1e-12, ibias=20e-6,
         warn.append("W/L unresolved (missing .param?) for: " + ", ".join(unres[:8]))
 
     A = analyse(mos, pas, srcs, sc.pins)
+    if user_roles:
+        apply_user_roles(A, mos, user_roles)
     topology, family = classify_topology(A, mos, pas)
 
     # DUT file: use the source file when it is already a clean SAED90 DUT, else write an extracted copy
@@ -1381,7 +1401,10 @@ def generate_card(netlist, subckt=None, vdd=1.2, vss=0.0, cl=1e-12, ibias=20e-6,
             S.out_pin = A.out_pin
             chk = ac_sign_check(S, vcm, "acsign")
             result["polarity"] = chk
-            if chk["verdict"] == "flip":
+            if user_roles and chk["verdict"] == "flip":  # the user's mapping is never swapped silently
+                open_q.append("AC sign check contradicts the pin mapping: the pin entered as non-inverting behaves as inverting "
+                              "(A: %.1f dB/%.0f deg, B: %.1f dB/%.0f deg)" % (chk["A"][0], chk["A"][1], chk["B"][0], chk["B"][1]))
+            elif chk["verdict"] == "flip":
                 S.pos_pin, S.neg_pin = S.neg_pin, S.pos_pin
                 A.roles[S.pos_pin] = "input_pos"
                 A.roles[S.neg_pin] = "input_neg"

@@ -79,7 +79,8 @@ def check_params(test_id, params, card):
             try:
                 v = float(p[k])
             except (TypeError, ValueError):
-                errs.append(f"{k} must be a number")
+                eg = suggestions(card).get(k, (rg[k][0] + rg[k][1]) / 2)
+                errs.append(f"{k} must be ONE plain number such as {eg:g}, not a range or text (got {p[k]!r})")
                 continue
             lo, hi = rg[k]
             if not lo <= v <= hi:
@@ -197,6 +198,26 @@ def build_slew_follower(card, subckt, p):
             f".meas tran f80 when v(out)={_g(hi)} fall=1", f".meas tran f20 when v(out)={_g(lo)} fall=1",
             ".meas tran slewrate_fall min par('i(vder)/1e-15') from='f80' to='f20'",
             f".meas tran vout_hi find v(out) at={_g(TD + PW - 1e-9)}", f".meas tran vout_lo find v(out) at={_g(tstop - 1e-9)}"]
+    return "\n".join(d.lines), "\n".join(meas)
+
+
+def build_slew_rail(card, subckt, p, levels=None):
+    """Fallback for a follower step that cannot be measured inside the input range: rail-to-rail overdrive 0 -> VDD.
+    First deck (levels=None): the output swing. Second deck: average slope between 40 % and 60 % of that swing, both edges."""
+    d = _Deck(card, subckt, p)
+    d.lines.append("* tMAGE slew_follower, rail-step fallback: unity-gain follower, PULSE 0 -> VDD, slope in the middle of the output swing")
+    d.common()
+    d.lines.append(f"vdd vdd 0 {_g(p['vdd'])}")
+    _follower(d, f"vin vin 0 pulse 0 {_g(p['vdd'])} 20n 50p 50p 200n 400n")
+    d.lines.append(".tran 20p 400n")
+    if levels is None:
+        meas = [".meas tran vout_hi max v(out) from=20n to=220n", ".meas tran vout_lo min v(out) from=1n to=19n"]
+    else:
+        a, b = (levels[0] + f * (levels[1] - levels[0]) for f in (0.4, 0.6))
+        meas = [f".meas tran ra when v(out)={_g(a)} rise=1", f".meas tran rb when v(out)={_g(b)} rise=1",
+                f".meas tran slewrate param='{_g(b - a)}/(rb-ra)'",
+                f".meas tran fb when v(out)={_g(b)} fall=1", f".meas tran fa when v(out)={_g(a)} fall=1",
+                f".meas tran slewrate_fall param='-{_g(b - a)}/(fa-fb)'"]
     return "\n".join(d.lines), "\n".join(meas)
 
 

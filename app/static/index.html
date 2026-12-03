@@ -119,6 +119,15 @@
   <h2><span class="n">02</span><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/></svg>Topoloji</h2>
   <p class="sub">Testbench bu topolojiye göre kurulacak. Dosyadan tahmin varsa işaretlenir.</p>
   <div class="topos" id="topos"></div>
+  <div id="pinBox" style="display:none">
+    <p class="sub" style="margin-top:14px">Pin eşleme: soldaki şemadaki standart adların karşısına kendi netlist'inizdeki port adını seçin. Boş bırakırsanız roller netlist'ten tahmin edilir.</p>
+    <div class="row" style="align-items:flex-start">
+      <pre class="prev" id="pinSchem" style="flex:1;min-width:300px;max-height:none;line-height:1.25"></pre>
+      <div style="flex:1;min-width:300px" id="pinRows"></div>
+    </div>
+    <div id="pinWarn"></div>
+    <div class="btns"><button id="pinSave" class="nofl">Eşlemeyi JSON olarak indir</button></div>
+  </div>
 </section>
 
 <section class="card">
@@ -155,6 +164,7 @@
   <div class="hint" id="modelInfo"></div>
   <div class="row"><label class="f" style="max-width:260px">Aday sayısı (oylama)<select id="nCand"><option value="1">1 (hızlı, oylama yok)</option><option value="3">3 (oylama)</option><option value="5">5 (oylama, yavaş)</option></select></label>
     <label class="f" style="max-width:200px">Tolerans (%)<input type="text" id="tolPct" value="5"></label></div>
+  <div class="ck" style="margin:10px 0"><input type="checkbox" id="agentMode"><label for="agentMode">v7 agent: devre kartını netlist'ten çıkar, model yöntemi seçsin, script kursun ve kontrol etsin (SAED90 differential amplifier)</label></div>
   <div class="ck" style="margin:10px 0"><input type="checkbox" id="same"><label for="same">Tüm ajanlar aynı modeli kullansın</label>
     <select id="sameModel" style="max-width:260px"></select></div>
   <table id="agents"></table>
@@ -240,6 +250,7 @@ function setCircuit(c, g) {
   persist();
 }
 function renderCircuit() {
+  if (C) renderPins();
   const c = S.circuit; $('circInfo').style.display = c ? '' : 'none'; if (!c) return;
   const p = c.parsed, tags = $('circTags'); tags.textContent = '';
   const add = t => { const s = document.createElement('span'); s.className = 'tag'; s.textContent = t; tags.appendChild(s); };
@@ -303,12 +314,84 @@ function renderTopos() {
     el.onclick = () => selectTopo(t.id);
     box.appendChild(el);
   }
+  renderPins();
 }
 function selectTopo(id, quiet) {
   S.topology = id; renderTopos();
   if (!quiet || !Object.keys(S.analyses).length) applyDefaults();
   persist();
 }
+
+/* ---------- Pin eşleme ---------- */
+const PIN_DEFS = [['vinp','non-inverting giriş',true], ['vinn','inverting giriş',true], ['vout','çıkış',true], ['vdd','pozitif besleme',true],
+                  ['vss','negatif besleme / toprak',true], ['vbias','voltage bias (varsa)',false], ['ibias','current bias (varsa)',false]];
+const SCHEM = {
+  DA: `  VDD (vdd) ──┬─────────┬──
+              M5 ◄──────  M4        current mirror
+               │          ├──────── vout
+   vinp ───── M1          M2 ───── vinn
+               └────┬─────┘         differential pair
+                    M0 ────── vbias   (veya ibias -> mirror)
+                    │
+  VSS (vss) ────────┴──
+  (PMOS girişli devrede aynı yapı ters çevrilmiştir)`,
+  TSO: `  VDD (vdd) ──┬─────────┬────────────┬──
+              M3 ◄──────  M4          M6        2. kat
+               │          ├──── Cc ───┤ (gate: 1. kat çıkışı)
+               │          └───────────┤
+   vinp/vinn ─ M1         M2 ─ vinn/vinp      ├──── vout
+               └────┬─────┘           │
+                    M5 ── bias ────── M7
+  VSS (vss) ────────┴─────────────────┴──
+  vinp = çıkışı aynı yönde süren giriş`,
+  FCO: `  VDD (vdd) ──┬──────────────┬──────────┬──
+            M9 (IB)        M10 (IB)
+              ├── M3 cascode  ├── M4 cascode ──┬── vout
+   vinp ──── M1               │                M6 cascode
+   vinn ──── M2 ──────────────┘          M7/M8 mirror
+              └── M11 tail
+  VSS (vss) ────┴────────────────────────────┴──
+  bias dahili ise vbias/ibias boş kalır`};
+const pinFamily = id => !id ? null : id.startsWith('DA') ? 'DA' : id.startsWith('TSO') ? 'TSO' : id.startsWith('FCO') ? 'FCO' : null;
+function pinPorts() { const s = S.circuit && S.circuit.parsed && S.circuit.parsed.subckts; return s && s.length ? s[0].ports : []; }
+function pinMap() {
+  const fam = pinFamily(S.topology); if (!fam) return null;
+  const ports = pinPorts(), pins = {};
+  for (const [k] of PIN_DEFS) { const v = (S.pins || {})[k]; if (v && ports.includes(v)) pins[k] = v; }
+  return Object.keys(pins).length ? {topology:S.topology, subckt:S.circuit.parsed.subckts[0].name, pins} : null;
+}
+function pinProblems() {
+  const m = pinMap(); if (!m) return [];
+  const w = [], vals = Object.values(m.pins), ports = pinPorts();
+  PIN_DEFS.filter(d => d[2] && !m.pins[d[0]]).forEach(d => w.push('Pin eşleme: ' + d[0] + ' boş.'));
+  vals.filter((v, i) => vals.indexOf(v) !== i).forEach(v => w.push('Pin eşleme: ' + v + ' iki kez seçildi.'));
+  ports.filter(p => !vals.includes(p)).forEach(p => w.push('Pin eşleme: ' + p + ' portunun rolü yok.'));
+  return w;
+}
+function renderPins() {
+  const fam = pinFamily(S.topology), ports = pinPorts();
+  $('pinBox').style.display = fam ? '' : 'none'; if (!fam) return;
+  S.pins = S.pins || {};
+  $('pinSchem').textContent = SCHEM[fam];
+  const box = $('pinRows'); box.textContent = '';
+  if (!ports.length) box.innerHTML = '<div class="hint">Önce .subckt içeren netlist yükleyin.</div>';
+  else for (const [k, label, req] of PIN_DEFS) {
+    const l = document.createElement('label'); l.className = 'f'; l.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
+    const t = document.createElement('span'); t.style.minWidth = '230px'; t.innerHTML = '<b>' + k + '</b> ' + esc(label) + (req ? ' *' : '');
+    const sel = document.createElement('select'); sel.add(new Option('— seçin —', ''));
+    ports.forEach(p => sel.add(new Option(p, p)));
+    sel.value = ports.includes(S.pins[k]) ? S.pins[k] : '';
+    sel.onchange = () => { S.pins[k] = sel.value; renderPins(); persist(); };
+    l.append(t, sel); box.appendChild(l);
+  }
+  const w = pinProblems();
+  $('pinWarn').innerHTML = w.length ? w.map(x => '<div class="warn">• ' + esc(x) + '</div>').join('') : (pinMap() ? '<div class="okmsg">Eşleme tam.</div>' : '');
+}
+$('pinSave').onclick = () => {
+  const m = pinMap(); if (!m) { alert('Henüz pin seçilmedi.'); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(m, null, 1)], {type:'application/json'}));
+  a.download = 'pin_map_' + m.subckt + '.json'; a.click();
+};
 
 /* ---------- Teknoloji ---------- */
 function techObj() { return C.technologies.find(t => t.id === S.tech) || C.technologies[0]; }
@@ -444,6 +527,7 @@ function problems() {
   const w = [], L = S.llm;
   if (!S.circuit) w.push('Devre seçilmedi.');
   if (!S.topology) w.push('Topoloji seçilmedi.');
+  w.push(...pinProblems());
   if (!Object.values(S.analyses).some(a => a.on)) w.push('En az bir analiz seç.');
   if (!S.corners.length) w.push('En az bir köşe seç.');
   const missing = C.agents.filter(a => !(L.same ? L.sameModel : L.agents[a.id]));
@@ -474,6 +558,8 @@ $('save').onclick = async () => {
     analyses:C.analyses.filter(a => (S.analyses[a.id] || {}).on).map(a => ({id:a.id, label:a.label, spice:a.spice, metrics:a.metrics, params:S.analyses[a.id].p})),
     verification:{method:'voting', n:parseInt(S.nCand || '1', 10), tolerance_pct:parseFloat(S.tolPct || '5')},
     llm:{backend:L.backend, url:L.url, voters:(parseInt(S.nCand || '1', 10) > 1 ? (L.voters || []) : []), agents:Object.fromEntries(C.agents.map(a => [a.id, L.same ? L.sameModel : (L.agents[a.id] || '')]))}};
+  if (pinMap()) job.pin_map = pinMap();
+  if ($('agentMode').checked) job.rag = {prompt:'v4', rag:'cards', loo:true, drafts:false, num_ctx:8192, detdecks:'agent'};
   const d = await api('/api/jobs', {method:'POST', body:JSON.stringify(job)});
   msg.className = d.ok ? 'okmsg' : 'warn'; msg.textContent = d.ok ? 'Kaydedildi: ' + d.dir + ' · aşamalar: ' + d.stages.map(x => x.label).join(' → ') : 'Hata: ' + d.error;
   loadJobs(); if (d.ok) selectRun(d.dir.split('/').pop(), job.name);

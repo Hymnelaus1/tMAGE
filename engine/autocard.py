@@ -1,0 +1,141 @@
+"""Circuit card for a USER netlist in agent mode (detdecks = agent, no golden card).
+
+engine/cardgen.py infers the pin roles from the structure and checks them in HSPICE (bias search, input-range sweep, AC
+polarity check). This module decides whether that card is trustworthy enough to run the measurement methods on it, and adds
+the textbook device roles of a one-stage mirror-load differential amplifier. It never guesses: an uncertain card stops the run
+with the reasons. No golden number is involved.
+"""
+import json
+import os
+from pathlib import Path
+
+import cardgen
+import methods as M
+
+MIN_CONFIDENCE, MIN_ICMR_V = 0.65, 0.10
+
+
+class CardError(RuntimeError):
+    pass
+
+
+def _num(x):
+    try:
+        v = float(x)
+        return v if v > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _param(ctx, key):
+    for a in ctx.get("analyses", []):
+        v = _num((a.get("params") or {}).get(key))
+        if v is not None:
+            return v
+    return None
+
+
+def textbook_roles(card):
+    """Device roles of the 5T one-stage amplifier from the device list; None when the structure is anything else."""
+    devs = (card.get("auto") or {}).get("devices") or []
+    pins = {r: p.lower() for p, r in card["roles"].items()}
+    out, inputs = pins.get("output"), {pins.get("input_pos"), pins.get("input_neg")}
+    rails = {pins.get("supply_pos"), pins.get("supply_neg"), "0"}
+    pair = [d for d in devs if d["g"] in inputs and d["s"] not in rails]
+    if len(pair) != 2 or pair[0]["s"] != pair[1]["s"] or pair[0]["type"] != pair[1]["type"] or pair[0]["g"] == pair[1]["g"]:
+        return None
+    on_out = [d for d in pair if d["d"] == out]
+    other = [d for d in pair if d["d"] != out]
+    if len(on_out) != 1 or len(other) != 1:
+        return None
+    n1, tail_node = other[0]["d"], pair[0]["s"]
+    ptype = pair[0]["type"]
+    diode = [d for d in devs if d["type"] != ptype and d["d"] == n1 and d["g"] == n1 and d["s"] in rails]
+    load = [d for d in devs if d["type"] != ptype and d["d"] == out and d["g"] == n1 and d["s"] in rails]
+    tail = [d for d in devs if d["d"] == tail_node and d["s"] in rails]
+    ref = 1 if "bias_current" in card["roles"].values() else 0
+    if not (len(diode) == len(load) == len(tail) == 1) or len(devs) != 5 + ref:
+        return None
+    return {"type": "ota5t", "pair_out": on_out[0]["name"], "load_out": load[0]["name"], "load_diode": diode[0]["name"],
+            "tail": tail[0]["name"], "psrr_equals_ad": ptype == "n", "ref_branch": bool(ref)}
+
+
+def reject_reasons(card):
+    why = []
+    auto = card.get("auto") or {}
+    topo = str(card.get("topology", ""))
+    if not topo.startswith(("auto:single_stage_OTA", "auto:two_stage_OTA", "auto:folded_cascode_OTA")):
+        why.append("topology '%s' is not a single-ended differential amplifier (one stage, two stage or folded cascode)" % topo)
+    conf = (auto.get("confidence") or {}).get("overall", 0)
+    if conf < MIN_CONFIDENCE:
+        why.append("pin-role confidence %.2f is below %.2f" % (conf, MIN_CONFIDENCE))
+    why += ["open question: " + q for q in auto.get("open_questions", []) if "inconclusive" in q or "no VCM saturates" in q or "contradicts" in q]
+    ic = card.get("icmr")
+    if not ic or ic[1] - ic[0] < MIN_ICMR_V:
+        why.append("no usable input common-mode range (%s)" % ic)
+    ok, msg = M.applicable(card)
+    if not ok:
+        why.append(msg)
+    return why
+
+
+# canonical pin names shown in the UI (same as the DA lab) -> card roles
+PIN_ROLES = {"vinp": "input_pos", "vinn": "input_neg", "vout": "output", "vdd": "supply_pos", "vss": "supply_neg",
+             "vbias": "bias_voltage", "ibias": "bias_current"}
+REQUIRED = ("vinp", "vinn", "vout", "vdd", "vss")
+
+
+def user_roles(pin_map, ports):
+    """{canonical: netlist pin} entered by the user -> {netlist pin: role}; every port must be used exactly once."""
+    pins = (pin_map or {}).get("pins") or {}
+    used = {k: str(v).strip().lower() for k, v in pins.items() if str(v).strip()}
+    if not used:
+        return None
+    low = [p.lower() for p in ports]
+    bad = [f"unknown role '{k}'" for k in used if k not in PIN_ROLES]
+    bad += [f"'{v}' is not a port of the sub-circuit" for v in used.values() if v not in low]
+    bad += [f"no pin entered for {k}" for k in REQUIRED if k not in used]
+    bad += [f"pin '{v}' entered more than once" for v in set(used.values()) if list(used.values()).count(v) > 1]
+    bad += [f"port '{p}' has no role" for p in low if p not in used.values()]
+    if bad:
+        raise CardError("pin map: " + " | ".join(bad[:5]))
+    return {v: PIN_ROLES[k] for k, v in used.items()}
+
+
+def build(ctx, run_dir, lg, pin_map=None):
+    run_dir = Path(run_dir)
+    tech = ctx.get("technology") or {}
+    if tech.get("id") != "saed90":
+        raise CardError("agent mode needs a SAED90 netlist (technology '%s'); adapt the netlist first." % tech.get("id"))
+    wd = run_dir / "work" / "autocard"
+    wd.mkdir(parents=True, exist_ok=True)
+    cl = _param(ctx, "cl")
+    ibias = _param(ctx, "ibias")
+    lg.info("autocard: reading pin roles from the netlist and checking them in HSPICE (1-2 min)", stage="spec")
+    roles = user_roles(pin_map, (ctx.get("circuit") or {}).get("ports") or [])
+    if roles:
+        (run_dir / "pin_map.json").write_text(json.dumps(pin_map, ensure_ascii=False, indent=1))
+        lg.info("autocard: pin roles from the user's pin map (pin_map.json), checked in HSPICE", stage="spec")
+    try:
+        card = cardgen.generate_card(str(run_dir / "circuit.sp"), subckt=(ctx.get("circuit") or {}).get("subckt"), user_roles=roles,
+                                 vdd=_num(tech.get("vdd")) or 1.2, cl=cl * 1e-12 if cl else 1e-12,
+                                     ibias=ibias * 1e-6 if ibias else 20e-6, card_id="AUTO", work=str(wd), out_dir=str(wd))
+    except ValueError as e:
+        raise CardError(str(e))
+    devs = (card.get("auto") or {}).get("devices") or []
+    for pin, role in card["roles"].items():
+        if role == "bias_current":
+            d = [x for x in devs if x["g"] == pin.lower() and x["d"] == pin.lower()]
+            if d:  # an NMOS diode needs the current pushed into the pin, a PMOS diode needs it pulled out
+                card["bias_current_dir"] = "source" if d[0]["type"] == "n" else "sink"
+    why = reject_reasons(card)
+    summary = "roles " + ", ".join(f"{p}={r}" for p, r in card["roles"].items()) + f"; ICMR {card.get('icmr')}, VCM {card['bias'].get('vcm')}"
+    if why:
+        raise CardError("autocard: the netlist could not be understood reliably, nothing was measured. " + " | ".join(why[:4]) + " | found: " + summary)
+    t = textbook_roles(card) if str(card["topology"]).startswith("auto:single_stage") else None
+    if t:
+        card["textbook"] = t
+    card["agent"] = True
+    card["metrics"] = {}
+    lg.info(f"autocard: {card['topology']} · {summary} · textbook check: {'one-stage formulas' if t else 'none for this topology'}", stage="spec")
+    return card

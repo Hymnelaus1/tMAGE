@@ -135,7 +135,30 @@ class Agent:
         else:
             return "not applicable"
         res["problems"] += bad
-        return [{k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()} for r in rows]
+        return [{k: (float("%.6g" % v) if isinstance(v, float) else v) for k, v in r.items()} for r in rows]
+
+    def rail_slew(self, wd, res):
+        """Fixed fallback (not chosen by the model, not chosen by closeness to the textbook): used only when the in-range step gives no valid slew rate."""
+        pl, p, levels, vals = self.pl, res["p"], None, {}
+        for name in ("tran_slew_rail_swing", "tran_slew_rail"):
+            body, meas = M.build_slew_rail(self.card, self.subckt, p, levels)
+            (wd / f"{name}.sp").write_text(pl.assemble("tran_slew", body, meas))
+            sim.run_hspice(wd, f"{name}.sp")
+            got = sim.read_measures(wd, name)
+            vals.update(got)
+            if levels is None:
+                lo, hi = got.get("vout_lo"), got.get("vout_hi")
+                if lo is None or hi is None or hi - lo < 0.2:
+                    return None
+                levels = (lo, hi)
+        if not vals.get("slewrate") or vals["slewrate"] <= 0:
+            return None
+        out = {"p": dict(p, vl=0.0, vh=p["vdd"]), "vals": vals, "problems": [], "obs": {"step": "0 -> VDD, slope between 40 % and 60 % of the output swing"}}
+        if self.pred:
+            rows = TB.compare(self.pred, {"slewrate": vals["slewrate"]})
+            out["obs"]["textbook"] = [{k: (float("%.6g" % v) if isinstance(v, float) else v) for k, v in r.items()} for r in rows]
+            out["problems"] = [f"textbook check: slew rate (rail step) {r['measured']:.4g} V/us vs {r['predicted']:.4g} V/us (band {r['band']})" for r in rows if not r["ok"]]
+        return out
 
     def probe(self, wd, tid, p):
         """Plain (no servo) copy D: open-loop gain and DC output, the observation behind the servo decision."""
@@ -214,6 +237,12 @@ class Agent:
                     params = {"vh": vh, "vl": round(min(res["p"]["vl"], vh - 0.25), 3)}
                     res = self.evaluate(wd, tid, params)
                 R["final"], R["source"] = res, "agent_default"
+                # physical trigger only: no slew rate at all, or the validator rejected it as an edge spike
+                if tid == "tran_slew" and (not res["vals"].get("slewrate") or any("edge spike" in x for x in res["problems"])):
+                    rail = self.rail_slew(wd, res)
+                    if rail:
+                        pl.lg.info("agent tran_slew: no valid slew rate inside the input range; rail-step fallback used", stage="agent", test=tid)
+                        R["final"], R["source"] = rail, "agent_default_rail"
             else:
                 R["source"] = "agent_plan"
             out[tid] = R

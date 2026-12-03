@@ -24,7 +24,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "engine"))
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import score_golden as sg  # noqa: E402  (read-only: TEST_OF, source_of, to_golden_unit)
+import da_lab_wave as wave  # noqa: E402  (helper module in app/: .meas lines of a deck)
 
 API = os.environ.get("TMAGE_API", "http://127.0.0.1:8765")
 TMAGE_RUNS = ROOT / "runs"
@@ -44,7 +46,7 @@ METRICS = ["gain", "bw", "ugf", "phase_margin", "cmrr", "psrr", "slewrate", "vos
 LAB_KEY = {"gain": "ad_db", "bw": "bw3db_hz", "ugf": "ugf_hz", "phase_margin": "pm_deg", "cmrr": "cmrr_db",
            "psrr": "psrr_db", "slewrate": "sr_pos", "vos": "vos_v", "power": "p_w"}
 SOURCE_LABEL = {"model": "model", "agent_plan": "model decided method and parameters, script built and validated the deck",
-                "agent_default": "script defaults (the model's plan did not pass the checks)", "skeleton_slots": "script skeleton (model supplied the slots)",
+                "agent_default": "script defaults (the model's plan did not pass the checks)", "agent_default_rail": "script rail-step fallback for slew rate (no valid value inside the input range)", "skeleton_slots": "script skeleton (model supplied the slots)",
                 "skeleton_default": "script skeleton (card defaults, no model contribution)", "draft_filled": "draft (model gaps filled from script draft)",
                 "draft_stimulus": "draft (stimulus from script draft)", "draft_measure": "draft (.meas from script draft)",
                 "draft_fallback": "draft (whole test fell back to the script draft)"}
@@ -222,17 +224,19 @@ def read_run(run_dir):
     for rf in sorted((run_dir / "work").glob("cand*/result.json")) if (run_dir / "work").exists() else []:
         c = json.loads(rf.read_text())
         wd = rf.parent
-        decks = {}
+        decks, meas = {}, {}
         for tid in sg.TEST_OF.values():
-            for suffix in ("", "_taslak"):
+            for suffix in ("", "_taslak", "_agent", "_probe", "_rail", "_rail_swing"):
                 f = wd / (tid + suffix + ".sp")
                 if f.exists():
-                    decks[tid + suffix + ".sp"] = f.read_text(errors="replace")[:20000]
+                    text = f.read_text(errors="replace")
+                    decks[tid + suffix + ".sp"] = text[:20000]
+                    meas[tid + suffix + ".sp"] = wave.meas_lines(text)
         errors = {t: x.get("errors") for t, x in (c.get("tests") or {}).items() if x.get("errors")}
         out["candidates"].append({
             "candidate": c.get("candidate"), "model": c.get("model"), "rules_passed": c.get("rules_passed"),
             "attempts": c.get("attempts"), "issues": c.get("issues", []), "test_errors": errors,
-            "filled": c.get("filled", {}), "tests": c.get("tests", {}), "decks": decks, "dir": str(wd)})
+            "filled": c.get("filled", {}), "tests": c.get("tests", {}), "decks": decks, "meas_lines": meas, "dir": str(wd)})
     return out
 
 
@@ -275,6 +279,46 @@ def compare(card, cand, lab_metrics, lab_book):
     return rows
 
 
+def deck_used(tid, test):
+    """Name of the deck whose .meas values a test result carries (see engine/pipeline.py and engine/agent.py)."""
+    src = (test or {}).get("source")
+    if (test or {}).get("fallback") or src == "draft_fallback":
+        return tid + "_taslak.sp"
+    if src == "agent_default_rail":
+        return tid + "_rail.sp"
+    if src in ("agent_plan", "agent_default"):
+        return tid + "_agent.sp"
+    return tid + ".sp"
+
+
+def how_rows(card, cand, lab_metrics):
+    """One row per metric: how the candidate's value was obtained. Pure; the comparison columns are copied from compare()."""
+    out = []
+    for row in compare(card, cand, lab_metrics, {}):
+        metric = row["metric"]
+        tid = sg.TEST_OF[metric]
+        t = (cand.get("tests") or {}).get(tid) or {}
+        plan = t.get("plan") or {}
+        deck = deck_used(tid, t) if t else None
+        book = t.get("textbook")
+        if isinstance(book, list):
+            book = next((x for x in book if x.get("metric") == metric), None)
+        lines = (cand.get("meas_lines") or {}).get(deck)
+        if lines is None:
+            lines = wave.meas_lines((cand.get("decks") or {}).get(deck) or "")
+        extra = [n for n in ("tran_slew_rail_swing.sp",) if deck == "tran_slew_rail.sp" and n in (cand.get("decks") or {})]
+        out.append({"metric": metric, "unit": row["unit"], "test": tid, "deck": deck,
+                    "deck_found": deck in (cand.get("decks") or {}), "extra_decks": extra,
+                    "source": t.get("source"), "decided_by": row["source_label"], "method": plan.get("method"),
+                    "params": plan.get("params", t.get("slots")), "why": plan.get("why"), "rounds": t.get("rounds"),
+                    "history": [{"round": h.get("round"), "params": h.get("params"), "problems": h.get("problems")}
+                                for h in t.get("history") or []],
+                    "errors": t.get("errors") or [], "textbook": book, "meas_lines": lines, "test_measures": t.get("measures"),
+                    "measured": row["llm"], "golden_tb": row["golden_tb"], "dev": row["dev"], "dev_pct": row["dev_pct"],
+                    "ok": row["ok"]})
+    return out
+
+
 def summarize(card, run, lab_metrics, lab_book):
     """Everything the page needs once the run has finished."""
     cands = []
@@ -282,6 +326,9 @@ def summarize(card, run, lab_metrics, lab_book):
         rows = compare(card, c, lab_metrics, lab_book)
         c2 = {k: c[k] for k in ("candidate", "model", "rules_passed", "attempts", "issues", "test_errors", "decks", "dir")}
         c2["rows"] = rows
+        c2["tests"] = c.get("tests") or {}
+        c2["meas_lines"] = c.get("meas_lines") or {}
+        c2["how"] = how_rows(card, c, lab_metrics)
         c2["draft_tests"] = sorted({r["metric"] for r in rows if r["source"] == "draft"})
         cands.append(c2)
     shown = next((c["candidate"] for c in cands if c["candidate"] == run["winner"]), None)

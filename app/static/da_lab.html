@@ -87,6 +87,26 @@
   .dtag { font-size:10.5px; padding:0 7px; border-radius:99px; background:var(--warn); color:var(--panel); font-weight:700; margin-left:4px; white-space:nowrap; }
   .pf-ok { color:var(--ok); font-weight:700; } .pf-bad { color:var(--bad); font-weight:700; }
   #lcTable td, #lcTable th { white-space:nowrap; } .lcw { overflow-x:auto; }
+  /* waveforms */
+  .wvgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(520px,1fr)); gap:12px; } @media (max-width:700px) { .wvgrid { grid-template-columns:1fr; } }
+  .wvbox { border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:var(--bg); min-width:0; } .wvbox.wide { grid-column:1/-1; }
+  .wvbox h4 { margin:0 0 4px; font-size:13px; } h3.wvh { margin:16px 0 6px; font-size:14px; color:var(--accent); }
+  svg.plot { width:100%; height:auto; display:block; background:var(--code); border-radius:6px; }
+  svg.plot text { fill:var(--muted); font:10.5px system-ui,sans-serif; } svg.plot .grid { stroke:var(--line); stroke-width:1; }
+  svg.plot .tr { fill:none; stroke-width:1.8; stroke-linejoin:round; }
+  svg.plot .tr.gold { stroke:var(--accent); stroke-width:2.8; } .tr.llm { stroke:var(--warn); stroke-dasharray:6 4; } .tr.vin { stroke:var(--muted); } .tr.deriv { stroke:var(--bad); stroke-width:1.2; opacity:.85; } .tr.aux { stroke:var(--ink); }
+  svg.plot .ref { stroke-width:1; stroke-dasharray:2 3; fill:none; } svg.plot .mk { stroke-width:1.1; stroke-dasharray:4 3; fill:none; }
+  svg.plot .ref.gold, svg.plot .mk.gold { stroke:var(--accent); } svg.plot .ref.llm, svg.plot .mk.llm { stroke:var(--warn); }
+  svg.plot text.gold { fill:var(--accent); } svg.plot text.llm { fill:var(--warn); } svg.plot circle.gold { fill:var(--accent); } svg.plot circle.llm { fill:var(--warn); } svg.plot circle.vin { fill:var(--muted); } svg.plot circle.aux { fill:var(--ink); }
+  svg.plot .shade.gold { fill:var(--accent); opacity:.09; } svg.plot .shade.llm { fill:var(--warn); opacity:.11; }
+  .plleg { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:11.5px; color:var(--muted); margin:4px 0 0; } .plleg i { display:inline-block; width:18px; height:0; border-top:2px solid; margin-right:5px; vertical-align:3px; }
+  .plleg i.gold { border-color:var(--accent); } .plleg i.llm { border-color:var(--warn); border-top-style:dashed; } .plleg i.vin { border-color:var(--muted); } .plleg i.deriv { border-color:var(--bad); } .plleg i.aux { border-color:var(--ink); }
+  .wvdeck { border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:5px 10px; margin:5px 0; font-size:12.5px; } .wvdeck.llm { border-left-color:var(--warn); } .wvdeck.err { border-left-color:var(--bad); }
+  .redtxt { color:var(--bad); font-weight:600; }
+  /* how each measurement was made */
+  .how details { border:1px solid var(--line); border-radius:8px; padding:5px 10px; margin:5px 0; background:var(--bg); } .how summary { cursor:pointer; font-size:13px; }
+  .how table { margin:6px 0; } .how td { vertical-align:top; overflow-wrap:anywhere; } .how td.k { width:190px; color:var(--muted); }
+  .how pre.code { white-space:pre-wrap; overflow-wrap:anywhere; } .how code { font-size:12px; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -166,6 +186,17 @@
   <div id="lcProg" class="sub" style="display:none"></div>
   <pre class="code" id="lcLog" style="display:none"></pre>
   <div id="lcOut"></div>
+</section>
+<section class="card" id="wvCard" style="margin-top:16px">
+  <h2>Dalga şekilleri</h2>
+  <p class="sub">Ölçülen deck'lerin <b>kopyası</b> ek .print satırlarıyla yeniden simüle edilir (WaveView benzeri grafikler); orijinal koşu klasörü yalnız okunur, ölçülen değerler ve pass/fail değişmez. Her deck için yeniden simülasyonun .meas sonucu orijinaliyle karşılaştırılır. Düz mavi-yeşil: golden TB, kesikli amber: LLM/agent testbench. İmleç ile değer okunur.</p>
+  <div class="bar" style="margin-top:0"><button id="wvLab" class="on">Golden deck dalga şekilleri</button><button id="wvLlm" disabled title="LLM testbench check bittikten sonra">LLM adayı dalga şekilleri</button><span class="dim" id="wvMsg"></span></div>
+  <div id="wvOut"></div>
+</section>
+<section class="card how" id="howCard" style="margin-top:16px">
+  <h2>Ölçüm nasıl yapıldı</h2>
+  <p class="sub">Her metrik için: hangi deck, hangi method ve parametreler, kim karar verdi, .meas satırları, validator mesajları, textbook ve golden TB karşılaştırması. Sayılar JSON'daki haliyle gösterilir (birimler tabloda).</p>
+  <div id="howOut"><span class="dim">ilk simülasyon bekleniyor</span></div>
 </section>
 </div>
 <script>
@@ -473,7 +504,7 @@ function run(now, nl) {
       if (nl) { $("nlMsg").textContent = ""; P = JSON.parse(JSON.stringify(res.params)); syncControls(); zipLink(); if ($("deckCard").style.display !== "none") loadDecks(); }
       CUR = res; LC.live = res; if (LC.result) lcRender(LC.result); if (!GOLDRES && JSON.stringify(res.params) === JSON.stringify(G)) GOLDRES = res;
       $("sch").classList.remove("stale");
-      renderMetrics(res); renderOp(res); renderHints(res); drawBode(res); drawSchematic(); pushHistory(res, label); renderNlRes(res);
+      renderMetrics(res); renderOp(res); renderHints(res); drawBode(res); drawSchematic(); pushHistory(res, label); renderNlRes(res); wvAfterSim(res);
       var ms = Math.round(performance.now() - t0);
       setState(res.errors && res.errors.length ? "simulated with errors" : "up to date", res.errors && res.errors.length ? "bad" : "ok");
       $("chipTime").textContent = (res.cached ? "cached, " : "") + (ms / 1000).toFixed(1) + " s round trip";
@@ -613,7 +644,7 @@ function lcStart() {
   var body = {devices: dv, fingers: fingerCounts(P), bias: {vbias: P.vbias, vcm: P.vcm, vdd: P.vdd, cl_pf: P.cl_pf},
               llm: {model: $("lcModel").value, host: $("lcHost").value, config: $("lcCfg").value, candidates: parseInt($("lcN").value, 10)}};
   if (body.llm.config === "v5_mirror") body.iref_ua = Number($("irefUa").value);
-  LC.key = schematicKey(dv, body.bias, body.fingers); LC.result = null; LC.live = null;
+  LC.key = schematicKey(dv, body.bias, body.fingers); LC.result = null; LC.live = null; wvAfterLlm(null);
   $("lcMsg").textContent = ""; $("lcOut").innerHTML = ""; $("lcRun").disabled = true;
   fetch("/api/llm_check", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).then(function (x) { return x.json(); }).then(function (res) {
     if (!res.ok) { $("lcMsg").textContent = body.llm.config === "v5_mirror" && /config must be one of/.test(res.error) ? oldLabMessage() : res.error || "failed"; $("lcRun").disabled = false; return; }
@@ -633,6 +664,7 @@ function lcPoll() {
   }).catch(function () { LC.timer = setTimeout(lcPoll, 6000); });
 }
 function lcRender(res) {
+  wvAfterLlm(res);
   var cands = res.candidates, h = "";
   var edited = !res.mirror && LC.live && simulationKey(LC.live.params) !== LC.key;
   if (edited) h += '<div class="hint warn">Golden TB and textbook below follow the latest simulation. Run the LLM testbench again to compare this schematic. Logs and decks belong to the previous run.</div>';
@@ -666,6 +698,321 @@ function lcRender(res) {
   $("lcOut").innerHTML = h;
   Array.prototype.forEach.call(document.querySelectorAll(".lcsel"), function (b) { b.addEventListener("click", function () { res.shown = parseInt(b.getAttribute("data-c"), 10); lcRender(res); }); });
 }
+/* ---------- generic plot ---------- */
+var PLOTID = 0;
+function niceTicks(lo, hi, n) {
+  var raw = (hi - lo) / n, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p, st = (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p, out = [];
+  for (var v = Math.ceil(lo / st - 1e-9) * st; v <= hi + st * 1e-9; v += st) out.push(Math.abs(v) < st * 1e-9 ? 0 : v);
+  return out;
+}
+function tickText(v, unit, span) {
+  if (unit === "Hz" || unit === "s" || unit === "A" || unit === "W") return si(v, unit, 4);
+  var d = span > 0 ? Math.max(0, Math.min(7, 1 - Math.floor(Math.log10(span / 5)))) : 3;
+  return v.toFixed(d);
+}
+function readText(v, unit) {
+  if (unit === "Hz" || unit === "s" || unit === "A" || unit === "W") return si(v, unit, 5);
+  return String(+v.toPrecision(6)) + " " + unit;
+}
+function interp(pts, x, logx) {
+  var lo = 0, hi = pts.length - 1;
+  if (hi < 0 || x < pts[0][0] || x > pts[hi][0]) return null;
+  while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (pts[mid][0] <= x) lo = mid; else hi = mid; }
+  var a = pts[lo], b = pts[hi]; if (a[0] === b[0]) return a[1];
+  var t = logx ? Math.log(x / a[0]) / Math.log(b[0] / a[0]) : (x - a[0]) / (b[0] - a[0]);
+  return a[1] + t * (b[1] - a[1]);
+}
+/* series: [{name, pts:[[x,y]], cls, axis:0|1, unit}]; opts: {logx, xunit, yunit, y2unit, xmin, xmax, height,
+   refs:[{y,axis,label,cls}], vlines:[{x,label,cls}], dots:[{x,y,axis,label,cls}], shades:[{from,to,cls}]} */
+function drawPlot(svg, series, opts) {
+  var W = Math.max(360, Math.round(svg.clientWidth || 640)), H = opts.height || (W > 900 ? 340 : 300), L = 62, R = series.some(function (s) { return s.axis === 1; }) ? 62 : 30, T = 20, B = 34, pw = W - L - R, ph = H - T - B;
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  series = series.filter(function (s) { return s.pts.length; });
+  if (!series.length) { svg.innerHTML = '<text x="20" y="40">veri yok</text>'; return; }
+  var xmin = opts.xmin, xmax = opts.xmax;
+  if (xmin === undefined) xmin = Math.min.apply(null, series.map(function (s) { return s.pts[0][0]; }));
+  if (xmax === undefined) xmax = Math.max.apply(null, series.map(function (s) { return s.pts[s.pts.length - 1][0]; }));
+  if (!(xmax > xmin)) { xmin -= 0.5; xmax += 0.5; }
+  var logx = !!opts.logx && xmin > 0;
+  var tx = function (v) { return logx ? Math.log10(v) : v; };
+  var x = function (v) { return L + (tx(v) - tx(xmin)) / (tx(xmax) - tx(xmin)) * pw; };
+  function range(ax) {
+    var mn = Infinity, mx = -Infinity;
+    function add(v) { if (v !== null && v !== undefined && isFinite(v)) { mn = Math.min(mn, v); mx = Math.max(mx, v); } }
+    series.forEach(function (s) { if ((s.axis || 0) !== ax) return; add(interp(s.pts, xmin, logx)); add(interp(s.pts, xmax, logx)); s.pts.forEach(function (p) { if (p[0] >= xmin && p[0] <= xmax) add(p[1]); }); });
+    if (mn === Infinity) return null;
+    (opts.refs || []).forEach(function (r) { if ((r.axis || 0) === ax) add(r.y); });
+    (opts.dots || []).forEach(function (r) { if ((r.axis || 0) === ax) add(r.y); });
+    var pad = (mx - mn) * 0.08; if (!(pad > 1e-9 * Math.max(Math.abs(mx), Math.abs(mn)))) pad = Math.abs(mx) * 0.05 || 1;
+    return [mn - pad, mx + pad];
+  }
+  var ra = [range(0) || [0, 1], range(1)];
+  var y = function (v, ax) { var r = ra[ax || 0] || ra[0]; return T + (r[1] - v) / (r[1] - r[0]) * ph; };
+  var id = "plc" + (++PLOTID), s = '<defs><clipPath id="' + id + '"><rect x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '"/></clipPath></defs>';
+  var xt = [];
+  if (logx) { for (var e = Math.ceil(Math.log10(xmin) - 1e-9); e <= Math.log10(xmax) + 1e-9; e++) xt.push(Math.pow(10, e)); } else xt = niceTicks(xmin, xmax, 6);
+  var skip = Math.max(1, Math.ceil(xt.length / 8));
+  xt.forEach(function (v, i) { s += '<line class="grid" x1="' + x(v) + '" x2="' + x(v) + '" y1="' + T + '" y2="' + (T + ph) + '"/>'; if (i % skip === 0) s += '<text x="' + x(v) + '" y="' + (H - 19) + '" text-anchor="middle">' + tickText(v, opts.xunit, xmax - xmin) + "</text>"; });
+  niceTicks(ra[0][0], ra[0][1], 5).forEach(function (v) { s += '<line class="grid" x1="' + L + '" x2="' + (L + pw) + '" y1="' + y(v, 0) + '" y2="' + y(v, 0) + '"/><text x="' + (L - 5) + '" y="' + (y(v, 0) + 3) + '" text-anchor="end">' + tickText(v, opts.yunit, ra[0][1] - ra[0][0]) + "</text>"; });
+  if (ra[1]) niceTicks(ra[1][0], ra[1][1], 5).forEach(function (v) { s += '<text x="' + (L + pw + 5) + '" y="' + (y(v, 1) + 3) + '">' + tickText(v, opts.y2unit, ra[1][1] - ra[1][0]) + "</text>"; });
+  s += '<text x="' + L + '" y="12" style="font-weight:600">' + esc(opts.yunit || "") + "</text>" + (ra[1] ? '<text x="' + (W - 4) + '" y="12" text-anchor="end" style="font-weight:600">' + esc(opts.y2unit || "") + "</text>" : "") + '<text x="' + (L + pw / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(opts.xlabel || "") + "</text>";
+  s += '<g clip-path="url(#' + id + ')">';
+  (opts.shades || []).forEach(function (w) { var a = Math.max(w.from, xmin), b = Math.min(w.to, xmax); if (b > a) s += '<rect class="shade ' + w.cls + '" x="' + x(a) + '" y="' + T + '" width="' + (x(b) - x(a)) + '" height="' + ph + '"/>'; });
+  (opts.refs || []).forEach(function (r) { s += '<line class="ref ' + (r.cls || "gold") + '" x1="' + L + '" x2="' + (L + pw) + '" y1="' + y(r.y, r.axis) + '" y2="' + y(r.y, r.axis) + '"/>'; });
+  series.forEach(function (c) {
+    var d = "", pen = false;
+    c.pts.forEach(function (p) { if (logx && !(p[0] > 0)) return; d += (pen ? "L" : "M") + x(p[0]).toFixed(2) + " " + y(p[1], c.axis).toFixed(2); pen = true; });
+    s += '<path class="tr ' + c.cls + '" d="' + d + '"/>';
+    if (c.pts.length <= 25) c.pts.forEach(function (p) { s += '<circle class="' + c.cls + '" cx="' + x(p[0]) + '" cy="' + y(p[1], c.axis) + '" r="2"/>'; });
+  });
+  s += "</g>";
+  var refRow = {gold: 0, llm: 0};
+  (opts.refs || []).forEach(function (r) {     // golden labels above their line (left), LLM labels below it (middle)
+    var c = r.cls || "gold", n = refRow[c]++;
+    if (r.label) s += '<text class="' + c + '" x="' + (L + pw * ((c === "llm" ? 0.45 : 0.2) + (n % 2) * 0.12)) + '" y="' + (y(r.y, r.axis) + (c === "llm" ? 11 : -3)) + '">' + esc(r.label) + "</text>";
+  });
+  var row = 0;
+  (opts.vlines || []).forEach(function (v) {
+    if (v.x < xmin || v.x > xmax) return;
+    var px = x(v.x), right = px > L + pw - 140;
+    s += '<line class="mk ' + v.cls + '" x1="' + px + '" x2="' + px + '" y1="' + T + '" y2="' + (T + ph) + '"/><text class="' + v.cls + '" x="' + (px + (right ? -3 : 3)) + '" y="' + (T + ph - 6 - 12 * (row++ % 6)) + '" text-anchor="' + (right ? "end" : "start") + '">' + esc(v.label) + "</text>";
+  });
+  var drow = 0;
+  (opts.dots || []).forEach(function (d) {
+    if (d.x < xmin || d.x > xmax) return;
+    var px = x(d.x), py = y(d.y, d.axis), right = px > L + pw - 160;
+    s += '<circle class="' + d.cls + '" cx="' + px + '" cy="' + py + '" r="3.8"/><text class="' + d.cls + '" x="' + (px + (right ? -6 : 6)) + '" y="' + Math.max(T + 10, Math.min(T + ph - 3, py + ((drow++ % 2) ? 13 : -6))) + '" text-anchor="' + (right ? "end" : "start") + '" style="font-weight:600">' + esc(d.label) + "</text>";
+  });
+  s += '<g class="ro"></g><rect class="hov" x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '" fill="transparent"/>';
+  svg.innerHTML = s;
+  var hov = svg.querySelector(".hov"), ro = svg.querySelector(".ro");
+  hov.addEventListener("mousemove", function (ev) {
+    var r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * W, f = (px - L) / pw, v = tx(xmin) + f * (tx(xmax) - tx(xmin));
+    if (logx) v = Math.pow(10, v);
+    var lines = ["x = " + readText(v, opts.xunit)];
+    series.forEach(function (c) { var q = interp(c.pts, v, logx); if (q !== null) lines.push(c.name + ": " + readText(q, c.axis === 1 ? opts.y2unit : opts.yunit)); });
+    var bx = px > L + pw / 2 ? L + 6 : L + pw - 6, an = px > L + pw / 2 ? "start" : "end";
+    ro.innerHTML = '<line x1="' + px + '" x2="' + px + '" y1="' + T + '" y2="' + (T + ph) + '" stroke="var(--muted)"/>' + lines.map(function (t, i) { return '<text x="' + bx + '" y="' + (T + 13 + 12 * i) + '" text-anchor="' + an + '" style="fill:var(--ink);paint-order:stroke;stroke:var(--code);stroke-width:3px">' + esc(t) + "</text>"; }).join("");
+  });
+  hov.addEventListener("mouseleave", function () { ro.innerHTML = ""; });
+}
+
+/* ---------- waveforms ---------- */
+var WV = {lab: null, llm: null, labKey: null, busy: false};
+var WVPLOTS = [];
+function simKeyOf(p) { return JSON.stringify(p); }
+function wvAfterSim() { renderHow(); wvStale(); }
+function wvAfterLlm(res) {
+  if (!res || (WV.llm && (WV.llm.run !== res.lab_dir || WV.llm.cand !== res.shown))) { if (WV.llm) { WV.llm = null; renderWaves(); } }
+  var c = res && res.candidates && res.candidates.filter(function (x) { return x.candidate === res.shown; })[0];
+  $("wvLlm").disabled = !c || WV.busy;
+  $("wvLlm").textContent = c ? "LLM adayı dalga şekilleri (cand " + c.candidate + ")" : "LLM adayı dalga şekilleri";
+  setTimeout(renderHow, 0);
+}
+function wvStale() {
+  if (WV.lab && !WV.busy && CUR) $("wvMsg").textContent = WV.labKey !== simKeyOf(CUR.params) ? "Parametreler değişti: aşağıdaki golden grafikler önceki simülasyona ait, butona yeniden basın." : "";
+}
+function wvFetch(kind) {
+  var body, res = LC.result;
+  if (kind === "lab") { if (!CUR || !CUR.run_dir) { $("wvMsg").textContent = "önce bir simülasyon gerekli"; return; } body = {kind: "lab", run_dir: CUR.run_dir}; }
+  else { if (!res) return; body = {kind: "llm", lab_dir: res.lab_dir, run_dir: res.run_dir, cand: res.shown}; }
+  var key = CUR ? simKeyOf(CUR.params) : null;
+  WV.busy = true; $("wvLab").disabled = true; $("wvLlm").disabled = true; $("wvMsg").innerHTML = '<span class="busy-dot"></span>HSPICE deck kopyaları yeniden simüle ediliyor...';
+  var done = function (msg) { WV.busy = false; $("wvLab").disabled = false; $("wvLlm").disabled = !LC.result; $("wvMsg").textContent = msg || ""; };
+  fetch("/api/waves", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).then(function (r) { if (r.status === 404) throw Error("bu DA Lab sunucusu eski (/api/waves yok): lab sunucusunu yeniden başlatın"); return r.json(); }).then(function (d) {
+    if (!d.ok) { done("hata: " + (d.error || "başarısız")); return; }
+    if (kind === "lab") { WV.lab = d; WV.labKey = key; } else { WV.llm = d; WV.llm.run = res.lab_dir; }
+    done(""); renderWaves(); wvStale();
+  }).catch(function (e) { done("istek başarısız: " + e.message); });
+}
+function column(deck, analysis, signal) {
+  var t = deck && deck.tables && deck.tables[analysis]; if (!t) return null;
+  var i = t.columns.indexOf(signal); if (i < 1) return null;
+  return t.rows.map(function (r) { return [r[0], r[i]]; });
+}
+function sigs(deck, analysis, prefix) { var t = deck && deck.tables && deck.tables[analysis]; return t ? t.columns.slice(1).filter(function (c) { return c.indexOf(prefix) === 0; }) : []; }
+function servoText(d) { return d && d.params && d.params.servo !== undefined ? "servo " + (d.params.servo === true || d.params.servo === "true" ? "AÇIK" : "KAPALI") : ""; }
+function deckHead(d, cls, who) {
+  var m = d.meas_match === true ? '<span class="good">yeniden simülasyon .meas = orijinal .meas</span>' : d.meas_match === false ? '<span class="redtxt">yeniden simülasyon .meas orijinalden FARKLI</span>' : '<span class="dim">karşılaştırılacak orijinal .meas yok (deck bu şema için yeniden üretildi)</span>';
+  var h = '<div class="wvdeck ' + cls + (d.errors.length ? " err" : "") + '"><b>' + esc(who) + ": " + esc(d.deck) + "</b> &nbsp; " + (d.source ? '<span class="dim">source ' + esc(d.source) + "</span> &nbsp; " : "") + (servoText(d) ? '<span class="chip">' + servoText(d) + "</span> &nbsp; " : "") + m;
+  d.errors.forEach(function (e) { h += '<div class="redtxt">' + esc(e) + "</div>"; });
+  if (d.meas_failed.length) h += '<div class="redtxt">failed .meas: ' + esc(d.meas_failed.join(", ")) + "</div>";
+  d.meas_diff.forEach(function (x) { h += '<div class="redtxt">' + esc(x.name) + ": yeni " + esc(String(x.resim)) + ", orijinal " + esc(String(x.orig)) + "</div>"; });
+  var names = Object.keys(d.meas);
+  if (names.length) h += "<details><summary>.meas sonuçları ve basılan sinyaller</summary><table><thead><tr><th>.meas</th><th class=num>yeniden simülasyon</th><th class=num>orijinal</th></tr></thead><tbody>" + names.map(function (n) { return "<tr><td>" + esc(n) + "</td><td class=num>" + d.meas[n] + "</td><td class=num>" + (d.meas_orig && d.meas_orig[n] !== undefined ? d.meas_orig[n] : "-") + "</td></tr>"; }).join("") + '</tbody></table><pre class="code">' + esc(d.wave_text) + "</pre></details>";
+  return h + "</div>";
+}
+function plotBox(title, series, opts, wide) {
+  var id = "wvp" + WVPLOTS.length;
+  WVPLOTS.push({id: id, series: series, opts: opts});
+  return '<div class="wvbox' + (wide ? " wide" : "") + '"><h4>' + esc(title) + '</h4><svg class="plot" id="' + id + '"></svg><div class="plleg">' + series.map(function (s) { return '<span><i class="' + s.cls + '"></i>' + esc(s.name) + (s.axis === 1 ? " (sağ eksen)" : "") + "</span>"; }).join("") + "</div></div>";
+}
+function num4(v) { return String(+v.toPrecision(4)); }
+/* AC magnitude / phase panels shared by golden and LLM decks. src: [{deck, cls, who, signals}] */
+function acPanel(title, src, kind, wide) {
+  var series = [], refs = [], vlines = [], dots = [], unit = kind === "vp" ? "deg" : "dB";
+  src.forEach(function (q) {
+    q.signals.forEach(function (mag, k) {
+      var sig = kind === "vp" ? mag.replace(/^vdb/, "vp") : mag, pts = column(q.deck, "ac", sig); if (!pts) return;
+      series.push({name: q.who + " " + sig, pts: pts, cls: k ? "aux" : q.cls});
+      var mk = q.deck.marks;
+      mk.points.forEach(function (p) { if (p.analysis === "ac" && p.signal === sig) { dots.push({x: p.x, y: p.y, cls: q.cls, label: p.name + " " + num4(p.y) + " " + unit}); vlines.push({x: p.x, cls: q.cls, label: q.who + " " + p.name + " @ " + si(p.x, "Hz", 4)}); } });
+      mk.markers.forEach(function (m) { if (m.analysis === "ac" && m.signal === sig) vlines.push({x: m.x, cls: q.cls, label: q.who + " " + m.name + " " + si(m.x, "Hz", 4)}); });
+      mk.refs.forEach(function (r) { if (r.analysis === "ac" && r.signal === sig) refs.push({y: r.y, cls: q.cls, label: q.who + " " + r.label + " = " + num4(r.y) + " " + unit}); });
+    });
+  });
+  if (!series.length) return "";
+  return plotBox(title, series, {logx: true, xunit: "Hz", yunit: unit, xlabel: "frequency", refs: refs, vlines: vlines, dots: dots}, wide);
+}
+function tranBlock(d, cls, who) {
+  var h = "", mk = d.marks, series = [];
+  mk.inputs.forEach(function (s) { var p = column(d, "tran", s); if (p) series.push({name: "Vin " + s, pts: p, cls: "vin"}); });
+  mk.outputs.forEach(function (s, i) { var p = column(d, "tran", s); if (p) series.push({name: "Vout " + s, pts: p, cls: i ? "aux" : cls}); });
+  if (!series.length) return "";
+  var der = mk.deriv && column(d, "tran", mk.deriv.signal);
+  if (der) series.push({name: "dV/dt = " + mk.deriv.signal + " / " + mk.deriv.div, pts: der.map(function (p) { return [p[0], p[1] / mk.deriv.div / 1e6]; }), cls: "deriv", axis: 1});
+  var vlines = [], refs = [], shades = [], dots = [];
+  mk.markers.forEach(function (m) { if (m.analysis !== "tran") return; vlines.push({x: m.x, cls: cls, label: m.name + " " + si(m.x, "s", 4)}); if (m.level !== null) dots.push({x: m.x, y: m.level, cls: cls, label: m.name}); });
+  mk.refs.forEach(function (r) { if (r.analysis === "tran") refs.push({y: r.y, cls: cls, label: num4(r.y) + " V"}); });
+  mk.windows.forEach(function (w) {
+    if (w.analysis !== "tran" || w.from === null || w.to === null) return;
+    shades.push({from: w.from, to: w.to, cls: cls});
+    if (der && w.value !== null && w.value !== undefined && w.signal.indexOf(mk.deriv.signal) >= 0) {
+      var best = null; der.forEach(function (p) { if (p[0] >= w.from && p[0] <= w.to && (best === null || (w.kind === "min" ? p[1] < best[1] : p[1] > best[1]))) best = p; });
+      if (best) dots.push({x: best[0], y: w.value * (w.signal.indexOf("par(") === 0 ? 1 : 1 / mk.deriv.div) / 1e6, axis: 1, cls: cls, label: w.name + " " + num4(w.value * (w.signal.indexOf("par(") === 0 ? 1 : 1 / mk.deriv.div) / 1e6) + " V/us"});
+    }
+  });
+  var base = {xunit: "s", yunit: "V", y2unit: "V/us", xlabel: "time", refs: refs, vlines: vlines, shades: shades, dots: dots};
+  h += plotBox(who + " " + d.deck + ": tüm transient", series, base, true);
+  var all = series[0].pts, t0 = all[0][0], t1 = all[all.length - 1][0];
+  var spans = mk.windows.filter(function (w) { return w.analysis === "tran" && w.from !== null && w.to !== null && (w.signal.indexOf("i(") >= 0); }).map(function (w) { return [w.name, w.from, w.to]; });
+  if (!spans.length) {
+    var ms = mk.markers.filter(function (m) { return m.analysis === "tran"; });
+    ["rise", "fall"].forEach(function (e) { var x = ms.filter(function (m) { return m.edge === e; }).map(function (m) { return m.x; }); if (x.length > 1) spans.push([e === "rise" ? "yükselen kenar" : "düşen kenar", Math.min.apply(null, x), Math.max.apply(null, x)]); });
+  }
+  spans.slice(0, 2).forEach(function (w) {
+    var len = w[2] - w[1], wide = len > 0.1 * (t1 - t0), pad = wide ? len * 0.05 : len * (w[0].indexOf("kenar") >= 0 ? 2.5 : 1.5);
+    if (wide && der) {     // a long fixed .meas window (golden method): zoom to where the derivative is active inside it
+      var peak = 0; der.forEach(function (p) { if (p[0] >= w[1] && p[0] <= w[2]) peak = Math.max(peak, Math.abs(p[1])); });
+      var act = der.filter(function (p) { return p[0] >= w[1] && p[0] <= w[2] && Math.abs(p[1]) > 0.1 * peak; }).map(function (p) { return p[0]; });
+      if (act.length > 1) { w = [w[0], act[0], act[act.length - 1]]; len = w[2] - w[1]; pad = Math.max(len * 0.6, 0.002 * (t1 - t0)); }
+    }
+    var o = {}; Object.keys(base).forEach(function (k) { o[k] = base[k]; });
+    o.xmin = Math.max(t0, w[1] - pad); o.xmax = Math.min(t1, w[2] + pad);
+    h += plotBox(who + " zoom: " + w[0], series, o, false);
+  });
+  return h;
+}
+function dcBlock(d, cls, who, want) {
+  var t = d.tables && d.tables.dc; if (!t) return "";
+  var cols = t.columns.slice(1).filter(want); if (!cols.length) cols = t.columns.slice(1);
+  var h = "";
+  if (t.rows.length <= 2) {
+    h += '<div class="wvbox"><h4>' + esc(who + " " + d.deck) + ": .dc (tek nokta)</h4><table><thead><tr><th>sinyal</th><th class=num>değer</th></tr></thead><tbody><tr><td>" + esc(t.columns[0]) + " (sweep)</td><td class=num>" + t.rows[0][0] + "</td></tr>" + cols.map(function (c) { return "<tr><td>" + esc(c) + "</td><td class=num>" + t.rows[0][t.columns.indexOf(c)] + "</td></tr>"; }).join("") + "</tbody></table></div>";
+    return h;
+  }
+  var volts = cols.filter(function (c) { return c.indexOf("v(") === 0; });       // node voltages share one panel
+  var groups = (volts.length ? [volts] : []).concat(cols.filter(function (c) { return c.indexOf("v(") !== 0; }).map(function (c) { return [c]; }));
+  groups.forEach(function (g) {
+    var unit = g[0].indexOf("i(") >= 0 ? "A" : "V", dots = [], vlines = [];
+    d.marks.points.forEach(function (p) { if (p.analysis === "dc" && g.indexOf(p.signal) >= 0) { dots.push({x: p.x, y: p.y, cls: cls, label: p.name + " " + p.y}); if (!vlines.length) vlines.push({x: p.x, cls: cls, label: "at " + p.x + " V"}); } });
+    h += plotBox(who + " " + d.deck + ": " + g.join(", "), g.map(function (c, i) { return {name: who + " " + c, pts: column(d, "dc", c), cls: i ? "vin" : cls}; }), {xunit: "V", yunit: unit, xlabel: "sweep (V)", dots: dots, vlines: vlines}, false);
+  });
+  return h;
+}
+function decksOf(set, test) { return set ? Object.keys(set).map(function (n) { return set[n]; }).filter(function (d) { return d.test === test; }) : []; }
+function renderWaves() {
+  var llm = WV.llm, gold = llm && llm.golden ? llm.golden : (WV.lab ? WV.lab.decks : null), h = "";
+  WVPLOTS = [];
+  if (!llm && !WV.lab) { $("wvOut").innerHTML = ""; return; }
+  var gname = "golden", lname = llm ? "LLM cand " + llm.cand : "";
+  if (llm) {
+    h += '<p class="sub">LLM deck kaynağı (salt okunur): <code>' + esc(llm.source_dir) + "</code>" + (llm.golden ? ". Golden eğriler LLM koşusunun şeması ve bias'ı için üretildi." : '. <span class="amber">Bu koşu için golden deck üretilemedi' + (gold ? ", son golden grafikler gösteriliyor (şema farklı olabilir)." : ".") + "</span>") + "</p>";
+    if (llm.missing && llm.missing.length) h += '<div class="redtxt">deck dosyası bulunamadı: ' + esc(llm.missing.join(", ")) + "</div>";
+  } else h += '<p class="sub">Golden deck klasörü: <code>' + esc(WV.lab.source_dir) + "</code></p>";
+  function section(title, test, gtest, body) {
+    var gd = decksOf(gold, gtest), ld = llm ? decksOf(llm.decks, test) : [];
+    if (!gd.length && !ld.length) return;
+    h += '<h3 class="wvh">' + title + "</h3>" + gd.map(function (d) { return deckHead(d, "gold", gname); }).join("") + ld.map(function (d) { return deckHead(d, "llm", lname); }).join("");
+    var b = body(gd, ld);
+    h += b ? '<div class="wvgrid">' + b + "</div>" : '<div class="redtxt">çizilecek tablo yok (yukarıdaki HSPICE mesajlarına bakın)</div>';
+  }
+  function src(gd, ld, pick) {
+    return gd.map(function (d) { return {deck: d, cls: "gold", who: gname, signals: pick(d)}; }).concat(ld.map(function (d) { return {deck: d, cls: "llm", who: "LLM", signals: pick(d)}; }));
+  }
+  section("AC loop (Bode): gain, BW, UGF, phase margin", "ac_loop", "ac_loop", function (gd, ld) {
+    var q = src(gd, ld, function (d) { return sigs(d, "ac", "vdb("); });
+    return acPanel("Gain (dB)", q, "vdb", false) + acPanel("Phase (deg)", q, "vp", false);
+  });
+  [["CMRR: Ad ve Acm", "cmrr", "Acm"], ["PSRR: Ad ve Avdd", "psrr", "Avdd"]].forEach(function (c) {
+    section(c[0], c[1], c[1], function (gd, ld) {
+      var out = "";
+      ["Ad", c[2]].forEach(function (role) { out += acPanel(role + " (dB), dikey çizgi: ölçüm frekansı", src(gd, ld, function (d) { return sigs(d, "ac", "vdb(").filter(function (s) { return d.marks.roles[s] === role; }); }), "vdb", false); });
+      out += acPanel("rolü .meas adından anlaşılamayan sinyaller (dB)", src(gd, ld, function (d) { return sigs(d, "ac", "vdb(").filter(function (s) { return !d.marks.roles[s]; }); }), "vdb", false);
+      return out;
+    });
+  });
+  section("Slew rate (tran)", "tran_slew", "tran_slew", function (gd, ld) {
+    return gd.map(function (d) { return tranBlock(d, "gold", gname); }).join("") + ld.map(function (d) { return tranBlock(d, "llm", "LLM"); }).join("");
+  });
+  section("Offset Vos (follower, .dc)", "offset", "tran_slew", function (gd, ld) {
+    var want = function (c) { return c.indexOf("-v(") >= 0 || c.indexOf("vout2") >= 0 || c.indexOf("vinp2") >= 0; };
+    return gd.map(function (d) { return dcBlock(d, "gold", gname, want); }).join("") + ld.map(function (d) { return dcBlock(d, "llm", "LLM", function () { return true; }); }).join("");
+  });
+  section("Power (.dc)", "power_area", "ac_loop", function (gd, ld) {
+    return gd.map(function (d) { return dcBlock(d, "gold", gname, function () { return true; }); }).join("") + ld.map(function (d) { return dcBlock(d, "llm", "LLM", function () { return true; }); }).join("");
+  });
+  $("wvOut").innerHTML = h;
+  WVPLOTS.forEach(function (p) { drawPlot($(p.id), p.series, p.opts); });
+}
+
+/* ---------- how each measurement was made ---------- */
+function raw(v) { return v === null || v === undefined ? "-" : (typeof v === "object" ? JSON.stringify(v) : String(v)); }
+function kv(rows) { return "<table><tbody>" + rows.map(function (r) { return "<tr><td class=k>" + r[0] + "</td><td>" + r[1] + "</td></tr>"; }).join("") + "</tbody></table>"; }
+function measPre(lines) { return lines && lines.length ? '<pre class="code">' + esc(lines.join("\n")) + "</pre>" : '<span class="dim">yok</span>'; }
+function passText(ok) { return ok === true ? '<span class="pf-ok">pass</span>' : ok === false ? '<span class="pf-bad">fail</span>' : '<span class="dim">n/a</span>'; }
+function deckFold(id, name, text) { return '<details data-id="' + id + '"><summary>deck: ' + esc(name) + '</summary><pre class="code">' + esc(text) + "</pre></details>"; }
+function goldHow(r, dut) {
+  var id = "g_" + r.key;
+  var rows = [["deck", r.deck ? "<code>" + esc(r.deck) + "</code> " + esc(r.title || "") : "-"], ["method", esc(r.method)], ["karar veren", "lab script'i (sabit golden-method deck, model yok)"],
+    [".meas satırları", measPre(r.meas_lines)], [".meas sonuçları", "<code>" + esc(raw(r.meas)) + "</code>"],
+    ["ölçülen (" + esc(r.unit) + ")", esc(raw(r.measured))], ["golden (golden90, orijinal boyutlar)", esc(raw(r.golden)) + " &nbsp; tol " + esc(raw(r.tol))],
+    ["sapma", esc(raw(r.dev)) + (r.dev_pct === null ? "" : " (" + esc(raw(r.dev_pct)) + " %)") + " &nbsp; " + passText(r.ok)],
+    ["textbook (bu op point)", esc(raw(r.textbook)) + (r.textbook_ok === false ? ' <span class="amber">(uyuşmuyor)</span>' : "")]];
+  if (r.note) rows.push(["not", '<span class="redtxt">' + esc(r.note) + "</span>"]);
+  return '<details data-id="' + id + '"><summary><b>' + esc(r.label) + "</b>: " + esc(raw(r.measured)) + " " + esc(r.unit) + ' <span class="dim">golden method' + (r.deck ? ", " + esc(r.deck) : "") + "</span></summary>" + kv(rows) +
+    (r.deck ? deckFold(id + "_d", r.deck, r.deck_text) + deckFold(id + "_u", "dut.inc", dut || "") : "") + "</details>";
+}
+function llmHow(r, c) {
+  var id = "l_" + c.candidate + "_" + r.metric;
+  var rows = [["test / deck", esc(r.test) + " / <code>" + esc(r.deck || "-") + "</code>" + (r.deck && !r.deck_found ? ' <span class="redtxt">dosya bulunamadı</span>' : "") + (r.extra_decks.length ? " (swing deck: " + esc(r.extra_decks.join(", ")) + ")" : "")],
+    ["karar veren", esc(r.decided_by) + (r.source ? ' <span class="dim">(' + esc(r.source) + ")</span>" : "")], ["method", esc(raw(r.method))],
+    ["params", "<code>" + esc(raw(r.params)) + "</code>" + (r.source === "agent_default_rail" ? ' <span class="amber">modelin son planı; ölçüm rail-step deck ile yapıldı (deck içine bakın)</span>' : "")],
+    ["why (modelin gerekçesi)", esc(r.why || "-")], ["tur sayısı", esc(raw(r.rounds))], [".meas satırları", measPre(r.meas_lines)], ["test .meas sonuçları", "<code>" + esc(raw(r.test_measures)) + "</code>"],
+    ["ölçülen (" + esc(r.unit) + ")", esc(raw(r.measured))], ["golden TB (bu şema)", esc(raw(r.golden_tb))], ["sapma", esc(raw(r.dev)) + (r.dev_pct === null ? "" : " (" + esc(raw(r.dev_pct)) + " %)") + " &nbsp; " + passText(r.ok)],
+    ["textbook karşılaştırması", "<code>" + esc(raw(r.textbook)) + "</code>"],
+    ["hatalar / açık bulgular", r.errors.length ? r.errors.map(function (e) { return '<div class="redtxt">' + esc(raw(e)) + "</div>"; }).join("") : "yok"]];
+  if (r.history.length) rows.push(["turlar", "<table><thead><tr><th>tur</th><th>params</th><th>validator mesajları</th></tr></thead><tbody>" + r.history.map(function (h) { return "<tr><td>" + esc(raw(h.round)) + "</td><td><code>" + esc(raw(h.params)) + "</code></td><td>" + (h.problems && h.problems.length ? h.problems.map(function (p) { return '<div class="amber">' + esc(p) + "</div>"; }).join("") : '<span class="good">ok</span>') + "</td></tr>"; }).join("") + "</tbody></table>"]);
+  var decks = [r.deck].concat(r.extra_decks).filter(function (n) { return n && c.decks[n] !== undefined; });
+  return '<details data-id="' + id + '"><summary><b>' + esc(r.metric) + "</b>: " + esc(raw(r.measured)) + " " + esc(r.unit) + " " + passText(r.ok) + ' <span class="dim">' + esc(r.decided_by) + (r.deck ? ", " + esc(r.deck) : "") + "</span></summary>" + kv(rows) + decks.map(function (n) { return deckFold(id + "_" + n, n, c.decks[n]); }).join("") + "</details>";
+}
+function renderHow() {
+  var box = $("howOut"), open = {}, h = "";
+  Array.prototype.forEach.call(box.querySelectorAll("details[open]"), function (d) { open[d.getAttribute("data-id")] = true; });
+  var res = LC.result, c = res && res.candidates && res.candidates.filter(function (x) { return x.candidate === res.shown; })[0];
+  if (c) {
+    h += '<h3 class="wvh">LLM testbench, candidate ' + c.candidate + " (" + esc(c.model || "?") + ")</h3>";
+    h += '<p class="sub">Golden TB ve sapma bu LLM koşusunun şemasına aittir. Koşu klasörü: <code>' + esc(c.dir) + "</code></p>";
+    h += c.how ? c.how.map(function (r) { return llmHow(r, c); }).join("") : '<div class="hint warn">Bu sonuçta ölçüm ayrıntısı yok (eski lab sunucusu ile üretilmiş).</div>';
+  }
+  h += '<h3 class="wvh">Golden TB: lab\'ın kendi koşusu (golden method)</h3>';
+  if (CUR && CUR.how) h += '<p class="sub">Koşu klasörü: <code>' + esc(CUR.run_dir) + "</code></p>" + (CUR.errors || []).map(function (e) { return '<div class="redtxt">' + esc(e) + "</div>"; }).join("") + CUR.how.map(function (r) { return goldHow(r, CUR.dut); }).join("");
+  else h += '<span class="dim">' + (CUR ? "bu DA Lab sunucusu eski, ölçüm ayrıntısı göndermiyor: lab sunucusunu yeniden başlatın" : "henüz simülasyon sonucu yok") + "</span>";
+  box.innerHTML = h;
+  Array.prototype.forEach.call(box.querySelectorAll("details"), function (d) { if (open[d.getAttribute("data-id")]) d.open = true; });
+}
+$("wvLab").addEventListener("click", function () { WV.llm = null; wvFetch("lab"); });
+$("wvLlm").addEventListener("click", function () { wvFetch("llm"); });
 $("lcCancel").addEventListener("click", function () {
   if (!LC.id) return;
   $("lcCancel").disabled = true;
