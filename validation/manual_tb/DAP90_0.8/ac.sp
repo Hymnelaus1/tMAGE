@@ -1,0 +1,20 @@
+* open-loop AC
+.lib '/opt/synopsys/edk/SAED90nm_PDK_10222017/hspice/SAED90nm.lib' TT_12
+.include '/home/hym/tmagev3/knowledge/da_variants/da_pmos.inc'
+.option post=0 numdgt=7 ingold=2
+.temp 25
+vb nb 0 0.8
+vdd vdd 0 1.2
+vcm cm 0 0.33
+vp p cm dc 0 ac 0.5
+vn n cm dc 0 ac -0.5
+xd vdd 0 p n out nb da_pmos
+cl out 0 1p
+.op
+.ac dec 50 1 10g
+.meas ac gain find vdb(out) at=10
+.meas ac bw when vdb(out)='gain-3' fall=1
+.meas ac ugf when vdb(out)=0 fall=1
+.meas ac ph find vp(out) at=ugf
+.meas ac pm param='180+ph'
+.end

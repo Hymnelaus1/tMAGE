@@ -1,0 +1,224 @@
+{
+ "auto": {
+  "ac_sign_check": {
+   "a_db_deg": [
+    84.1696433,
+    -0.02111423
+   ],
+   "b_db_deg": [
+    -187.4726132,
+    -0.005078698
+   ],
+   "verdict": "confirmed"
+  },
+  "adaptation": [
+   "technology SAED90 (n12/p12): no adaptation needed"
+  ],
+  "confidence": {
+   "overall": 0.9,
+   "pins": {
+    "ibias": 0.9,
+    "vdd": 0.95,
+    "vinn": 0.97,
+    "vinp": 0.97,
+    "vout": 0.9,
+    "vss": 0.95
+   }
+  },
+  "devices": [
+   {
+    "b": "vdd",
+    "d": "ibias",
+    "g": "ibias",
+    "l": 5e-07,
+    "m": 1.0,
+    "model": "p12",
+    "name": "m8",
+    "nf": 4.0,
+    "s": "vdd",
+    "type": "p",
+    "w": 8e-06
+   },
+   {
+    "b": "vdd",
+    "d": "tail",
+    "g": "ibias",
+    "l": 5e-07,
+    "m": 1.0,
+    "model": "p12",
+    "name": "m5",
+    "nf": 8.0,
+    "s": "vdd",
+    "type": "p",
+    "w": 1.6e-05
+   },
+   {
+    "b": "vdd",
+    "d": "vout",
+    "g": "ibias",
+    "l": 5e-07,
+    "m": 1.0,
+    "model": "p12",
+    "name": "m7",
+    "nf": 8.0,
+    "s": "vdd",
+    "type": "p",
+    "w": 3.2e-05
+   },
+   {
+    "b": "vdd",
+    "d": "d1",
+    "g": "vinn",
+    "l": 5e-07,
+    "m": 1.0,
+    "model": "p12",
+    "name": "m1",
+    "nf": 4.0,
+    "s": "tail",
+    "type": "p",
+    "w": 1.6e-05
+   },
+   {
+    "b": "vdd",
+    "d": "n1",
+    "g": "vinp",
+    "l": 5e-07,
+    "m": 1.0,
+    "model": "p12",
+    "name": "m2",
+    "nf": 4.0,
+    "s": "tail",
+    "type": "p",
+    "w": 1.6e-05
+   },
+   {
+    "b": "vss",
+    "d": "d1",
+    "g": "d1",
+    "l": 5e-07,
+    "m": 1.0,
+    "model": "n12",
+    "name": "m3",
+    "nf": 2.0,
+    "s": "vss",
+    "type": "n",
+    "w": 4e-06
+   },
+   {
+    "b": "vss",
+    "d": "n1",
+    "g": "d1",
+    "l": 5e-07,
+    "m": 1.0,
+    "model": "n12",
+    "name": "m4",
+    "nf": 2.0,
+    "s": "vss",
+    "type": "n",
+    "w": 4e-06
+   },
+   {
+    "b": "vss",
+    "d": "vout",
+    "g": "n1",
+    "l": 5e-07,
+    "m": 1.0,
+    "model": "n12",
+    "name": "m6",
+    "nf": 4.0,
+    "s": "vss",
+    "type": "n",
+    "w": 1.6e-05
+   }
+  ],
+  "devices_never_saturated": [],
+  "evidence": {
+   "ibias": "gate and drain of a diode-connected device",
+   "vdd": "source/bulk of 13 PMOS",
+   "vinn": "AC sign check (servo) confirms: gate of source-coupled pair m1/m2 (name+structure)",
+   "vinp": "AC sign check (servo) confirms: gate of source-coupled pair m1/m2 (name+structure)",
+   "vout": "drain of 2 non-diode MOS",
+   "vss": "source/bulk of 9 NMOS"
+  },
+  "internal_sources": [],
+  "log": [],
+  "mos_count": 8,
+  "open_questions": [],
+  "passives": [
+   {
+    "name": "rz",
+    "nodes": [
+     "n1",
+     "nz"
+    ],
+    "value": "1.5k"
+   },
+   {
+    "name": "cc",
+    "nodes": [
+     "nz",
+     "vout"
+    ],
+    "value": "1p"
+   }
+  ],
+  "source_netlist": "/home/hym/tmagev3/knowledge/golden90/03_TSO/dut.inc",
+  "sweep": {
+   "criterion": "all MOSFETs: sign(Vds)*Vds >= |Vdsat| and Vgs above Vth - 0.1 V",
+   "output_held_at": 0.6,
+   "step_v": 0.01
+  },
+  "technology": "saed90",
+  "triode_devices_at_vcm": [],
+  "vcm_track_range": [
+   0.1,
+   0.62
+  ],
+  "warnings": []
+ },
+ "bias": {
+  "cl": 1e-12,
+  "ibias": 2e-05,
+  "temp": 25,
+  "vbias": null,
+  "vcm": 0.36,
+  "vdd": 1.2,
+  "vss": 0.0
+ },
+ "bias_how": "Supplies: 'vdd vdd 0 1.2', 'vss vss 0 0'. Ideal 20u current source sinking from pin ibias to vss: 'ib ibias vss 20u' (one source per DUT copy). Input common mode 0.36 V: 'vin vinp 0 dc 0.36'; for open-loop AC tests hold the inverting input with a DC servo ('lfb vout vinn 1g', 'cfb vinn 0 1g') and drive vinp only. Load: 'cl vout 0 1p'. Instance: 'xdut vinp vinn vout vdd vss ibias tso'.",
+ "bias_source": {
+  "ibias": "user"
+ },
+ "dut_file": "knowledge/golden90/03_TSO/dut.inc",
+ "family": "OTA",
+ "icmr": [
+  0.1,
+  0.62
+ ],
+ "id": "TSO90",
+ "metrics": {},
+ "notes": [
+  "PMOS-input source-coupled pair (m1, m2); vinp is non-inverting, vinn inverting. Topology guess: two_stage_OTA_miller.",
+  "ICMR 0.10-0.62 V from a 10 mV VCM sweep with every MOSFET checked by |Vds| >= |Vdsat| (output held at 0.60 V).",
+  "VCM 0.36 V comes from the sweep with the output held at the input voltage (output at VCM, as in the open-loop tests): all MOSFETs saturated for VCM 0.10-0.62 V, VCM is the middle of that range.",
+  "below 0.10 V m1, m2 leave saturation; above 0.62 V m5 leave saturation."
+ ],
+ "pins": [
+  "vinp",
+  "vinn",
+  "vout",
+  "vdd",
+  "vss",
+  "ibias"
+ ],
+ "roles": {
+  "ibias": "bias_current",
+  "vdd": "supply_pos",
+  "vinn": "input_neg",
+  "vinp": "input_pos",
+  "vout": "output",
+  "vss": "supply_neg"
+ },
+ "subckt": "tso",
+ "topology": "auto:two_stage_OTA_miller"
+}

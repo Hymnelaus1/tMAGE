@@ -1,0 +1,305 @@
+{
+ "01_DA": {
+  "status": "golden_candidate",
+  "book_coverage": "partial",
+  "pin_order": [
+   "vbias",
+   "vdd",
+   "vinn",
+   "vinp",
+   "vout",
+   "vss"
+  ],
+  "tbs": 13,
+  "golden_metrics": 46,
+  "book_check": {
+   "agree": 13,
+   "explainable_deviation": 5
+  },
+  "ideal_elements": [
+   "VBIAS source 0.5 V",
+   "CL 1 pF",
+   "input/common-mode voltage sources",
+   "DC servo-free: no ideal L/C used"
+  ],
+  "bias": {
+   "vbias_v": 0.5,
+   "vcm_v": 0.9,
+   "cl_f": 1e-12
+  },
+  "ref_file": "ref_da.json",
+  "cards": 13
+ },
+ "02_CM": {
+  "status": "golden_candidate",
+  "book_coverage": "full",
+  "pin_order": [
+   "iref",
+   "iout",
+   "vss"
+  ],
+  "tbs": 8,
+  "golden_metrics": 25,
+  "book_check": {
+   "agree": 8,
+   "explainable_deviation": 3
+  },
+  "ideal_elements": [
+   "Iref 20 uA current source",
+   "Vout test source",
+   "VCVS tracking diode node in cm_iref_sweep (xi0 branch)"
+  ],
+  "bias": {
+   "iref_a": 2e-05,
+   "vout_plateau_basic_v": 0.6,
+   "vout_plateau_casc_v": 1.0
+  },
+  "ref_file": "ref_cm.json",
+  "cards": 8
+ },
+ "03_TSO": {
+  "status": "golden_candidate",
+  "book_coverage": "full",
+  "pin_order": [
+   "vinp",
+   "vinn",
+   "vout",
+   "vdd",
+   "vss",
+   "ibias"
+  ],
+  "tbs": 12,
+  "golden_metrics": 31,
+  "book_check": {
+   "agree": 17,
+   "explainable_deviation": 8
+  },
+  "ideal_elements": [
+   "Ibias 20 uA",
+   "Cc 1 pF",
+   "Rz 1.5 kohm",
+   "CL 1 pF",
+   "DC-servo L=1 MH / C=1 MF (open-loop tests only)",
+   "input / supply sources",
+   "Rf=Rg=20k in cl_gain, 50k/50k in dc_swing"
+  ],
+  "bias": {
+   "ibias_a": 2e-05,
+   "vcm_v": 0.4,
+   "cl_f": 1e-12,
+   "cc_f": 1e-12,
+   "rz_ohm": 1500
+  },
+  "ref_file": "ref_tso.json",
+  "cards": 12
+ },
+ "04_FCO": {
+  "status": "golden_candidate",
+  "book_coverage": "full",
+  "pin_order": [
+   "vdd",
+   "vss",
+   "vinn",
+   "vinp",
+   "vout"
+  ],
+  "tbs": 9,
+  "golden_metrics": 36,
+  "book_check": {
+   "explainable_deviation": 5,
+   "agree": 15,
+   "info_only": 1,
+   "not_covered": 2
+  },
+  "ideal_elements": [
+   "ibias 20 uA ideal current source (inside subckt, single bias reference)",
+   "CL 1 pF",
+   "input/common-mode voltage sources",
+   "DC servo L=1 GH, C=1 GF (ac_loop, cmrr, psrr, noise only)",
+   "2 MOhm resistors in dc_transfer (inverting amplifier); 20 MOhm would give 10 mV offset from BSIM4 gate leakage"
+  ],
+  "bias": {
+   "ibias_a": 2e-05,
+   "vcm_v": 0.75,
+   "cl_f": 1e-12
+  },
+  "ref_file": "ref_fco.json",
+  "cards": 9
+ },
+ "05_BGR": {
+  "status": "golden_candidate",
+  "book_coverage": "partial",
+  "pin_order": [
+   "vdd",
+   "vss",
+   "vbias",
+   "vref"
+  ],
+  "tbs": 11,
+  "golden_metrics": 21,
+  "book_check": {
+   "agree": 4,
+   "explainable_deviation": 1
+  },
+  "ideal_elements": [
+   "vbias 0.8 V source",
+   "R1 7.5k",
+   "R2 100k",
+   "R3 50k (ideal resistors)"
+  ],
+  "bias": {
+   "vbias": 0.8
+  },
+  "ref_file": "ref_bgr.json",
+  "cards": 11
+ },
+ "06_LNA": {
+  "status": "golden_candidate",
+  "book_coverage": "partial",
+  "pin_order": [
+   "vdd",
+   "vss",
+   "rfin",
+   "rfout"
+  ],
+  "tbs": 5,
+  "golden_metrics": 33,
+  "book_check": {
+   "agree": 8,
+   "explainable_deviation": 5,
+   "not_covered": 2
+  },
+  "ideal_elements": [
+   "Iref 330 uA ideal current source (inside subckt)",
+   "Lg, Ls, Ld ideal inductors with series R (Q=10 @ 2.4 GHz)",
+   "Cin, Cout (10 pF), Cd 0.9 pF, Cdmp 10 pF ideal caps",
+   "Rb 10 kohm, Rd 100 ohm (AC-coupled) ideal resistors",
+   "Rlg 17.3 / Rls 0.3 / Rld 4.5 ohm inductor series resistances"
+  ],
+  "bias": {
+   "iref_a": 0.00033,
+   "mirror_ratio": 20,
+   "rb_ohm": 10000.0
+  },
+  "ref_file": "ref_lna.json",
+  "cards": 5
+ },
+ "07_COMP": {
+  "status": "golden_candidate",
+  "book_coverage": "full",
+  "pin_order": [
+   "inp",
+   "inn",
+   "clk",
+   "outp",
+   "outn",
+   "vdd",
+   "vss"
+  ],
+  "tbs": 8,
+  "golden_metrics": 15,
+  "book_check": {
+   "explainable_deviation": 2,
+   "agree": 3
+  },
+  "ideal_elements": [
+   "vclk",
+   "vinp",
+   "vinn (ideal sources)"
+  ],
+  "bias": "no bias pins; VCM = 0.7 V",
+  "ref_file": "ref_comp.json",
+  "cards": 4
+ },
+ "08_OSC": {
+  "status": "golden_candidate",
+  "book_coverage": "full",
+  "pin_order": [
+   "out",
+   "vdd",
+   "vss"
+  ],
+  "tbs": 6,
+  "golden_metrics": 20,
+  "book_check": {
+   "agree": 4,
+   "explainable_deviation": 2
+  },
+  "ideal_elements": [
+   "vdd",
+   "vss",
+   "vin pulse (inv_tpd)"
+  ],
+  "bias": "none",
+  "ref_file": "ref_osc.json",
+  "cards": 5
+ },
+ "09_LDO": {
+  "status": "golden_candidate",
+  "book_coverage": "partial",
+  "pin_order": [
+   "vin",
+   "vss",
+   "vbias",
+   "vref",
+   "vout"
+  ],
+  "tbs": 9,
+  "golden_metrics": 27,
+  "book_check": {
+   "agree": 5,
+   "explainable_deviation": 2
+  },
+  "ideal_elements": [
+   "vref 0.75 V",
+   "vbias 0.5 V",
+   "R1 20k, R2 60k, Rbleed 15k",
+   "Cout 1 uF + ESR 0.2 ohm",
+   "ILOAD current source"
+  ],
+  "bias": {
+   "vbias": 0.5,
+   "vref": 0.75
+  },
+  "ref_file": "ref_ldo.json",
+  "cards": 9
+ },
+ "10_BIO": {
+  "status": "golden_candidate",
+  "book_coverage": "partial",
+  "pin_order": [
+   "elecp",
+   "elecn",
+   "vout",
+   "vdd",
+   "vss",
+   "vref",
+   "ibias"
+  ],
+  "tbs": 9,
+  "golden_metrics": 32,
+  "book_check": {
+   "agree": 17,
+   "explainable_deviation": 2
+  },
+  "ideal_elements": [
+   "Ibias 20 uA",
+   "VREF 0.4 V",
+   "C1 20 pF",
+   "C2 200 fF",
+   "CL 1 pF",
+   "gate-leakage compensation 2.18 pA x2 (ideal DC sinks)",
+   "input/supply sources"
+  ],
+  "bias": {
+   "ibias_a": 2e-05,
+   "vref_v": 0.4,
+   "cl_f": 1e-12,
+   "c1_f": 2e-11,
+   "c2_f": 2e-13,
+   "ileak_a": 2.18e-12
+  },
+  "ref_file": "ref_bio.json",
+  "cards": 9
+ }
+}

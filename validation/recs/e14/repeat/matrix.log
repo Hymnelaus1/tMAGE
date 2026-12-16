@@ -1,0 +1,28 @@
+{
+ "runs": 12,
+ "circuits": [
+  "TSO90",
+  "FCO90",
+  "tso1_90",
+  "tso2_90",
+  "fcpm_90",
+  "fcpml_90"
+ ],
+ "models": [
+  "qwen3:8b"
+ ],
+ "repeats": 2
+}
+[1/12] TSO90 qwen3:8b r1: OK 172.1 s
+[2/12] FCO90 qwen3:8b r1: OK 144.5 s
+[3/12] tso1_90 qwen3:8b r1: OK 145.5 s
+[4/12] tso2_90 qwen3:8b r1: OK 142.1 s
+[5/12] fcpm_90 qwen3:8b r1: OK 144.4 s
+[6/12] fcpml_90 qwen3:8b r1: OK 142.7 s
+[7/12] TSO90 qwen3:8b r2: OK 123.8 s
+[8/12] FCO90 qwen3:8b r2: OK 124.0 s
+[9/12] tso1_90 qwen3:8b r2: OK 124.9 s
+[10/12] tso2_90 qwen3:8b r2: OK 123.5 s
+[11/12] fcpm_90 qwen3:8b r2: OK 122.8 s
+[12/12] fcpml_90 qwen3:8b r2: OK 121.4 s
+matrix: /home/hym/tmagev3/runs/v3_matrix_20261216_215910e14rep_qwen3-8b

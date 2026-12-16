@@ -1,0 +1,1434 @@
+{
+ "runs": {
+  "TSO90": [
+   {
+    "run": "v3m_20261216_212127_TSO90after_e11e13_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 84.1695,
+     "ugf_MHz": 41.53,
+     "pm": 82.8599,
+     "cmrr": 100.9609,
+     "psrr": 98.2271,
+     "slew_ratio": 0.8760726905603231,
+     "pair_steer": 0.0184,
+     "vos_mV": 0.01728,
+     "power_uW": 168.70000000000002,
+     "card_vcm": 0.36
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.36,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.21,
+      "vh": 0.51
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.36,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_215910_TSO90e14rep_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 84.1695,
+     "ugf_MHz": 41.53,
+     "pm": 82.8599,
+     "cmrr": 100.9609,
+     "psrr": 98.2271,
+     "slew_ratio": 0.8760726905603231,
+     "pair_steer": 0.0184,
+     "vos_mV": 0.01728,
+     "power_uW": 168.70000000000002,
+     "card_vcm": 0.36
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.36,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.21,
+      "vh": 0.51
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.36,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_221401_TSO90e14rep_qwen3-8b_r2",
+    "ok": true,
+    "metrics": {
+     "gain": 84.1695,
+     "ugf_MHz": 41.53,
+     "pm": 82.8599,
+     "cmrr": 100.9609,
+     "psrr": 98.2271,
+     "slew_ratio": 0.8760726905603231,
+     "pair_steer": 0.0184,
+     "vos_mV": 0.01728,
+     "power_uW": 168.70000000000002,
+     "card_vcm": 0.36
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.36,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.21,
+      "vh": 0.51
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.36,
+      "servo": false
+     }
+    }
+   }
+  ],
+  "FCO90": [
+   {
+    "run": "v3m_20261216_212416_FCO90after_e11e13_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 63.9106,
+     "ugf_MHz": 115.8,
+     "pm": 80.1573,
+     "cmrr": 86.194,
+     "psrr": 71.801,
+     "slew_ratio": 1.0474328634633192,
+     "pair_steer": 0.0004221,
+     "vos_mV": -0.1239,
+     "power_uW": 338.5,
+     "card_vcm": 0.72
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.72,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.48,
+      "vh": 1.2
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.72,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_220202_FCO90e14rep_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 63.9106,
+     "ugf_MHz": 115.8,
+     "pm": 80.1573,
+     "cmrr": 86.194,
+     "psrr": 71.801,
+     "slew_ratio": 1.0474328634633192,
+     "pair_steer": 0.0004221,
+     "vos_mV": -0.1239,
+     "power_uW": 338.5,
+     "card_vcm": 0.72
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.72,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.48,
+      "vh": 1.2
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.72,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_221605_FCO90e14rep_qwen3-8b_r2",
+    "ok": true,
+    "metrics": {
+     "gain": 63.9106,
+     "ugf_MHz": 115.8,
+     "pm": 80.1573,
+     "cmrr": 86.194,
+     "psrr": 71.801,
+     "slew_ratio": 1.0474328634633192,
+     "pair_steer": 0.0004221,
+     "vos_mV": -0.1239,
+     "power_uW": 338.5,
+     "card_vcm": 0.72
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.72,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.48,
+      "vh": 1.2
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.72,
+      "servo": false
+     }
+    }
+   }
+  ],
+  "tso1_90": [
+   {
+    "run": "v3m_20261216_212703_tso1_90after_e11e13_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 86.2972,
+     "ugf_MHz": 23.6,
+     "pm": 73.7183,
+     "cmrr": 94.8823,
+     "psrr": 99.9544,
+     "slew_ratio": 0.9497956800934034,
+     "pair_steer": 0.00647,
+     "vos_mV": 0.009398,
+     "power_uW": 83.98,
+     "card_vcm": 0.43
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.43,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.28,
+      "vh": 0.58
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.43,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_220426_tso1_90e14rep_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 86.2972,
+     "ugf_MHz": 23.6,
+     "pm": 73.7183,
+     "cmrr": 94.8823,
+     "psrr": 99.9544,
+     "slew_ratio": 0.9497956800934034,
+     "pair_steer": 0.00647,
+     "vos_mV": 0.009398,
+     "power_uW": 83.98,
+     "card_vcm": 0.43
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.43,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.28,
+      "vh": 0.58
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.43,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_221809_tso1_90e14rep_qwen3-8b_r2",
+    "ok": true,
+    "metrics": {
+     "gain": 86.2972,
+     "ugf_MHz": 23.6,
+     "pm": 73.7183,
+     "cmrr": 94.8823,
+     "psrr": 99.9544,
+     "slew_ratio": 0.9497956800934034,
+     "pair_steer": 0.00647,
+     "vos_mV": 0.009398,
+     "power_uW": 83.98,
+     "card_vcm": 0.43
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.43,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.28,
+      "vh": 0.58
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.43,
+      "servo": false
+     }
+    }
+   }
+  ],
+  "tso2_90": [
+   {
+    "run": "v3m_20261216_212953_tso2_90after_e11e13_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 84.1337,
+     "ugf_MHz": 23.36,
+     "pm": 69.1998,
+     "cmrr": 93.2474,
+     "psrr": 113.9769,
+     "slew_ratio": 0.9847887323943662,
+     "pair_steer": 0.01053,
+     "vos_mV": 0.01303,
+     "power_uW": 107.60000000000001,
+     "card_vcm": 0.4
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.4,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.25,
+      "vh": 0.55
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.4,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_220652_tso2_90e14rep_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 84.1337,
+     "ugf_MHz": 23.36,
+     "pm": 69.1998,
+     "cmrr": 93.2474,
+     "psrr": 113.9769,
+     "slew_ratio": 0.9847887323943662,
+     "pair_steer": 0.01053,
+     "vos_mV": 0.01303,
+     "power_uW": 107.60000000000001,
+     "card_vcm": 0.4
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.4,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.25,
+      "vh": 0.55
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.4,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_222014_tso2_90e14rep_qwen3-8b_r2",
+    "ok": true,
+    "metrics": {
+     "gain": 84.1337,
+     "ugf_MHz": 23.36,
+     "pm": 69.1998,
+     "cmrr": 93.2474,
+     "psrr": 113.9769,
+     "slew_ratio": 0.9847887323943662,
+     "pair_steer": 0.01053,
+     "vos_mV": 0.01303,
+     "power_uW": 107.60000000000001,
+     "card_vcm": 0.4
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.4,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.25,
+      "vh": 0.55
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.4,
+      "servo": false
+     }
+    }
+   }
+  ],
+  "fcpm_90": [
+   {
+    "run": "v3m_20261216_213242_fcpm_90after_e11e13_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 74.7499,
+     "ugf_MHz": 43.68,
+     "pm": 79.5499,
+     "cmrr": 102.1236,
+     "psrr": 78.788,
+     "slew_ratio": 0.8662866027468256,
+     "pair_steer": 0.00452,
+     "vos_mV": -0.04023,
+     "power_uW": 196.3,
+     "card_vcm": 0.71
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.71,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.46,
+      "vh": 1.2
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.71,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_220914_fcpm_90e14rep_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 74.7499,
+     "ugf_MHz": 43.68,
+     "pm": 79.5499,
+     "cmrr": 102.1236,
+     "psrr": 78.788,
+     "slew_ratio": 0.8662866027468256,
+     "pair_steer": 0.00452,
+     "vos_mV": -0.04023,
+     "power_uW": 196.3,
+     "card_vcm": 0.71
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.71,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.46,
+      "vh": 1.2
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.71,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_222217_fcpm_90e14rep_qwen3-8b_r2",
+    "ok": true,
+    "metrics": {
+     "gain": 74.7499,
+     "ugf_MHz": 43.68,
+     "pm": 79.5499,
+     "cmrr": 102.1236,
+     "psrr": 78.788,
+     "slew_ratio": 0.8662866027468256,
+     "pair_steer": 0.00452,
+     "vos_mV": -0.04023,
+     "power_uW": 196.3,
+     "card_vcm": 0.71
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.71,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.46,
+      "vh": 1.2
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.71,
+      "servo": false
+     }
+    }
+   }
+  ],
+  "fcpml_90": [
+   {
+    "run": "v3m_20261216_213531_fcpml_90after_e11e13_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 84.1568,
+     "ugf_MHz": 38.23,
+     "pm": 56.8067,
+     "cmrr": 128.6054,
+     "psrr": 85.3573,
+     "slew_ratio": 1.153423772609819,
+     "pair_steer": 0.04571,
+     "vos_mV": -0.014159999999999999,
+     "power_uW": 151.6,
+     "card_vcm": 0.68
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.68,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.42,
+      "vh": 1.2
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.68,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_221138_fcpml_90e14rep_qwen3-8b_r1",
+    "ok": true,
+    "metrics": {
+     "gain": 84.1568,
+     "ugf_MHz": 38.23,
+     "pm": 56.8067,
+     "cmrr": 128.6054,
+     "psrr": 85.3573,
+     "slew_ratio": 1.153423772609819,
+     "pair_steer": 0.04571,
+     "vos_mV": -0.014159999999999999,
+     "power_uW": 151.6,
+     "card_vcm": 0.68
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.68,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.42,
+      "vh": 1.2
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.68,
+      "servo": false
+     }
+    }
+   },
+   {
+    "run": "v3m_20261216_222420_fcpml_90e14rep_qwen3-8b_r2",
+    "ok": true,
+    "metrics": {
+     "gain": 84.1568,
+     "ugf_MHz": 38.23,
+     "pm": 56.8067,
+     "cmrr": 128.6054,
+     "psrr": 85.3573,
+     "slew_ratio": 1.153423772609819,
+     "pair_steer": 0.04571,
+     "vos_mV": -0.014159999999999999,
+     "power_uW": 151.6,
+     "card_vcm": 0.68
+    },
+    "plan_params": {
+     "ac_loop": {
+      "vcm": 0.68,
+      "flo": 10.0,
+      "servo": true
+     },
+     "cmrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "psrr": {
+      "flo": 10.0,
+      "servo": true
+     },
+     "tran_slew": {
+      "vl": 0.42,
+      "vh": 1.2
+     },
+     "offset": {},
+     "power_area": {
+      "vcm": 0.68,
+      "servo": false
+     }
+    }
+   }
+  ]
+ },
+ "summary": {
+  "TSO90": {
+   "gain": {
+    "values": [
+     84.1695,
+     84.1695,
+     84.1695
+    ],
+    "min": 84.1695,
+    "max": 84.1695,
+    "spread": 0.0,
+    "ref": 84.98,
+    "dist_ref": [
+     0.8105000000000047,
+     0.8105000000000047,
+     0.8105000000000047
+    ],
+    "undecidable": false
+   },
+   "ugf_MHz": {
+    "values": [
+     41.53,
+     41.53,
+     41.53
+    ],
+    "min": 41.53,
+    "max": 41.53,
+    "spread": 0.0
+   },
+   "pm": {
+    "values": [
+     82.8599,
+     82.8599,
+     82.8599
+    ],
+    "min": 82.8599,
+    "max": 82.8599,
+    "spread": 0.0
+   },
+   "cmrr": {
+    "values": [
+     100.9609,
+     100.9609,
+     100.9609
+    ],
+    "min": 100.9609,
+    "max": 100.9609,
+    "spread": 0.0
+   },
+   "psrr": {
+    "values": [
+     98.2271,
+     98.2271,
+     98.2271
+    ],
+    "min": 98.2271,
+    "max": 98.2271,
+    "spread": 0.0
+   },
+   "slew_ratio": {
+    "values": [
+     0.8760726905603231,
+     0.8760726905603231,
+     0.8760726905603231
+    ],
+    "min": 0.8760726905603231,
+    "max": 0.8760726905603231,
+    "spread": 0.0,
+    "limit": 0.9,
+    "dist_limit": [
+     0.023927309439676914,
+     0.023927309439676914,
+     0.023927309439676914
+    ],
+    "undecidable": false
+   },
+   "pair_steer": {
+    "values": [
+     0.0184,
+     0.0184,
+     0.0184
+    ],
+    "min": 0.0184,
+    "max": 0.0184,
+    "spread": 0.0
+   },
+   "vos_mV": {
+    "values": [
+     0.01728,
+     0.01728,
+     0.01728
+    ],
+    "min": 0.01728,
+    "max": 0.01728,
+    "spread": 0.0
+   },
+   "power_uW": {
+    "values": [
+     168.70000000000002,
+     168.70000000000002,
+     168.70000000000002
+    ],
+    "min": 168.70000000000002,
+    "max": 168.70000000000002,
+    "spread": 0.0
+   },
+   "card_vcm": {
+    "values": [
+     0.36,
+     0.36,
+     0.36
+    ],
+    "min": 0.36,
+    "max": 0.36,
+    "spread": 0.0
+   }
+  },
+  "FCO90": {
+   "gain": {
+    "values": [
+     63.9106,
+     63.9106,
+     63.9106
+    ],
+    "min": 63.9106,
+    "max": 63.9106,
+    "spread": 0.0,
+    "ref": 62.04,
+    "dist_ref": [
+     1.8706000000000031,
+     1.8706000000000031,
+     1.8706000000000031
+    ],
+    "undecidable": false
+   },
+   "ugf_MHz": {
+    "values": [
+     115.8,
+     115.8,
+     115.8
+    ],
+    "min": 115.8,
+    "max": 115.8,
+    "spread": 0.0
+   },
+   "pm": {
+    "values": [
+     80.1573,
+     80.1573,
+     80.1573
+    ],
+    "min": 80.1573,
+    "max": 80.1573,
+    "spread": 0.0
+   },
+   "cmrr": {
+    "values": [
+     86.194,
+     86.194,
+     86.194
+    ],
+    "min": 86.194,
+    "max": 86.194,
+    "spread": 0.0
+   },
+   "psrr": {
+    "values": [
+     71.801,
+     71.801,
+     71.801
+    ],
+    "min": 71.801,
+    "max": 71.801,
+    "spread": 0.0
+   },
+   "slew_ratio": {
+    "values": [
+     1.0474328634633192,
+     1.0474328634633192,
+     1.0474328634633192
+    ],
+    "min": 1.0474328634633192,
+    "max": 1.0474328634633192,
+    "spread": 0.0,
+    "limit": 0.9,
+    "dist_limit": [
+     0.14743286346331919,
+     0.14743286346331919,
+     0.14743286346331919
+    ],
+    "undecidable": false
+   },
+   "pair_steer": {
+    "values": [
+     0.0004221,
+     0.0004221,
+     0.0004221
+    ],
+    "min": 0.0004221,
+    "max": 0.0004221,
+    "spread": 0.0
+   },
+   "vos_mV": {
+    "values": [
+     -0.1239,
+     -0.1239,
+     -0.1239
+    ],
+    "min": -0.1239,
+    "max": -0.1239,
+    "spread": 0.0
+   },
+   "power_uW": {
+    "values": [
+     338.5,
+     338.5,
+     338.5
+    ],
+    "min": 338.5,
+    "max": 338.5,
+    "spread": 0.0
+   },
+   "card_vcm": {
+    "values": [
+     0.72,
+     0.72,
+     0.72
+    ],
+    "min": 0.72,
+    "max": 0.72,
+    "spread": 0.0
+   }
+  },
+  "tso1_90": {
+   "gain": {
+    "values": [
+     86.2972,
+     86.2972,
+     86.2972
+    ],
+    "min": 86.2972,
+    "max": 86.2972,
+    "spread": 0.0,
+    "ref": 86.17,
+    "dist_ref": [
+     0.12720000000000198,
+     0.12720000000000198,
+     0.12720000000000198
+    ],
+    "undecidable": false
+   },
+   "ugf_MHz": {
+    "values": [
+     23.6,
+     23.6,
+     23.6
+    ],
+    "min": 23.6,
+    "max": 23.6,
+    "spread": 0.0
+   },
+   "pm": {
+    "values": [
+     73.7183,
+     73.7183,
+     73.7183
+    ],
+    "min": 73.7183,
+    "max": 73.7183,
+    "spread": 0.0
+   },
+   "cmrr": {
+    "values": [
+     94.8823,
+     94.8823,
+     94.8823
+    ],
+    "min": 94.8823,
+    "max": 94.8823,
+    "spread": 0.0
+   },
+   "psrr": {
+    "values": [
+     99.9544,
+     99.9544,
+     99.9544
+    ],
+    "min": 99.9544,
+    "max": 99.9544,
+    "spread": 0.0
+   },
+   "slew_ratio": {
+    "values": [
+     0.9497956800934034,
+     0.9497956800934034,
+     0.9497956800934034
+    ],
+    "min": 0.9497956800934034,
+    "max": 0.9497956800934034,
+    "spread": 0.0,
+    "limit": 0.9,
+    "dist_limit": [
+     0.049795680093403405,
+     0.049795680093403405,
+     0.049795680093403405
+    ],
+    "undecidable": false
+   },
+   "pair_steer": {
+    "values": [
+     0.00647,
+     0.00647,
+     0.00647
+    ],
+    "min": 0.00647,
+    "max": 0.00647,
+    "spread": 0.0
+   },
+   "vos_mV": {
+    "values": [
+     0.009398,
+     0.009398,
+     0.009398
+    ],
+    "min": 0.009398,
+    "max": 0.009398,
+    "spread": 0.0
+   },
+   "power_uW": {
+    "values": [
+     83.98,
+     83.98,
+     83.98
+    ],
+    "min": 83.98,
+    "max": 83.98,
+    "spread": 0.0
+   },
+   "card_vcm": {
+    "values": [
+     0.43,
+     0.43,
+     0.43
+    ],
+    "min": 0.43,
+    "max": 0.43,
+    "spread": 0.0
+   }
+  },
+  "tso2_90": {
+   "gain": {
+    "values": [
+     84.1337,
+     84.1337,
+     84.1337
+    ],
+    "min": 84.1337,
+    "max": 84.1337,
+    "spread": 0.0,
+    "ref": 83.77,
+    "dist_ref": [
+     0.36370000000000857,
+     0.36370000000000857,
+     0.36370000000000857
+    ],
+    "undecidable": false
+   },
+   "ugf_MHz": {
+    "values": [
+     23.36,
+     23.36,
+     23.36
+    ],
+    "min": 23.36,
+    "max": 23.36,
+    "spread": 0.0
+   },
+   "pm": {
+    "values": [
+     69.1998,
+     69.1998,
+     69.1998
+    ],
+    "min": 69.1998,
+    "max": 69.1998,
+    "spread": 0.0
+   },
+   "cmrr": {
+    "values": [
+     93.2474,
+     93.2474,
+     93.2474
+    ],
+    "min": 93.2474,
+    "max": 93.2474,
+    "spread": 0.0
+   },
+   "psrr": {
+    "values": [
+     113.9769,
+     113.9769,
+     113.9769
+    ],
+    "min": 113.9769,
+    "max": 113.9769,
+    "spread": 0.0
+   },
+   "slew_ratio": {
+    "values": [
+     0.9847887323943662,
+     0.9847887323943662,
+     0.9847887323943662
+    ],
+    "min": 0.9847887323943662,
+    "max": 0.9847887323943662,
+    "spread": 0.0,
+    "limit": 0.9,
+    "dist_limit": [
+     0.08478873239436613,
+     0.08478873239436613,
+     0.08478873239436613
+    ],
+    "undecidable": false
+   },
+   "pair_steer": {
+    "values": [
+     0.01053,
+     0.01053,
+     0.01053
+    ],
+    "min": 0.01053,
+    "max": 0.01053,
+    "spread": 0.0
+   },
+   "vos_mV": {
+    "values": [
+     0.01303,
+     0.01303,
+     0.01303
+    ],
+    "min": 0.01303,
+    "max": 0.01303,
+    "spread": 0.0
+   },
+   "power_uW": {
+    "values": [
+     107.60000000000001,
+     107.60000000000001,
+     107.60000000000001
+    ],
+    "min": 107.60000000000001,
+    "max": 107.60000000000001,
+    "spread": 0.0
+   },
+   "card_vcm": {
+    "values": [
+     0.4,
+     0.4,
+     0.4
+    ],
+    "min": 0.4,
+    "max": 0.4,
+    "spread": 0.0
+   }
+  },
+  "fcpm_90": {
+   "gain": {
+    "values": [
+     74.7499,
+     74.7499,
+     74.7499
+    ],
+    "min": 74.7499,
+    "max": 74.7499,
+    "spread": 0.0,
+    "ref": 74.27,
+    "dist_ref": [
+     0.47990000000000066,
+     0.47990000000000066,
+     0.47990000000000066
+    ],
+    "undecidable": false
+   },
+   "ugf_MHz": {
+    "values": [
+     43.68,
+     43.68,
+     43.68
+    ],
+    "min": 43.68,
+    "max": 43.68,
+    "spread": 0.0
+   },
+   "pm": {
+    "values": [
+     79.5499,
+     79.5499,
+     79.5499
+    ],
+    "min": 79.5499,
+    "max": 79.5499,
+    "spread": 0.0
+   },
+   "cmrr": {
+    "values": [
+     102.1236,
+     102.1236,
+     102.1236
+    ],
+    "min": 102.1236,
+    "max": 102.1236,
+    "spread": 0.0
+   },
+   "psrr": {
+    "values": [
+     78.788,
+     78.788,
+     78.788
+    ],
+    "min": 78.788,
+    "max": 78.788,
+    "spread": 0.0
+   },
+   "slew_ratio": {
+    "values": [
+     0.8662866027468256,
+     0.8662866027468256,
+     0.8662866027468256
+    ],
+    "min": 0.8662866027468256,
+    "max": 0.8662866027468256,
+    "spread": 0.0,
+    "limit": 0.9,
+    "dist_limit": [
+     0.03371339725317446,
+     0.03371339725317446,
+     0.03371339725317446
+    ],
+    "undecidable": false
+   },
+   "pair_steer": {
+    "values": [
+     0.00452,
+     0.00452,
+     0.00452
+    ],
+    "min": 0.00452,
+    "max": 0.00452,
+    "spread": 0.0
+   },
+   "vos_mV": {
+    "values": [
+     -0.04023,
+     -0.04023,
+     -0.04023
+    ],
+    "min": -0.04023,
+    "max": -0.04023,
+    "spread": 0.0
+   },
+   "power_uW": {
+    "values": [
+     196.3,
+     196.3,
+     196.3
+    ],
+    "min": 196.3,
+    "max": 196.3,
+    "spread": 0.0
+   },
+   "card_vcm": {
+    "values": [
+     0.71,
+     0.71,
+     0.71
+    ],
+    "min": 0.71,
+    "max": 0.71,
+    "spread": 0.0
+   }
+  },
+  "fcpml_90": {
+   "gain": {
+    "values": [
+     84.1568,
+     84.1568,
+     84.1568
+    ],
+    "min": 84.1568,
+    "max": 84.1568,
+    "spread": 0.0,
+    "ref": 81.79,
+    "dist_ref": [
+     2.366799999999998,
+     2.366799999999998,
+     2.366799999999998
+    ],
+    "undecidable": false
+   },
+   "ugf_MHz": {
+    "values": [
+     38.23,
+     38.23,
+     38.23
+    ],
+    "min": 38.23,
+    "max": 38.23,
+    "spread": 0.0
+   },
+   "pm": {
+    "values": [
+     56.8067,
+     56.8067,
+     56.8067
+    ],
+    "min": 56.8067,
+    "max": 56.8067,
+    "spread": 0.0
+   },
+   "cmrr": {
+    "values": [
+     128.6054,
+     128.6054,
+     128.6054
+    ],
+    "min": 128.6054,
+    "max": 128.6054,
+    "spread": 0.0
+   },
+   "psrr": {
+    "values": [
+     85.3573,
+     85.3573,
+     85.3573
+    ],
+    "min": 85.3573,
+    "max": 85.3573,
+    "spread": 0.0
+   },
+   "slew_ratio": {
+    "values": [
+     1.153423772609819,
+     1.153423772609819,
+     1.153423772609819
+    ],
+    "min": 1.153423772609819,
+    "max": 1.153423772609819,
+    "spread": 0.0,
+    "limit": 0.9,
+    "dist_limit": [
+     0.2534237726098191,
+     0.2534237726098191,
+     0.2534237726098191
+    ],
+    "undecidable": false
+   },
+   "pair_steer": {
+    "values": [
+     0.04571,
+     0.04571,
+     0.04571
+    ],
+    "min": 0.04571,
+    "max": 0.04571,
+    "spread": 0.0
+   },
+   "vos_mV": {
+    "values": [
+     -0.014159999999999999,
+     -0.014159999999999999,
+     -0.014159999999999999
+    ],
+    "min": -0.014159999999999999,
+    "max": -0.014159999999999999,
+    "spread": 0.0
+   },
+   "power_uW": {
+    "values": [
+     151.6,
+     151.6,
+     151.6
+    ],
+    "min": 151.6,
+    "max": 151.6,
+    "spread": 0.0
+   },
+   "card_vcm": {
+    "values": [
+     0.68,
+     0.68,
+     0.68
+    ],
+    "min": 0.68,
+    "max": 0.68,
+    "spread": 0.0
+   }
+  }
+ }
+}

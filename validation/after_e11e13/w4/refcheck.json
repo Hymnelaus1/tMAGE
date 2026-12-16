@@ -1,0 +1,102 @@
+{
+ "FCO90": {
+  "card": {
+   "vcm": 0.72,
+   "gain": 63.91,
+   "cmrr": 86.2,
+   "psrr": 71.8,
+   "ugf": 0.0,
+   "pm": 80.2,
+   "nonsat": 0
+  },
+  "reference_card": {
+   "vcm": 0.75,
+   "gain": 62.04,
+   "cmrr": 87.5,
+   "psrr": 67.7,
+   "ugf": 0.0,
+   "pm": 80.1,
+   "nonsat": 0
+  }
+ },
+ "fcpm_90": {
+  "card": {
+   "vcm": 0.71,
+   "gain": 74.75,
+   "cmrr": 102.1,
+   "psrr": 78.8,
+   "ugf": 0.0,
+   "pm": 79.5,
+   "nonsat": 0
+  },
+  "reference_card": {
+   "vcm": 0.72,
+   "gain": 74.27,
+   "cmrr": 103.0,
+   "psrr": 78.2,
+   "ugf": 0.0,
+   "pm": 79.5,
+   "nonsat": 0
+  }
+ },
+ "tso1_90": {
+  "card": {
+   "vcm": 0.43,
+   "gain": 86.3,
+   "cmrr": 94.9,
+   "psrr": 100.0,
+   "ugf": 0.0,
+   "pm": 73.7,
+   "nonsat": 0
+  },
+  "reference_card": {
+   "vcm": 0.42,
+   "gain": 86.17,
+   "cmrr": 95.4,
+   "psrr": 99.6,
+   "ugf": 0.0,
+   "pm": 73.7,
+   "nonsat": 0
+  }
+ },
+ "tso2_90": {
+  "card": {
+   "vcm": 0.4,
+   "gain": 84.13,
+   "cmrr": 93.2,
+   "psrr": 114.0,
+   "ugf": 0.0,
+   "pm": 69.2,
+   "nonsat": 0
+  },
+  "reference_card": {
+   "vcm": 0.375,
+   "gain": 83.77,
+   "cmrr": 94.9,
+   "psrr": 110.6,
+   "ugf": 0.0,
+   "pm": 69.2,
+   "nonsat": 0
+  }
+ },
+ "fcpml_90": {
+  "card": {
+   "vcm": 0.68,
+   "gain": 84.16,
+   "cmrr": 128.5,
+   "psrr": 85.4,
+   "ugf": 0.0,
+   "pm": 56.8,
+   "nonsat": 0
+  },
+  "reference_card": {
+   "vcm": 0.72,
+   "gain": 81.79,
+   "cmrr": 134.8,
+   "psrr": 83.4,
+   "ugf": 0.0,
+   "pm": 56.8,
+   "nonsat": 0
+  }
+ }
+}

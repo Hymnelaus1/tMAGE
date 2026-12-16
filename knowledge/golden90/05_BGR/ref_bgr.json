@@ -1,0 +1,820 @@
+{
+ "spec": {
+  "port_roles": {
+   "vdd": "supply_pos",
+   "vss": "supply_neg",
+   "vbias": "bias_input (op-amp PMOS tail gate, 0.8 V)",
+   "vref": "reference_output"
+  },
+  "pin_order": [
+   "vdd",
+   "vss",
+   "vbias",
+   "vref"
+  ],
+  "circuit_summary": "Banba current-mode sub-1 V bandgap: PMOS current sources M1/M2/M3 driven by a PMOS-input 5T op-amp (vinp=node B, vinn=node A), Q1 (VPNP x1) || R2 at node A, R1 + Q2 (VPNP x8) || R2 at node B, M3 into R3 gives Vref = R3*(VBE1/R2 + VT ln8/R1) ~ 0.62 V. R1=7.5k R2=100k R3=50k (ideal). Startup: weak pull-up + current-sense NMOS pull-down of the op-amp output.",
+  "assumptions": [
+   "VDD=1.2 V, 25 C, TT_12",
+   "R1/R2/R3 ideal resistors (TC=0); real poly TC would add to Vref TC",
+   "vbias is an ideal 0.8 V declared bias pin",
+   "op-amp is a local PMOS-input 5T, not 01_DA (NMOS input cannot handle VBE(125C)~0.3 V)",
+   "Q2 modelled as one VPNP with area=8",
+   "collector of VPNP = substrate = vss"
+  ],
+  "open_questions": [
+   "Is the 62 ppm/C box TC acceptable (<50 ppm/C was nice-to-have)?",
+   "Line regulation 3.5 %/V is poor (single-stage amp, L=2u mirrors)"
+  ]
+ },
+ "scenario": {
+  "tests": [
+   {
+    "id": "op",
+    "analysis_id": "op",
+    "purpose": "Nominal operating point and region check",
+    "connections": "VDD=1.2 V, vbias=0.8 V, xbgr vdd 0 vbias vref",
+    "sweep": "none",
+    "metrics": [
+     "vref_v",
+     "va_v",
+     "vb_v",
+     "ve_v",
+     "vg_v",
+     "idd_a"
+    ]
+   },
+   {
+    "id": "op_hot",
+    "analysis_id": "op",
+    "purpose": "Region check at 125 C",
+    "connections": "same as op",
+    "sweep": ".temp 125",
+    "metrics": [
+     "vref_v",
+     "va_v",
+     "vb_v",
+     "idd_a"
+    ]
+   },
+   {
+    "id": "op_cold",
+    "analysis_id": "op",
+    "purpose": "Region check at -40 C",
+    "connections": "same as op",
+    "sweep": ".temp -40",
+    "metrics": [
+     "vref_v",
+     "va_v",
+     "vb_v",
+     "idd_a"
+    ]
+   },
+   {
+    "id": "temp_sweep",
+    "analysis_id": "temp_sweep",
+    "purpose": "Vref over -40..125 C, box-method TC",
+    "connections": "VDD=1.2 V",
+    "sweep": ".dc temp -40 125 5",
+    "metrics": [
+     "vref_max_v",
+     "vref_min_v",
+     "vref_25c_v",
+     "vref_m40c_v",
+     "vref_125c_v",
+     "vref_tc_ppm_c",
+     "vbe1_25c_v",
+     "vbe1_m40c_v",
+     "vbe1_125c_v",
+     "vref_tmin_c",
+     "vref_tmax_c"
+    ]
+   },
+   {
+    "id": "supply_sweep",
+    "analysis_id": "supply_sweep",
+    "purpose": "Line regulation 1.08-1.32 V and minimum supply",
+    "connections": "vdd swept",
+    "sweep": ".dc vdd 0.6 1.4 0.01",
+    "metrics": [
+     "vref_nom_v",
+     "vref_lo_v",
+     "vref_hi_v",
+     "line_reg_mv_v",
+     "line_reg_pct_v",
+     "vdd_min_v",
+     "vref_at_0p6_v"
+    ]
+   },
+   {
+    "id": "psrr",
+    "analysis_id": "psrr",
+    "purpose": "PSRR at 1 kHz and 1 MHz",
+    "connections": "AC 1 V on VDD, CL=1 pF",
+    "sweep": ".ac dec 20 1 1g",
+    "metrics": [
+     "psrr_dc_db",
+     "vdb_dc",
+     "psrr_1k_db",
+     "vdb_1k",
+     "psrr_1m_db",
+     "vdb_1m"
+    ]
+   },
+   {
+    "id": "tran_start",
+    "analysis_id": "tran_start",
+    "purpose": "VDD ramp 0->1.2 V in 10 us: final value and settling",
+    "connections": "vdd and vbias PWL ramps",
+    "sweep": ".tran 0.1u 400u",
+    "metrics": [
+     "vref_final_v",
+     "vref_max_v",
+     "overshoot_mv",
+     "t99_s",
+     "t_hi_s",
+     "t_lo_s",
+     "t_settle_s",
+     "idd_final_a"
+    ]
+   },
+   {
+    "id": "tran_zero_state",
+    "analysis_id": "tran_start",
+    "purpose": "Self-start from forced zero-current state (.ic) with startup circuit",
+    "connections": "VDD=1.2 V, .ic zero state",
+    "sweep": ".tran uic 300u",
+    "metrics": [
+     "vref_final_v"
+    ]
+   },
+   {
+    "id": "tran_zero_state_nostart",
+    "analysis_id": "tran_start",
+    "purpose": "Negative control: same with startup device disabled (su_m=1e-6)",
+    "connections": "same, su_m=1e-6",
+    "sweep": ".tran uic 300u",
+    "metrics": [
+     "vref_final_v"
+    ]
+   },
+   {
+    "id": "stb",
+    "analysis_id": "stb",
+    "purpose": "Loop phase margin, break at op-amp output via vbrk",
+    "connections": "CL=1 pF",
+    "sweep": ".lstb mode=single vsource=xbgr.vbrk; .ac dec 20 1 1g",
+    "metrics": [
+     "pm_deg",
+     "ugf_hz",
+     "gm_db"
+    ]
+   },
+   {
+    "id": "power_area",
+    "analysis_id": "power_area",
+    "purpose": "Supply current and power at 1.2 V",
+    "connections": "VDD=1.2 V",
+    "sweep": ".dc vdd 1.2 1.2 1",
+    "metrics": [
+     "idd_a",
+     "pwr_w",
+     "vref_v"
+    ]
+   }
+  ],
+  "order": [
+   "op",
+   "op_hot",
+   "op_cold",
+   "temp_sweep",
+   "supply_sweep",
+   "psrr",
+   "tran_start",
+   "tran_zero_state",
+   "tran_zero_state_nostart",
+   "stb",
+   "power_area"
+  ]
+ },
+ "stimulus": {
+  "testbenches": [
+   {
+    "test_id": "op",
+    "file": "tb_op.sp",
+    "netlist_text": "* 05_BGR op : nominal operating point\n* EXPECT_SAT: xbgr.m1,xbgr.m2,xbgr.m3,xbgr.xea.mt,xbgr.xea.mpa,xbgr.xea.mpb,xbgr.xea.mna,xbgr.xea.mnb\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.op\n.meas dc vref_v find v(vref) at=1.2\n.meas dc va_v find v(xbgr.na) at=1.2\n.meas dc vb_v find v(xbgr.nb) at=1.2\n.meas dc ve_v find v(xbgr.ne) at=1.2\n.meas dc vg_v find v(xbgr.vg) at=1.2\n.meas dc idd_a find i(vdd) at=1.2\n.dc vdd 1.2 1.2 1\n.end\n"
+   },
+   {
+    "test_id": "op_hot",
+    "file": "tb_op_hot.sp",
+    "netlist_text": "* 05_BGR op_hot : operating point at 125 C (region check at temperature extremes)\n* EXPECT_SAT: xbgr.m1,xbgr.m2,xbgr.m3,xbgr.xea.mt,xbgr.xea.mpa,xbgr.xea.mpb,xbgr.xea.mna,xbgr.xea.mnb\n.option post=2 measdgt=7\n.temp 125\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.op\n.dc vdd 1.2 1.2 1\n.meas dc vref_v find v(vref) at=1.2\n.meas dc va_v find v(xbgr.na) at=1.2\n.meas dc vb_v find v(xbgr.nb) at=1.2\n.meas dc idd_a find i(vdd) at=1.2\n.end\n"
+   },
+   {
+    "test_id": "op_cold",
+    "file": "tb_op_cold.sp",
+    "netlist_text": "* 05_BGR op_cold : operating point at -40 C (region check at temperature extremes)\n* EXPECT_SAT: xbgr.m1,xbgr.m2,xbgr.m3,xbgr.xea.mt,xbgr.xea.mpa,xbgr.xea.mpb,xbgr.xea.mna,xbgr.xea.mnb\n.option post=2 measdgt=7\n.temp -40\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.op\n.dc vdd 1.2 1.2 1\n.meas dc vref_v find v(vref) at=1.2\n.meas dc va_v find v(xbgr.na) at=1.2\n.meas dc vb_v find v(xbgr.nb) at=1.2\n.meas dc idd_a find i(vdd) at=1.2\n.end\n"
+   },
+   {
+    "test_id": "temp_sweep",
+    "file": "tb_temp_sweep.sp",
+    "netlist_text": "* 05_BGR temp_sweep : Vref over -40..125 C, box-method TC\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.dc temp -40 125 5\n.meas dc vref_max_v max v(vref)\n.meas dc vref_min_v min v(vref)\n.meas dc vref_25c_v find v(vref) at=25\n.meas dc vref_m40c_v find v(vref) at=-40\n.meas dc vref_125c_v find v(vref) at=125\n.meas dc vref_tc_ppm_c param='(vref_max_v-vref_min_v)/(vref_25c_v*165)*1e6'\n.meas dc vbe1_25c_v find v(xbgr.na) at=25\n.meas dc vbe1_m40c_v find v(xbgr.na) at=-40\n.meas dc vbe1_125c_v find v(xbgr.na) at=125\n.meas dc vref_tmin_c when v(vref)=vref_min_v\n.meas dc vref_tmax_c when v(vref)=vref_max_v\n.end\n"
+   },
+   {
+    "test_id": "supply_sweep",
+    "file": "tb_supply_sweep.sp",
+    "netlist_text": "* 05_BGR supply_sweep : DC sweep of VDD, line regulation 1.08..1.32 V and minimum operating supply\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.dc vdd 0.6 1.4 0.01\n.meas dc vref_nom_v find v(vref) at=1.2\n.meas dc vref_lo_v find v(vref) at=1.08\n.meas dc vref_hi_v find v(vref) at=1.32\n.meas dc line_reg_mv_v param='(vref_hi_v-vref_lo_v)/0.24*1e3'\n.meas dc line_reg_pct_v param='(vref_hi_v-vref_lo_v)/vref_nom_v/0.24*100'\n.meas dc vdd_min_v when v(vref)='0.99*vref_nom_v' cross=1\n.meas dc vref_at_0p6_v find v(vref) at=0.6\n.end\n"
+   },
+   {
+    "test_id": "psrr",
+    "file": "tb_psrr.sp",
+    "netlist_text": "* 05_BGR psrr : small-signal vref/vdd, AC 1 V on VDD, bias pin held by ideal DC source (declared)\n* EXPECT_SAT: xbgr.m1,xbgr.m2,xbgr.m3,xbgr.xea.mt,xbgr.xea.mpa,xbgr.xea.mpb,xbgr.xea.mna,xbgr.xea.mnb\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2 ac 1\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\ncl vref 0 1p\n.op\n.ac dec 20 1 1g\n.meas ac psrr_dc_db param='-vdb_dc'\n.meas ac vdb_dc find vdb(vref) at=1\n.meas ac psrr_1k_db param='-vdb_1k'\n.meas ac vdb_1k find vdb(vref) at=1k\n.meas ac psrr_1m_db param='-vdb_1m'\n.meas ac vdb_1m find vdb(vref) at=1meg\n.end\n"
+   },
+   {
+    "test_id": "tran_start",
+    "file": "tb_tran_start.sp",
+    "netlist_text": "* 05_BGR tran_start : VDD ramps 0->1.2 V in 10 us; the zero-current state must not be stable\n* EXPECT_SAT: none\n.option post=2 measdgt=7 \n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 pwl(0 0 10u 1.2 400u 1.2)\nvbias vbias 0 pwl(0 0 10u 0.8 400u 0.8)\nxbgr vdd 0 vbias vref bgr_banba\ncl vref 0 1p\n.tran 0.1u 400u\n.meas tran vref_final_v find v(vref) at=390u\n.meas tran vref_max_v max v(vref) from=10u to=400u\n.meas tran overshoot_mv param='(vref_max_v-vref_final_v)*1e3'\n.meas tran t99_s when v(vref)='0.99*vref_final_v' cross=1\n.meas tran t_hi_s when v(vref)='1.01*vref_final_v' cross=last\n.meas tran t_lo_s when v(vref)='0.99*vref_final_v' cross=last\n.meas tran t_settle_s param='max(t_lo_s,t_hi_s)'\n.meas tran idd_final_a find i(vdd) at=390u\n.end\n"
+   },
+   {
+    "test_id": "tran_zero_state",
+    "file": "tb_tran_zero_state.sp",
+    "netlist_text": "* 05_BGR tran_zero_state : VDD already at 1.2 V, circuit forced into the zero-current state (.ic, vg=VDD) -> must self-start\n* (startup su_m=1 ; the _nostart variant is the negative control: msu effectively removed)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba su_m=1\n.ic v(vref)=0 v(xbgr.na)=0 v(xbgr.nb)=0 v(xbgr.ne)=0 v(xbgr.vg)=1.2 v(xbgr.vgo)=1.2 v(xbgr.vs)=1.2 v(xbgr.xea.net_d)=0 v(xbgr.vsn)=0\n.tran 0.1u 300u uic\n.meas tran vref_final_v find v(vref) at=290u\n.end\n"
+   },
+   {
+    "test_id": "tran_zero_state_nostart",
+    "file": "tb_tran_zero_state_nostart.sp",
+    "netlist_text": "* 05_BGR tran_zero_state_nostart : VDD already at 1.2 V, circuit forced into the zero-current state (.ic, vg=VDD) -> must self-start\n* (startup su_m=1e-6 ; the _nostart variant is the negative control: msu effectively removed)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba su_m=1e-6\n.ic v(vref)=0 v(xbgr.na)=0 v(xbgr.nb)=0 v(xbgr.ne)=0 v(xbgr.vg)=1.2 v(xbgr.vgo)=1.2 v(xbgr.vs)=1.2 v(xbgr.xea.net_d)=0 v(xbgr.vsn)=0\n.tran 0.1u 300u uic\n.meas tran vref_final_v find v(vref) at=290u\n.end\n"
+   },
+   {
+    "test_id": "stb",
+    "file": "tb_stb.sp",
+    "netlist_text": "* 05_BGR stb : loop stability of the bandgap feedback loop, break at op-amp output (vbrk, 0 V source inside dut)\n* EXPECT_SAT: xbgr.m1,xbgr.m2,xbgr.m3,xbgr.xea.mt,xbgr.xea.mpa,xbgr.xea.mpb,xbgr.xea.mna,xbgr.xea.mnb\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\ncl vref 0 1p\n.op\n.lstb mode=single vsource=xbgr.vbrk\n.ac dec 20 1 1g\n.meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq\n.meas lstb gm_db gain_margin\n.end\n"
+   },
+   {
+    "test_id": "power_area",
+    "file": "tb_power_area.sp",
+    "netlist_text": "* 05_BGR power_area : supply current/power at 1.2 V, 25 C; area is computed from dut.inc by book_check.py\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.dc vdd 1.2 1.2 1\n.meas dc idd_a find i(vdd) at=1.2\n.meas dc pwr_w param='-idd_a*1.2'\n.meas dc vref_v find v(vref) at=1.2\n.end\n"
+   }
+  ]
+ },
+ "measure": {
+  "measurements": [
+   {
+    "test_id": "op",
+    "name": "vref_v",
+    "statement": ".meas dc vref_v find v(vref) at=1.2",
+    "expect": {
+     "min": 0.613454970546,
+     "max": 0.6258480002539999,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op",
+    "name": "va_v",
+    "statement": ".meas dc va_v find v(xbgr.na) at=1.2",
+    "expect": {
+     "min": 0.509697535248,
+     "max": 0.5199944551519999,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op",
+    "name": "vb_v",
+    "statement": ".meas dc vb_v find v(xbgr.nb) at=1.2",
+    "expect": {
+     "min": 0.510377899482,
+     "max": 0.520688564118,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op",
+    "name": "ve_v",
+    "statement": ".meas dc ve_v find v(xbgr.ne) at=1.2",
+    "expect": {
+     "min": 0.456417895131,
+     "max": 0.46563845866900005,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op",
+    "name": "vg_v",
+    "statement": ".meas dc vg_v find v(xbgr.vg) at=1.2",
+    "expect": {
+     "min": 0.5883685595370001,
+     "max": 0.600254793063,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op",
+    "name": "idd_a",
+    "statement": ".meas dc idd_a find i(vdd) at=1.2",
+    "expect": {
+     "min": -6.1158096564e-05,
+     "max": -5.8759739836e-05,
+     "unit": "A"
+    }
+   },
+   {
+    "test_id": "op_hot",
+    "name": "vref_v",
+    "statement": ".meas dc vref_v find v(vref) at=1.2",
+    "expect": {
+     "min": 0.6125999388300001,
+     "max": 0.6249756951700001,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op_hot",
+    "name": "va_v",
+    "statement": ".meas dc va_v find v(xbgr.na) at=1.2",
+    "expect": {
+     "min": 0.292704820254,
+     "max": 0.29861804894599997,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op_hot",
+    "name": "vb_v",
+    "statement": ".meas dc vb_v find v(xbgr.nb) at=1.2",
+    "expect": {
+     "min": 0.292530073671,
+     "max": 0.298439772129,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op_hot",
+    "name": "idd_a",
+    "statement": ".meas dc idd_a find i(vdd) at=1.2",
+    "expect": {
+     "min": -5.5622096544e-05,
+     "max": -5.3440837856e-05,
+     "unit": "A"
+    }
+   },
+   {
+    "test_id": "op_cold",
+    "name": "vref_v",
+    "statement": ".meas dc vref_v find v(vref) at=1.2",
+    "expect": {
+     "min": 0.609021228123,
+     "max": 0.6213246872770001,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op_cold",
+    "name": "va_v",
+    "statement": ".meas dc va_v find v(xbgr.na) at=1.2",
+    "expect": {
+     "min": 0.647468324811,
+     "max": 0.660548492989,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op_cold",
+    "name": "vb_v",
+    "statement": ".meas dc vb_v find v(xbgr.nb) at=1.2",
+    "expect": {
+     "min": 0.6484337443980001,
+     "max": 0.661533416002,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op_cold",
+    "name": "idd_a",
+    "statement": ".meas dc idd_a find i(vdd) at=1.2",
+    "expect": {
+     "min": -6.8442822528e-05,
+     "max": -6.575879027199998e-05,
+     "unit": "A"
+    }
+   },
+   {
+    "test_id": "temp_sweep",
+    "name": "vref_max_v",
+    "statement": ".meas dc vref_max_v max v(vref)",
+    "expect": {
+     "min": 0.615350380689,
+     "max": 0.627781701511,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "temp_sweep",
+    "name": "vref_min_v",
+    "statement": ".meas dc vref_min_v min v(vref)",
+    "expect": {
+     "min": 0.609021228123,
+     "max": 0.6213246872770001,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "temp_sweep",
+    "name": "vref_25c_v",
+    "statement": ".meas dc vref_25c_v find v(vref) at=25",
+    "expect": {
+     "min": 0.613454575932,
+     "max": 0.625847597668,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "temp_sweep",
+    "name": "vref_m40c_v",
+    "statement": ".meas dc vref_m40c_v find v(vref) at=-40",
+    "expect": {
+     "min": 0.609021228123,
+     "max": 0.6213246872770001,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "temp_sweep",
+    "name": "vref_125c_v",
+    "statement": ".meas dc vref_125c_v find v(vref) at=125",
+    "expect": {
+     "min": 0.6125998773510001,
+     "max": 0.624975632449,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "temp_sweep",
+    "name": "vref_tc_ppm_c",
+    "statement": ".meas dc vref_tc_ppm_c param='(vref_max_v-vref_min_v)/(vref_25c_v*165)*1e6'",
+    "expect": {
+     "min": 56.275805520000006,
+     "max": 68.78154008,
+     "unit": "ppm/C"
+    }
+   },
+   {
+    "test_id": "temp_sweep",
+    "name": "vbe1_25c_v",
+    "statement": ".meas dc vbe1_25c_v find v(xbgr.na) at=25",
+    "expect": {
+     "min": 0.509697564255,
+     "max": 0.5199944847450001,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "temp_sweep",
+    "name": "vbe1_m40c_v",
+    "statement": ".meas dc vbe1_m40c_v find v(xbgr.na) at=-40",
+    "expect": {
+     "min": 0.647468324811,
+     "max": 0.660548492989,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "temp_sweep",
+    "name": "vbe1_125c_v",
+    "statement": ".meas dc vbe1_125c_v find v(xbgr.na) at=125",
+    "expect": {
+     "min": 0.292704825996,
+     "max": 0.29861805480400005,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "temp_sweep",
+    "name": "vref_tmin_c",
+    "statement": ".meas dc vref_tmin_c when v(vref)=vref_min_v",
+    "expect": {
+     "min": -44.0,
+     "max": -36.0,
+     "unit": "C"
+    }
+   },
+   {
+    "test_id": "temp_sweep",
+    "name": "vref_tmax_c",
+    "statement": ".meas dc vref_tmax_c when v(vref)=vref_max_v",
+    "expect": {
+     "min": 72.0,
+     "max": 88.0,
+     "unit": "C"
+    }
+   },
+   {
+    "test_id": "supply_sweep",
+    "name": "vref_nom_v",
+    "statement": ".meas dc vref_nom_v find v(vref) at=1.2",
+    "expect": {
+     "min": 0.61345496025,
+     "max": 0.6258479897500001,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "supply_sweep",
+    "name": "vref_lo_v",
+    "statement": ".meas dc vref_lo_v find v(vref) at=1.08",
+    "expect": {
+     "min": 0.6121589401620001,
+     "max": 0.624525787438,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "supply_sweep",
+    "name": "vref_hi_v",
+    "statement": ".meas dc vref_hi_v find v(vref) at=1.32",
+    "expect": {
+     "min": 0.617385168774,
+     "max": 0.629857596426,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "supply_sweep",
+    "name": "line_reg_mv_v",
+    "statement": ".meas dc line_reg_mv_v param='(vref_hi_v-vref_lo_v)/0.24*1e3'",
+    "expect": {
+     "min": 21.775952583000002,
+     "max": 22.215870817,
+     "unit": "mV/V"
+    }
+   },
+   {
+    "test_id": "supply_sweep",
+    "name": "line_reg_pct_v",
+    "statement": ".meas dc line_reg_pct_v param='(vref_hi_v-vref_lo_v)/vref_nom_v/0.24*100'",
+    "expect": {
+     "min": 3.514225869,
+     "max": 3.585220331,
+     "unit": "%/V"
+    }
+   },
+   {
+    "test_id": "supply_sweep",
+    "name": "vdd_min_v",
+    "statement": ".meas dc vdd_min_v when v(vref)='0.99*vref_nom_v' cross=1",
+    "expect": {
+     "min": 0.956410979337,
+     "max": 0.975732413263,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "supply_sweep",
+    "name": "vref_at_0p6_v",
+    "statement": ".meas dc vref_at_0p6_v find v(vref) at=0.6",
+    "expect": {
+     "min": 0.434224188189,
+     "max": 0.442996394011,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_dc_db",
+    "statement": ".meas ac psrr_dc_db param='-vdb_dc'",
+    "expect": {
+     "min": 35.3604142,
+     "max": 36.3604142,
+     "unit": "dB"
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "vdb_dc",
+    "statement": ".meas ac vdb_dc find vdb(vref) at=1",
+    "expect": {
+     "min": -39.44645562,
+     "max": -32.27437278,
+     "unit": ""
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_1k_db",
+    "statement": ".meas ac psrr_1k_db param='-vdb_1k'",
+    "expect": {
+     "min": 35.3600551,
+     "max": 36.3600551,
+     "unit": "dB"
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "vdb_1k",
+    "statement": ".meas ac vdb_1k find vdb(vref) at=1k",
+    "expect": {
+     "min": -39.446060609999996,
+     "max": -32.27404959,
+     "unit": ""
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_1m_db",
+    "statement": ".meas ac psrr_1m_db param='-vdb_1m'",
+    "expect": {
+     "min": 15.683068200000001,
+     "max": 16.6830682,
+     "unit": "dB"
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "vdb_1m",
+    "statement": ".meas ac vdb_1m find vdb(vref) at=1meg",
+    "expect": {
+     "min": -17.801375020000002,
+     "max": -14.56476138,
+     "unit": ""
+    }
+   },
+   {
+    "test_id": "tran_start",
+    "name": "vref_final_v",
+    "statement": ".meas tran vref_final_v find v(vref) at=390u",
+    "expect": {
+     "min": 0.6134918629949999,
+     "max": 0.625885638005,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "tran_start",
+    "name": "vref_max_v",
+    "statement": ".meas tran vref_max_v max v(vref) from=10u to=400u",
+    "expect": {
+     "min": 0.861932085597,
+     "max": 0.879344855003,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "tran_start",
+    "name": "overshoot_mv",
+    "statement": ".meas tran overshoot_mv param='(vref_max_v-vref_final_v)*1e3'",
+    "expect": {
+     "min": 225.85474772999999,
+     "max": 276.04469167,
+     "unit": "mV"
+    }
+   },
+   {
+    "test_id": "tran_start",
+    "name": "t99_s",
+    "statement": ".meas tran t99_s when v(vref)='0.99*vref_final_v' cross=1",
+    "expect": {
+     "min": 6.017039605e-06,
+     "max": 6.650412194999999e-06,
+     "unit": "s"
+    }
+   },
+   {
+    "test_id": "tran_start",
+    "name": "t_hi_s",
+    "statement": ".meas tran t_hi_s when v(vref)='1.01*vref_final_v' cross=last",
+    "expect": {
+     "min": 1.156888587e-05,
+     "max": 1.2786663329999999e-05,
+     "unit": "s"
+    }
+   },
+   {
+    "test_id": "tran_start",
+    "name": "t_lo_s",
+    "statement": ".meas tran t_lo_s when v(vref)='0.99*vref_final_v' cross=last",
+    "expect": {
+     "min": 6.017039605e-06,
+     "max": 6.650412194999999e-06,
+     "unit": "s"
+    }
+   },
+   {
+    "test_id": "tran_start",
+    "name": "t_settle_s",
+    "statement": ".meas tran t_settle_s param='max(t_lo_s,t_hi_s)'",
+    "expect": {
+     "min": 1.156888587e-05,
+     "max": 1.2786663329999999e-05,
+     "unit": "s"
+    }
+   },
+   {
+    "test_id": "tran_start",
+    "name": "idd_final_a",
+    "statement": ".meas tran idd_final_a find i(vdd) at=390u",
+    "expect": {
+     "min": -6.1160012022e-05,
+     "max": -5.8761580178e-05,
+     "unit": "A"
+    }
+   },
+   {
+    "test_id": "tran_zero_state",
+    "name": "vref_final_v",
+    "statement": ".meas tran vref_final_v find v(vref) at=290u",
+    "expect": {
+     "min": 0.6134121204749999,
+     "max": 0.6258042845249999,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "tran_zero_state_nostart",
+    "name": "vref_final_v",
+    "statement": ".meas tran vref_final_v find v(vref) at=290u",
+    "expect": {
+     "min": 0.6134181224490001,
+     "max": 0.625810407751,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "stb",
+    "name": "pm_deg",
+    "statement": ".meas lstb pm_deg phase_margin",
+    "expect": {
+     "min": 58.8817391,
+     "max": 62.8817391,
+     "unit": "deg"
+    }
+   },
+   {
+    "test_id": "stb",
+    "name": "ugf_hz",
+    "statement": ".meas lstb ugf_hz unity_gain_freq",
+    "expect": {
+     "min": 16548080.59,
+     "max": 18289983.81,
+     "unit": "Hz"
+    }
+   },
+   {
+    "test_id": "stb",
+    "name": "gm_db",
+    "statement": ".meas lstb gm_db gain_margin",
+    "expect": {
+     "min": 12.1550129,
+     "max": 13.1550129,
+     "unit": "dB"
+    }
+   },
+   {
+    "test_id": "power_area",
+    "name": "idd_a",
+    "statement": ".meas dc idd_a find i(vdd) at=1.2",
+    "expect": {
+     "min": -6.1158096564e-05,
+     "max": -5.8759739836e-05,
+     "unit": "A"
+    }
+   },
+   {
+    "test_id": "power_area",
+    "name": "pwr_w",
+    "statement": ".meas dc pwr_w param='-idd_a*1.2'",
+    "expect": {
+     "min": 7.051168776400001e-05,
+     "max": 7.3389715836e-05,
+     "unit": "W"
+    }
+   },
+   {
+    "test_id": "power_area",
+    "name": "vref_v",
+    "statement": ".meas dc vref_v find v(vref) at=1.2",
+    "expect": {
+     "min": 0.613454970546,
+     "max": 0.6258480002539999,
+     "unit": "V"
+    }
+   }
+  ]
+ },
+ "golden_meta": {
+  "topology": "bgr_banba",
+  "tech": "SAED90 TT_12",
+  "simulator": "HSPICE X-2025.06-SP2",
+  "vdd": 1.2,
+  "temp": 25,
+  "bias": {
+   "vbias": 0.8
+  },
+  "ideal_elements": [
+   "vbias 0.8 V source",
+   "R1 7.5k",
+   "R2 100k",
+   "R3 50k (ideal resistors)"
+  ],
+  "book_coverage": "partial",
+  "status": "golden_candidate"
+ }
+}

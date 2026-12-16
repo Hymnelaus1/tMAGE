@@ -1,0 +1,197 @@
+{
+ "circuits/da130/amp_90.card.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.175 0.5 5e-09 1e-11 1e-11 2e-08 5e-08\\nxdut vin out out vdd vss amp_90\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 5e-08', \".meas tran vout_hi find v(out) at=2.4e-08\\n.meas tran vout_lo find v(out) at=4.9e-08\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail find par('abs(i1(xdut.mt))') at=4e-09\\n.meas tran ioff_ra min par('abs(i1(xdut.m1))') from='t20' to='t80'\\n.meas tran ioff_fa min par('abs(i1(xdut.m1))') from='f80' to='f20'\\n.meas tran ioff_rb min par('abs(i1(xdut.m2))') from='t20' to='t80'\\n.meas tran ioff_fb min par('abs(i1(xdut.m2))') from='f80' to='f20'\\n.meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'\"), {'vcm': 0.34, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.175, 'vh': 0.5, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.34,
+   "vdd": 1.2,
+   "vh": 0.5,
+   "vl": 0.175
+  },
+  "t": "ota5t"
+ },
+ "circuits/da130/wide_amp_fdiff_90.card.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.175 0.5 5e-09 1e-11 1e-11 2e-08 5e-08\\nxdut vin out out vdd vss wide_amp_fdiff_90\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 5e-08', \".meas tran vout_hi find v(out) at=2.4e-08\\n.meas tran vout_lo find v(out) at=4.9e-08\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail find par('abs(i1(xdut.mt))') at=4e-09\\n.meas tran ioff_ra min par('abs(i1(xdut.m1))') from='t20' to='t80'\\n.meas tran ioff_fa min par('abs(i1(xdut.m1))') from='f80' to='f20'\\n.meas tran ioff_rb min par('abs(i1(xdut.m2))') from='t20' to='t80'\\n.meas tran ioff_fb min par('abs(i1(xdut.m2))') from='f80' to='f20'\\n.meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'\"), {'vcm': 0.34, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.175, 'vh': 0.5, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.34,
+   "vdd": 1.2,
+   "vh": 0.5,
+   "vl": 0.175
+  },
+  "t": "ota5t"
+ },
+ "circuits/da5/da5_nmos_ref.card.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.58 1.18 5e-09 1e-11 1e-11 2e-08 5e-08\\nxdut vdd vss vin out out da5_nmos_ref\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 5e-08', \".meas tran vout_hi find v(out) at=2.4e-08\\n.meas tran vout_lo find v(out) at=4.9e-08\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail find par('abs(i1(xdut.mt))') at=4e-09\\n.meas tran ioff_ra min par('abs(i1(xdut.m1))') from='t20' to='t80'\\n.meas tran ioff_fa min par('abs(i1(xdut.m1))') from='f80' to='f20'\\n.meas tran ioff_rb min par('abs(i1(xdut.m2))') from='t20' to='t80'\\n.meas tran ioff_fb min par('abs(i1(xdut.m2))') from='f80' to='f20'\\n.meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'\"), {'vcm': 0.88, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.58, 'vh': 1.18, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.88,
+   "vdd": 1.2,
+   "vh": 1.18,
+   "vl": 0.58
+  },
+  "t": "ota5t"
+ },
+ "circuits/da5/da5_nmos_res.card.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.67 1.08 5e-09 1e-11 1e-11 2e-08 5e-08\\nxdut vdd vss vin out out da5_nmos_res\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 5e-08', \".meas tran vout_hi find v(out) at=2.4e-08\\n.meas tran vout_lo find v(out) at=4.9e-08\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail find par('abs(i1(xdut.mt))') at=4e-09\\n.meas tran ioff_ra min par('abs(i1(xdut.m1))') from='t20' to='t80'\\n.meas tran ioff_fa min par('abs(i1(xdut.m1))') from='f80' to='f20'\\n.meas tran ioff_rb min par('abs(i1(xdut.m2))') from='t20' to='t80'\\n.meas tran ioff_fb min par('abs(i1(xdut.m2))') from='f80' to='f20'\\n.meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'\"), {'vcm': 0.87, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.67, 'vh': 1.08, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.87,
+   "vdd": 1.2,
+   "vh": 1.08,
+   "vl": 0.67
+  },
+  "t": "ota5t"
+ },
+ "circuits/da5/da5_pmos_ref.card.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.12 0.49 5e-09 1e-11 1e-11 2e-08 5e-08\\nxdut out out vin vss vdd da5_pmos_ref\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 5e-08', \".meas tran vout_hi find v(out) at=2.4e-08\\n.meas tran vout_lo find v(out) at=4.9e-08\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail find par('abs(i1(xdut.mt))') at=4e-09\\n.meas tran ioff_ra min par('abs(i1(xdut.m1))') from='t20' to='t80'\\n.meas tran ioff_fa min par('abs(i1(xdut.m1))') from='f80' to='f20'\\n.meas tran ioff_rb min par('abs(i1(xdut.m2))') from='t20' to='t80'\\n.meas tran ioff_fb min par('abs(i1(xdut.m2))') from='f80' to='f20'\\n.meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'\"), {'vcm': 0.31, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.12, 'vh': 0.49, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.31,
+   "vdd": 1.2,
+   "vh": 0.49,
+   "vl": 0.12
+  },
+  "t": "ota5t"
+ },
+ "circuits/fco/fcpm_90.card.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.53 0.9 5e-09 1e-11 1e-11 1e-07 2.1e-07\\nxdut vin out out vdd vss fcpm_90\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 2.1e-07', \".meas tran vout_hi find v(out) at=1.04e-07\\n.meas tran vout_lo find v(out) at=2.09e-07\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail_r avg par('abs(i1(xdut.m4))') from='t20' to='t80'\\n.meas tran itail_f avg par('abs(i1(xdut.m4))') from='f80' to='f20'\\n.meas tran itail param='0.5*(itail_r+itail_f)'\\n.meas tran ioff_ra min par('abs(i1(xdut.m1))') from='t20' to='t80'\\n.meas tran ioff_fa min par('abs(i1(xdut.m1))') from='f80' to='f20'\\n.meas tran ioff_rb min par('abs(i1(xdut.m2))') from='t20' to='t80'\\n.meas tran ioff_fb min par('abs(i1(xdut.m2))') from='f80' to='f20'\\n.meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'\\n.meas tran i_m10 avg par('abs(i1(xdut.m10))') from='t20' to='t80'\\n.meas tran i_m9 avg par('abs(i1(xdut.m9))') from='t20' to='t80'\\n* textbook slew limit, topology fco: min(I_tail, I_fold)/C_L (Sedra Eq. 13.70)\\n.meas tran sr_lim param='min(abs(itail),min(abs(i_m10),abs(i_m9)))/1e-12'\"), {'vcm': 0.72, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.53, 'vh': 0.9, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.72,
+   "vdd": 1.2,
+   "vh": 0.9,
+   "vl": 0.53
+  },
+  "t": "fco"
+ },
+ "circuits/fco/fcpml_90.card.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvb_vcm1 b_vcm1 0 0.58\\nvb_vcm2 b_vcm2 0 0.64\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.49 0.89 5e-09 1e-11 1e-11 1e-07 2.1e-07\\nxdut vin out out vdd vss b_vcm1 b_vcm2 fcpml_90\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 2.1e-07', \".meas tran vout_hi find v(out) at=1.04e-07\\n.meas tran vout_lo find v(out) at=2.09e-07\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail_r avg par('abs(i1(xdut.m4))') from='t20' to='t80'\\n.meas tran itail_f avg par('abs(i1(xdut.m4))') from='f80' to='f20'\\n.meas tran itail param='0.5*(itail_r+itail_f)'\\n.meas tran ioff_ra min par('abs(i1(xdut.m1))') from='t20' to='t80'\\n.meas tran ioff_fa min par('abs(i1(xdut.m1))') from='f80' to='f20'\\n.meas tran ioff_rb min par('abs(i1(xdut.m2))') from='t20' to='t80'\\n.meas tran ioff_fb min par('abs(i1(xdut.m2))') from='f80' to='f20'\\n.meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'\\n.meas tran i_m10 avg par('abs(i1(xdut.m10))') from='t20' to='t80'\\n.meas tran i_m9 avg par('abs(i1(xdut.m9))') from='t20' to='t80'\\n* textbook slew limit, topology fco: min(I_tail, I_fold)/C_L (Sedra Eq. 13.70)\\n.meas tran sr_lim param='min(abs(itail),min(abs(i_m10),abs(i_m9)))/1e-12'\"), {'vcm': 0.72, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.49, 'vh': 0.89, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.72,
+   "vdd": 1.2,
+   "vh": 0.89,
+   "vl": 0.49
+  },
+  "t": "fco"
+ },
+ "circuits/tso/tso1_90.card.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.27 0.57 5e-09 1e-11 1e-11 1e-07 2.1e-07\\nxdut vin out out vdd vss tso1_90\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 2.1e-07', \".meas tran vout_hi find v(out) at=1.04e-07\\n.meas tran vout_lo find v(out) at=2.09e-07\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail_r avg par('abs(i1(xdut.m5))') from='t20' to='t80'\\n.meas tran itail_f avg par('abs(i1(xdut.m5))') from='f80' to='f20'\\n.meas tran itail param='0.5*(itail_r+itail_f)'\\n.meas tran ioff_ra min par('abs(i1(xdut.m1))') from='t20' to='t80'\\n.meas tran ioff_fa min par('abs(i1(xdut.m1))') from='f80' to='f20'\\n.meas tran ioff_rb min par('abs(i1(xdut.m2))') from='t20' to='t80'\\n.meas tran ioff_fb min par('abs(i1(xdut.m2))') from='f80' to='f20'\\n.meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'\\n.meas tran i_m7 avg par('abs(i1(xdut.m7))') from='t20' to='t80'\\n* textbook slew limit, topology tso: min(I_tail/Cc, I_out/(C_L+Cc)) (Sedra 13.1.6)\\n.meas tran sr_lim param='min(abs(itail)/1e-12,abs(i_m7)/(1e-12+1e-12))'\"), {'vcm': 0.42, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.27, 'vh': 0.57, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.42,
+   "vdd": 1.2,
+   "vh": 0.57,
+   "vl": 0.27
+  },
+  "t": "tso"
+ },
+ "circuits/tso/tso2_90.card.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.225 0.525 5e-09 1e-11 1e-11 1e-07 2.1e-07\\nxdut vin out out vdd vss tso2_90\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 2.1e-07', \".meas tran vout_hi find v(out) at=1.04e-07\\n.meas tran vout_lo find v(out) at=2.09e-07\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail_r avg par('abs(i1(xdut.m5))') from='t20' to='t80'\\n.meas tran itail_f avg par('abs(i1(xdut.m5))') from='f80' to='f20'\\n.meas tran itail param='0.5*(itail_r+itail_f)'\\n.meas tran ioff_ra min par('abs(i1(xdut.m1))') from='t20' to='t80'\\n.meas tran ioff_fa min par('abs(i1(xdut.m1))') from='f80' to='f20'\\n.meas tran ioff_rb min par('abs(i1(xdut.m2))') from='t20' to='t80'\\n.meas tran ioff_fb min par('abs(i1(xdut.m2))') from='f80' to='f20'\\n.meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'\\n.meas tran i_m7 avg par('abs(i1(xdut.m7))') from='t20' to='t80'\\n* textbook slew limit, topology tso: min(I_tail/Cc, I_out/(C_L+Cc)) (Sedra 13.1.6)\\n.meas tran sr_lim param='min(abs(itail)/1e-12,abs(i_m7)/(1e-12+1e-12))'\"), {'vcm': 0.375, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.225, 'vh': 0.525, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.375,
+   "vdd": 1.2,
+   "vh": 0.525,
+   "vl": 0.225
+  },
+  "t": "tso"
+ },
+ "knowledge/da_variants/DAI90.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.65 1.15 5e-09 1e-11 1e-11 2e-08 5e-08\\nib_ibias_dut vdd ib_ibias_dut dc 8e-05\\nxdut out out vin ib_ibias_dut vss vdd da_ibias\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 5e-08', \".meas tran vout_hi find v(out) at=2.4e-08\\n.meas tran vout_lo find v(out) at=4.9e-08\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail find par('abs(i1(xdut.mt))') at=4e-09\"), {'vcm': 0.9, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.65, 'vh': 1.15, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.9,
+   "vdd": 1.2,
+   "vh": 1.15,
+   "vl": 0.65
+  },
+  "t": "ota5t"
+ },
+ "knowledge/da_variants/DAP90.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvb_vbias b_vbias 0 0.7\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.1 0.6 5e-09 1e-11 1e-11 2e-08 5e-08\\nxdut vdd vss vin out out b_vbias da_pmos\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 5e-08', \".meas tran vout_hi find v(out) at=2.4e-08\\n.meas tran vout_lo find v(out) at=4.9e-08\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail find par('abs(i1(xdut.mt))') at=4e-09\"), {'vcm': 0.35, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.1, 'vh': 0.6, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.35,
+   "vdd": 1.2,
+   "vh": 0.6,
+   "vl": 0.1
+  },
+  "t": "ota5t"
+ },
+ "knowledge/da_variants/DAX90.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvb_inb b_inb 0 0.45\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.7 1.1 5e-09 1e-11 1e-11 2e-08 5e-08\\nxdut b_inb out vdd out vss vin da_swapped\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 5e-08', \".meas tran vout_hi find v(out) at=2.4e-08\\n.meas tran vout_lo find v(out) at=4.9e-08\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail find par('abs(i1(xdut.mtail))') at=4e-09\"), {'vcm': 0.9, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.7, 'vh': 1.1, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.9,
+   "vdd": 1.2,
+   "vh": 1.1,
+   "vl": 0.7
+  },
+  "t": "ota5t"
+ },
+ "knowledge/golden90/circuits/DA90.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvb_vbias b_vbias 0 0.5\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.65 1.15 5e-09 1e-11 1e-11 2e-08 5e-08\\nxdut b_vbias vdd out vin out vss diffamp_basic\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 5e-08', \".meas tran vout_hi find v(out) at=2.4e-08\\n.meas tran vout_lo find v(out) at=4.9e-08\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail find par('abs(i1(xdut.m2))') at=4e-09\"), {'vcm': 0.9, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.65, 'vh': 1.15, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.9,
+   "vdd": 1.2,
+   "vh": 1.15,
+   "vl": 0.65
+  },
+  "t": "ota5t"
+ },
+ "knowledge/golden90/circuits/FCO90.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.48 1.2 5e-09 1e-11 1e-11 1e-07 2.1e-07\\nxdut vdd vss out vin out fco_sedra\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 2.1e-07', \".meas tran vout_hi find v(out) at=1.04e-07\\n.meas tran vout_lo find v(out) at=2.09e-07\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail_r avg par('abs(i1(xdut.mq11))') from='t20' to='t80'\\n.meas tran itail_f avg par('abs(i1(xdut.mq11))') from='f80' to='f20'\\n.meas tran itail param='0.5*(itail_r+itail_f)'\\n.meas tran ioff_ra min par('abs(i1(xdut.mq1))') from='t20' to='t80'\\n.meas tran ioff_fa min par('abs(i1(xdut.mq1))') from='f80' to='f20'\\n.meas tran ioff_rb min par('abs(i1(xdut.mq2))') from='t20' to='t80'\\n.meas tran ioff_fb min par('abs(i1(xdut.mq2))') from='f80' to='f20'\\n.meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'\\n.meas tran i_mq10 avg par('abs(i1(xdut.mq10))') from='t20' to='t80'\\n.meas tran i_mq9 avg par('abs(i1(xdut.mq9))') from='t20' to='t80'\\n* textbook slew limit, topology fco: min(I_tail, I_fold)/C_L (Sedra Eq. 13.70)\\n.meas tran sr_lim param='min(abs(itail),min(abs(i_mq10),abs(i_mq9)))/1e-12'\"), {'vcm': 0.75, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.48, 'vh': 1.2, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.75,
+   "vdd": 1.2,
+   "vh": 1.2,
+   "vl": 0.48
+  },
+  "t": "fco"
+ },
+ "knowledge/golden90/circuits/TSO90.json": {
+  "b": "(('* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, capacitor-current sensor on the output\\nvss vss 0 0\\nvdd vdd 0 1.2\\nvin vin 0 pulse 0.25 0.55 5e-09 1e-11 1e-11 1e-07 2.1e-07\\nib_ibias_dut ib_ibias_dut vss dc 2e-05\\nxdut vin out out vdd vss ib_ibias_dut tso\\ncl_dut out 0 1e-12\\ncder out dsn 1e-15\\nvder dsn 0 0\\n.tran 1p 2.1e-07', \".meas tran vout_hi find v(out) at=1.04e-07\\n.meas tran vout_lo find v(out) at=2.09e-07\\n.meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'\\n.meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'\\n.meas tran t20 when v(out)='lv20' rise=1\\n.meas tran t80 when v(out)='lv80' rise=1\\n.meas tran f80 when v(out)='lv80' fall=1\\n.meas tran f20 when v(out)='lv20' fall=1\\n.meas tran sr_rise max par('i(vder)/1e-15') from='t20' to='t80'\\n.meas tran sr_fall_n min par('i(vder)/1e-15') from='f80' to='f20'\\n.meas tran sr_fall param='abs(sr_fall_n)'\\n.meas tran slewrate param='min(sr_rise,sr_fall)'\\n* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling\\n.meas tran sr_avg param='((lv80)-(lv20))/(t80-t20)'\\n.meas tran isupply find par('abs(i(vdd))') at=4e-09\\n.meas tran itail_r avg par('abs(i1(xdut.m5))') from='t20' to='t80'\\n.meas tran itail_f avg par('abs(i1(xdut.m5))') from='f80' to='f20'\\n.meas tran itail param='0.5*(itail_r+itail_f)'\\n.meas tran ioff_ra min par('abs(i1(xdut.m1))') from='t20' to='t80'\\n.meas tran ioff_fa min par('abs(i1(xdut.m1))') from='f80' to='f20'\\n.meas tran ioff_rb min par('abs(i1(xdut.m2))') from='t20' to='t80'\\n.meas tran ioff_fb min par('abs(i1(xdut.m2))') from='f80' to='f20'\\n.meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'\\n.meas tran i_m7 avg par('abs(i1(xdut.m7))') from='t20' to='t80'\\n* textbook slew limit, topology tso: min(I_tail/Cc, I_out/(C_L+Cc)) (Sedra 13.1.6)\\n.meas tran sr_lim param='min(abs(itail)/1e-12,abs(i_m7)/(1e-12+1e-12))'\"), {'vcm': 0.4, 'cl': 1e-12, 'flo': 10.0, 'servo': False, 'vl': 0.25, 'vh': 0.55, 'vdd': 1.2})",
+  "s": {
+   "cl": 1e-12,
+   "flo": 10.0,
+   "servo": false,
+   "vcm": 0.4,
+   "vdd": 1.2,
+   "vh": 0.55,
+   "vl": 0.25
+  },
+  "t": "tso"
+ }
+}

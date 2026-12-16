@@ -1,0 +1,167 @@
+{
+ "id": "01_DA",
+ "topology": "auto:single_stage_OTA_NMOS_input",
+ "family": "OTA",
+ "subckt": "diffamp_basic",
+ "dut_file": "knowledge/golden90/01_DA/dut.inc",
+ "pins": [
+  "vbias",
+  "vdd",
+  "vinn",
+  "vinp",
+  "vout",
+  "vss"
+ ],
+ "roles": {
+  "vbias": "bias_voltage",
+  "vdd": "supply_pos",
+  "vinn": "input_neg",
+  "vinp": "input_pos",
+  "vout": "output",
+  "vss": "supply_neg"
+ },
+ "bias": {
+  "vdd": 1.2,
+  "vss": 0.0,
+  "vcm": 0.9,
+  "vbias": 0.5,
+  "ibias": null,
+  "cl": 1e-12,
+  "temp": 25
+ },
+ "bias_how": "Supplies: 'vdd vdd 0 1.2', 'vss vss 0 0'. Ideal DC source on the bias pin: 'vb vbias 0 0.5'. Input common mode 0.9 V: 'vin vinp 0 dc 0.9'; for open-loop AC tests hold the inverting input with a DC servo ('lfb vout vinn 1g', 'cfb vinn 0 1g') and drive vinp only. Load: 'cl vout 0 1p'. Instance: 'xdut vbias vdd vinn vinp vout vss diffamp_basic'.",
+ "icmr": [
+  0.64,
+  1.16
+ ],
+ "notes": [
+  "NMOS-input source-coupled pair (m6, m0); vinp is non-inverting, vinn inverting. Topology guess: single_stage_OTA_NMOS_input.",
+  "ICMR 0.64-1.16 V from a 10 mV VCM sweep with every MOSFET checked by |Vds| >= |Vdsat| (output held at 0.68 V); VCM 0.90 V is the midpoint.",
+  "below 0.64 V m2 leave saturation; above 1.16 V m0 leave saturation.",
+  "Pin order is vbias vdd vinn vinp vout vss."
+ ],
+ "metrics": {},
+ "auto": {
+  "confidence": {
+   "overall": 0.85,
+   "pins": {
+    "vbias": 0.85,
+    "vdd": 0.95,
+    "vinn": 0.97,
+    "vinp": 0.97,
+    "vout": 0.9,
+    "vss": 0.95
+   }
+  },
+  "evidence": {
+   "vbias": "drives only transistor gates (1)",
+   "vdd": "source/bulk of 6 PMOS",
+   "vinn": "AC sign check (servo) confirms: gate of source-coupled pair m6/m0 (name+structure)",
+   "vinp": "AC sign check (servo) confirms: gate of source-coupled pair m6/m0 (name+structure)",
+   "vout": "drain of 2 non-diode MOS",
+   "vss": "source/bulk of 7 NMOS"
+  },
+  "open_questions": [],
+  "triode_devices_at_vcm": [],
+  "source_netlist": "/home/hym/tmage/knowledge/golden90/01_DA/dut.inc",
+  "technology": "saed90",
+  "adaptation": [
+   "technology SAED90 (n12/p12): no adaptation needed"
+  ],
+  "mos_count": 5,
+  "devices": [
+   {
+    "name": "m2",
+    "type": "n",
+    "model": "n12",
+    "w": 8e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "net34",
+    "g": "vbias",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "m6",
+    "type": "n",
+    "model": "n12",
+    "w": 4e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "vout",
+    "g": "vinn",
+    "s": "net34",
+    "b": "vss"
+   },
+   {
+    "name": "m0",
+    "type": "n",
+    "model": "n12",
+    "w": 4e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "net37",
+    "g": "vinp",
+    "s": "net34",
+    "b": "vss"
+   },
+   {
+    "name": "m4",
+    "type": "p",
+    "model": "p12",
+    "w": 8e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "vout",
+    "g": "net37",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "m5",
+    "type": "p",
+    "model": "p12",
+    "w": 8e-06,
+    "l": 3e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "net37",
+    "g": "net37",
+    "s": "vdd",
+    "b": "vdd"
+   }
+  ],
+  "passives": [],
+  "internal_sources": [],
+  "ac_sign_check": {
+   "verdict": "confirmed",
+   "a_db_deg": [
+    29.7334009,
+    0.0002889021
+   ],
+   "b_db_deg": [
+    -81.4569259,
+    6.167119e-05
+   ]
+  },
+  "devices_never_saturated": [],
+  "sweep": {
+   "output_held_at": 0.675,
+   "step_v": 0.01,
+   "criterion": "all MOSFETs: sign(Vds)*Vds >= |Vdsat| and Vgs above Vth - 0.1 V"
+  },
+  "warnings": [],
+  "log": [
+   "bias sweep vbias=0.1 failed: no sweep data in bias_vbias_100:  **error** no convergence in dc sweep curves at   0.0000     |                         node    subcircuit       old       new      error ",
+   "bias sweep vbias=0.25 failed: no sweep data in bias_vbias_250:  **error** no convergence in dc sweep curves at   0.0000     |                         node    subcircuit       old       new      error ",
+   "bias sweep vbias=0.3 failed: no sweep data in bias_vbias_300:  **error** no convergence in dc sweep curves at   0.0000     |                         node    subcircuit       old       new      error ",
+   "bias_voltage vbias: scanned 18 values, chose 0.500 V (ICMR width 0.43 V, bias-device Vov 102 mV)",
+   "output hold point set to the balanced open-loop output 0.675 V"
+  ]
+ }
+}

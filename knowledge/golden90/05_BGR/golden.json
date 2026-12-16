@@ -1,0 +1,191 @@
+{
+ "vref_v": {
+  "value": 0.6196514853999999,
+  "unit": "V",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "Vref at VDD=1.2 V, 25 C, vbias=0.8 V",
+  "book_ref": "Banba 1999 (external)"
+ },
+ "vbe1_v": {
+  "value": 0.5148459952,
+  "unit": "V",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "VBE of Q1 (node A)",
+  "book_ref": "Sedra PDF p.338"
+ },
+ "idd_a": {
+  "value": 5.99589182e-05,
+  "unit": "A",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "+-2 %",
+  "definition": "supply current (sign: HSPICE i(vdd) is negative when sourcing)",
+  "book_ref": ""
+ },
+ "vref_tc_ppm_c": {
+  "value": 62.5286728,
+  "unit": "ppm/C",
+  "test_id": "temp_sweep",
+  "tb": "tb_temp_sweep.sp",
+  "tol": "+-10 %",
+  "definition": "box method: (Vmax-Vmin)/(Vref(25C)*165 K)*1e6 over -40..125 C, VDD=1.2 V",
+  "book_ref": ""
+ },
+ "vref_m40c_v": {
+  "value": 0.6151729577,
+  "unit": "V",
+  "test_id": "temp_sweep",
+  "tb": "tb_temp_sweep.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "Vref at -40 C",
+  "book_ref": ""
+ },
+ "vref_125c_v": {
+  "value": 0.6187877549,
+  "unit": "V",
+  "test_id": "temp_sweep",
+  "tb": "tb_temp_sweep.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "Vref at 125 C",
+  "book_ref": ""
+ },
+ "vref_peak_temp_c": {
+  "value": 80.0,
+  "unit": "C",
+  "test_id": "temp_sweep",
+  "tb": "tb_temp_sweep.sp",
+  "tol": "info",
+  "definition": "temperature of the Vref maximum (parabolic curvature)",
+  "book_ref": ""
+ },
+ "dvbe1_dT_mv_k": {
+  "value": -2.1717998090909085,
+  "unit": "mV/K",
+  "test_id": "temp_sweep",
+  "tb": "tb_temp_sweep.sp",
+  "tol": "+-10 %",
+  "definition": "(VBE1(125C)-VBE1(-40C))/165",
+  "book_ref": "Sedra PDF p.937"
+ },
+ "line_reg_mv_v": {
+  "value": 21.9959117,
+  "unit": "mV/V",
+  "test_id": "supply_sweep",
+  "tb": "tb_supply_sweep.sp",
+  "tol": "+-10 %",
+  "definition": "(Vref(1.32)-Vref(1.08))/0.24 V, 25 C",
+  "book_ref": ""
+ },
+ "line_reg_pct_v": {
+  "value": 3.5497231,
+  "unit": "%/V",
+  "test_id": "supply_sweep",
+  "tb": "tb_supply_sweep.sp",
+  "tol": "+-10 %",
+  "definition": "line_reg_mv_v / Vref(1.2 V)",
+  "book_ref": ""
+ },
+ "vdd_min_v": {
+  "value": 0.9660716963,
+  "unit": "V",
+  "test_id": "supply_sweep",
+  "tb": "tb_supply_sweep.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "lowest VDD (sweep rising from 0.6 V) at which Vref reaches 99 % of its 1.2 V value",
+  "book_ref": ""
+ },
+ "psrr_1k_db": {
+  "value": 35.8600551,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "-20log|vref/vdd| @1 kHz, 25 C, CL=1 pF",
+  "book_ref": "Razavi/Sedra feedback ch."
+ },
+ "psrr_1m_db": {
+  "value": 16.1830682,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "-20log|vref/vdd| @1 MHz",
+  "book_ref": ""
+ },
+ "start_vref_final_v": {
+  "value": 0.6196887504999999,
+  "unit": "V",
+  "test_id": "tran_start",
+  "tb": "tb_tran_start.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "Vref at t=390 us after 10 us VDD ramp",
+  "book_ref": ""
+ },
+ "start_t_settle_s": {
+  "value": 1.2177774599999999e-05,
+  "unit": "s",
+  "test_id": "tran_start",
+  "tb": "tb_tran_start.sp",
+  "tol": "+-5 %",
+  "definition": "last time Vref is outside +-1 % of final (VDD ramp 10 us included)",
+  "book_ref": ""
+ },
+ "start_peak_overshoot_mv": {
+  "value": 250.9497197,
+  "unit": "mV",
+  "test_id": "tran_start",
+  "tb": "tb_tran_start.sp",
+  "tol": "info",
+  "definition": "max(Vref)-final during ramp",
+  "book_ref": ""
+ },
+ "pm_deg": {
+  "value": 60.8817391,
+  "unit": "deg",
+  "test_id": "stb",
+  "tb": "tb_stb.sp",
+  "tol": "+-2 deg",
+  "definition": "phase margin of loop broken at amp output (vbrk) via .lstb",
+  "book_ref": "Sedra PDF p.883, Razavi PDF p.662"
+ },
+ "ugf_hz": {
+  "value": 17419032.2,
+  "unit": "Hz",
+  "test_id": "stb",
+  "tb": "tb_stb.sp",
+  "tol": "+-5 %",
+  "definition": "loop-gain unity-gain frequency",
+  "book_ref": "Sedra PDF p.883"
+ },
+ "idd_power_a": {
+  "value": 5.99589182e-05,
+  "unit": "A",
+  "test_id": "power_area",
+  "tb": "tb_power_area.sp",
+  "tol": "+-2 %",
+  "definition": "supply current at 1.2 V/25 C",
+  "book_ref": ""
+ },
+ "power_w": {
+  "value": 7.19507018e-05,
+  "unit": "W",
+  "test_id": "power_area",
+  "tb": "tb_power_area.sp",
+  "tol": "+-2 %",
+  "definition": "VDD*IDD",
+  "book_ref": ""
+ },
+ "gate_area_um2": {
+  "value": 196.9,
+  "unit": "um^2",
+  "test_id": "power_area",
+  "tb": "dut.inc",
+  "tol": "info",
+  "definition": "sum W*L of MOSFETs in dut.inc (excludes 9 VPNP units and ideal resistors)",
+  "book_ref": ""
+ }
+}

@@ -1,0 +1,542 @@
+[
+ {
+  "topology": "01_DA",
+  "test_id": "ac_loop",
+  "file": "knowledge/golden90/01_DA/tb_ac_loop.sp",
+  "text": "* 01_DA ac_loop : balanced differential drive (+0.5/-0.5 V AC => 1 V differential) so vdb(vout)=Ad; beta=1 loop gain = Ad (same CL)\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvinp vinp cm dc 0 ac 0.5\nvinn vinn cm dc 0 ac -0.5\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.ac dec 20 10 10g\n.meas ac ad_db find vdb(vout) at=10\n.meas ac ad_v_v find par('vm(vout)/vm(vinp,vinn)') at=10\n.meas ac bw3db_hz when vdb(vout)='ad_db-3.0103' cross=1\n.meas ac ugf_hz when vdb(vout)=0 cross=1\n.meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 cross=1\n.meas ac pm_deg param='180+phase_ugf_deg'\n.meas ac gbw_hz param='ad_v_v*bw3db_hz'\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "cmrr",
+  "file": "knowledge/golden90/01_DA/tb_cmrr.sp",
+  "text": "* 01_DA cmrr : xi0 = common-mode drive (AC 1 on both inputs in phase), xi1 = differential drive (+-0.5) with identical DUT/load; CMRR = Ad - Acm\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5,xi1.m2,xi1.m0,xi1.m6,xi1.m4,xi1.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 dc 0.9 ac 1\nvinp vinp cm dc 0\nvinn vinn cm dc 0\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\nvcm2 cm2 0 0.9\nvinp2 vinp2 cm2 dc 0 ac 0.5\nvinn2 vinn2 cm2 dc 0 ac -0.5\nxi1 vbias vdd vinn2 vinp2 vout2 vss diffamp_basic\ncl2 vout2 0 1p\n.op\n.ac dec 20 10 1g\n.meas ac ad_db find vdb(vout2) at=10\n.meas ac acm_10hz_db find vdb(vout) at=10\n.meas ac acm_1khz_db find vdb(vout) at=1k\n.meas ac acm_1mhz_db find vdb(vout) at=1meg\n.meas ac ad_1khz_db find vdb(vout2) at=1k\n.meas ac ad_1mhz_db find vdb(vout2) at=1meg\n.meas ac cmrr_10hz_db param='ad_db-acm_10hz_db'\n.meas ac cmrr_1khz_db param='ad_1khz_db-acm_1khz_db'\n.meas ac cmrr_1mhz_db param='ad_1mhz_db-acm_1mhz_db'\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "dc_transfer",
+  "file": "knowledge/golden90/01_DA/tb_dc_transfer.sp",
+  "text": "* 01_DA dc_transfer : open-loop Vout vs Vid (swing, systematic offset, max dc slope) at VCM=0.9\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvid vd 0 dc 0\nep vinp cm vd 0 0.5\nen vinn cm vd 0 -0.5\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.dc vid -0.3 0.3 0.5m\n.meas dc vout_max_v max v(vout)\n.meas dc vout_min_v min v(vout)\n.meas dc vout_at_vid0_v find v(vout) at=0\n.meas dc vid_for_vout_eq_vcm_v when v(vout)=0.9 cross=1\n.meas dc vout_swing_v param='vout_max_v-vout_min_v'\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "icmr",
+  "file": "knowledge/golden90/01_DA/tb_icmr.sp",
+  "text": "* 01_DA icmr : Ad vs VCM (10 mV steps, open loop, VID = 0 DC). Saturation-region ICMR is from sweep_icmr.py (per-VCM .op); here: gain-based ICMR\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\n.param vcmp=0.9\nvcm cm 0 vcmp\nvinp vinp cm dc 0 ac 0.5\nvinn vinn cm dc 0 ac -0.5\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.ac dec 1 10 10 sweep vcmp 0.3 1.2 0.01\n.meas ac ad_db find vdb(vout) at=10\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "noise",
+  "file": "knowledge/golden90/01_DA/tb_noise.sp",
+  "text": "* 01_DA noise : input-referred (to vinp = differential input since vout=Ad*(vinp-vinn)), VCM=0.9\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvinp vinp cm dc 0 ac 1\nvinn vinn cm dc 0\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.ac dec 20 1 1g\n.noise v(vout) vinp 1\n.meas ac vn_in_1khz_v_rthz find inoise at=1k\n.meas ac vn_in_100khz_v_rthz find inoise at=100k\n.meas ac vn_in_10mhz_v_rthz find inoise at=10meg\n.meas ac vn_out_1khz_v_rthz find onoise at=1k\n.meas ac vn_sq_int_v2 integ par('inoise*inoise') from=1 to=100k\n.meas ac vn_int_1_100khz_vrms param='sqrt(vn_sq_int_v2)'\n\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "offset",
+  "file": "knowledge/golden90/01_DA/tb_offset.sp",
+  "text": "* 01_DA offset : unity-gain follower DC, systematic Vos = Vout - Vin (no mismatch in the nominal model)\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvin vinp 0 dc 0.9\nxi0 vbias vdd vout vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.dc vin 0.7 1.05 0.01\n.meas dc vos_vcm090_v find par('v(vout)-v(vinp)') at=0.9\n.meas dc vos_vcm070_v find par('v(vout)-v(vinp)') at=0.7\n.meas dc vos_vcm100_v find par('v(vout)-v(vinp)') at=1.0\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "op",
+  "file": "knowledge/golden90/01_DA/tb_op.sp",
+  "text": "* 01_DA op : golden bias point VCM=0.90 V (ICMR midpoint), VBIAS=0.5 V, CL=1p\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvinp vinp cm dc 0\nvinn vinn cm dc 0\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.dc vcm 0.9 0.9 0.1\n.meas dc vout_v find v(vout) at=0.9\n.meas dc net34_v find v(xi0.net34) at=0.9\n.meas dc net37_v find v(xi0.net37) at=0.9\n.meas dc itail_a find par('abs(i(vdd))') at=0.9\n.meas dc p_w find par('abs(v(vdd)*i(vdd))') at=0.9\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "power_area",
+  "file": "knowledge/golden90/01_DA/tb_power_area.sp",
+  "text": "* 01_DA power_area : static power at golden bias (area is derived from dut.inc, see golden.json)\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvinp vinp cm dc 0\nvinn vinn cm dc 0\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.dc vcm 0.9 0.9 0.1\n.meas dc idd_a find par('abs(i(vdd))') at=0.9\n.meas dc ibias_a find par('abs(i(vbias))') at=0.9\n.meas dc p_w find par('abs(v(vdd)*i(vdd))') at=0.9\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "psrr",
+  "file": "knowledge/golden90/01_DA/tb_psrr.sp",
+  "text": "* 01_DA psrr : xi0 supply carries AC 1 (inputs at DC VCM), xi1 on a quiet supply is differentially driven for Ad; PSRR = Ad - Avdd\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5,xi1.m2,xi1.m0,xi1.m6,xi1.m4,xi1.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.9\nvinp vinp cm dc 0\nvinn vinn cm dc 0\nvddn vddn 0 dc 1.2 ac 1\nxi0 vbias vddn vinn vinp vout vss diffamp_basic\ncl vout 0 1p\nvcm2 cm2 0 0.9\nvinp2 vinp2 cm2 dc 0 ac 0.5\nvinn2 vinn2 cm2 dc 0 ac -0.5\nxi1 vbias vdd vinn2 vinp2 vout2 vss diffamp_basic\ncl2 vout2 0 1p\n.op\n.ac dec 20 10 1g\n.meas ac ad_db find vdb(vout2) at=10\n.meas ac avdd_10hz_db find vdb(vout) at=10\n.meas ac avdd_1khz_db find vdb(vout) at=1k\n.meas ac avdd_1mhz_db find vdb(vout) at=1meg\n.meas ac ad_1khz_db find vdb(vout2) at=1k\n.meas ac ad_1mhz_db find vdb(vout2) at=1meg\n.meas ac psrr_10hz_db param='ad_db-avdd_10hz_db'\n.meas ac psrr_1khz_db param='ad_1khz_db-avdd_1khz_db'\n.meas ac psrr_1mhz_db param='ad_1mhz_db-avdd_1mhz_db'\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "stb",
+  "file": "knowledge/golden90/01_DA/tb_stb.sp",
+  "text": "* 01_DA stb : unity-gain follower stability with .lstb (loop broken at vout->vinn by probe source)\n* NOTE: .lstb reports lstb(ph) at the unity-gain freq = phase margin directly (checked against the lis \"phase_margin(deg)\" line)\n* EXPECT_SAT: xi0.m2,xi0.m0,xi0.m6,xi0.m4,xi0.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm vinp 0 dc 0.9\nvprobe vfb vout dc 0 ac 1\nxi0 vbias vdd vfb vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.ac dec 20 10 10g\n.lstb mode=single vsource=vprobe\n.probe ac lstb(db) lstb(ph)\n.meas ac loopgain_10hz_db find par('lstb(db)') at=10\n.meas ac ugf_hz when par('lstb(db)')=0 cross=1\n.meas ac pm_deg find par('lstb(ph)') when par('lstb(db)')=0 cross=1\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "tran_slew",
+  "file": "knowledge/golden90/01_DA/tb_tran_slew.sp",
+  "text": "* 01_DA tran_slew : unity-gain follower (vout -> vinn), 0.7 -> 1.0 -> 0.7 V step (inside ICMR 0.65-1.15 V; Ad stays > 33 dB so follower error is small), CL = 1 pF\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvin vinp 0 pulse 0.7 1.0 20n 100p 100p 150n 400n\nxi0 vbias vdd vout vinp vout vss diffamp_basic\ncl vout 0 1p\n* 1 fF derivative sensor: i(vder) = 1f * dVout/dt  (0.1 % of CL, negligible)\ncder vout dsn 1e-15\nvder dsn 0 0\n.op\n.tran 5p 350n\n* primary (Sedra 2.8.3 / Razavi): max |dVout/dt| during slewing\n.meas tran sr_pos_vus param='sr_pos_raw*1e-6'\n.meas tran sr_pos_raw max par('i(vder)/1e-15') from=20n to=100n\n.meas tran sr_neg_raw min par('i(vder)/1e-15') from=170n to=250n\n.meas tran sr_neg_vus param='abs(sr_neg_raw)*1e-6'\n* tMAGE convention (F6): 20-80 % of the step\n.meas tran t_r2080_s trig v(vout) val=0.76 rise=1 targ v(vout) val=0.94 rise=1\n.meas tran sr_pos_2080_vus param='0.18/t_r2080_s*1e-6'\n.meas tran t_f2080_s trig v(vout) val=0.94 fall=1 targ v(vout) val=0.76 fall=1\n.meas tran sr_neg_2080_vus param='0.18/t_f2080_s*1e-6'\n* 1 % (of the 0.3 V step = 3 mV) settling\n.meas tran vfin_rise_v find v(vout) at=160n\n.meas tran ts_rise_s trig v(vinp) val=0.85 rise=1 targ v(vout) val='vfin_rise_v-0.003' rise=1\n.meas tran vfin_fall_v find v(vout) at=340n\n.meas tran ts_fall_s trig v(vinp) val=0.85 fall=1 targ v(vout) val='vfin_fall_v+0.003' fall=1\n.meas tran itail_rise_a max par('abs(i(vss))') from=20n to=100n\n.meas tran itail_fall_a max par('abs(i(vss))') from=170n to=250n\n.meas tran itail_idle_a find par('abs(i(vss))') at=15n\n.meas tran vos_rise_v param='vfin_rise_v-1.0'\n.meas tran vos_fall_v param='vfin_fall_v-0.7'\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "user_bias_cmrr",
+  "file": "knowledge/golden90/01_DA/tb_user_bias_cmrr.sp",
+  "text": "* 01_DA user_bias_cmrr : same as tb_cmrr but at the user VCM = 0.6 V (tail m2 in triode, F1) to quantify the CMRR penalty\n* EXPECT_SAT: xi0.m0,xi0.m6,xi0.m4,xi0.m5,xi1.m0,xi1.m6,xi1.m4,xi1.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 dc 0.6 ac 1\nvinp vinp cm dc 0\nvinn vinn cm dc 0\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\nvcm2 cm2 0 0.6\nvinp2 vinp2 cm2 dc 0 ac 0.5\nvinn2 vinn2 cm2 dc 0 ac -0.5\nxi1 vbias vdd vinn2 vinp2 vout2 vss diffamp_basic\ncl2 vout2 0 1p\n.op\n.ac dec 20 10 1g\n.meas ac ad_db find vdb(vout2) at=10\n.meas ac acm_10hz_db find vdb(vout) at=10\n.meas ac acm_1khz_db find vdb(vout) at=1k\n.meas ac acm_1mhz_db find vdb(vout) at=1meg\n.meas ac ad_1khz_db find vdb(vout2) at=1k\n.meas ac ad_1mhz_db find vdb(vout2) at=1meg\n.meas ac cmrr_10hz_db param='ad_db-acm_10hz_db'\n.meas ac cmrr_1khz_db param='ad_1khz_db-acm_1khz_db'\n.meas ac cmrr_1mhz_db param='ad_1mhz_db-acm_1mhz_db'\n.end\n"
+ },
+ {
+  "topology": "01_DA",
+  "test_id": "user_bias_op",
+  "file": "knowledge/golden90/01_DA/tb_user_bias_op.sp",
+  "text": "* 01_DA user_bias_op : the user's own CC bias (VCM=0.6 V, VBIAS=0.5 V) -> finding F1 (tail m2 in triode)\n* EXPECT_SAT: xi0.m0,xi0.m6,xi0.m4,xi0.m5   (m2 deliberately NOT listed: it is Linear here = finding F1)\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvbias vbias 0 0.5\nvcm cm 0 0.6\nvinp vinp cm dc 0 ac 0.5\nvinn vinn cm dc 0 ac -0.5\nxi0 vbias vdd vinn vinp vout vss diffamp_basic\ncl vout 0 1p\n.op\n.ac dec 20 10 1g\n.meas ac ad_db find vdb(vout) at=10\n.meas ac ugf_hz when vdb(vout)=0 cross=1\n.meas ac bw3db_hz when vdb(vout)='ad_db-3.0103' cross=1\n.meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 cross=1\n.end\n"
+ },
+ {
+  "topology": "02_CM",
+  "test_id": "cm_ac_rout_basic",
+  "file": "knowledge/golden90/02_CM/tb_cm_ac_rout_basic.sp",
+  "text": "* 02_CM cm_ac_rout (cm_basic): AC 1 V on the output voltage source (Iref DC only) -> Rout = 1/|i(vo)|; Vout bias = 0.6 V\n* EXPECT_SAT: xi0.m1,xi0.m2\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 0.6 ac 1\nxi0 din vo 0 cm_basic\n.op\n.ac dec 10 10 1g\n.meas ac im_1khz_a find im(vo) at=1k\n.meas ac rout_ohm param='1/im_1khz_a'\n.meas ac im_100khz_a find im(vo) at=100k\n.meas ac rout_100khz_ohm param='1/im_100khz_a'\n.meas ac im_10meg_a find im(vo) at=10meg\n.meas ac rout_10meg_ohm param='1/im_10meg_a'\n.end\n"
+ },
+ {
+  "topology": "02_CM",
+  "test_id": "cm_ac_rout_casc",
+  "file": "knowledge/golden90/02_CM/tb_cm_ac_rout_casc.sp",
+  "text": "* 02_CM cm_ac_rout (cm_cascode): AC 1 V on the output voltage source (Iref DC only) -> Rout = 1/|i(vo)|; Vout bias = 1.0 V\n* EXPECT_SAT: xi0.m1,xi0.m2,xi0.m3,xi0.m4\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 1.0 ac 1\nxi0 din vo 0 cm_cascode\n.op\n.ac dec 10 10 1g\n.meas ac im_1khz_a find im(vo) at=1k\n.meas ac rout_ohm param='1/im_1khz_a'\n.meas ac im_100khz_a find im(vo) at=100k\n.meas ac rout_100khz_ohm param='1/im_100khz_a'\n.meas ac im_10meg_a find im(vo) at=10meg\n.meas ac rout_10meg_ohm param='1/im_10meg_a'\n.end\n"
+ },
+ {
+  "topology": "02_CM",
+  "test_id": "cm_dc_basic",
+  "file": "knowledge/golden90/02_CM/tb_cm_dc_basic.sp",
+  "text": "* 02_CM cm_dc (cm_basic): Vout sweep 0 -> 1.25 V at Iref = 20 uA. Reference output voltage for 'plateau' = 0.6 V\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 0\nxi0 din vo 0 cm_basic\n.op\n.dc vo 0 1.25 2m\n.meas dc vref_node_v find v(din) at=0.6\n.meas dc iout_ref_a find par('-i(vo)') at=0.6\n.meas dc ratio_at_vref_node_v_v find par('-i(vo)/20u') at=vref_node_v\n.meas dc ratio_at_plateau_v_v param='iout_ref_a/20u'\n.meas dc i_plus_a find par('-i(vo)') at=.65\n.meas dc i_minus_a find par('-i(vo)') at=.55\n.meas dc rout_dc_ohm param='0.1/(i_plus_a-i_minus_a)'\n.meas dc vcomp_v when par('-i(vo)')='0.99*iout_ref_a' cross=1\n.end\n"
+ },
+ {
+  "topology": "02_CM",
+  "test_id": "cm_dc_casc",
+  "file": "knowledge/golden90/02_CM/tb_cm_dc_casc.sp",
+  "text": "* 02_CM cm_dc (cm_cascode): Vout sweep 0 -> 1.25 V at Iref = 20 uA. Reference output voltage for 'plateau' = 1.0 V\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 0\nxi0 din vo 0 cm_cascode\n.op\n.dc vo 0 1.25 2m\n.meas dc vref_node_v find v(din) at=1.0\n.meas dc iout_ref_a find par('-i(vo)') at=1.0\n.meas dc ratio_at_vref_node_v_v find par('-i(vo)/20u') at=vref_node_v\n.meas dc ratio_at_plateau_v_v param='iout_ref_a/20u'\n.meas dc i_plus_a find par('-i(vo)') at=1.05\n.meas dc i_minus_a find par('-i(vo)') at=.95\n.meas dc rout_dc_ohm param='0.1/(i_plus_a-i_minus_a)'\n.meas dc vcomp_v when par('-i(vo)')='0.99*iout_ref_a' cross=1\n.end\n"
+ },
+ {
+  "topology": "02_CM",
+  "test_id": "cm_iref_sweep_basic",
+  "file": "knowledge/golden90/02_CM/tb_cm_iref_sweep_basic.sp",
+  "text": "* 02_CM cm_iref_sweep (cm_basic): Iref 2 -> 100 uA. xi0: Vout tracks the diode node (ideal VCVS, isolates pure mismatch); xi1: Vout fixed at 0.6 V (adds lambda error)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.param iin=20u\niref 0 din dc iin\niref2 0 din2 dc iin\nvo vo 0 dc 0\neo vtrk 0 din 0 1\nvt vtrk vo2 dc 0\nxi0 din vo2 0 cm_basic\nvo2src vo2x 0 dc 0.6\nxi1 din2 vo2x 0 cm_basic\n.op\n.dc iin 2u 100u 2u\n.meas dc ratio_trk_20u_v_v find par('i(vt)/iin') at=20u\n.meas dc ratio_trk_2u_v_v find par('i(vt)/iin') at=2u\n.meas dc ratio_trk_100u_v_v find par('i(vt)/iin') at=100u\n.meas dc ratio_fix_20u_v_v find par('-i(vo2src)/iin') at=20u\n.meas dc ratio_fix_2u_v_v find par('-i(vo2src)/iin') at=2u\n.meas dc ratio_fix_100u_v_v find par('-i(vo2src)/iin') at=100u\n.meas dc err_trk_max_ppm max par('abs(i(vt)/iin-1)*1e6')\n.meas dc err_fix_max_ppm max par('abs(-i(vo2src)/iin-1)*1e6')\n.end\n"
+ },
+ {
+  "topology": "02_CM",
+  "test_id": "cm_iref_sweep_casc",
+  "file": "knowledge/golden90/02_CM/tb_cm_iref_sweep_casc.sp",
+  "text": "* 02_CM cm_iref_sweep (cm_cascode): Iref 2 -> 100 uA. xi0: Vout tracks the diode node (ideal VCVS, isolates pure mismatch); xi1: Vout fixed at 1.0 V (adds lambda error)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.param iin=20u\niref 0 din dc iin\niref2 0 din2 dc iin\nvo vo 0 dc 0\neo vtrk 0 din 0 1\nvt vtrk vo2 dc 0\nxi0 din vo2 0 cm_cascode\nvo2src vo2x 0 dc 1.0\nxi1 din2 vo2x 0 cm_cascode\n.op\n.dc iin 2u 100u 2u\n.meas dc ratio_trk_20u_v_v find par('i(vt)/iin') at=20u\n.meas dc ratio_trk_2u_v_v find par('i(vt)/iin') at=2u\n.meas dc ratio_trk_100u_v_v find par('i(vt)/iin') at=100u\n.meas dc ratio_fix_20u_v_v find par('-i(vo2src)/iin') at=20u\n.meas dc ratio_fix_2u_v_v find par('-i(vo2src)/iin') at=2u\n.meas dc ratio_fix_100u_v_v find par('-i(vo2src)/iin') at=100u\n.meas dc err_trk_max_ppm max par('abs(i(vt)/iin-1)*1e6')\n.meas dc err_fix_max_ppm max par('abs(-i(vo2src)/iin-1)*1e6')\n.end\n"
+ },
+ {
+  "topology": "02_CM",
+  "test_id": "op_basic",
+  "file": "knowledge/golden90/02_CM/tb_op_basic.sp",
+  "text": "* 02_CM op (cm_basic): Iref=20 uA, Vout held at 0.6 V\n* EXPECT_SAT: xi0.m1,xi0.m2\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 0.6\nxi0 din vo 0 cm_basic\n.op\n.dc vo 0.6 0.6 0.1\n.meas dc iout_a find par('-i(vo)') at=0.6\n.meas dc ratio_v_v param='iout_a/20u'\n.meas dc vref_node_v find v(din) at=0.6\n.end\n"
+ },
+ {
+  "topology": "02_CM",
+  "test_id": "op_casc",
+  "file": "knowledge/golden90/02_CM/tb_op_casc.sp",
+  "text": "* 02_CM op (cm_cascode): Iref=20 uA, Vout held at 1.0 V (inside cascode compliance)\n* EXPECT_SAT: xi0.m1,xi0.m2,xi0.m3,xi0.m4\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 1.0\nxi0 din vo 0 cm_cascode\n.op\n.dc vo 1.0 1.0 0.1\n.meas dc iout_a find par('-i(vo)') at=1.0\n.meas dc ratio_v_v param='iout_a/20u'\n.meas dc vref_node_v find v(din) at=1.0\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "ac_loop",
+  "file": "knowledge/golden90/03_TSO/tb_ac_loop.sp",
+  "text": "* 03_TSO ac_loop: open-loop gain via DC servo (L=1MH from vout to vinn, C=1MF from vinn to ground); AC drives vinp\n* NOTE: 1 kH / 1 kF servo is NOT large enough in HSPICE ac (A(1Hz) read 59.7 dB vs 85.9 dB true); 1 MH / 1 MF converges.\n* EXPECT_SAT: xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.param vcm=0.4\nvdd vdd 0 1.2\nvss vss 0 0\nvin vinp 0 'vcm' ac 1\nib ibias vss 20u\nxota vinp vinn vout vdd vss ibias tso\nlfb vout vinn 1meg\ncfb vinn 0 1meg\ncl vout 0 1p\n.op\n.ac dec 40 1 10g\n.meas ac a0_db find vdb(vout) at=10\n.meas ac ugf_hz when vdb(vout)=0 fall=1\n.meas ac bw3db_hz when vdb(vout)='a0_db-3.0103' fall=1\n.meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 fall=1\n.meas ac pm_deg param='180+phase_ugf_deg'\n.meas ac phase_dc_deg find vp(vout) at=10\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "cl_gain",
+  "file": "knowledge/golden90/03_TSO/tb_cl_gain.sp",
+  "text": "* 03_TSO cl_gain: non-inverting gain-of-2 amplifier, Rf=Rg=20k (Rg to ground). VCM=0.4 -> Vout DC = 0.8 V.\n* Ideal gain 1+Rf/Rg = 2 (6.0206 dB). Gain error = 1/(1+A*beta) with beta=0.5. Closed-loop BW ~ GBW/2.\n* EXPECT_SAT: xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvin vinp 0 0.4 ac 1\nib ibias vss 20u\nxota vinp vinn vout vdd vss ibias tso\nrf vout vinn 20k\nrg vinn 0 20k\ncl vout 0 1p\n.op\n.ac dec 40 1 10g\n.meas ac gain_lf_db find vdb(vout) at=1k\n.meas ac gain_err_db param='gain_lf_db-6.0205999'\n.meas ac bw3db_hz when vdb(vout)='gain_lf_db-3.0103' fall=1\n.meas ac peaking_db max vdb(vout)\n.meas ac ugf_hz when vdb(vout)=0 fall=1\n.meas ac phase_ugf_deg find vp(vout) when vdb(vout)=0 fall=1\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "cmrr",
+  "file": "knowledge/golden90/03_TSO/tb_cmrr.sp",
+  "text": "* 03_TSO cmrr: two identical OTA copies, both with DC servo (L=1MH, C=1MF on vinn).\n*  xd : differential drive  -> vinp ac 1, vinn (via C) ac 0          => Ad\n*  xc : common-mode drive   -> vinp ac 1 AND vinn (via C) ac 1       => Acm\n* CMRR = Ad/Acm (both from the SAME 1 V input; NO 6 dB error from a 0.5 V split excitation).\n* EXPECT_SAT: xd.m1,xd.m2,xd.m3,xd.m4,xd.m5,xd.m6,xd.m7,xd.m8,xc.m1,xc.m2,xc.m3,xc.m4,xc.m5,xc.m6,xc.m7,xc.m8\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.param vcm=0.4\nvdd vdd 0 1.2\nvss vss 0 0\nibd ibd vss 20u\nibc ibc vss 20u\n* differential copy\nvind vipd 0 'vcm' ac 1\nxd vipd vind_n vod vdd vss ibd tso\nld vod vind_n 1meg\ncd vind_n 0 1meg\ncld vod 0 1p\n* common-mode copy\nvinc vipc 0 'vcm' ac 1\nxc vipc vinc_n voc vdd vss ibc tso\nlc voc vinc_n 1meg\ncc vinc_n vinc_ac 1meg\nvcmx vinc_ac 0 0 ac 1\nclc voc 0 1p\n.op\n.ac dec 20 1 1g\n.meas ac ad_db find vdb(vod) at=100\n.meas ac acm_100_db find vdb(voc) at=100\n.meas ac cmrr_100hz_db param='ad_db-acm_100_db'\n.meas ac ad_1k_db find vdb(vod) at=1k\n.meas ac acm_1k_db find vdb(voc) at=1k\n.meas ac cmrr_1khz_db param='ad_1k_db-acm_1k_db'\n.meas ac ad_10_db find vdb(vod) at=10\n.meas ac acm_10_db find vdb(voc) at=10\n.meas ac cmrr_10hz_db param='ad_10_db-acm_10_db'\n.meas ac ad_100k_db find vdb(vod) at=100k\n.meas ac acm_100k_db find vdb(voc) at=100k\n.meas ac cmrr_100khz_db param='ad_100k_db-acm_100k_db'\n.meas ac ad1_100_db find vdb(xd.n1) at=100\n.meas ac acm1_100_db find vdb(xc.n1) at=100\n.meas ac cmrr1_100hz_db param='ad1_100_db-acm1_100_db'\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "dc_swing",
+  "file": "knowledge/golden90/03_TSO/tb_dc_swing.sp",
+  "text": "* 03_TSO dc_transfer (output swing): inverting gain -1 (Rin=Rf=50k), inputs held at VCM so only the output limits.\n* vout_ideal = 2*VCM - vin. Swing = vout range where |vout - vout_ideal| <= 10 mV.\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.param vcm=0.4\nvdd vdd 0 1.2\nvss vss 0 0\nvref vinp 0 'vcm'\nvin vin 0 0\nib ibias vss 20u\nxa vinp vinn vout vdd vss ibias tso\nrin vin vinn 50k\nrf vinn vout 50k\ncl vout 0 1p\n.dc vin -0.4 0.8 0.005\n.meas dc vout_max_v max v(vout)\n.meas dc vout_min_v min v(vout)\n.meas dc vout_hi_v find v(vout) when par('v(vout)-(2*vcm-v(vin))')=-10m cross=1\n.meas dc vout_lo_v find v(vout) when par('v(vout)-(2*vcm-v(vin))')=10m cross=last\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "dc_transfer",
+  "file": "knowledge/golden90/03_TSO/tb_dc_transfer.sp",
+  "text": "* 03_TSO dc_transfer: ICMR from unity-gain follower DC sweep of vin (0..1.2 V). Output = vin so the\n* input-range limit is measured with the output moving too; the output swing is measured separately in tb_dc_swing.\n* ICMR = input range where follower |vout-vin| <= tol (100 uV, i.e. effective gain error 100uV/0.4V ~ 0.03 %).\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvin vin 0 0.4\nib ibias vss 20u\nxf vin vo vo vdd vss ibias tso\nclf vo 0 1p\n.dc vin 0 1.2 0.005\n.meas dc vos_at_vcm_v find par('v(vo)-v(vin)') at=0.4\n.meas dc icmr_lo_v when par('v(vo)-v(vin)')=100u fall=1\n.meas dc icmr_hi_v when par('v(vo)-v(vin)')=100u rise=1\n* tail device m5 leaves saturation when Vsd5 = Vdsat5 (0.1733 V from tb_op)\n.meas dc icmr_hi_m5sat_v when par('v(vdd)-v(xf.tail)')=0.1733 cross=1\n* m1 leaves saturation when Vsd1 = Vdsat1 (0.1371 V from tb_op)\n.meas dc icmr_lo_m1sat_v when par('v(xf.tail)-v(xf.d1)')=0.1371 rise=1\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "noise",
+  "file": "knowledge/golden90/03_TSO/tb_noise.sp",
+  "text": "* 03_TSO noise: open-loop (DC servo) copy, .noise v(vout) vin; inoise = input-referred (to vinp, gain Ad).\n* NOTE: HSPICE has no '.meas noise'; the noise variables inoise/onoise are measured with '.meas ac ... par('inoise')'.\n* Spot at 1 kHz and 10 kHz, integrated 1 Hz-100 kHz: sqrt( integral inoise^2 df ).\n* EXPECT_SAT: xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvin vinp 0 0.4 ac 1\nib ibias vss 20u\nxota vinp vinn vout vdd vss ibias tso\nlfb vout vinn 1meg\ncfb vinn 0 1meg\ncl vout 0 1p\n.op\n.ac dec 20 1 1meg\n.noise v(vout) vin 10\n.meas ac vn_in_1hz_v_rthz find par('inoise') at=1\n.meas ac vn_in_100hz_v_rthz find par('inoise') at=100\n.meas ac vn_in_1khz_v_rthz find par('inoise') at=1k\n.meas ac vn_in_10khz_v_rthz find par('inoise') at=10k\n.meas ac vn_in_100khz_v_rthz find par('inoise') at=100k\n.meas ac vint2_v2 integ par('inoise*inoise') from=1 to=100k\n.meas ac vn_in_int_vrms param='sqrt(vint2_v2)'\n.meas ac vint2_1_10k integ par('inoise*inoise') from=1 to=10k\n.meas ac vn_in_int_10k_vrms param='sqrt(vint2_1_10k)'\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "offset",
+  "file": "knowledge/golden90/03_TSO/tb_offset.sp",
+  "text": "* 03_TSO offset: unity-gain follower DC operating point; Vos,sys = Vout - Vin (input-referred = output error since gain 1).\n* Also the open-loop-equivalent: Vos = (Vout-Vin)/(1 - 1/A)~Vout-Vin.\n* EXPECT_SAT: xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvin vin 0 0.4\nib ibias vss 20u\nxota vin vout vout vdd vss ibias tso\ncl vout 0 1p\n.op\n.dc vin 0.4 0.4 0.1\n.meas dc vos_v find par('v(vout)-v(vin)') at=0.4\n.meas dc vn1_v find v(xota.n1) at=0.4\n.meas dc vd1_v find v(xota.d1) at=0.4\n.meas dc i6_a find par('-i(vdd)') at=0.4\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "op",
+  "file": "knowledge/golden90/03_TSO/tb_op.sp",
+  "text": "* 03_TSO op: unity-gain follower at VCM=0.4 V (ICMR 0.08..0.62 V), all 8 devices saturated\n* EXPECT_SAT: xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.param vcm=0.4\nvdd vdd 0 1.2\nvss vss 0 0\nvin vinp 0 'vcm'\nib ibias vss 20u\nxota vinp vout vout vdd vss ibias tso\ncl vout 0 1p\n.op\n.dc vin 0.4 0.4 0.1\n.meas dc vout_v find v(vout) at=0.4\n.meas dc vtail_v find v(xota.tail) at=0.4\n.meas dc vn1_v find v(xota.n1) at=0.4\n.meas dc itot_a find par('-i(vdd)') at=0.4\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "power_area",
+  "file": "knowledge/golden90/03_TSO/tb_power_area.sp",
+  "text": "* 03_TSO power_area: quiescent supply current / power at VCM=0.4 (follower), gate area from instance W*L.\n* Total supply current includes Ibias (it flows VDD -> m8 -> ibias source). Area = sum(W*L) of m1..m8 as written.\n* EXPECT_SAT: xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvin vin 0 0.4\nib ibias vss 20u\nxota vin vout vout vdd vss ibias tso\ncl vout 0 1p\n.op\n.dc vin 0.4 0.4 0.1\n.meas dc itot_a find par('-i(vdd)') at=0.4\n.meas dc ptot_w find par('-i(vdd)*1.2') at=0.4\n* gate area (um^2): m8 8x0.5 + m5 16x0.5 + m7 32x0.5 + m1,m2 16x0.5 each + m3,m4 4x0.5 each + m6 16x0.5 = 4+8+16+8+8+2+2+8\n.param gate_area_um2=56\n.meas dc area_um2 param='gate_area_um2'\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "psrr",
+  "file": "knowledge/golden90/03_TSO/tb_psrr.sp",
+  "text": "* 03_TSO psrr: three identical open-loop (DC-servo) copies; vinp = vinn(AC) = 0.\n*  xd : input ac 1 (signal)                  => Ad\n*  xp : AC 1 V on VDD (own supply rail)      => Avdd  (PSRR+ = Ad/Avdd)\n*  xn : AC 1 V on VSS (own supply rail)      => Avss  (PSRR- = Ad/Avss)\n* Ibias is referenced to the (local) VSS rail so Vgs of m8 is not disturbed by the VSS ripple.\n* EXPECT_SAT: xd.m1,xd.m2,xd.m3,xd.m4,xd.m5,xd.m6,xd.m7,xd.m8,xp.m1,xp.m2,xp.m3,xp.m4,xp.m5,xp.m6,xp.m7,xp.m8,xn.m1,xn.m2,xn.m3,xn.m4,xn.m5,xn.m6,xn.m7,xn.m8\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.param vcm=0.4\n* signal copy\nvddd vddd 0 1.2\nibd ibd 0 20u\nvind vipd 0 'vcm' ac 1\nxd vipd vnd vod vddd 0 ibd tso\nld vod vnd 1meg\ncd vnd 0 1meg\ncld vod 0 1p\n* vdd-ripple copy\nvddp vddp 0 1.2 ac 1\nibp ibp 0 20u\nvinp vipp 0 'vcm'\nxp vipp vnp vop vddp 0 ibp tso\nlp vop vnp 1meg\ncp vnp 0 1meg\nclp vop 0 1p\n* vss-ripple copy\nvddn vddn 0 1.2\nvssn vssn 0 0 ac 1\nibn ibn vssn 20u\nvinn vipn 0 'vcm'\nxn vipn vnn von vddn vssn ibn tso\nln von vnn 1meg\ncn vnn 0 1meg\ncln von 0 1p\n.op\n.ac dec 20 1 1g\n.meas ac ad_db find vdb(vod) at=100\n.meas ac avdd_100_db find vdb(vop) at=100\n.meas ac avss_100_db find vdb(von) at=100\n.meas ac psrr_p_100hz_db param='ad_db-avdd_100_db'\n.meas ac psrr_n_100hz_db param='ad_db-avss_100_db'\n.meas ac ad_1k_db find vdb(vod) at=1k\n.meas ac avdd_1k_db find vdb(vop) at=1k\n.meas ac avss_1k_db find vdb(von) at=1k\n.meas ac psrr_p_1khz_db param='ad_1k_db-avdd_1k_db'\n.meas ac psrr_n_1khz_db param='ad_1k_db-avss_1k_db'\n.meas ac ad_100k_db find vdb(vod) at=100k\n.meas ac avdd_100k_db find vdb(vop) at=100k\n.meas ac avss_100k_db find vdb(von) at=100k\n.meas ac psrr_p_100khz_db param='ad_100k_db-avdd_100k_db'\n.meas ac psrr_n_100khz_db param='ad_100k_db-avss_100k_db'\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "stb",
+  "file": "knowledge/golden90/03_TSO/tb_stb.sp",
+  "text": "* 03_TSO stb: unity-gain follower, .lstb loop gain (Middlebrook-style) with 0V break source in feedback path\n* EXPECT_SAT: xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.param vcm=0.4\nvdd vdd 0 1.2\nvss vss 0 0\nvin vinp 0 'vcm' ac 1\nib ibias 0 20u\nxota vinp vinn vout vdd vss ibias tso\nvbrk vout vinn 0\ncl vout 0 1p\n.op\n.ac dec 40 1 10g\n.lstb mode=single vsource=vbrk\n.meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq\n.meas lstb gm_db gain_margin\n.meas lstb lg0_db loop_gain_minifreq\n.end\n"
+ },
+ {
+  "topology": "03_TSO",
+  "test_id": "tran_slew",
+  "file": "knowledge/golden90/03_TSO/tb_tran_slew.sp",
+  "text": "* 03_TSO tran_slew: unity-gain follower, large step 0.25 V -> 0.60 V (inside ICMR 0.16..0.62), tr=tf=0.2 ns.\n* SR = max |dVout/dt| during slewing (Sedra 13.1.6 / Razavi), measured with an ideal buffer + 1 F capacitor\n* (i(vdiff) = dV/dt in V/s; the buffer isolates the output). 20-80 % slope and 1 % settling also reported.\n* The first 2 ns after the input edge are excluded from the max-derivative window: the edge couples through\n* Cgd2/Cc and gives a 54 V/us spike that is not slewing (sustained slope is ~34 V/us).\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvin vin 0 pulse(0.25 0.60 20n 0.2n 0.2n 200n 400n)\nib ibias vss 20u\nxota vin vout vout vdd vss ibias tso\ncl vout 0 1p\nebuf nb 0 vout 0 1\ncdiff nb nz 1\nvdiff nz 0 0\n.tran 0.02n 420n\n.meas tran sr_pos_vus max par('i(vdiff)*1e-6') from=22n to=100n\n.meas tran sr_neg_vus min par('i(vdiff)*1e-6') from=222n to=300n\n.meas tran t20r_s when v(vout)=0.32 rise=1\n.meas tran t80r_s when v(vout)=0.53 rise=1\n.meas tran sr_pos_2080_vus param='0.6*0.35/(t80r_s-t20r_s)*1e-6'\n.meas tran t80f_s when v(vout)=0.32 fall=1\n.meas tran t20f_s when v(vout)=0.53 fall=1\n.meas tran sr_neg_2080_vus param='-0.6*0.35/(t80f_s-t20f_s)*1e-6'\n.meas tran tset_pos_s when par('abs(v(vout)-0.60)')=3.5m fall=last from=20n to=220n\n.meas tran settle_pos_s param='tset_pos_s-20n'\n.meas tran tset_neg_s when par('abs(v(vout)-0.25)')=3.5m fall=last from=220n to=420n\n.meas tran settle_neg_s param='tset_neg_s-220n'\n.meas tran overshoot_pos_v max v(vout) from=20n to=220n\n.meas tran vfinal_pos_v find v(vout) at=215n\n.print tran v(vout)\n.end\n"
+ },
+ {
+  "topology": "04_FCO",
+  "test_id": "ac_loop",
+  "file": "knowledge/golden90/04_FCO/tb_ac_loop.sp",
+  "text": "* 04_FCO ac_loop: open-loop gain / BW / GBW(UGF) / PM from open-loop phase (Sedra Fig 13.11, Eq 13.67-13.69)\n* EXPECT_SAT: xota.mq1,xota.mq2,xota.mq3,xota.mq4,xota.mq5,xota.mq6,xota.mq7,xota.mq8,xota.mq9,xota.mq10,xota.mq11\n* DC servo: L=1 GH from vout to a node nx, C=1 GF from nx to ground. DC = unity-gain follower (sets output DC =\n* VCM without offset-induced saturation); AC = open loop (nx is ac ground, vout floats). vinn = nx.\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvinp vinp 0 dc 0.75 ac 1\nlfb vout nx 1g\ncfb nx 0 1g\nxota vdd 0 nx vinp vout fco_sedra\ncl vout 0 1p\n.op\n.ac dec 20 0.1 10g\n.meas ac a0_db find vdb(vout) at=1\n.meas ac bw3db_hz when vdb(vout)='a0_db-3' fall=1\n.meas ac ugf_hz when vdb(vout)=0 fall=1\n.meas ac ph_ugf_deg find vp(vout) at=ugf_hz\n.meas ac pm_deg param='180+ph_ugf_deg'\n.end\n"
+ },
+ {
+  "topology": "04_FCO",
+  "test_id": "cmrr",
+  "file": "knowledge/golden90/04_FCO/tb_cmrr.sp",
+  "text": "* 04_FCO cmrr: CMRR = Ad / Acm (both open-loop gains, each from its own instance; same servo)\n* EXPECT_SAT: xd.mq1,xd.mq2,xd.mq3,xd.mq4,xd.mq5,xd.mq6,xd.mq7,xd.mq8,xd.mq9,xd.mq10,xd.mq11\n* Instance xd: differential drive (vinp +0.5, vinn -0.5 -> vid = 1 V ac). Instance xc: common-mode drive\n* (vinp = vinn = +1 V ac). Both biased at VCM = 0.75 V DC by the series-source + L/C servo.\n* Normalisation: Ad = vout/vid, Acm = vout/vcm.  Using vout alone (not divided by the applied amplitude) would be wrong.\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\n* differential instance\nvpd pd 0 dc 0.75 ac 0.5\nlfd vod nxd 1g\ncfd nxd 0 1g\nxd vdd 0 dnn pd vod fco_sedra\nvsd dnn nxd dc 0 ac -0.5\ncld vod 0 1p\n* common-mode instance\nvpc pc 0 dc 0.75 ac 1\nlfc voc nxc 1g\ncfc nxc 0 1g\nxc vdd 0 cnn pc voc fco_sedra\nvsc cnn nxc dc 0 ac 1\nclc voc 0 1p\n.op\n.ac dec 10 1 1g\n.meas ac ad_1k_db find vdb(vod) at=1k\n.meas ac acm_1k_db find vdb(voc) at=1k\n.meas ac cmrr_1k_db param='ad_1k_db-acm_1k_db'\n.meas ac ad_1_db find vdb(vod) at=1\n.meas ac acm_1_db find vdb(voc) at=1\n.meas ac cmrr_dc_db param='ad_1_db-acm_1_db'\n.meas ac ad_1meg_db find vdb(vod) at=1meg\n.meas ac acm_1meg_db find vdb(voc) at=1meg\n.meas ac cmrr_1meg_db param='ad_1meg_db-acm_1meg_db'\n.end\n"
+ },
+ {
+  "topology": "04_FCO",
+  "test_id": "dc_transfer",
+  "file": "knowledge/golden90/04_FCO/tb_dc_transfer.sp",
+  "text": "* 04_FCO dc_transfer: (A) unity follower sweep -> input common-mode range (ICMR) as tracking range,\n*                     (B) inverting gain -1 with inputs pinned at VCM (ICMR NOT involved) -> output swing\n* EXPECT_SAT: none\n* (C) xc: input common-mode range (ICMR) with the output held at 0.6 V (follower range in (A) is limited by the output swing).\n* icmr_sat_lo/hi: input common mode at which Q11 (lower) / Q1 (upper) leave saturation (lv10 = Vdsat); this is the book (Sedra Eq 13.50-13.52) definition.\n* (A) xf: vinp = vsw, vinn = vout.  err_f = vout - vsw.   ICMR = range with |err_f| < 5 mV (offset-corrected).\n* (B) xi: vinp = 0.75 V, vinn driven through R1=100k from vsw, feedback Rf=100k to vout: vout = 0.75 - (vsw - 0.75)\n*     (5 mV tolerance after removing the mid-range offset).  Output swing = range of vout inside this tolerance.\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvsw vsw 0 0.75\n* (A) follower\nxf vdd 0 vof vsw vof fco_sedra\nclf vof 0 1p\n* (B) inverting amplifier, gain -1 (ideal resistors, 100 kOhm)\nvcm vcm 0 0.75\nxi vdd 0 vn vcm voi fco_sedra\nr1 vsw vn 2meg\nrf vn voi 2meg\ncli voi 0 1p\n* (C) true ICMR: inverting amp whose output is held at 0.6 V while the input common mode vc = vsw is swept:\n*     vsc = 2*vsw - 0.6  ->  vn = (vsc + vo)/2 = vsw (virtual short), ideal vo = 0.6 V for every vc\nxc vdd 0 vnc vsw voc fco_sedra\nesc vsc 0 vol='2*v(vsw)-0.6'\nr3 vsc vnc 2meg\nr4 vnc voc 2meg\nclc voc 0 1p\n.dc vsw 0 1.8 0.005\n.meas dc vof_mid_v find v(vof) at=0.75\n.meas dc voi_mid_v find v(voi) at=0.75\n.meas dc idd_mid_a find i(vdd) at=0.75\n* error nodes: ef = follower tracking error, ei = inverting-amp error (ideal vout = 1.5 - vsw)\nef ef 0 vol='v(vof)-v(vsw)'\nei ei 0 vol='v(voi)-(1.5-v(vsw))'\nec ec 0 vol='v(voc)-0.6'\n* ICMR: follower tracking error within +/-5 mV (raw, mid-range offsets are 0.14 mV and 1.0 mV, see vof_mid_v, voi_mid_v);  swing: inverting-amp error within +/-5 mV\n.meas dc icmr_lo_v when v(ef)=0.005 fall=1\n.meas dc icmr_hi_v when v(ef)=-0.005 cross=1\n.meas dc vsw_at_vomax_v when v(ei)=-0.005 rise=1\n.meas dc vsw_at_vomin_v when v(ei)=0.005 rise=last\n.meas dc icmr_c_lo_v when v(ec)=-0.005 rise=1\n.meas dc icmr_c_hi_v when v(ec)=0.005 rise=1\n.meas dc icmr_sat_lo_v when par('v(xc.ns)-lv10(xc.mq11)')=0 rise=1\n.meas dc icmr_sat_hi_v when par('v(xc.n1)-v(xc.ns)-lv10(xc.mq1)')=0 fall=1\n.meas dc vo_max_v find v(voi) when v(vsw)=vsw_at_vomax_v\n.meas dc vo_min_v find v(voi) when v(vsw)=vsw_at_vomin_v\n.end\n"
+ },
+ {
+  "topology": "04_FCO",
+  "test_id": "noise",
+  "file": "knowledge/golden90/04_FCO/tb_noise.sp",
+  "text": "* 04_FCO noise: input-referred voltage noise density (open-loop with DC servo, source vinp -> output gain = Ad)\n* EXPECT_SAT: xota.mq1,xota.mq2,xota.mq3,xota.mq4,xota.mq5,xota.mq6,xota.mq7,xota.mq8,xota.mq9,xota.mq10,xota.mq11\n* inoise = onoise / |Ad|; 1 Hz - 100 kHz and 1 Hz - 10 MHz integrals computed from the noise PSD (v^2/Hz).\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvinp vinp 0 dc 0.75 ac 1\nlfb vout nx 1g\ncfb nx 0 1g\nxota vdd 0 nx vinp vout fco_sedra\ncl vout 0 1p\n.op\n.ac dec 20 1 100meg\n.noise v(vout) vinp 20\n.meas ac inoise_1k_v_rthz find inoise at=1k\n.meas ac onoise_1k_v_rthz find onoise at=1k\n.meas ac inoise_100k_v_rthz find inoise at=100k\n.meas ac inoise_10_v_rthz find inoise at=10\n.meas ac inoise_10meg_v_rthz find inoise at=10meg\n.meas ac inoise_1meg_v_rthz find inoise at=1meg\n.meas ac inpsd_int_100k_v2 integ par('inoise*inoise') from=1 to=100k\n.meas ac inoise_int_100k_vrms param='sqrt(inpsd_int_100k_v2)'\n.meas ac inpsd_int_10k_v2 integ par('inoise*inoise') from=1 to=10k\n.meas ac inoise_int_10k_vrms param='sqrt(inpsd_int_10k_v2)'\n.end\n"
+ },
+ {
+  "topology": "04_FCO",
+  "test_id": "op",
+  "file": "knowledge/golden90/04_FCO/tb_op.sp",
+  "text": "* 04_FCO op: DC operating point at VCM = 0.75 V (follower via DC servo: L short at DC), all 11 core devices saturated\n* EXPECT_SAT: xota.mq1,xota.mq2,xota.mq3,xota.mq4,xota.mq5,xota.mq6,xota.mq7,xota.mq8,xota.mq9,xota.mq10,xota.mq11\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvcm vinp 0 0.75\nlfb vout vinn 1g\nxota vdd 0 vinn vinp vout fco_sedra\ncl vout 0 1p\n.op\n.dc vcm 0.75 0.75 0.1\n.meas dc vout_v find v(vout) at=0.75\n.meas dc vos_v param='vout_v-0.75'\n.meas dc vgs1_v find v(vinp,xota.ns) at=0.75\n.end\n"
+ },
+ {
+  "topology": "04_FCO",
+  "test_id": "power_area",
+  "file": "knowledge/golden90/04_FCO/tb_power_area.sp",
+  "text": "* 04_FCO power_area: static supply current / power at VDD = 1.2 V (VCM = 0.75 V); gate area from dut.inc (area script in book_check.py)\n* EXPECT_SAT: xota.mq1,xota.mq2,xota.mq3,xota.mq4,xota.mq5,xota.mq6,xota.mq7,xota.mq8,xota.mq9,xota.mq10,xota.mq11\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvcm vinp 0 0.75\nlfb vout vinn 1g\nxota vdd 0 vinn vinp vout fco_sedra\ncl vout 0 1p\n.op\n.dc vcm 0.75 0.75 0.1\n.meas dc idd_a param='-i_vdd'\n.meas dc i_vdd find i(vdd) at=0.75\n.meas dc power_w param='1.2*idd_a'\n.end\n"
+ },
+ {
+  "topology": "04_FCO",
+  "test_id": "psrr",
+  "file": "knowledge/golden90/04_FCO/tb_psrr.sp",
+  "text": "* 04_FCO psrr: PSRR+ = Ad/Aps(vdd), PSRR- = Ad/Aps(vss); each from its own instance (same DC servo/VCM)\n* EXPECT_SAT: xd.mq1,xd.mq2,xd.mq3,xd.mq4,xd.mq5,xd.mq6,xd.mq7,xd.mq8,xd.mq9,xd.mq10,xd.mq11\n* xd: signal 1 V ac on vinp (Ad, open loop). xp: 1 V ac superimposed on VDD, inputs ac 0 -> Aps+ = vout/vdd_ac.\n* xn: 1 V ac on VSS (vss pin driven by a source: dc 0, ac 1), inputs ac 0 -> Aps- = vout/vss_ac.\n* PSRR defined as Ad/Aps (gain from the input to the output over the gain from the supply to the output). CL to AC ground in all instances.\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvdd_ac vddp 0 dc 1.2 ac 1\nvss_ac vssn 0 dc 0 ac 1\n* Ad reference instance\nvpd pd 0 dc 0.75 ac 1\nlfd vod nxd 1g\ncfd nxd 0 1g\nxd vdd 0 nxd pd vod fco_sedra\ncld vod 0 1p\n* supply (+) instance\nvpp pp 0 dc 0.75\nlfp vop nxp 1g\ncfp nxp 0 1g\nxp vddp 0 nxp pp vop fco_sedra\nclp vop 0 1p\n* supply (-) instance\nvpn pn 0 dc 0.75\nlfn von nxn 1g\ncfn nxn 0 1g\nxn vdd vssn nxn pn von fco_sedra\ncln von 0 1p\n.op\n.ac dec 10 1 1g\n.meas ac ad_1k_db find vdb(vod) at=1k\n.meas ac aps_p_1k_db find vdb(vop) at=1k\n.meas ac aps_n_1k_db find vdb(von) at=1k\n.meas ac psrr_p_1k_db param='ad_1k_db-aps_p_1k_db'\n.meas ac psrr_n_1k_db param='ad_1k_db-aps_n_1k_db'\n.meas ac ad_1meg_db find vdb(vod) at=1meg\n.meas ac aps_p_1meg_db find vdb(vop) at=1meg\n.meas ac aps_n_1meg_db find vdb(von) at=1meg\n.meas ac psrr_p_1meg_db param='ad_1meg_db-aps_p_1meg_db'\n.meas ac psrr_n_1meg_db param='ad_1meg_db-aps_n_1meg_db'\n.end\n"
+ },
+ {
+  "topology": "04_FCO",
+  "test_id": "stb",
+  "file": "knowledge/golden90/04_FCO/tb_stb.sp",
+  "text": "* 04_FCO stb: unity-gain follower loop stability with HSPICE .lstb (PRIMARY phase margin; Razavi 12.8.4 / Sedra 11.9)\n* EXPECT_SAT: xota.mq1,xota.mq2,xota.mq3,xota.mq4,xota.mq5,xota.mq6,xota.mq7,xota.mq8,xota.mq9,xota.mq10,xota.mq11\n* Loop broken by 0 V source vbrk between vout and vinn (follower, beta = 1). Probing in the real closed loop\n* includes the loading of the feedback path, unlike manual open-loop (ac_loop) setups.\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvinp vinp 0 dc 0.75 ac 1\nvbrk vout vinn 0\nxota vdd 0 vinn vinp vout fco_sedra\ncl vout 0 1p\n.op\n.ac dec 20 1k 10g\n.lstb mode=single vsource=vbrk\n.meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq\n.meas lstb gm_db gain_margin\n.end\n"
+ },
+ {
+  "topology": "04_FCO",
+  "test_id": "tran_slew",
+  "file": "knowledge/golden90/04_FCO/tb_tran_slew.sp",
+  "text": "* 04_FCO tran_slew: unity-gain follower, large step 0.5 V <-> 0.9 V (inside ICMR / output swing), CL = 1 pF\n* EXPECT_SAT: none\n* SR defined as max |dVout/dt| during slewing (Sedra 13.2.5 Eq 13.70, SR = IB/CL). Since CL is the only load,\n* i(cl) = CL*dVout/dt, so SR = max/min of i(cl) / CL (exact derivative, no 20-80 % estimate).\n* The 20-80 % slope is also reported for comparison (tMAGE style); settling time = 1 % of the step (4 mV).\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvinp vinp 0 pulse(0.5 0.9 20n 100p 100p 100n 200n)\nxota vdd 0 vout vinp vout fco_sedra\ncl vout 0 1p\n.tran 20p 200n\n.meas tran icl_max_a max i(cl) from=20n to=100n\n.meas tran icl_min_a min i(cl) from=120n to=200n\n.meas tran sr_pos_vus param='icl_max_a/1p*1e-6'\n.meas tran sr_neg_vus param='icl_min_a/1p*1e-6'\n.meas tran t_r2080_s trig v(vout) val=0.58 rise=1 targ v(vout) val=0.82 rise=1\n.meas tran t_f2080_s trig v(vout) val=0.82 fall=1 targ v(vout) val=0.58 fall=1\n.meas tran sr_2080_pos_vus param='0.24/t_r2080_s*1e-6'\n.meas tran sr_2080_neg_vus param='0.24/t_f2080_s*1e-6'\n.meas tran vfin_hi_v find v(vout) at=115n\n.meas tran vfin_lo_v find v(vout) at=195n\n.meas tran vmax_v max v(vout) from=20n to=120n\n.meas tran vmin_v min v(vout) from=120n to=200n\n.meas tran ovs_pos_v param='vmax_v-vfin_hi_v'\n.meas tran ovs_neg_v param='vfin_lo_v-vmin_v'\n.meas tran ts_pos_s trig v(vinp) val=0.7 rise=1 targ v(vout) val='vfin_hi_v-0.004' rise=1\n.meas tran ts_neg_s trig v(vinp) val=0.7 fall=1 targ v(vout) val='vfin_lo_v+0.004' fall=1\n.end\n"
+ },
+ {
+  "topology": "05_BGR",
+  "test_id": "op",
+  "file": "knowledge/golden90/05_BGR/tb_op.sp",
+  "text": "* 05_BGR op : nominal operating point\n* EXPECT_SAT: xbgr.m1,xbgr.m2,xbgr.m3,xbgr.xea.mt,xbgr.xea.mpa,xbgr.xea.mpb,xbgr.xea.mna,xbgr.xea.mnb\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.op\n.meas dc vref_v find v(vref) at=1.2\n.meas dc va_v find v(xbgr.na) at=1.2\n.meas dc vb_v find v(xbgr.nb) at=1.2\n.meas dc ve_v find v(xbgr.ne) at=1.2\n.meas dc vg_v find v(xbgr.vg) at=1.2\n.meas dc idd_a find i(vdd) at=1.2\n.dc vdd 1.2 1.2 1\n.end\n"
+ },
+ {
+  "topology": "05_BGR",
+  "test_id": "op_cold",
+  "file": "knowledge/golden90/05_BGR/tb_op_cold.sp",
+  "text": "* 05_BGR op_cold : operating point at -40 C (region check at temperature extremes)\n* EXPECT_SAT: xbgr.m1,xbgr.m2,xbgr.m3,xbgr.xea.mt,xbgr.xea.mpa,xbgr.xea.mpb,xbgr.xea.mna,xbgr.xea.mnb\n.option post=2 measdgt=7\n.temp -40\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.op\n.dc vdd 1.2 1.2 1\n.meas dc vref_v find v(vref) at=1.2\n.meas dc va_v find v(xbgr.na) at=1.2\n.meas dc vb_v find v(xbgr.nb) at=1.2\n.meas dc idd_a find i(vdd) at=1.2\n.end\n"
+ },
+ {
+  "topology": "05_BGR",
+  "test_id": "op_hot",
+  "file": "knowledge/golden90/05_BGR/tb_op_hot.sp",
+  "text": "* 05_BGR op_hot : operating point at 125 C (region check at temperature extremes)\n* EXPECT_SAT: xbgr.m1,xbgr.m2,xbgr.m3,xbgr.xea.mt,xbgr.xea.mpa,xbgr.xea.mpb,xbgr.xea.mna,xbgr.xea.mnb\n.option post=2 measdgt=7\n.temp 125\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.op\n.dc vdd 1.2 1.2 1\n.meas dc vref_v find v(vref) at=1.2\n.meas dc va_v find v(xbgr.na) at=1.2\n.meas dc vb_v find v(xbgr.nb) at=1.2\n.meas dc idd_a find i(vdd) at=1.2\n.end\n"
+ },
+ {
+  "topology": "05_BGR",
+  "test_id": "power_area",
+  "file": "knowledge/golden90/05_BGR/tb_power_area.sp",
+  "text": "* 05_BGR power_area : supply current/power at 1.2 V, 25 C; area is computed from dut.inc by book_check.py\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.dc vdd 1.2 1.2 1\n.meas dc idd_a find i(vdd) at=1.2\n.meas dc pwr_w param='-idd_a*1.2'\n.meas dc vref_v find v(vref) at=1.2\n.end\n"
+ },
+ {
+  "topology": "05_BGR",
+  "test_id": "psrr",
+  "file": "knowledge/golden90/05_BGR/tb_psrr.sp",
+  "text": "* 05_BGR psrr : small-signal vref/vdd, AC 1 V on VDD, bias pin held by ideal DC source (declared)\n* EXPECT_SAT: xbgr.m1,xbgr.m2,xbgr.m3,xbgr.xea.mt,xbgr.xea.mpa,xbgr.xea.mpb,xbgr.xea.mna,xbgr.xea.mnb\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2 ac 1\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\ncl vref 0 1p\n.op\n.ac dec 20 1 1g\n.meas ac psrr_dc_db param='-vdb_dc'\n.meas ac vdb_dc find vdb(vref) at=1\n.meas ac psrr_1k_db param='-vdb_1k'\n.meas ac vdb_1k find vdb(vref) at=1k\n.meas ac psrr_1m_db param='-vdb_1m'\n.meas ac vdb_1m find vdb(vref) at=1meg\n.end\n"
+ },
+ {
+  "topology": "05_BGR",
+  "test_id": "stb",
+  "file": "knowledge/golden90/05_BGR/tb_stb.sp",
+  "text": "* 05_BGR stb : loop stability of the bandgap feedback loop, break at op-amp output (vbrk, 0 V source inside dut)\n* EXPECT_SAT: xbgr.m1,xbgr.m2,xbgr.m3,xbgr.xea.mt,xbgr.xea.mpa,xbgr.xea.mpb,xbgr.xea.mna,xbgr.xea.mnb\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\ncl vref 0 1p\n.op\n.lstb mode=single vsource=xbgr.vbrk\n.ac dec 20 1 1g\n.meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq\n.meas lstb gm_db gain_margin\n.end\n"
+ },
+ {
+  "topology": "05_BGR",
+  "test_id": "supply_sweep",
+  "file": "knowledge/golden90/05_BGR/tb_supply_sweep.sp",
+  "text": "* 05_BGR supply_sweep : DC sweep of VDD, line regulation 1.08..1.32 V and minimum operating supply\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.dc vdd 0.6 1.4 0.01\n.meas dc vref_nom_v find v(vref) at=1.2\n.meas dc vref_lo_v find v(vref) at=1.08\n.meas dc vref_hi_v find v(vref) at=1.32\n.meas dc line_reg_mv_v param='(vref_hi_v-vref_lo_v)/0.24*1e3'\n.meas dc line_reg_pct_v param='(vref_hi_v-vref_lo_v)/vref_nom_v/0.24*100'\n.meas dc vdd_min_v when v(vref)='0.99*vref_nom_v' cross=1\n.meas dc vref_at_0p6_v find v(vref) at=0.6\n.end\n"
+ },
+ {
+  "topology": "05_BGR",
+  "test_id": "temp_sweep",
+  "file": "knowledge/golden90/05_BGR/tb_temp_sweep.sp",
+  "text": "* 05_BGR temp_sweep : Vref over -40..125 C, box-method TC\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba\n.dc temp -40 125 5\n.meas dc vref_max_v max v(vref)\n.meas dc vref_min_v min v(vref)\n.meas dc vref_25c_v find v(vref) at=25\n.meas dc vref_m40c_v find v(vref) at=-40\n.meas dc vref_125c_v find v(vref) at=125\n.meas dc vref_tc_ppm_c param='(vref_max_v-vref_min_v)/(vref_25c_v*165)*1e6'\n.meas dc vbe1_25c_v find v(xbgr.na) at=25\n.meas dc vbe1_m40c_v find v(xbgr.na) at=-40\n.meas dc vbe1_125c_v find v(xbgr.na) at=125\n.meas dc vref_tmin_c when v(vref)=vref_min_v\n.meas dc vref_tmax_c when v(vref)=vref_max_v\n.end\n"
+ },
+ {
+  "topology": "05_BGR",
+  "test_id": "tran_start",
+  "file": "knowledge/golden90/05_BGR/tb_tran_start.sp",
+  "text": "* 05_BGR tran_start : VDD ramps 0->1.2 V in 10 us; the zero-current state must not be stable\n* EXPECT_SAT: none\n.option post=2 measdgt=7 \n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 pwl(0 0 10u 1.2 400u 1.2)\nvbias vbias 0 pwl(0 0 10u 0.8 400u 0.8)\nxbgr vdd 0 vbias vref bgr_banba\ncl vref 0 1p\n.tran 0.1u 400u\n.meas tran vref_final_v find v(vref) at=390u\n.meas tran vref_max_v max v(vref) from=10u to=400u\n.meas tran overshoot_mv param='(vref_max_v-vref_final_v)*1e3'\n.meas tran t99_s when v(vref)='0.99*vref_final_v' cross=1\n.meas tran t_hi_s when v(vref)='1.01*vref_final_v' cross=last\n.meas tran t_lo_s when v(vref)='0.99*vref_final_v' cross=last\n.meas tran t_settle_s param='max(t_lo_s,t_hi_s)'\n.meas tran idd_final_a find i(vdd) at=390u\n.end\n"
+ },
+ {
+  "topology": "05_BGR",
+  "test_id": "tran_zero_state",
+  "file": "knowledge/golden90/05_BGR/tb_tran_zero_state.sp",
+  "text": "* 05_BGR tran_zero_state : VDD already at 1.2 V, circuit forced into the zero-current state (.ic, vg=VDD) -> must self-start\n* (startup su_m=1 ; the _nostart variant is the negative control: msu effectively removed)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba su_m=1\n.ic v(vref)=0 v(xbgr.na)=0 v(xbgr.nb)=0 v(xbgr.ne)=0 v(xbgr.vg)=1.2 v(xbgr.vgo)=1.2 v(xbgr.vs)=1.2 v(xbgr.xea.net_d)=0 v(xbgr.vsn)=0\n.tran 0.1u 300u uic\n.meas tran vref_final_v find v(vref) at=290u\n.end\n"
+ },
+ {
+  "topology": "05_BGR",
+  "test_id": "tran_zero_state_nostart",
+  "file": "knowledge/golden90/05_BGR/tb_tran_zero_state_nostart.sp",
+  "text": "* 05_BGR tran_zero_state_nostart : VDD already at 1.2 V, circuit forced into the zero-current state (.ic, vg=VDD) -> must self-start\n* (startup su_m=1e-6 ; the _nostart variant is the negative control: msu effectively removed)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvbias vbias 0 0.8\nxbgr vdd 0 vbias vref bgr_banba su_m=1e-6\n.ic v(vref)=0 v(xbgr.na)=0 v(xbgr.nb)=0 v(xbgr.ne)=0 v(xbgr.vg)=1.2 v(xbgr.vgo)=1.2 v(xbgr.vs)=1.2 v(xbgr.xea.net_d)=0 v(xbgr.vsn)=0\n.tran 0.1u 300u uic\n.meas tran vref_final_v find v(vref) at=290u\n.end\n"
+ },
+ {
+  "topology": "06_LNA",
+  "test_id": "ft",
+  "file": "knowledge/golden90/06_LNA/tb_ft.sp",
+  "text": "* 06_LNA ft: M1 transit frequency (Razavi Fig 11.27 setup: gate driven by ac current, drain at ac ground), biased as in the LNA (Vgs, Vds from tb_op)\n* EXPECT_SAT: m1\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\nvg g0 0 dc 0.393\nlg g0 g 1g\nib 0 g dc 0 ac 1u\nvd d 0 0.66 ac 0\nm1 d g 0 0 n12 w=240u l=0.1u nf=120\n.op\n.ac dec 40 1g 300g\n.meas ac ft_hz when im(vd)=1u\n.meas ac h21_lf find im(vd) at=1g\n.end\n"
+ },
+ {
+  "topology": "06_LNA",
+  "test_id": "op",
+  "file": "knowledge/golden90/06_LNA/tb_op.sp",
+  "text": "* 06_LNA op: DC operating point (RF ports at 0 V DC through the DC-block caps), M1/M2/M3 saturated\n* EXPECT_SAT: xlna.m1,xlna.m2,xlna.m3\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nrs rfin 0 50\nrl rfout 0 50\nxlna vdd 0 rfin rfout lna_cs_casc\n.op\n.dc vdd 1.2 1.2 0.1\n.meas dc vg1_v find v(xlna.g1) at=1.2\n.meas dc vd1_v find v(xlna.d1) at=1.2\n.meas dc vout_dc_v find v(xlna.vo) at=1.2\n.end\n"
+ },
+ {
+  "topology": "06_LNA",
+  "test_id": "p1db",
+  "file": "knowledge/golden90/06_LNA/tb_p1db.sp",
+  "text": "* 06_LNA p1db: single-tone 2.4 GHz compression, 12 parallel LNA instances at different available input powers (.tran)\n* EXPECT_SAT: none\n* Pavs = Vs_pk^2/(8*50) -> Vs_pk = sqrt(8*50*Pavs). Output fundamental amplitude from .meas integrals (Is, Ic) of v(rfout)*sin/cos over\n* (accurate=1 reltol=1e-5 is REQUIRED: default tolerances under-estimate the small-signal gain by 0.6 dB vs .lin S21)\n* 24 whole cycles (20-30 ns, after start-up): A = (2/T)*sqrt(Is^2+Ic^2).  Transducer gain G = 20log10(2A/Vs_pk) (same definition as S21).\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\n* ---- instance 0: Pavs = -40 dBm, Vs_pk = 0.00632456 V\nvs0 src0 0 dc 0 sin(0 0.00632456 2.4g)\nrs0 src0 in0 50\nrl0 out0 0 50\nx0 vdd 0 in0 out0 lna_cs_casc\n* ---- instance 1: Pavs = -30 dBm, Vs_pk = 0.02 V\nvs1 src1 0 dc 0 sin(0 0.02 2.4g)\nrs1 src1 in1 50\nrl1 out1 0 50\nx1 vdd 0 in1 out1 lna_cs_casc\n* ---- instance 2: Pavs = -24 dBm, Vs_pk = 0.0399052 V\nvs2 src2 0 dc 0 sin(0 0.0399052 2.4g)\nrs2 src2 in2 50\nrl2 out2 0 50\nx2 vdd 0 in2 out2 lna_cs_casc\n* ---- instance 3: Pavs = -20 dBm, Vs_pk = 0.0632456 V\nvs3 src3 0 dc 0 sin(0 0.0632456 2.4g)\nrs3 src3 in3 50\nrl3 out3 0 50\nx3 vdd 0 in3 out3 lna_cs_casc\n* ---- instance 4: Pavs = -18 dBm, Vs_pk = 0.0796214 V\nvs4 src4 0 dc 0 sin(0 0.0796214 2.4g)\nrs4 src4 in4 50\nrl4 out4 0 50\nx4 vdd 0 in4 out4 lna_cs_casc\n* ---- instance 5: Pavs = -16 dBm, Vs_pk = 0.100237 V\nvs5 src5 0 dc 0 sin(0 0.100237 2.4g)\nrs5 src5 in5 50\nrl5 out5 0 50\nx5 vdd 0 in5 out5 lna_cs_casc\n* ---- instance 6: Pavs = -15 dBm, Vs_pk = 0.112468 V\nvs6 src6 0 dc 0 sin(0 0.112468 2.4g)\nrs6 src6 in6 50\nrl6 out6 0 50\nx6 vdd 0 in6 out6 lna_cs_casc\n* ---- instance 7: Pavs = -14 dBm, Vs_pk = 0.126191 V\nvs7 src7 0 dc 0 sin(0 0.126191 2.4g)\nrs7 src7 in7 50\nrl7 out7 0 50\nx7 vdd 0 in7 out7 lna_cs_casc\n* ---- instance 8: Pavs = -13 dBm, Vs_pk = 0.141589 V\nvs8 src8 0 dc 0 sin(0 0.141589 2.4g)\nrs8 src8 in8 50\nrl8 out8 0 50\nx8 vdd 0 in8 out8 lna_cs_casc\n* ---- instance 9: Pavs = -12 dBm, Vs_pk = 0.158866 V\nvs9 src9 0 dc 0 sin(0 0.158866 2.4g)\nrs9 src9 in9 50\nrl9 out9 0 50\nx9 vdd 0 in9 out9 lna_cs_casc\n* ---- instance 10: Pavs = -11 dBm, Vs_pk = 0.17825 V\nvs10 src10 0 dc 0 sin(0 0.17825 2.4g)\nrs10 src10 in10 50\nrl10 out10 0 50\nx10 vdd 0 in10 out10 lna_cs_casc\n* ---- instance 11: Pavs = -10 dBm, Vs_pk = 0.2 V\nvs11 src11 0 dc 0 sin(0 0.2 2.4g)\nrs11 src11 in11 50\nrl11 out11 0 50\nx11 vdd 0 in11 out11 lna_cs_casc\n.option accurate=1 reltol=1e-5\n.tran 1p 30n\n.meas tran is0_v integ par('v(out0)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic0_v integ par('v(out0)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a0_v param='2/10n*sqrt(is0_v*is0_v+ic0_v*ic0_v)'\n.meas tran is1_v integ par('v(out1)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic1_v integ par('v(out1)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a1_v param='2/10n*sqrt(is1_v*is1_v+ic1_v*ic1_v)'\n.meas tran is2_v integ par('v(out2)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic2_v integ par('v(out2)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a2_v param='2/10n*sqrt(is2_v*is2_v+ic2_v*ic2_v)'\n.meas tran is3_v integ par('v(out3)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic3_v integ par('v(out3)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a3_v param='2/10n*sqrt(is3_v*is3_v+ic3_v*ic3_v)'\n.meas tran is4_v integ par('v(out4)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic4_v integ par('v(out4)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a4_v param='2/10n*sqrt(is4_v*is4_v+ic4_v*ic4_v)'\n.meas tran is5_v integ par('v(out5)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic5_v integ par('v(out5)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a5_v param='2/10n*sqrt(is5_v*is5_v+ic5_v*ic5_v)'\n.meas tran is6_v integ par('v(out6)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic6_v integ par('v(out6)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a6_v param='2/10n*sqrt(is6_v*is6_v+ic6_v*ic6_v)'\n.meas tran is7_v integ par('v(out7)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic7_v integ par('v(out7)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a7_v param='2/10n*sqrt(is7_v*is7_v+ic7_v*ic7_v)'\n.meas tran is8_v integ par('v(out8)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic8_v integ par('v(out8)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a8_v param='2/10n*sqrt(is8_v*is8_v+ic8_v*ic8_v)'\n.meas tran is9_v integ par('v(out9)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic9_v integ par('v(out9)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a9_v param='2/10n*sqrt(is9_v*is9_v+ic9_v*ic9_v)'\n.meas tran is10_v integ par('v(out10)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic10_v integ par('v(out10)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a10_v param='2/10n*sqrt(is10_v*is10_v+ic10_v*ic10_v)'\n.meas tran is11_v integ par('v(out11)*sin(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran ic11_v integ par('v(out11)*cos(2*3.14159265358979*2.4g*time)') from=20n to=30n\n.meas tran a11_v param='2/10n*sqrt(is11_v*is11_v+ic11_v*ic11_v)'\n.end\n"
+ },
+ {
+  "topology": "06_LNA",
+  "test_id": "power_area",
+  "file": "knowledge/golden90/06_LNA/tb_power_area.sp",
+  "text": "* 06_LNA power_area: supply current and power at VDD = 1.2 V, area from dut.inc (book_check.py / make_outputs.py)\n* EXPECT_SAT: xlna.m1,xlna.m2,xlna.m3\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nrs rfin 0 50\nrl rfout 0 50\nxlna vdd 0 rfin rfout lna_cs_casc\n.op\n.dc vdd 1.2 1.2 0.1\n.meas dc idd_a param='-i_vdd'\n.meas dc i_vdd find i(vdd) at=1.2\n.meas dc power_w param='1.2*idd_a'\n.end\n"
+ },
+ {
+  "topology": "06_LNA",
+  "test_id": "rf_sparam",
+  "file": "knowledge/golden90/06_LNA/tb_rf_sparam.sp",
+  "text": "* 06_LNA rf_sparam: S-parameters, NF, stability with HSPICE .lin\n* EXPECT_SAT: xlna.m1,xlna.m2,xlna.m3\n* 2-port S-parameters with HSPICE .lin (port elements P1/P2, z0=50, dc=0); NF/NFmin from noisecalc=1.\n* Stability: K from HSPICE k_stability_factor (verified vs hand calc). mu / mu' / |Delta| computed from S(r),S(i) in .meas expressions,\n* because the built-in mu_stability_factor does NOT match the standard Edwards-Sinsky mu (reported as mu_hspice_min, not used).\n* Re/Im{Zin} = 50*(1-|S11|^2)/|1-S11|^2 and 100*Im(S11)/|1-S11|^2.\n.option post=2 measdgt=7 nomod\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\np1 rfin 0 port=1 z0=50 dc=0\np2 rfout 0 port=2 z0=50 dc=0\nxlna vdd 0 rfin rfout lna_cs_casc\n.op\n.ac dec 400 100meg 10g\n.lin noisecalc=1 sparcalc=1\n.meas ac s11_db find s11(db) at=2.4g\n.meas ac s21_db find s21(db) at=2.4g\n.meas ac s12_db find s12(db) at=2.4g\n.meas ac s22_db find s22(db) at=2.4g\n.meas ac nf_db find nf at=2.4g\n.meas ac nfmin_db find nfmin at=2.4g\n.meas ac s21_pk_db max s21(db)\n.meas ac f_s21_pk_hz when s21(db)=s21_pk_db\n.meas ac s11_min_db min s11(db)\n.meas ac f_s11_min_hz when s11(db)=s11_min_db\n.meas ac mu_min min par('(1-(s11(r)**2+s11(i)**2))/(sqrt((s22(r)-((s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s11(r)+(s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s11(i)))**2+(s22(i)-((s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s11(r)-(s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s11(i)))**2)+s12(m)*s21(m))') from=100meg to=10g\n.meas ac mup_min min par('(1-(s22(r)**2+s22(i)**2))/(sqrt((s11(r)-((s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s22(r)+(s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s22(i)))**2+(s11(i)-((s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))*s22(r)-(s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))*s22(i)))**2)+s12(m)*s21(m))') from=100meg to=10g\n.meas ac delta_max max par('sqrt((s11(r)*s22(r)-s11(i)*s22(i)-(s12(r)*s21(r)-s12(i)*s21(i)))**2+(s11(r)*s22(i)+s11(i)*s22(r)-(s12(r)*s21(i)+s12(i)*s21(r)))**2)') from=100meg to=10g\n.meas ac mu_hspice_min min mu_stability_factor from=100meg to=10g\n.meas ac rezin_ohm find par('50*(1-(s11(r)**2+s11(i)**2))/((1-s11(r))**2+s11(i)**2)') at=2.4g\n.meas ac imzin_ohm find par('50*2*s11(i)/((1-s11(r))**2+s11(i)**2)') at=2.4g\n.meas ac rezin_res_ohm find par('50*(1-(s11(r)**2+s11(i)**2))/((1-s11(r))**2+s11(i)**2)') at=f_s11_min_hz\n.meas ac f_3db_lo_hz when s21(db)='s21_pk_db-3' rise=1\n.meas ac f_3db_hi_hz when s21(db)='s21_pk_db-3' fall=1\n.meas ac bw_3db_hz param='f_3db_hi_hz-f_3db_lo_hz'\n.meas ac f_zout_res_hz when par('100*s22(i)/((1-s22(r))**2+s22(i)**2)')=0 fall=1\n.meas ac k_min min k_stability_factor from=100meg to=10g\n.end\n"
+ },
+ {
+  "topology": "07_COMP",
+  "test_id": "comp_kickback",
+  "file": "knowledge/golden90/07_COMP/tb_comp_kickback.sp",
+  "text": "* comp_kickback: input kickback with source resistance Rs = 1 kOhm in series with each input\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7 accurate=1\n.temp 25\n.param vdd_v=1.2 vcm=0.7 vid=10m rs=1k\nvdd vdd 0 'vdd_v'\nvss vss 0 0\nvclk clk 0 pulse(0 'vdd_v' 0.1n 20p 20p 0.98n 2n)\nvsp sp 0 'vcm+vid/2'\nvsn sn 0 'vcm-vid/2'\nrsp sp inp 'rs'\nrsn sn inn 'rs'\nxdut inp inn clk outp outn vdd vss comp\n.tran 1p 2n sweep vid poi 3 1m 10m 100m\n* disturbance = deviation of the DUT input pin from the ideal source value (0 for an ideal, kickback-free comparator)\n.meas tran kb_p_max_v max par('v(inp)-v(sp)') from=0.05n to=2n\n.meas tran kb_p_min_v min par('v(inp)-v(sp)') from=0.05n to=2n\n.meas tran kb_n_max_v max par('v(inn)-v(sn)') from=0.05n to=2n\n.meas tran kb_n_min_v min par('v(inn)-v(sn)') from=0.05n to=2n\n* differential kickback seen by the next stage\n.meas tran kb_d_max_v max par('(v(inp)-v(inn))-(v(sp)-v(sn))') from=0.05n to=2n\n.meas tran kb_d_min_v min par('(v(inp)-v(inn))-(v(sp)-v(sn))') from=0.05n to=2n\n.meas tran dec_v find par('v(outp)-v(outn)') at=0.95n\n.end\n"
+ },
+ {
+  "topology": "07_COMP",
+  "test_id": "comp_meta_op",
+  "file": "knowledge/golden90/07_COMP/tb_comp_meta_op.sp",
+  "text": "* comp_meta_op: DC operating point of the regeneration (metastable) state: clk high, Vid = 0.\n* Used only by book_check.py for tau = C/Gm (Sedra 18.4.2, eq. 18.35). The DC solver returns the symmetric (unstable) equilibrium.\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7\n.temp 25\n.param vdd_v=1.2 vcm=0.7\nvdd vdd 0 'vdd_v'\nvss vss 0 0\nvclk clk 0 'vdd_v'\nvinp inp 0 'vcm'\nvinn inn 0 'vcm'\nxdut inp inn clk outp outn vdd vss comp\n.op\n.end\n"
+ },
+ {
+  "topology": "07_COMP",
+  "test_id": "comp_offset",
+  "file": "knowledge/golden90/07_COMP/tb_comp_offset.sp",
+  "text": "* comp_offset: systematic input offset by Vid sweep (decision sign vs Vid), resolution = sweep step (0.01 mV)\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7 accurate=1 reltol=1e-5 vntol=1n\n.temp 25\n.param vdd_v=1.2 vcm=0.7 vid=0\nvdd vdd 0 'vdd_v'\nvss vss 0 0\nvclk clk 0 pulse(0 'vdd_v' 0.1n 20p 20p 0.98n 2n)\nvinp inp 0 'vcm+vid/2'\nvinn inn 0 'vcm-vid/2'\nxdut inp inn clk outp outn vdd vss comp\n* decision (+1.2 V => outp high => inp > inn) latched after the evaluation edge\n.tran 1p 1.2n sweep vid -1m 1m 10u\n.meas tran dec_v find par('v(outp)-v(outn)') at=0.95n\n.end\n"
+ },
+ {
+  "topology": "07_COMP",
+  "test_id": "comp_offset_cal",
+  "file": "knowledge/golden90/07_COMP/tb_comp_offset_cal.sp",
+  "text": "* comp_offset_cal: CALIBRATION of the offset bench: input device mi2 made 1 % wider (dwin=20n) -> offset must appear\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7 accurate=1 reltol=1e-5 vntol=1n\n.temp 25\n.param vdd_v=1.2 vcm=0.7 vid=0\nvdd vdd 0 'vdd_v'\nvss vss 0 0\nvclk clk 0 pulse(0 'vdd_v' 0.1n 20p 20p 0.98n 2n)\nvinp inp 0 'vcm+vid/2'\nvinn inn 0 'vcm-vid/2'\nxdut inp inn clk outp outn vdd vss comp dwin=20n\n* decision (+1.2 V => outp high => inp > inn) latched after the evaluation edge\n.tran 1p 1.2n sweep vid -10m 10m 100u\n.meas tran dec_v find par('v(outp)-v(outn)') at=0.95n\n.end\n"
+ },
+ {
+  "topology": "07_COMP",
+  "test_id": "comp_tran",
+  "file": "knowledge/golden90/07_COMP/tb_comp_tran.sp",
+  "text": "* comp_tran: decisions and clk->dynamic-output delay vs differential input, 500 MHz clock\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7 accurate=1\n.temp 25\n.param vdd_v=1.2 vcm=0.7 vid=10m\nvdd vdd 0 'vdd_v'\nvss vss 0 0\n* clock 500 MHz (2 ns), 20 ps edges, low first (reset), rising 50 % point at t = 0.11 ns\nvclk clk 0 pulse(0 'vdd_v' 0.1n 20p 20p 0.98n 2n)\nvinp inp 0 'vcm+vid/2'\nvinn inn 0 'vcm-vid/2'\nxdut inp inn clk outp outn vdd vss comp\n* |dp-dn| : becomes large once regeneration has developed, whichever side wins\nedd dd 0 vol='abs(v(xdut.dp)-v(xdut.dn))'\n.tran 1p 2.5n sweep vid poi 18 -100m -30m -10m -3m -1m -0.3m -0.1m -0.03m -0.01m 0.01m 0.03m 0.1m 0.3m 1m 3m 10m 30m 100m\n.meas tran td_s trig v(clk) val=0.6 rise=1 targ v(dd) val=0.6 rise=1\n.meas tran dec_v find par('v(outp)-v(outn)') at=0.95n\n.meas tran dec_hold_v find par('v(outp)-v(outn)') at=2.05n\n.end\n"
+ },
+ {
+  "topology": "07_COMP",
+  "test_id": "comp_trip_op",
+  "file": "knowledge/golden90/07_COMP/tb_comp_trip_op.sp",
+  "text": "* comp_trip_op: operating point inside the evaluation phase (t = 0.115 ns, ~5 ps after the clk 50 % point: first instant the input pair is saturated,\n* before the cross-coupled pair regenerates), Vid = 0. Used by book_check.py for the offset estimate Vos = (Id/gm)*dW/W.\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7\n.temp 25\n.param vdd_v=1.2 vcm=0.7\nvdd vdd 0 'vdd_v'\nvss vss 0 0\nvclk clk 0 pulse(0 'vdd_v' 0.1n 20p 20p 0.98n 2n)\nvinp inp 0 'vcm'\nvinn inn 0 'vcm'\nxdut inp inn clk outp outn vdd vss comp\n.tran 1p 0.3n\n.op 0.115n\n.end\n"
+ },
+ {
+  "topology": "07_COMP",
+  "test_id": "comp_vcm",
+  "file": "knowledge/golden90/07_COMP/tb_comp_vcm.sp",
+  "text": "* comp_vcm: input common-mode range check: decision (Vid = +1 mV) and delay vs VCM\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7 accurate=1\n.temp 25\n.param vdd_v=1.2 vcm=0.7 vid=1m\nvdd vdd 0 'vdd_v'\nvss vss 0 0\n* clock 500 MHz (2 ns), 20 ps edges, low first (reset), rising 50 % point at t = 0.11 ns\nvclk clk 0 pulse(0 'vdd_v' 0.1n 20p 20p 0.98n 2n)\nvinp inp 0 'vcm+vid/2'\nvinn inn 0 'vcm-vid/2'\nxdut inp inn clk outp outn vdd vss comp\n* |dp-dn| : becomes large once regeneration has developed, whichever side wins\nedd dd 0 vol='abs(v(xdut.dp)-v(xdut.dn))'\n.tran 1p 1.2n sweep vcm poi 8 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0\n.meas tran td_s trig v(clk) val=0.6 rise=1 targ v(dd) val=0.6 rise=1\n.meas tran dec_v find par('v(outp)-v(outn)') at=0.95n\n.end\n"
+ },
+ {
+  "topology": "07_COMP",
+  "test_id": "power_area",
+  "file": "knowledge/golden90/07_COMP/tb_power_area.sp",
+  "text": "* power_area: energy per comparison (integral of supply current over one clock period) and average power at 500 MHz\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7 accurate=1\n.temp 25\n.param vdd_v=1.2 vcm=0.7 vid=10m\nvdd vdd 0 'vdd_v'\nvss vss 0 0\nvclk clk 0 pulse(0 'vdd_v' 0.1n 20p 20p 0.98n 2n)\n* data toggles sign every clock period (flip placed in the reset phase): worst-case SR-latch activity\nvinp inp 0 pulse('vcm+vid/2' 'vcm-vid/2' 1.6n 20p 20p 1.98n 4n)\nvinn inn 0 pulse('vcm-vid/2' 'vcm+vid/2' 1.6n 20p 20p 1.98n 4n)\nxdut inp inn clk outp outn vdd vss comp\n* 5 clock periods; the 2nd..5th are steady-state (decision alternates every period)\n.tran 1p 10.1n sweep vid poi 8 0.1m 1m 3m 10m 30m 100m 300m 500m\n* one full clock period = rising 50 % point of clk #3 to #4\n.meas tran t_a_s when v(clk)=0.6 rise=3\n.meas tran t_b_s when v(clk)=0.6 rise=4\n.meas tran qint_c integ i(vdd) from=t_a_s to=t_b_s\n.meas tran dec3_v find par('v(outp)-v(outn)') at=5.5n\n.meas tran e_j param='-qint_c*vdd_v'\n.meas tran pavg_w param='e_j/(t_b_s-t_a_s)'\n\n* neighbouring periods (consistency check of the steady-state assumption)\n.meas tran t_p2_s when v(clk)=0.6 rise=2\n.meas tran t_p5_s when v(clk)=0.6 rise=5\n.meas tran e_prev_j param='-vdd_v*integ_prev'\n.meas tran integ_prev integ i(vdd) from=t_p2_s to=t_a_s\n.meas tran integ_next integ i(vdd) from=t_b_s to=t_p5_s\n.meas tran e_next_j param='-vdd_v*integ_next'\n.end\n"
+ },
+ {
+  "topology": "08_OSC",
+  "test_id": "inv_tpd",
+  "file": "knowledge/golden90/08_OSC/tb_inv_tpd.sp",
+  "text": "* inv_tpd: tpHL/tpLH of one HW2 inverter, FO1 and FO4, realistic input edge from an identical driver inverter\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include '../common/inverter_hw2.inc'\n.option post=2 measdgt=7\n.temp 25\nvdd vdd 0 1.2\n* input pulse: period 2 ns, 20 ps edges, 50 % duty\nvin in 0 pulse(0 1.2 0.5n 20p 20p 0.98n 2n)\n* identical driver per chain (each driver sees exactly ONE DUT inverter as load, like in the ring)\nxdrv1 vdd in a1 vss inverter\nxdrv4 vdd in a4 vss inverter\n* FO1: DUT 'b1' drives one identical inverter\nx1  vdd a1 b1 vss inverter\nxl1 vdd b1 c1 vss inverter\n* FO4: DUT 'b4' drives four identical inverters\nx4  vdd a4 b4 vss inverter\nxl4a vdd b4 c4a vss inverter\nxl4b vdd b4 c4b vss inverter\nxl4c vdd b4 c4c vss inverter\nxl4d vdd b4 c4d vss inverter\n* FO1 with an (almost) ideal step input (1 ps edges, no driver) - isolates the input-slope contribution\nvstp a0 0 pulse(0 1.2 0.5n 1p 1p 0.98n 2n)\nx0  vdd a0 b0 vss inverter\nxl0 vdd b0 c0 vss inverter\nvss vss 0 0\n.op\n.tran 1p 4n\n* a rises -> b falls (tpHL); a falls -> b rises (tpLH). 50 % = 0.6 V, 2nd pulse used (settled)\n.meas tran tphl_fo1_s trig v(a1) val=0.6 rise=2 targ v(b1) val=0.6 fall=2\n.meas tran tplh_fo1_s trig v(a1) val=0.6 fall=2 targ v(b1) val=0.6 rise=2\n.meas tran tpd_fo1_s param='(tphl_fo1_s+tplh_fo1_s)/2'\n.meas tran tphl_fo4_s trig v(a4) val=0.6 rise=2 targ v(b4) val=0.6 fall=2\n.meas tran tplh_fo4_s trig v(a4) val=0.6 fall=2 targ v(b4) val=0.6 rise=2\n.meas tran tpd_fo4_s param='(tphl_fo4_s+tplh_fo4_s)/2'\n.meas tran tphl_fo1step_s trig v(a0) val=0.6 rise=2 targ v(b0) val=0.6 fall=2\n.meas tran tplh_fo1step_s trig v(a0) val=0.6 fall=2 targ v(b0) val=0.6 rise=2\n.meas tran tpd_fo1step_s param='(tphl_fo1step_s+tplh_fo1step_s)/2'\n* 10-90 % edge times of the FO1 output (input slope realism check)\n.meas tran tf_fo1_s trig v(b1) val=1.08 fall=2 targ v(b1) val=0.12 fall=2\n.meas tran tr_fo1_s trig v(b1) val=0.12 rise=2 targ v(b1) val=1.08 rise=2\n.end\n"
+ },
+ {
+  "topology": "08_OSC",
+  "test_id": "osc_scaling",
+  "file": "knowledge/golden90/08_OSC/tb_osc_scaling.sp",
+  "text": "* osc_scaling: 11-stage ring oscillator (HW2 inverter), f / period / duty / swing / startup\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7\n.temp 25\nvdd vdd 0 1.2\nvss vss 0 0\nxdut out vdd vss osc11\n* deterministic startup: small imbalance (not numerical noise): n1 slightly off the 0.6 V metastable point\n.ic v(xdut.n1)=0.55 v(xdut.n2)=0.6 v(xdut.n3)=0.6 v(xdut.n4)=0.6 v(xdut.n5)=0.6 v(xdut.n6)=0.6 v(xdut.n7)=0.6 v(xdut.n8)=0.6 v(xdut.n9)=0.6 v(xdut.n10)=0.6 v(out)=0.6\n.op\n.tran 1p 12n\n* cycles 21..41 (well after startup), 20 periods averaged\n.meas tran t20_s trig v(out) val=0.6 rise=21 targ v(out) val=0.6 rise=41\n.meas tran period_s param='t20_s/20'\n.meas tran freq_hz param='1/period_s'\n.meas tran vmax_v max v(out) from=4n to=12n\n.meas tran vmin_v min v(out) from=4n to=12n\n.meas tran vswing_v param='vmax_v-vmin_v'\n* duty: high time of one cycle (50 % to 50 %) / period\n.meas tran thigh_s trig v(out) val=0.6 rise=30 targ v(out) val=0.6 fall=30\n.meas tran duty_pct param='100*thigh_s/period_s'\n* startup: first time out reaches 90 % of final high level (1.08 V) / reaches within 10 % of rail\n.meas tran tstart_s when v(out)=1.08 rise=1\n.end\n"
+ },
+ {
+  "topology": "08_OSC",
+  "test_id": "osc_supply",
+  "file": "knowledge/golden90/08_OSC/tb_osc_supply.sp",
+  "text": "* osc_supply: f vs VDD (1.08..1.32 V), Kvdd = df/dVDD\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7\n.param vddv=1.2\n.temp 25\nvdd vdd 0 'vddv'\nvss vss 0 0\nxdut out vdd vss osc\n.ic v(xdut.n1)='0.5*vddv-0.05' v(xdut.n2)='0.5*vddv' v(xdut.n3)='0.5*vddv' v(xdut.n4)='0.5*vddv' v(out)='0.5*vddv'\n.op\n.tran 1p 8n sweep vddv poi 5 1.08 1.14 1.2 1.26 1.32\n.meas tran t20_s trig v(out) val='0.5*vddv' rise=21 targ v(out) val='0.5*vddv' rise=41\n.meas tran period_s param='t20_s/20'\n.meas tran freq_hz param='1/period_s'\n.meas tran vmax_v max v(out) from=3n to=8n\n.meas tran vmin_v min v(out) from=3n to=8n\n\n.end\n"
+ },
+ {
+  "topology": "08_OSC",
+  "test_id": "osc_temp",
+  "file": "knowledge/golden90/08_OSC/tb_osc_temp.sp",
+  "text": "* osc_temp: f vs temperature (-40/25/125 C)\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7\n.param vddv=1.2\n.temp 25\nvdd vdd 0 'vddv'\nvss vss 0 0\nxdut out vdd vss osc\n.ic v(xdut.n1)='0.5*vddv-0.05' v(xdut.n2)='0.5*vddv' v(xdut.n3)='0.5*vddv' v(xdut.n4)='0.5*vddv' v(out)='0.5*vddv'\n.op\n.tran 1p 8n sweep temp poi 3 -40 25 125\n.meas tran t20_s trig v(out) val='0.5*vddv' rise=21 targ v(out) val='0.5*vddv' rise=41\n.meas tran period_s param='t20_s/20'\n.meas tran freq_hz param='1/period_s'\n.meas tran vmax_v max v(out) from=3n to=8n\n.meas tran vmin_v min v(out) from=3n to=8n\n\n.end\n"
+ },
+ {
+  "topology": "08_OSC",
+  "test_id": "osc_tran",
+  "file": "knowledge/golden90/08_OSC/tb_osc_tran.sp",
+  "text": "* osc_tran: 5-stage ring oscillator (HW2 inverter), f / period / duty / swing / startup\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7\n.temp 25\nvdd vdd 0 1.2\nvss vss 0 0\nxdut out vdd vss osc\n* deterministic startup: small imbalance (not numerical noise): n1 slightly off the 0.6 V metastable point\n.ic v(xdut.n1)=0.55 v(xdut.n2)=0.6 v(xdut.n3)=0.6 v(xdut.n4)=0.6 v(out)=0.6\n.op\n.tran 1p 8n\n* cycles 21..41 (well after startup), 20 periods averaged\n.meas tran t20_s trig v(out) val=0.6 rise=21 targ v(out) val=0.6 rise=41\n.meas tran period_s param='t20_s/20'\n.meas tran freq_hz param='1/period_s'\n.meas tran vmax_v max v(out) from=3n to=8n\n.meas tran vmin_v min v(out) from=3n to=8n\n.meas tran vswing_v param='vmax_v-vmin_v'\n* duty: high time of one cycle (50 % to 50 %) / period\n.meas tran thigh_s trig v(out) val=0.6 rise=30 targ v(out) val=0.6 fall=30\n.meas tran duty_pct param='100*thigh_s/period_s'\n* startup: first time out reaches 90 % of final high level (1.08 V) / reaches within 10 % of rail\n.meas tran tstart_s when v(out)=1.08 rise=1\n.end\n"
+ },
+ {
+  "topology": "08_OSC",
+  "test_id": "power_area",
+  "file": "knowledge/golden90/08_OSC/tb_power_area.sp",
+  "text": "* power_area: average supply power and energy per oscillation cycle of the 5-stage ring\n* EXPECT_SAT: none\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.option post=2 measdgt=7\n.temp 25\nvdd vdd 0 1.2\nvss vss 0 0\nxdut out vdd vss osc\n.ic v(xdut.n1)=0.55 v(xdut.n2)=0.6 v(xdut.n3)=0.6 v(xdut.n4)=0.6 v(out)=0.6\n.op\n.tran 1p 8n\n* integrate over exactly 20 cycles (rise 21..41, same window as osc_tran)\n.meas tran t_a_s when v(out)=0.6 rise=21\n.meas tran t_b_s when v(out)=0.6 rise=41\n.meas tran e20_j integ i(vdd) from=t_a_s to=t_b_s\n.meas tran eavg_j param='-1.2*e20_j/20'\n.meas tran pavg_w param='-1.2*e20_j/(t_b_s-t_a_s)'\n.meas tran iavg_a avg i(vdd) from=t_a_s to=t_b_s\n.end\n"
+ },
+ {
+  "topology": "09_LDO",
+  "test_id": "ldo_dropout",
+  "file": "knowledge/golden90/09_LDO/tb_ldo_dropout.sp",
+  "text": "* 09_LDO ldo_dropout : ILOAD = 5 mA, VIN swept 0.7..1.4 V. Definition: Vout_nom = Vout(VIN=1.2 V, 5 mA); dropout = Vin - Vout at the (first, rising VIN) point where Vout = 0.99*Vout_nom\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 5m\n.dc vin 0.7 1.4 0.005\n.meas dc vout_nom_v find v(vout) at=1.2\n.meas dc vin_do_v when v(vout)='0.99*vout_nom_v' cross=1\n.meas dc vdropout_v param='vin_do_v-0.99*vout_nom_v'\n.end\n"
+ },
+ {
+  "topology": "09_LDO",
+  "test_id": "ldo_line",
+  "file": "knowledge/golden90/09_LDO/tb_ldo_line.sp",
+  "text": "* 09_LDO ldo_line : DC sweep of VIN 0.9..1.4 V at ILOAD = 1 mA (not 5 mA: at 5 mA the pass device is near dropout below 1.2 V)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 1m\n.dc vin 0.9 1.4 0.005\n.meas dc vout_nom_v find v(vout) at=1.2\n.meas dc vout_1p1_v find v(vout) at=1.1\n.meas dc vout_1p32_v find v(vout) at=1.32\n.meas dc vg_1p1_v find v(xl.vg) at=1.1\n.meas dc vg_1p32_v find v(xl.vg) at=1.32\n.meas dc line_reg_mv_v param='(vout_1p32_v-vout_1p1_v)/0.22*1e3'\n.meas dc line_reg_pct_v param='(vout_1p32_v-vout_1p1_v)/vout_nom_v/0.22*100'\n.end\n"
+ },
+ {
+  "topology": "09_LDO",
+  "test_id": "ldo_load",
+  "file": "knowledge/golden90/09_LDO/tb_ldo_load.sp",
+  "text": "* 09_LDO ldo_load : DC sweep of ILOAD 0..5 mA at VIN = 1.2 V (internal bleeder ~67 uA stays connected)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 0\n.dc iload 0 5m 0.1m\n.meas dc vout_0ma_v find v(vout) at=0\n.meas dc vout_1ma_v find v(vout) at=1m\n.meas dc vout_5ma_v find v(vout) at=5m\n.meas dc vout_4ma_v find v(vout) at=4m\n.meas dc vout_0p2ma_v find v(vout) at=0.2m\n.meas dc rout_5ma_ohm param='(vout_4ma_v-vout_5ma_v)/1m'\n.meas dc rout_0ma_ohm param='(vout_0ma_v-vout_0p2ma_v)/0.2m'\n.meas dc load_reg_mv_ma param='(vout_5ma_v-vout_0ma_v)/5*1e3'\n.meas dc load_reg_pct param='(vout_5ma_v-vout_0ma_v)/vout_1ma_v*100'\n.meas dc rout_cl_ohm param='abs(vout_5ma_v-vout_0ma_v)/5m'\n.end\n"
+ },
+ {
+  "topology": "09_LDO",
+  "test_id": "ldo_tran_load",
+  "file": "knowledge/golden90/09_LDO/tb_ldo_tran_load.sp",
+  "text": "* 09_LDO ldo_tran_load : ILOAD 0.1 mA <-> 5 mA, 1 us edges, VIN = 1.2 V\n* NOTE: response is monotone (no dynamic under/overshoot beyond the DC load-regulation step); settling = time to enter +-1 mV (0.1 %) of the final value, measured from the end of the 1 us edge\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 pwl(0 0.1m 100u 0.1m 101u 5m 300u 5m 301u 0.1m 600u 0.1m)\n.tran 0.1u 600u\n.meas tran v_lo_pre_v find v(vout) at=99u\n.meas tran v_hi_v find v(vout) at=299u\n.meas tran v_lo_post_v find v(vout) at=599u\n.meas tran vmin_v min v(vout) from=100u to=300u\n.meas tran vmax_v max v(vout) from=300u to=600u\n.meas tran undershoot_mv param='(v_hi_v-vmin_v)*1e3'\n.meas tran undershoot_vs_pre_mv param='(v_lo_pre_v-vmin_v)*1e3'\n.meas tran overshoot_mv param='(vmax_v-v_lo_post_v)*1e3'\n.meas tran t_us_s when v(vout)='v_hi_v+0.001' cross=last from=100u to=300u\n.meas tran t_settle_up_s param='t_us_s-101u'\n.meas tran t_os_s when v(vout)='v_lo_post_v-0.001' cross=last from=300u to=600u\n.meas tran t_settle_dn_s param='t_os_s-301u'\n.end\n"
+ },
+ {
+  "topology": "09_LDO",
+  "test_id": "op",
+  "file": "knowledge/golden90/09_LDO/tb_op.sp",
+  "text": "* 09_LDO op : nominal, ILOAD = 1 mA\n* EXPECT_SAT: xl.mp,xl.xea.m0,xl.xea.m6,xl.xea.m2,xl.xea.m4,xl.xea.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 1m\n.op\n.dc vin 1.2 1.2 1\n.meas dc vout_v find v(vout) at=1.2\n.meas dc vg_v find v(xl.vg) at=1.2\n.meas dc iin_a find i(vin) at=1.2\n.end\n"
+ },
+ {
+  "topology": "09_LDO",
+  "test_id": "power_area",
+  "file": "knowledge/golden90/09_LDO/tb_power_area.sp",
+  "text": "* 09_LDO power_area : quiescent current at no external load, VIN = 1.2 V (includes EA tail, divider, internal bleeder)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\n.dc vin 1.2 1.2 1\n.meas dc iq_a param='-iin_a'\n.meas dc iin_a find i(vin) at=1.2\n.meas dc pwr_w param='iq_a*1.2'\n.meas dc vout_v find v(vout) at=1.2\n.end\n"
+ },
+ {
+  "topology": "09_LDO",
+  "test_id": "psrr",
+  "file": "knowledge/golden90/09_LDO/tb_psrr.sp",
+  "text": "* 09_LDO psrr : small-signal vout/vin, AC 1 V on VIN, ILOAD = 1 mA, ref/bias held by ideal DC sources\n* EXPECT_SAT: xl.xea.m0,xl.xea.m6,xl.xea.m2,xl.xea.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2 ac 1\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 1m\n.op\n.ac dec 20 1 1g\n.meas ac vdb_1k find vdb(vout) at=1k\n.meas ac vdb_100k find vdb(vout) at=100k\n.meas ac vdb_1m find vdb(vout) at=1meg\n.meas ac psrr_1k_db param='-vdb_1k'\n.meas ac psrr_100k_db param='-vdb_100k'\n.meas ac psrr_1m_db param='-vdb_1m'\n.end\n"
+ },
+ {
+  "topology": "09_LDO",
+  "test_id": "stb_max",
+  "file": "knowledge/golden90/09_LDO/tb_stb_max.sp",
+  "text": "* 09_LDO stb_max : loop gain / phase margin, loop broken at EA output (vbrk, 0 V source inside dut), ILOAD=5m (+ ~67 uA internal bleeder)\n* DC loop gain T0 is printed by HSPICE as loop_gain_at_min_freq(dB) in the .lis (parsed by book_check.py)\n* EXPECT_SAT: xl.xea.m0,xl.xea.m6,xl.xea.m2,xl.xea.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 5m\n.op\n.lstb mode=single vsource=xl.vbrk\n.ac dec 20 0.01 1g\n.meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq\n.end\n"
+ },
+ {
+  "topology": "09_LDO",
+  "test_id": "stb_min",
+  "file": "knowledge/golden90/09_LDO/tb_stb_min.sp",
+  "text": "* 09_LDO stb_min : loop gain / phase margin, loop broken at EA output (vbrk, 0 V source inside dut), ILOAD=0 (+ ~67 uA internal bleeder)\n* DC loop gain T0 is printed by HSPICE as loop_gain_at_min_freq(dB) in the .lis (parsed by book_check.py)\n* EXPECT_SAT: xl.xea.m0,xl.xea.m6,xl.xea.m2,xl.xea.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 0\n.op\n.lstb mode=single vsource=xl.vbrk\n.ac dec 20 0.01 1g\n.meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq\n.end\n"
+ },
+ {
+  "topology": "10_BIO",
+  "test_id": "bio_band",
+  "file": "knowledge/golden90/10_BIO/tb_bio_band.sp",
+  "text": "* 10_BIO bio_band: balanced differential drive (elecp = VREF+0.5 ac, elecn = VREF-0.5 ac, Vid = 1 V ac) so vdb(vout) = differential gain.\n* 1 mHz .. 10 MHz sweep. Midband gain at 100 Hz and 1 kHz, HPF corner (-3 dB below the 1 kHz gain, rising) and LPF corner (falling).\n* EXPECT_SAT: xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nvep elecp vref 0 ac 0.5\nven elecn vref 0 ac -0.5\nib ibias vss 20u\nxb elecp elecn vout vdd vss vref ibias bio\ncl vout 0 1p\n.op\n.ac dec 20 1m 10meg\n.meas ac gain_100hz_db find vdb(vout) at=100\n.meas ac gain_1khz_db find vdb(vout) at=1k\n.meas ac gain_10hz_db find vdb(vout) at=10\n.meas ac gain_1hz_db find vdb(vout) at=1\n.meas ac fhp_hz when vdb(vout)='gain_1khz_db-3.0103' rise=1\n.meas ac flp_hz when vdb(vout)='gain_1khz_db-3.0103' fall=1\n.meas ac gain_phase_1khz_deg find vp(vout) at=1k\n.end\n"
+ },
+ {
+  "topology": "10_BIO",
+  "test_id": "bio_offset_tol",
+  "file": "knowledge/golden90/10_BIO/tb_bio_offset_tol.sp",
+  "text": "* 10_BIO bio_offset_tol: 10 Hz differential test tone (0.2 mV pk diff = +-0.1 mV on each electrode; a bigger tone rectifies/compresses in the pseudo-resistor) plus a +-300 mV electrode DC offset step at t=25 s (the first 25 s let the TOhm pseudo-resistor nodes and the tone start-up settle) (1 ms edge).\n*  xdp : +300 mV on elecp only (differential offset, worst case: 100x gain would be 30 V -> output clips)\n*  xdn : -300 mV on elecp only\n*  xcm : +300 mV on BOTH electrodes (common-mode offset, e.g. a shifted skin potential)\n* Tran 0..50 s: HPF tau is ~0.1 s (fhp~1.6 Hz) but the pseudo-resistor is TOhm and non-linear after a large step, so 50 s is used to see full recovery.\n* Windows: pre = 24..25 s, post = 49..50 s (10 cycles each); vmin/vmax_post use 47..50 s (after recovery). Tone gain = synchronous (sin/cos) detection of the 10 Hz component over 10 whole cycles / 0.2 mV (pk-pk is unusable: slow ~mV wobble of the TOhm nodes).\n* Recovery time = time after the step (t=25 s) when vout re-enters the signal band (rises through 0.35 V after the negative clip, falls through 0.45 V after the positive clip).\n* EXPECT_SAT: xdp.xota.m1,xdp.xota.m2,xdp.xota.m3,xdp.xota.m4,xdp.xota.m5,xdp.xota.m6,xdp.xota.m7,xdp.xota.m8,xdn.xota.m1,xdn.xota.m2,xdn.xota.m3,xdn.xota.m4,xdn.xota.m5,xdn.xota.m6,xdn.xota.m7,xdn.xota.m8,xcm.xota.m1,xcm.xota.m2,xcm.xota.m3,xcm.xota.m4,xcm.xota.m5,xcm.xota.m6,xcm.xota.m7,xcm.xota.m8,xrf.xota.m1,xrf.xota.m2,xrf.xota.m3,xrf.xota.m4,xrf.xota.m5,xrf.xota.m6,xrf.xota.m7,xrf.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\n* offset waveforms (relative to VREF)\nvo_p op 0 pwl(0 0 25 0 25.001 0.3)\nvo_n on 0 pwl(0 0 25 0 25.001 -0.3)\n* differential-offset copy (+300 mV on elecp)\nibdp ibdp vss 20u\nep_dp epdp 0 vol='v(vref)+v(op)+0.1m*sin(6.283185307*10*time)'\nen_dp endp 0 vol='v(vref)-0.1m*sin(6.283185307*10*time)'\nxdp epdp endp vodp vdd vss vref ibdp bio\ncldp vodp 0 1p\nibdn ibdn vss 20u\nep_dn epdn 0 vol='v(vref)+v(on)+0.1m*sin(6.283185307*10*time)'\nen_dn endn 0 vol='v(vref)-0.1m*sin(6.283185307*10*time)'\nxdn epdn endn vodn vdd vss vref ibdn bio\ncldn vodn 0 1p\nibcm ibcm vss 20u\nep_cm epcm 0 vol='v(vref)+v(op)+0.1m*sin(6.283185307*10*time)'\nen_cm encm 0 vol='v(vref)+v(op)-0.1m*sin(6.283185307*10*time)'\nxcm epcm encm vocm vdd vss vref ibcm bio\nclcm vocm 0 1p\n* reference copy: same tone, NO offset step (the gain keeps creeping slowly as the TOhm nodes settle, so the step response is judged against this copy)\nibrf ibrf vss 20u\nep_rf eprf 0 vol='v(vref)+0.1m*sin(6.283185307*10*time)'\nen_rf enrf 0 vol='v(vref)-0.1m*sin(6.283185307*10*time)'\nxrf eprf enrf vorf vdd vss vref ibrf bio\nclrf vorf 0 1p\n.op\n.tran 2m 50 \n.meas tran vmin_post_dp_v min v(vodp) from=47 to=50\n.meas tran vmax_post_dp_v max v(vodp) from=47 to=50\n.meas tran vmean_post_dp_v avg v(vodp) from=47 to=50\n.meas tran vmin_step_dp_v min v(vodp) from=25 to=50\n.meas tran vmax_step_dp_v max v(vodp) from=25 to=50\n.meas tran vmin_post_dn_v min v(vodn) from=47 to=50\n.meas tran vmax_post_dn_v max v(vodn) from=47 to=50\n.meas tran vmean_post_dn_v avg v(vodn) from=47 to=50\n.meas tran vmin_step_dn_v min v(vodn) from=25 to=50\n.meas tran vmax_step_dn_v max v(vodn) from=25 to=50\n.meas tran vmin_post_cm_v min v(vocm) from=47 to=50\n.meas tran vmax_post_cm_v max v(vocm) from=47 to=50\n.meas tran vmean_post_cm_v avg v(vocm) from=47 to=50\n.meas tran vmin_step_cm_v min v(vocm) from=25 to=50\n.meas tran vmax_step_cm_v max v(vocm) from=25 to=50\n.meas tran trec_dp_s when v(vodp)=0.35 rise=1 td=25.01\n.meas tran trec_dn_s when v(vodn)=0.45 fall=1 td=25.01\n.meas tran vdev_cm_v max par('abs(v(vocm)-0.4)') from=25.01 to=50\n.meas tran vsat_dp_v min v(vodp) from=25 to=26\n.meas tran vsat_dn_v max v(vodn) from=25 to=26\n.meas tran isin_pre_dp_v integ par('(v(vodp)-v(vref))*sin(6.283185307*10*time)') from=24 to=25\n.meas tran icos_pre_dp_v integ par('(v(vodp)-v(vref))*cos(6.283185307*10*time)') from=24 to=25\n.meas tran tone_gain_pre_dp_v_v param='2*sqrt(isin_pre_dp_v*isin_pre_dp_v+icos_pre_dp_v*icos_pre_dp_v)/0.2m'\n.meas tran isin_post_dp_v integ par('(v(vodp)-v(vref))*sin(6.283185307*10*time)') from=49 to=50\n.meas tran icos_post_dp_v integ par('(v(vodp)-v(vref))*cos(6.283185307*10*time)') from=49 to=50\n.meas tran tone_gain_post_dp_v_v param='2*sqrt(isin_post_dp_v*isin_post_dp_v+icos_post_dp_v*icos_post_dp_v)/0.2m'\n.meas tran gain_vs_ref_dp_v_v param='tone_gain_post_dp_v_v/tone_gain_post_rf_v_v'\n.meas tran gain_vs_pre_dp_v_v param='tone_gain_post_dp_v_v/tone_gain_pre_dp_v_v'\n.meas tran isin_pre_dn_v integ par('(v(vodn)-v(vref))*sin(6.283185307*10*time)') from=24 to=25\n.meas tran icos_pre_dn_v integ par('(v(vodn)-v(vref))*cos(6.283185307*10*time)') from=24 to=25\n.meas tran tone_gain_pre_dn_v_v param='2*sqrt(isin_pre_dn_v*isin_pre_dn_v+icos_pre_dn_v*icos_pre_dn_v)/0.2m'\n.meas tran isin_post_dn_v integ par('(v(vodn)-v(vref))*sin(6.283185307*10*time)') from=49 to=50\n.meas tran icos_post_dn_v integ par('(v(vodn)-v(vref))*cos(6.283185307*10*time)') from=49 to=50\n.meas tran tone_gain_post_dn_v_v param='2*sqrt(isin_post_dn_v*isin_post_dn_v+icos_post_dn_v*icos_post_dn_v)/0.2m'\n.meas tran gain_vs_ref_dn_v_v param='tone_gain_post_dn_v_v/tone_gain_post_rf_v_v'\n.meas tran gain_vs_pre_dn_v_v param='tone_gain_post_dn_v_v/tone_gain_pre_dn_v_v'\n.meas tran isin_pre_cm_v integ par('(v(vocm)-v(vref))*sin(6.283185307*10*time)') from=24 to=25\n.meas tran icos_pre_cm_v integ par('(v(vocm)-v(vref))*cos(6.283185307*10*time)') from=24 to=25\n.meas tran tone_gain_pre_cm_v_v param='2*sqrt(isin_pre_cm_v*isin_pre_cm_v+icos_pre_cm_v*icos_pre_cm_v)/0.2m'\n.meas tran isin_post_cm_v integ par('(v(vocm)-v(vref))*sin(6.283185307*10*time)') from=49 to=50\n.meas tran icos_post_cm_v integ par('(v(vocm)-v(vref))*cos(6.283185307*10*time)') from=49 to=50\n.meas tran tone_gain_post_cm_v_v param='2*sqrt(isin_post_cm_v*isin_post_cm_v+icos_post_cm_v*icos_post_cm_v)/0.2m'\n.meas tran gain_vs_ref_cm_v_v param='tone_gain_post_cm_v_v/tone_gain_post_rf_v_v'\n.meas tran gain_vs_pre_cm_v_v param='tone_gain_post_cm_v_v/tone_gain_pre_cm_v_v'\n.meas tran isin_pre_rf_v integ par('(v(vorf)-v(vref))*sin(6.283185307*10*time)') from=24 to=25\n.meas tran icos_pre_rf_v integ par('(v(vorf)-v(vref))*cos(6.283185307*10*time)') from=24 to=25\n.meas tran tone_gain_pre_rf_v_v param='2*sqrt(isin_pre_rf_v*isin_pre_rf_v+icos_pre_rf_v*icos_pre_rf_v)/0.2m'\n.meas tran isin_post_rf_v integ par('(v(vorf)-v(vref))*sin(6.283185307*10*time)') from=49 to=50\n.meas tran icos_post_rf_v integ par('(v(vorf)-v(vref))*cos(6.283185307*10*time)') from=49 to=50\n.meas tran tone_gain_post_rf_v_v param='2*sqrt(isin_post_rf_v*isin_post_rf_v+icos_post_rf_v*icos_post_rf_v)/0.2m'\n.meas tran trec_dp_rel_s param='trec_dp_s-25'\n.meas tran trec_dn_rel_s param='trec_dn_s-25'\n.end\n"
+ },
+ {
+  "topology": "10_BIO",
+  "test_id": "bio_zin",
+  "file": "knowledge/golden90/10_BIO/tb_bio_zin.sp",
+  "text": "* 10_BIO bio_zin: input impedance per electrode from the source current (two copies, 1 V ac, the other electrode at VREF with ac 0).\n*  xp: elecp driven  -> sees C1 into the virtual ground of the inverting input: |Z| ~ 1/(2 pi f C1)\n*  xn: elecn driven  -> sees C1 in series with (C2 + Cin) at the non-inverting input (high-impedance side): |Z| ~ 1/(2 pi f Cseries)\n* EXPECT_SAT: xp.xota.m1,xp.xota.m2,xp.xota.m3,xp.xota.m4,xp.xota.m5,xp.xota.m6,xp.xota.m7,xp.xota.m8,xn.xota.m1,xn.xota.m2,xn.xota.m3,xn.xota.m4,xn.xota.m5,xn.xota.m6,xn.xota.m7,xn.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nibp ibp vss 20u\nibn ibn vss 20u\nvepp epp vref 0 ac 1\nvenp enp vref 0 ac 0\nxp epp enp voutp vdd vss vref ibp bio\nclp voutp 0 1p\nvepn epn vref 0 ac 0\nvenn enn vref 0 ac 1\nxn epn enn voutn vdd vss vref ibn bio\ncln voutn 0 1p\n.op\n.ac dec 10 1 100k\n.meas ac zin_elecp_10hz_ohm find par('1/im(vepp)') at=10\n.meas ac zin_elecp_1khz_ohm find par('1/im(vepp)') at=1k\n.meas ac zin_elecn_10hz_ohm find par('1/im(venn)') at=10\n.meas ac zin_elecn_1khz_ohm find par('1/im(venn)') at=1k\n.end\n"
+ },
+ {
+  "topology": "10_BIO",
+  "test_id": "cmrr",
+  "file": "knowledge/golden90/10_BIO/tb_cmrr.sp",
+  "text": "* 10_BIO cmrr: three identical amplifier copies, each with its own Ibias.\n*  xd  : differential drive (elecp ac +0.5, elecn ac -0.5, Vid = 1 V)  -> Ad\n*  xc0 : common-mode drive (both electrodes ac 1 V), PERFECTLY SYMMETRIC (mis=0)       -> Acm,sym  (unrealistically high CMRR)\n*  xc1 : common-mode drive, 1 % C1 mismatch in the elecn branch (mis=0.01)             -> Acm,mis  (REALISTIC: mismatch-limited CMRR)\n* CMRR = Ad(dB) - Acm(dB) at 50 Hz, 60 Hz, 1 kHz.\n* EXPECT_SAT: xd.xota.m1,xd.xota.m2,xd.xota.m3,xd.xota.m4,xd.xota.m5,xd.xota.m6,xd.xota.m7,xd.xota.m8,xc0.xota.m1,xc0.xota.m2,xc0.xota.m3,xc0.xota.m4,xc0.xota.m5,xc0.xota.m6,xc0.xota.m7,xc0.xota.m8,xc1.xota.m1,xc1.xota.m2,xc1.xota.m3,xc1.xota.m4,xc1.xota.m5,xc1.xota.m6,xc1.xota.m7,xc1.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nibd ibd vss 20u\nib0 ib0 vss 20u\nib1 ib1 vss 20u\nvepd epd vref 0 ac 0.5\nvend end vref 0 ac -0.5\nxd epd end vod vdd vss vref ibd bio\ncld vod 0 1p\nvcm0 vcm0 vref 0 ac 1\nxc0 vcm0 vcm0 voc0 vdd vss vref ib0 bio\nclc0 voc0 0 1p\nvcm1 vcm1 vref 0 ac 1\nxc1 vcm1 vcm1 voc1 vdd vss vref ib1 bio mis=0.01\nclc1 voc1 0 1p\n.op\n.ac dec 20 1 100k\n.meas ac ad_50hz_db find vdb(vod) at=50\n.meas ac ad_60hz_db find vdb(vod) at=60\n.meas ac ad_1khz_db find vdb(vod) at=1k\n.meas ac acm_sym_50hz_db find vdb(voc0) at=50\n.meas ac acm_sym_60hz_db find vdb(voc0) at=60\n.meas ac acm_sym_1khz_db find vdb(voc0) at=1k\n.meas ac acm_mis_50hz_db find vdb(voc1) at=50\n.meas ac acm_mis_60hz_db find vdb(voc1) at=60\n.meas ac acm_mis_1khz_db find vdb(voc1) at=1k\n.meas ac cmrr_sym_50hz_db param='ad_50hz_db-acm_sym_50hz_db'\n.meas ac cmrr_sym_60hz_db param='ad_60hz_db-acm_sym_60hz_db'\n.meas ac cmrr_sym_1khz_db param='ad_1khz_db-acm_sym_1khz_db'\n.meas ac cmrr_mis_50hz_db param='ad_50hz_db-acm_mis_50hz_db'\n.meas ac cmrr_mis_60hz_db param='ad_60hz_db-acm_mis_60hz_db'\n.meas ac cmrr_mis_1khz_db param='ad_1khz_db-acm_mis_1khz_db'\n.end\n"
+ },
+ {
+  "topology": "10_BIO",
+  "test_id": "gate_leak",
+  "file": "knowledge/golden90/10_BIO/tb_gate_leak.sp",
+  "text": "* 10_BIO gate_leak (finding F9): DC current into the gate of the frozen TSO input m2 (unity-gain follower, vin swept 0.1..0.8 V).\n* i(vin) > 0 = current injected by the OTA gate INTO the source node, i.e. into a floating input node (it charges a TOhm node upward).\n* Used to size the ideal leakage compensation (ileak=2.18 pA) and to estimate the leakage conductance G = -dI/dV at Vcm = 0.4 V.\n* EXPECT_SAT: xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include '../03_TSO/dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvin vin 0 0.4\nib ibias vss 20u\nxota vin vout vout vdd vss ibias tso\ncl vout 0 1p\n.op\n.dc vin 0.1 0.8 0.05\n.meas dc ileak_040_a find i(vin) at=0.4\n.meas dc ileak_035_a find i(vin) at=0.35\n.meas dc ileak_045_a find i(vin) at=0.45\n.meas dc ileak_010_a find i(vin) at=0.1\n.meas dc ileak_070_a find i(vin) at=0.7\n.meas dc gleak_s param='(ileak_035_a-ileak_045_a)/0.1'\n.end\n"
+ },
+ {
+  "topology": "10_BIO",
+  "test_id": "noise",
+  "file": "knowledge/golden90/10_BIO/tb_noise.sp",
+  "text": "* 10_BIO noise: input-referred to the DIFFERENTIAL input (elecp = VREF+0.5*vid, elecn = VREF-0.5*vid, vid ac 1 -> inoise is per volt of Vid).\n* Spot at 10 Hz / 100 Hz / 1 kHz / 10 kHz, integrated 1 Hz-10 kHz (Vrms), NEF (Steyaert/Sansen 1987, Harrison 2003) =\n*   Vrms_in * sqrt( 2*Itot / (pi * UT * 4kT * BW) ),  UT = kT/q, BW = 10 kHz - 1 Hz. Itot = total supply current (incl. Ibias).\n* NOTE: HSPICE has no '.meas noise'; inoise is read with '.meas ac ... par(inoise)'.\n* EXPECT_SAT: xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nvid vid 0 0 ac 1\nep elecp vref vid 0 0.5\nen elecn vref vid 0 -0.5\nib ibias vss 20u\nxb elecp elecn vout vdd vss vref ibias bio\ncl vout 0 1p\n.op\n.dc vref 0.4 0.4 0.1\n.ac dec 20 1 1meg\n.noise v(vout) vid 10\n.meas dc itot_a find par('-i(vdd)') at=0.4\n.meas ac vn_in_10hz_v_rthz find par('inoise') at=10\n.meas ac vn_in_100hz_v_rthz find par('inoise') at=100\n.meas ac vn_in_1khz_v_rthz find par('inoise') at=1k\n.meas ac vn_in_10khz_v_rthz find par('inoise') at=10k\n.meas ac vint2_v2 integ par('inoise*inoise') from=1 to=10k\n.meas ac vn_in_int_vrms param='sqrt(vint2_v2)'\n.param kt=4.1158e-21 ut=0.025852 bw=9999\n.meas ac nef param='vn_in_int_vrms*sqrt(2*itot_a/(3.14159265*ut*4*kt*bw))'\n.end\n"
+ },
+ {
+  "topology": "10_BIO",
+  "test_id": "op",
+  "file": "knowledge/golden90/10_BIO/tb_op.sp",
+  "text": "* 10_BIO op: both electrodes at VREF=0.4 V (DC), ideal Ibias 20 uA, CL 1 pF. All 8 OTA devices must be saturated.\n* The pseudo-resistor devices (xb.xrp.*, xb.xrn.*) are intentionally in subthreshold (Vgs ~ 0, TOhm).\n* EXPECT_SAT: xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nvep elecp 0 0.4\nven elecn 0 0.4\nib ibias vss 20u\nxb elecp elecn vout vdd vss vref ibias bio\ncl vout 0 1p\n.op\n.dc vref 0.4 0.4 0.1\n.meas dc vout_v find v(vout) at=0.4\n.meas dc vninn_v find v(xb.ninn) at=0.4\n.meas dc vninp_v find v(xb.ninp) at=0.4\n.meas dc itot_a find par('-i(vdd)') at=0.4\n.end\n"
+ },
+ {
+  "topology": "10_BIO",
+  "test_id": "power_area",
+  "file": "knowledge/golden90/10_BIO/tb_power_area.sp",
+  "text": "* 10_BIO power_area: quiescent supply current / power at VREF=0.4 V; gate area of active devices from netlist (caps listed separately).\n* EXPECT_SAT: xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nvep elecp 0 0.4\nven elecn 0 0.4\nib ibias vss 20u\nxb elecp elecn vout vdd vss vref ibias bio\ncl vout 0 1p\n.op\n.dc vref 0.4 0.4 0.1\n.meas dc itot_a find par('-i(vdd)') at=0.4\n.meas dc ptot_w find par('-i(vdd)*1.2') at=0.4\n* gate area (um^2): TSO 56 + pseudo-resistors 2 x 4 devices x (0.12 x 15) = 14.4 ; capacitors: C1 2x20 pF + C2 2x0.2 pF (ideal, not in area)\n.param gate_area_um2=70.4\n.meas dc area_um2 param='gate_area_um2'\n.end\n"
+ },
+ {
+  "topology": "10_BIO",
+  "test_id": "psrr",
+  "file": "knowledge/golden90/10_BIO/tb_psrr.sp",
+  "text": "* 10_BIO psrr: three copies (own supplies, own Ibias). Inputs both at VREF (AC 0) except xd.\n*  xd : differential signal  -> Ad ;  xp : 1 V AC on VDD -> Avdd ;  xn : 1 V AC on VSS -> Avss (Ibias and VREF are the ideal references, NOT rippled)\n* PSRR = Ad(dB) - Asupply(dB)\n* EXPECT_SAT: xd.xota.m1,xd.xota.m2,xd.xota.m3,xd.xota.m4,xd.xota.m5,xd.xota.m6,xd.xota.m7,xd.xota.m8,xp.xota.m1,xp.xota.m2,xp.xota.m3,xp.xota.m4,xp.xota.m5,xp.xota.m6,xp.xota.m7,xp.xota.m8,xn.xota.m1,xn.xota.m2,xn.xota.m3,xn.xota.m4,xn.xota.m5,xn.xota.m6,xn.xota.m7,xn.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvss vss 0 0\nvdd vdd 0 1.2\nvref vref 0 0.4\nibd ibd vss 20u\nvepd epd vref 0 ac 0.5\nvend end vref 0 ac -0.5\nxd epd end vod vdd vss vref ibd bio\ncld vod 0 1p\nvddp vddp 0 1.2 ac 1\nibp ibp vss 20u\nxp vref vref vop vddp vss vref ibp bio\nclp vop 0 1p\nvssn vssn 0 0 ac 1\nvddn vddn 0 1.2\nibn ibn vssn 20u\nxn vref vref von vddn vssn vref ibn bio\ncln von 0 1p\n.op\n.ac dec 20 1 100k\n.meas ac ad_100hz_db find vdb(vod) at=100\n.meas ac avdd_100hz_db find vdb(vop) at=100\n.meas ac avss_100hz_db find vdb(von) at=100\n.meas ac psrr_p_100hz_db param='ad_100hz_db-avdd_100hz_db'\n.meas ac psrr_n_100hz_db param='ad_100hz_db-avss_100hz_db'\n.meas ac ad_1khz_db find vdb(vod) at=1k\n.meas ac avdd_1khz_db find vdb(vop) at=1k\n.meas ac avss_1khz_db find vdb(von) at=1k\n.meas ac psrr_p_1khz_db param='ad_1khz_db-avdd_1khz_db'\n.meas ac psrr_n_1khz_db param='ad_1khz_db-avss_1khz_db'\n.meas ac ad_10khz_db find vdb(vod) at=10k\n.meas ac avdd_10khz_db find vdb(vop) at=10k\n.meas ac avss_10khz_db find vdb(von) at=10k\n.meas ac psrr_p_10khz_db param='ad_10khz_db-avdd_10khz_db'\n.meas ac psrr_n_10khz_db param='ad_10khz_db-avss_10khz_db'\n.end\n"
+ }
+]

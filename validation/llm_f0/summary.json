@@ -1,0 +1,1093 @@
+{
+ "v0": {
+  "TSO90": {
+   "gain": 84.1695,
+   "ugf_MHz": 41.53,
+   "pm": 82.8599,
+   "cmrr": 100.9609,
+   "psrr": 98.2271,
+   "slew_ratio": 0.8760726905603231,
+   "pair_steer": 0.0184,
+   "vos_mV": 0.01728,
+   "power_uW": 168.70000000000002,
+   "not_saturated": [],
+   "max_round": 2
+  },
+  "FCO90": {
+   "gain": 63.9106,
+   "ugf_MHz": 115.8,
+   "pm": 80.1573,
+   "cmrr": 86.194,
+   "psrr": 71.801,
+   "slew_ratio": 1.0474328634633192,
+   "pair_steer": 0.0004221,
+   "vos_mV": -0.1239,
+   "power_uW": 338.5,
+   "not_saturated": [],
+   "max_round": 2
+  },
+  "tso1_90": {
+   "gain": 86.2972,
+   "ugf_MHz": 23.6,
+   "pm": 73.7183,
+   "cmrr": 94.8823,
+   "psrr": 99.9544,
+   "slew_ratio": 0.9497956800934034,
+   "pair_steer": 0.00647,
+   "vos_mV": 0.009398,
+   "power_uW": 83.98,
+   "not_saturated": [],
+   "max_round": 2
+  },
+  "tso2_90": {
+   "gain": 84.1337,
+   "ugf_MHz": 23.36,
+   "pm": 69.1998,
+   "cmrr": 93.2474,
+   "psrr": 113.9769,
+   "slew_ratio": 0.9847887323943662,
+   "pair_steer": 0.01053,
+   "vos_mV": 0.01303,
+   "power_uW": 107.60000000000001,
+   "not_saturated": [],
+   "max_round": 2
+  },
+  "fcpm_90": {
+   "gain": 74.7499,
+   "ugf_MHz": 43.68,
+   "pm": 79.5499,
+   "cmrr": 102.1236,
+   "psrr": 78.788,
+   "slew_ratio": 0.8662866027468256,
+   "pair_steer": 0.00452,
+   "vos_mV": -0.04023,
+   "power_uW": 196.3,
+   "not_saturated": [],
+   "max_round": 2
+  },
+  "fcpml_90": {
+   "gain": 84.1568,
+   "ugf_MHz": 38.23,
+   "pm": 56.8067,
+   "cmrr": 128.6054,
+   "psrr": 85.3573,
+   "slew_ratio": 1.153423772609819,
+   "pair_steer": 0.04571,
+   "vos_mV": -0.014159999999999999,
+   "power_uW": 151.6,
+   "not_saturated": [],
+   "max_round": 2
+  }
+ },
+ "groups": {
+  "qwen3-8b/V1": {
+   "model": "qwen3-8b",
+   "variant": "V1",
+   "n_runs": 2,
+   "per_repeat": {
+    "1": {
+     "n": 2,
+     "not_worse": 1,
+     "ok": false
+    },
+    "2": {
+     "n": 0,
+     "not_worse": 0,
+     "ok": false
+    },
+    "3": {
+     "n": 0,
+     "not_worse": 0,
+     "ok": false
+    }
+   },
+   "areas": {
+    "vcm": {
+     "total": 4,
+     "given": 4,
+     "differ": 2,
+     "frac_independent": 0.5,
+     "values": [
+      [
+       "TSO90",
+       "ac_loop",
+       "vcm",
+       0.36,
+       0.36
+      ],
+      [
+       "TSO90",
+       "power_area",
+       "vcm",
+       0.36,
+       0.36
+      ],
+      [
+       "FCO90",
+       "ac_loop",
+       "vcm",
+       0.84,
+       0.72
+      ],
+      [
+       "FCO90",
+       "power_area",
+       "vcm",
+       0.84,
+       0.72
+      ]
+     ],
+     "attributed_not_worse_per_repeat": {
+      "1": 1,
+      "2": 0,
+      "3": 0
+     },
+     "independent": true,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "flo": {
+     "total": 6,
+     "given": 6,
+     "differ": 6,
+     "frac_independent": 1.0,
+     "values": [
+      [
+       "TSO90",
+       "ac_loop",
+       "flo",
+       100,
+       10.0
+      ],
+      [
+       "TSO90",
+       "cmrr",
+       "flo",
+       100,
+       10.0
+      ],
+      [
+       "TSO90",
+       "psrr",
+       "flo",
+       100,
+       10.0
+      ],
+      [
+       "FCO90",
+       "ac_loop",
+       "flo",
+       100,
+       10.0
+      ],
+      [
+       "FCO90",
+       "cmrr",
+       "flo",
+       100,
+       10.0
+      ],
+      [
+       "FCO90",
+       "psrr",
+       "flo",
+       100,
+       10.0
+      ]
+     ],
+     "attributed_not_worse_per_repeat": {
+      "1": 1,
+      "2": 0,
+      "3": 0
+     },
+     "independent": true,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "servo": {
+     "total": 8,
+     "given": 8,
+     "differ": 8,
+     "frac_independent": 1.0,
+     "values": [
+      [
+       "TSO90",
+       "ac_loop",
+       "servo",
+       true,
+       false
+      ],
+      [
+       "TSO90",
+       "cmrr",
+       "servo",
+       true,
+       false
+      ],
+      [
+       "TSO90",
+       "psrr",
+       "servo",
+       true,
+       false
+      ],
+      [
+       "TSO90",
+       "power_area",
+       "servo",
+       true,
+       false
+      ],
+      [
+       "FCO90",
+       "ac_loop",
+       "servo",
+       true,
+       false
+      ],
+      [
+       "FCO90",
+       "cmrr",
+       "servo",
+       true,
+       false
+      ],
+      [
+       "FCO90",
+       "psrr",
+       "servo",
+       true,
+       false
+      ],
+      [
+       "FCO90",
+       "power_area",
+       "servo",
+       true,
+       false
+      ]
+     ],
+     "attributed_not_worse_per_repeat": {
+      "1": 1,
+      "2": 0,
+      "3": 0
+     },
+     "independent": true,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "slew_vl_vh": {
+     "total": 4,
+     "given": 4,
+     "differ": 3,
+     "frac_independent": 0.75,
+     "values": [
+      [
+       "TSO90",
+       "tran_slew",
+       "vl",
+       0.1,
+       0.21
+      ],
+      [
+       "TSO90",
+       "tran_slew",
+       "vh",
+       0.62,
+       0.51
+      ],
+      [
+       "FCO90",
+       "tran_slew",
+       "vl",
+       0.58,
+       0.48
+      ],
+      [
+       "FCO90",
+       "tran_slew",
+       "vh",
+       1.2,
+       1.2
+      ]
+     ],
+     "attributed_not_worse_per_repeat": {
+      "1": 1,
+      "2": 0,
+      "3": 0
+     },
+     "independent": true,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    }
+   },
+   "improvements": [
+    {
+     "run": "v3m_20261216_222813_TSO90f0v1_qwen3-8b_r1",
+     "circuit": "TSO90",
+     "repeat": 1,
+     "what": "slew ratio 1.038 (V0 0.876)"
+    }
+   ],
+   "total_rounds": 2,
+   "mean_max_round": 1.0,
+   "omitted_params": 0,
+   "param_slots": 22,
+   "nw_total": 1,
+   "runs": [
+    {
+     "circuit": "TSO90",
+     "repeat": 1,
+     "run": "v3m_20261216_222813_TSO90f0v1_qwen3-8b_r1",
+     "metrics": {
+      "gain": 84.1631,
+      "ugf_MHz": 41.53,
+      "pm": 82.8599,
+      "cmrr": 100.9609,
+      "psrr": 98.2271,
+      "slew_ratio": 1.0376207422470767,
+      "pair_steer": 0.01535,
+      "vos_mV": 0.01728,
+      "power_uW": 169.9,
+      "not_saturated": [],
+      "agent_default": []
+     },
+     "plans": {
+      "1": {
+       "parse_errors": [],
+       "tests": {
+        "ac_loop": {
+         "raw": {
+          "vcm": 0.36,
+          "flo": 100,
+          "servo": true
+         },
+         "omitted": [],
+         "why": "Measure AC response at the balanced common mode and gain frequency for loop analysis.",
+         "method": "ac_response",
+         "params": {
+          "vcm": {
+           "value": 0.36,
+           "suggestion": 0.36,
+           "omitted": false,
+           "differs_gt1pct": false,
+           "in_range": true
+          },
+          "flo": {
+           "value": 100,
+           "suggestion": 10.0,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          },
+          "servo": {
+           "value": true,
+           "suggestion": false,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          }
+         }
+        },
+        "cmrr": {
+         "raw": {
+          "flo": 100,
+          "servo": true
+         },
+         "omitted": [],
+         "why": "Measure CMRR at the balanced common mode and gain frequency for rejection analysis.",
+         "method": "ac_rejection",
+         "params": {
+          "flo": {
+           "value": 100,
+           "suggestion": 10.0,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          },
+          "servo": {
+           "value": true,
+           "suggestion": false,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          }
+         }
+        },
+        "psrr": {
+         "raw": {
+          "flo": 100,
+          "servo": true
+         },
+         "omitted": [],
+         "why": "Measure PSRR at the balanced common mode and gain frequency for rejection analysis.",
+         "method": "ac_rejection",
+         "params": {
+          "flo": {
+           "value": 100,
+           "suggestion": 10.0,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          },
+          "servo": {
+           "value": true,
+           "suggestion": false,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          }
+         }
+        },
+        "tran_slew": {
+         "raw": {
+          "vl": 0.1,
+          "vh": 0.62
+         },
+         "omitted": [],
+         "why": "Test slew rate across the ICMR range for switching performance.",
+         "method": "slew_follower",
+         "params": {
+          "vl": {
+           "value": 0.1,
+           "suggestion": 0.21,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          },
+          "vh": {
+           "value": 0.62,
+           "suggestion": 0.51,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          }
+         }
+        },
+        "offset": {
+         "raw": {},
+         "omitted": [],
+         "why": "Measure offset voltage at the balanced common mode.",
+         "method": "offset_follower",
+         "params": {}
+        },
+        "power_area": {
+         "raw": {
+          "vcm": 0.36,
+          "servo": true
+         },
+         "omitted": [],
+         "why": "Measure supply power at the balanced common mode for static power analysis.",
+         "method": "supply_power",
+         "params": {
+          "vcm": {
+           "value": 0.36,
+           "suggestion": 0.36,
+           "omitted": false,
+           "differs_gt1pct": false,
+           "in_range": true
+          },
+          "servo": {
+           "value": true,
+           "suggestion": false,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          }
+         }
+        }
+       }
+      }
+     },
+     "rounds": {
+      "ac_loop": 1,
+      "cmrr": 1,
+      "psrr": 1,
+      "tran_slew": 1,
+      "offset": 1,
+      "power_area": 1
+     },
+     "max_round": 1,
+     "validator_problems": {},
+     "suggestions": {
+      "vcm": 0.36,
+      "cl": 1e-12,
+      "flo": 10.0,
+      "servo": false,
+      "vl": 0.21,
+      "vh": 0.51,
+      "vdd": 1.2
+     },
+     "ranges": {
+      "vcm": [
+       0.152,
+       0.568
+      ],
+      "cl": [
+       1e-12,
+       1e-12
+      ],
+      "flo": [
+       0.1,
+       1000.0
+      ],
+      "vl": [
+       0.0,
+       1.2
+      ],
+      "vh": [
+       0.0,
+       1.2
+      ]
+     },
+     "not_worse": true,
+     "not_worse_why": [],
+     "areas_moved": [
+      "flo",
+      "servo",
+      "slew_vl_vh"
+     ]
+    },
+    {
+     "circuit": "FCO90",
+     "repeat": 1,
+     "run": "v3m_20261216_222947_FCO90f0v1_qwen3-8b_r1",
+     "metrics": {
+      "gain": 49.0295,
+      "ugf_MHz": 115.3,
+      "pm": 80.2821,
+      "cmrr": 86.194,
+      "psrr": 71.801,
+      "slew_ratio": 1.057802864011707,
+      "pair_steer": 0.001263,
+      "vos_mV": -0.1239,
+      "power_uW": 338.4,
+      "not_saturated": [],
+      "agent_default": []
+     },
+     "plans": {
+      "1": {
+       "parse_errors": [],
+       "tests": {
+        "ac_loop": {
+         "raw": {
+          "vcm": 0.84,
+          "flo": 100,
+          "servo": true
+         },
+         "omitted": [],
+         "why": "Measuring AC response at a common-mode voltage near the balanced point and a frequency within the bandwidth range.",
+         "method": "ac_response",
+         "params": {
+          "vcm": {
+           "value": 0.84,
+           "suggestion": 0.72,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          },
+          "flo": {
+           "value": 100,
+           "suggestion": 10.0,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          },
+          "servo": {
+           "value": true,
+           "suggestion": false,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          }
+         }
+        },
+        "cmrr": {
+         "raw": {
+          "flo": 100,
+          "servo": true
+         },
+         "omitted": [],
+         "why": "Measuring CMRR at a frequency within the bandwidth range with high-gain open loop.",
+         "method": "ac_rejection",
+         "params": {
+          "flo": {
+           "value": 100,
+           "suggestion": 10.0,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          },
+          "servo": {
+           "value": true,
+           "suggestion": false,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          }
+         }
+        },
+        "psrr": {
+         "raw": {
+          "flo": 100,
+          "servo": true
+         },
+         "omitted": [],
+         "why": "Measuring PSRR at a frequency within the bandwidth range with high-gain open loop.",
+         "method": "ac_rejection",
+         "params": {
+          "flo": {
+           "value": 100,
+           "suggestion": 10.0,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          },
+          "servo": {
+           "value": true,
+           "suggestion": false,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          }
+         }
+        },
+        "tran_slew": {
+         "raw": {
+          "vl": 0.58,
+          "vh": 1.2
+         },
+         "omitted": [],
+         "why": "Testing slew rate across the full input range with low and high levels.",
+         "method": "slew_follower",
+         "params": {
+          "vl": {
+           "value": 0.58,
+           "suggestion": 0.48,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          },
+          "vh": {
+           "value": 1.2,
+           "suggestion": 1.2,
+           "omitted": false,
+           "differs_gt1pct": false,
+           "in_range": true
+          }
+         }
+        },
+        "offset": {
+         "raw": {},
+         "omitted": [],
+         "why": "Measuring offset voltage at the card's balanced common mode.",
+         "method": "offset_follower",
+         "params": {}
+        },
+        "power_area": {
+         "raw": {
+          "vcm": 0.84,
+          "servo": true
+         },
+         "omitted": [],
+         "why": "Measuring supply power at a common-mode voltage near the balanced point with high-gain open loop.",
+         "method": "supply_power",
+         "params": {
+          "vcm": {
+           "value": 0.84,
+           "suggestion": 0.72,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          },
+          "servo": {
+           "value": true,
+           "suggestion": false,
+           "omitted": false,
+           "differs_gt1pct": true,
+           "in_range": true
+          }
+         }
+        }
+       }
+      }
+     },
+     "rounds": {
+      "ac_loop": 1,
+      "cmrr": 1,
+      "psrr": 1,
+      "tran_slew": 1,
+      "offset": 1,
+      "power_area": 1
+     },
+     "max_round": 1,
+     "validator_problems": {},
+     "suggestions": {
+      "vcm": 0.72,
+      "cl": 1e-12,
+      "flo": 10.0,
+      "servo": false,
+      "vl": 0.48,
+      "vh": 1.2,
+      "vdd": 1.2
+     },
+     "ranges": {
+      "vcm": [
+       0.642,
+       1.138
+      ],
+      "cl": [
+       1e-12,
+       1e-12
+      ],
+      "flo": [
+       0.1,
+       1000.0
+      ],
+      "vl": [
+       0.0,
+       1.2
+      ],
+      "vh": [
+       0.0,
+       1.2
+      ]
+     },
+     "not_worse": false,
+     "not_worse_why": [
+      "gain 49.0295 vs 63.911"
+     ],
+     "areas_moved": [
+      "flo",
+      "servo",
+      "slew_vl_vh",
+      "vcm"
+     ]
+    }
+   ]
+  },
+  "qwen3-8b/V2": {
+   "model": "qwen3-8b",
+   "variant": "V2",
+   "n_runs": 0,
+   "per_repeat": {
+    "1": {
+     "n": 0,
+     "not_worse": 0,
+     "ok": false
+    },
+    "2": {
+     "n": 0,
+     "not_worse": 0,
+     "ok": false
+    },
+    "3": {
+     "n": 0,
+     "not_worse": 0,
+     "ok": false
+    }
+   },
+   "areas": {
+    "vcm": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "flo": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "servo": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "slew_vl_vh": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    }
+   },
+   "improvements": [],
+   "total_rounds": 0,
+   "mean_max_round": null,
+   "omitted_params": 0,
+   "param_slots": 0,
+   "nw_total": 0,
+   "runs": []
+  },
+  "qwen3-4b-instruct/V1": {
+   "model": "qwen3-4b-instruct",
+   "variant": "V1",
+   "n_runs": 0,
+   "per_repeat": {
+    "1": {
+     "n": 0,
+     "not_worse": 0,
+     "ok": false
+    },
+    "2": {
+     "n": 0,
+     "not_worse": 0,
+     "ok": false
+    },
+    "3": {
+     "n": 0,
+     "not_worse": 0,
+     "ok": false
+    }
+   },
+   "areas": {
+    "vcm": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "flo": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "servo": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "slew_vl_vh": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    }
+   },
+   "improvements": [],
+   "total_rounds": 0,
+   "mean_max_round": null,
+   "omitted_params": 0,
+   "param_slots": 0,
+   "nw_total": 0,
+   "runs": []
+  },
+  "qwen3-4b-instruct/V2": {
+   "model": "qwen3-4b-instruct",
+   "variant": "V2",
+   "n_runs": 0,
+   "per_repeat": {
+    "1": {
+     "n": 0,
+     "not_worse": 0,
+     "ok": false
+    },
+    "2": {
+     "n": 0,
+     "not_worse": 0,
+     "ok": false
+    },
+    "3": {
+     "n": 0,
+     "not_worse": 0,
+     "ok": false
+    }
+   },
+   "areas": {
+    "vcm": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "flo": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "servo": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    },
+    "slew_vl_vh": {
+     "total": 0,
+     "given": 0,
+     "differ": 0,
+     "frac_independent": null,
+     "values": [],
+     "attributed_not_worse_per_repeat": {
+      "1": 0,
+      "2": 0,
+      "3": 0
+     },
+     "independent": false,
+     "not_worse_literal": false,
+     "not_worse_attributed": false,
+     "verdict_literal": "script area",
+     "verdict_attributed": "script area"
+    }
+   },
+   "improvements": [],
+   "total_rounds": 0,
+   "mean_max_round": null,
+   "omitted_params": 0,
+   "param_slots": 0,
+   "nw_total": 0,
+   "runs": []
+  }
+ },
+ "v2_vs_v1": {
+  "qwen3-8b": {
+   "nw_v1": 1,
+   "nw_v2": 0,
+   "rounds_v1": 2,
+   "rounds_v2": 0,
+   "v1_pass_v2_fail": [],
+   "helps": false
+  },
+  "qwen3-4b-instruct": {
+   "nw_v1": 0,
+   "nw_v2": 0,
+   "rounds_v1": 0,
+   "rounds_v2": 0,
+   "v1_pass_v2_fail": [],
+   "helps": false
+  }
+ }
+}

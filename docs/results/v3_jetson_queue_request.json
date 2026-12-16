@@ -1,0 +1,30 @@
+{
+  "state": "pending_queue_location",
+  "project": "/home/hym/tmagev3",
+  "priority": "after_existing_jobs",
+  "interrupt_existing": false,
+  "argv": [
+    "python3",
+    "/home/hym/tmagev3/scripts/v3_live_check.py",
+    "--execute",
+    "--url",
+    "http://100.113.87.120:11434",
+    "--model",
+    "qwen3:4b-instruct",
+    "--mode",
+    "raw"
+  ],
+  "blocking_conditions": [
+    "Existing active Jetson queue entry point has not been identified",
+    "HSPICE license is unreachable from this session"
+  ],
+  "max_candidates": 1,
+  "analyses": [
+    "ac_loop",
+    "cmrr",
+    "psrr",
+    "tran_slew",
+    "offset",
+    "power_area"
+  ]
+}

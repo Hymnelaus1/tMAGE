@@ -1,0 +1,692 @@
+{
+ "options": {
+  "FCO90": {
+   "a1": 0.72,
+   "a2": 0.74,
+   "a3": 0.76,
+   "a4": 0.77,
+   "a5": 0.79,
+   "a6": 0.79,
+   "b": 0.75,
+   "card_now": 0.72
+  },
+  "fcpm_90": {
+   "a1": 0.71,
+   "a2": 0.74,
+   "a3": 0.75,
+   "a4": 0.76,
+   "a5": 0.78,
+   "a6": 0.78,
+   "b": 0.72,
+   "card_now": 0.71
+  },
+  "tso1_90": {
+   "a1": 0.43,
+   "a2": 0.5,
+   "a3": 0.53,
+   "a4": 0.56,
+   "a5": 0.59,
+   "a6": 0.39,
+   "b": 0.42,
+   "card_now": 0.43
+  },
+  "tso2_90": {
+   "a1": 0.4,
+   "a2": 0.46,
+   "a3": 0.49,
+   "a4": 0.52,
+   "a5": 0.55,
+   "a6": 0.38,
+   "b": 0.375,
+   "card_now": 0.4
+  },
+  "TSO90": {
+   "a1": 0.36,
+   "a2": 0.42,
+   "a3": 0.44,
+   "a4": 0.47,
+   "a5": 0.49,
+   "a6": 0.35,
+   "b": 0.4,
+   "card_now": 0.36
+  },
+  "fcpml_90": {
+   "a1": 0.68,
+   "a2": 0.71,
+   "a3": 0.73,
+   "a4": 0.75,
+   "a5": 0.76,
+   "a6": 0.73,
+   "b": 0.72,
+   "card_now": 0.68
+  }
+ },
+ "results": {
+  "FCO90": {
+   "a1": {
+    "vcm": 0.72,
+    "gain": 63.91,
+    "cmrr": 86.2,
+    "psrr": 71.8,
+    "ugf": 115.79,
+    "pm": 80.2,
+    "nonsat_all3": 0,
+    "nmos_all3": 54,
+    "ref_gain": 62.04
+   },
+   "a2": {
+    "vcm": 0.74,
+    "gain": 62.76,
+    "cmrr": 87.2,
+    "psrr": 69.1,
+    "ugf": 115.88,
+    "pm": 80.1,
+    "nonsat_all3": 0,
+    "nmos_all3": 54,
+    "ref_gain": 62.04
+   },
+   "a3": {
+    "vcm": 0.76,
+    "gain": 61.2,
+    "cmrr": 87.8,
+    "psrr": 66.1,
+    "ugf": 115.92,
+    "pm": 80.1,
+    "nonsat_all3": 0,
+    "nmos_all3": 54,
+    "ref_gain": 62.04
+   },
+   "a4": {
+    "vcm": 0.77,
+    "gain": 60.23,
+    "cmrr": 88.1,
+    "psrr": 64.5,
+    "ugf": 115.91,
+    "pm": 80.1,
+    "nonsat_all3": 0,
+    "nmos_all3": 54,
+    "ref_gain": 62.04
+   },
+   "a5": {
+    "vcm": 0.79,
+    "gain": 57.83,
+    "cmrr": 88.4,
+    "psrr": 60.9,
+    "ugf": 115.86,
+    "pm": 80.1,
+    "nonsat_all3": 0,
+    "nmos_all3": 54,
+    "ref_gain": 62.04
+   },
+   "a6": {
+    "vcm": 0.79,
+    "gain": 57.83,
+    "cmrr": 88.4,
+    "psrr": 60.9,
+    "ugf": 115.86,
+    "pm": 80.1,
+    "nonsat_all3": 0,
+    "nmos_all3": 54,
+    "ref_gain": 62.04
+   },
+   "b": {
+    "vcm": 0.75,
+    "gain": 62.04,
+    "cmrr": 87.5,
+    "psrr": 67.7,
+    "ugf": 115.91,
+    "pm": 80.1,
+    "nonsat_all3": 0,
+    "nmos_all3": 54,
+    "ref_gain": 62.04
+   },
+   "card_now": {
+    "vcm": 0.72,
+    "gain": 63.91,
+    "cmrr": 86.2,
+    "psrr": 71.8,
+    "ugf": 115.79,
+    "pm": 80.2,
+    "nonsat_all3": 0,
+    "nmos_all3": 54,
+    "ref_gain": 62.04
+   }
+  },
+  "fcpm_90": {
+   "a1": {
+    "vcm": 0.71,
+    "gain": 74.75,
+    "cmrr": 102.1,
+    "psrr": 78.8,
+    "ugf": 43.68,
+    "pm": 79.5,
+    "nonsat_all3": 0,
+    "nmos_all3": 60,
+    "ref_gain": 74.27
+   },
+   "a2": {
+    "vcm": 0.74,
+    "gain": 73.0,
+    "cmrr": 104.7,
+    "psrr": 76.8,
+    "ugf": 43.69,
+    "pm": 79.5,
+    "nonsat_all3": 0,
+    "nmos_all3": 60,
+    "ref_gain": 74.27
+   },
+   "a3": {
+    "vcm": 0.75,
+    "gain": 72.16,
+    "cmrr": 105.6,
+    "psrr": 75.9,
+    "ugf": 43.68,
+    "pm": 79.5,
+    "nonsat_all3": 0,
+    "nmos_all3": 60,
+    "ref_gain": 74.27
+   },
+   "a4": {
+    "vcm": 0.76,
+    "gain": 71.16,
+    "cmrr": 106.5,
+    "psrr": 75.0,
+    "ugf": 43.67,
+    "pm": 79.5,
+    "nonsat_all3": 0,
+    "nmos_all3": 60,
+    "ref_gain": 74.27
+   },
+   "a5": {
+    "vcm": 0.78,
+    "gain": 68.57,
+    "cmrr": 108.5,
+    "psrr": 72.7,
+    "ugf": 43.63,
+    "pm": 79.5,
+    "nonsat_all3": 0,
+    "nmos_all3": 60,
+    "ref_gain": 74.27
+   },
+   "a6": {
+    "vcm": 0.78,
+    "gain": 68.57,
+    "cmrr": 108.5,
+    "psrr": 72.7,
+    "ugf": 43.63,
+    "pm": 79.5,
+    "nonsat_all3": 0,
+    "nmos_all3": 60,
+    "ref_gain": 74.27
+   },
+   "b": {
+    "vcm": 0.72,
+    "gain": 74.27,
+    "cmrr": 103.0,
+    "psrr": 78.2,
+    "ugf": 43.69,
+    "pm": 79.5,
+    "nonsat_all3": 0,
+    "nmos_all3": 60,
+    "ref_gain": 74.27
+   },
+   "card_now": {
+    "vcm": 0.71,
+    "gain": 74.75,
+    "cmrr": 102.1,
+    "psrr": 78.8,
+    "ugf": 43.68,
+    "pm": 79.5,
+    "nonsat_all3": 0,
+    "nmos_all3": 60,
+    "ref_gain": 74.27
+   }
+  },
+  "tso1_90": {
+   "a1": {
+    "vcm": 0.43,
+    "gain": 86.3,
+    "cmrr": 94.9,
+    "psrr": 100.0,
+    "ugf": 23.6,
+    "pm": 73.7,
+    "nonsat_all3": 0,
+    "nmos_all3": 36,
+    "ref_gain": 86.17
+   },
+   "a2": {
+    "vcm": 0.5,
+    "gain": 86.89,
+    "cmrr": 92.3,
+    "psrr": 103.7,
+    "ugf": 23.56,
+    "pm": 73.7,
+    "nonsat_all3": 0,
+    "nmos_all3": 36,
+    "ref_gain": 86.17
+   },
+   "a3": {
+    "vcm": 0.53,
+    "gain": 87.05,
+    "cmrr": 91.1,
+    "psrr": 107.3,
+    "ugf": 23.53,
+    "pm": 73.7,
+    "nonsat_all3": 0,
+    "nmos_all3": 36,
+    "ref_gain": 86.17
+   },
+   "a4": {
+    "vcm": 0.56,
+    "gain": 87.16,
+    "cmrr": 89.7,
+    "psrr": 118.6,
+    "ugf": 23.49,
+    "pm": 73.7,
+    "nonsat_all3": 0,
+    "nmos_all3": 36,
+    "ref_gain": 86.17
+   },
+   "a5": {
+    "vcm": 0.59,
+    "gain": 87.23,
+    "cmrr": 87.9,
+    "psrr": 108.5,
+    "ugf": 23.45,
+    "pm": 73.8,
+    "nonsat_all3": 0,
+    "nmos_all3": 36,
+    "ref_gain": 86.17
+   },
+   "a6": {
+    "vcm": 0.39,
+    "gain": 85.72,
+    "cmrr": 97.4,
+    "psrr": 98.5,
+    "ugf": 23.62,
+    "pm": 73.7,
+    "nonsat_all3": 0,
+    "nmos_all3": 36,
+    "ref_gain": 86.17
+   },
+   "b": {
+    "vcm": 0.42,
+    "gain": 86.17,
+    "cmrr": 95.4,
+    "psrr": 99.6,
+    "ugf": 23.61,
+    "pm": 73.7,
+    "nonsat_all3": 0,
+    "nmos_all3": 36,
+    "ref_gain": 86.17
+   },
+   "card_now": {
+    "vcm": 0.43,
+    "gain": 86.3,
+    "cmrr": 94.9,
+    "psrr": 100.0,
+    "ugf": 23.6,
+    "pm": 73.7,
+    "nonsat_all3": 0,
+    "nmos_all3": 36,
+    "ref_gain": 86.17
+   }
+  },
+  "tso2_90": {
+   "a1": {
+    "vcm": 0.4,
+    "gain": 84.13,
+    "cmrr": 93.2,
+    "psrr": 114.0,
+    "ugf": 23.36,
+    "pm": 69.2,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 83.77
+   },
+   "a2": {
+    "vcm": 0.46,
+    "gain": 84.72,
+    "cmrr": 90.6,
+    "psrr": 116.0,
+    "ugf": 23.34,
+    "pm": 69.2,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 83.77
+   },
+   "a3": {
+    "vcm": 0.49,
+    "gain": 84.9,
+    "cmrr": 89.4,
+    "psrr": 106.8,
+    "ugf": 23.32,
+    "pm": 69.2,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 83.77
+   },
+   "a4": {
+    "vcm": 0.52,
+    "gain": 85.04,
+    "cmrr": 88.0,
+    "psrr": 100.8,
+    "ugf": 23.29,
+    "pm": 69.2,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 83.77
+   },
+   "a5": {
+    "vcm": 0.55,
+    "gain": 85.13,
+    "cmrr": 86.2,
+    "psrr": 95.7,
+    "ugf": 23.25,
+    "pm": 69.3,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 83.77
+   },
+   "a6": {
+    "vcm": 0.38,
+    "gain": 83.85,
+    "cmrr": 94.5,
+    "psrr": 111.1,
+    "ugf": 23.37,
+    "pm": 69.2,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 83.77
+   },
+   "b": {
+    "vcm": 0.375,
+    "gain": 83.77,
+    "cmrr": 94.9,
+    "psrr": 110.6,
+    "ugf": 23.37,
+    "pm": 69.2,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 83.77
+   },
+   "card_now": {
+    "vcm": 0.4,
+    "gain": 84.13,
+    "cmrr": 93.2,
+    "psrr": 114.0,
+    "ugf": 23.36,
+    "pm": 69.2,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 83.77
+   }
+  },
+  "TSO90": {
+   "a1": {
+    "vcm": 0.36,
+    "gain": 84.17,
+    "cmrr": 101.0,
+    "psrr": 98.2,
+    "ugf": 41.53,
+    "pm": 82.9,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 84.98
+   },
+   "a2": {
+    "vcm": 0.42,
+    "gain": 85.29,
+    "cmrr": 91.7,
+    "psrr": 95.2,
+    "ugf": 41.58,
+    "pm": 82.9,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 84.98
+   },
+   "a3": {
+    "vcm": 0.44,
+    "gain": 85.54,
+    "cmrr": 90.0,
+    "psrr": 93.6,
+    "ugf": 41.58,
+    "pm": 82.9,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 84.98
+   },
+   "a4": {
+    "vcm": 0.47,
+    "gain": 85.83,
+    "cmrr": 87.5,
+    "psrr": 90.6,
+    "ugf": 41.56,
+    "pm": 82.9,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 84.98
+   },
+   "a5": {
+    "vcm": 0.49,
+    "gain": 85.99,
+    "cmrr": 85.7,
+    "psrr": 88.3,
+    "ugf": 41.54,
+    "pm": 82.9,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 84.98
+   },
+   "a6": {
+    "vcm": 0.35,
+    "gain": 83.91,
+    "cmrr": 105.5,
+    "psrr": 98.4,
+    "ugf": 41.52,
+    "pm": 82.9,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 84.98
+   },
+   "b": {
+    "vcm": 0.4,
+    "gain": 84.98,
+    "cmrr": 93.7,
+    "psrr": 96.6,
+    "ugf": 41.57,
+    "pm": 82.9,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 84.98
+   },
+   "card_now": {
+    "vcm": 0.36,
+    "gain": 84.17,
+    "cmrr": 101.0,
+    "psrr": 98.2,
+    "ugf": 41.53,
+    "pm": 82.9,
+    "nonsat_all3": 0,
+    "nmos_all3": 24,
+    "ref_gain": 84.98
+   }
+  },
+  "fcpml_90": {
+   "a1": {
+    "vcm": 0.68,
+    "gain": 84.16,
+    "cmrr": 128.5,
+    "psrr": 85.4,
+    "ugf": 38.23,
+    "pm": 56.8,
+    "nonsat_all3": 0,
+    "nmos_all3": 48,
+    "ref_gain": 81.79
+   },
+   "a2": {
+    "vcm": 0.71,
+    "gain": 82.54,
+    "cmrr": 132.6,
+    "psrr": 83.9,
+    "ugf": 38.21,
+    "pm": 56.8,
+    "nonsat_all3": 0,
+    "nmos_all3": 48,
+    "ref_gain": 81.79
+   },
+   "a3": {
+    "vcm": 0.73,
+    "gain": 80.9,
+    "cmrr": 138.1,
+    "psrr": 82.7,
+    "ugf": 38.18,
+    "pm": 56.8,
+    "nonsat_all3": 0,
+    "nmos_all3": 48,
+    "ref_gain": 81.79
+   },
+   "a4": {
+    "vcm": 0.75,
+    "gain": 78.64,
+    "cmrr": 143.1,
+    "psrr": 81.3,
+    "ugf": 38.12,
+    "pm": 56.8,
+    "nonsat_all3": 0,
+    "nmos_all3": 48,
+    "ref_gain": 81.79
+   },
+   "a5": {
+    "vcm": 0.76,
+    "gain": 77.21,
+    "cmrr": 136.6,
+    "psrr": 80.4,
+    "ugf": 38.08,
+    "pm": 56.8,
+    "nonsat_all3": 0,
+    "nmos_all3": 48,
+    "ref_gain": 81.79
+   },
+   "a6": {
+    "vcm": 0.73,
+    "gain": 80.9,
+    "cmrr": 138.1,
+    "psrr": 82.7,
+    "ugf": 38.18,
+    "pm": 56.8,
+    "nonsat_all3": 0,
+    "nmos_all3": 48,
+    "ref_gain": 81.79
+   },
+   "b": {
+    "vcm": 0.72,
+    "gain": 81.79,
+    "cmrr": 134.8,
+    "psrr": 83.4,
+    "ugf": 38.2,
+    "pm": 56.8,
+    "nonsat_all3": 0,
+    "nmos_all3": 48,
+    "ref_gain": 81.79
+   },
+   "card_now": {
+    "vcm": 0.68,
+    "gain": 84.16,
+    "cmrr": 128.5,
+    "psrr": 85.4,
+    "ugf": 38.23,
+    "pm": 56.8,
+    "nonsat_all3": 0,
+    "nmos_all3": 48,
+    "ref_gain": 81.79
+   }
+  }
+ },
+ "tracking": {
+  "fco_sedra": {
+   "card_id": "AUTO",
+   "lo": 0.5797093321228273,
+   "hi": 0.8542359763983187,
+   "ok": true,
+   "card_vcm": 0.72,
+   "card_range": [
+    0.58,
+    0.85
+   ],
+   "a6_vcm": 0.79,
+   "a6_margin": 0.06213259999999997,
+   "a6_dev": "mq7"
+  },
+  "fcpm_90": {
+   "card_id": "AUTO",
+   "lo": 0.5631289530155862,
+   "hi": 0.8507555444440972,
+   "ok": true,
+   "card_vcm": 0.71,
+   "card_range": [
+    0.56,
+    0.85
+   ],
+   "a6_vcm": 0.78,
+   "a6_margin": 0.06533199999999997,
+   "a6_dev": "m5"
+  },
+  "tso1_90": {
+   "card_id": "AUTO",
+   "lo": 0.10742450584704542,
+   "hi": 0.753534751105182,
+   "ok": true,
+   "card_vcm": 0.43,
+   "card_range": [
+    0.11,
+    0.75
+   ],
+   "a6_vcm": 0.39,
+   "a6_margin": 0.24148250000000004,
+   "a6_dev": "m8"
+  },
+  "tso2_90": {
+   "card_id": "AUTO",
+   "lo": 0.08935225058225199,
+   "hi": 0.7053893968971541,
+   "ok": true,
+   "card_vcm": 0.4,
+   "card_range": [
+    0.09,
+    0.71
+   ],
+   "a6_vcm": 0.38,
+   "a6_margin": 0.25072819999999996,
+   "a6_dev": "m8"
+  },
+  "tso": {
+   "card_id": "AUTO",
+   "lo": 0.10424267173093765,
+   "hi": 0.6234819134724078,
+   "ok": true,
+   "card_vcm": 0.36,
+   "card_range": [
+    0.1,
+    0.62
+   ],
+   "a6_vcm": 0.35000000000000003,
+   "a6_margin": 0.21950790000000003,
+   "a6_dev": "m2"
+  },
+  "fcpml_90": {
+   "card_id": "AUTO",
+   "lo": 0.5175383275502163,
+   "hi": 0.8437472617019249,
+   "ok": true,
+   "card_vcm": 0.68,
+   "card_range": [
+    0.52,
+    0.84
+   ],
+   "a6_vcm": 0.73,
+   "a6_margin": 0.10729679999999998,
+   "a6_dev": "m5"
+  }
+ }
+}

@@ -1,0 +1,773 @@
+{
+ "spec": {
+  "port_roles": {
+   "iref": "input_current (diode-connected node; drive with ideal current source INTO the pin)",
+   "iout": "output_current (mirror sinks Iout from this node; hold at test voltage)",
+   "vss": "ground / bulk"
+  },
+  "pin_order": [
+   "iref",
+   "iout",
+   "vss"
+  ],
+  "circuit_summary": "cm_basic: NMOS 1:1 mirror m1(diode)/m2. cm_cascode: Sedra basic cascode mirror (m1/m3 diode stack in the reference branch, m2/m4 in the output branch). cm_basic W=1u L=0.5u; cm_cascode m1,m2 W=3u m3,m4 W=4u L=0.5u (low Vov so diode stack = 0.997 V), Iref=20 uA.",
+  "assumptions": [
+   "Iref = 20 uA ideal current source (bias spec)",
+   "no VDD in the mirror deck; cascode diode stack node = 0.997 V <= VDD-0.2 V (headroom for a real PMOS Iref source); Iref itself is ideal",
+   "plateau reference Vout: 0.6 V (basic), 1.0 V (cascode, 0.6 V is below its compliance)",
+   "compliance = lowest Vout with Iout >= 0.99*Iout(plateau); all-saturated compliance from sweep_compliance.py"
+  ],
+  "open_questions": [
+   "cascode runs at Vov 0.05-0.06 V (moderate inversion) to fit 1.2 V; acceptable as golden?"
+  ]
+ },
+ "scenario": {
+  "tests": [
+   {
+    "id": "op_basic",
+    "analysis_id": "op",
+    "purpose": "cm_basic bias point: Iref 20 uA, Vout 0.6 V",
+    "connections": {
+     "iref": "ideal 20 uA into pin",
+     "iout": "voltage source (see netlist_text)",
+     "vss": "0 V"
+    },
+    "sweep": {},
+    "metrics": [
+     "iout",
+     "vov"
+    ]
+   },
+   {
+    "id": "op_casc",
+    "analysis_id": "op",
+    "purpose": "cm_cascode bias point: Iref 20 uA, Vout 1.0 V (inside compliance)",
+    "connections": {
+     "iref": "ideal 20 uA into pin",
+     "iout": "voltage source (see netlist_text)",
+     "vss": "0 V"
+    },
+    "sweep": {},
+    "metrics": [
+     "iout",
+     "vov"
+    ]
+   },
+   {
+    "id": "cm_dc_basic",
+    "analysis_id": "cm_dc",
+    "purpose": "cm_basic Vout sweep: ratio, DC Rout, compliance",
+    "connections": {
+     "iref": "ideal 20 uA into pin",
+     "iout": "voltage source (see netlist_text)",
+     "vss": "0 V"
+    },
+    "sweep": {},
+    "metrics": [
+     "ratio",
+     "rout",
+     "compliance"
+    ]
+   },
+   {
+    "id": "cm_dc_casc",
+    "analysis_id": "cm_dc",
+    "purpose": "cm_cascode Vout sweep: ratio, DC Rout, compliance",
+    "connections": {
+     "iref": "ideal 20 uA into pin",
+     "iout": "voltage source (see netlist_text)",
+     "vss": "0 V"
+    },
+    "sweep": {},
+    "metrics": [
+     "ratio",
+     "rout",
+     "compliance"
+    ]
+   },
+   {
+    "id": "cm_ac_rout_basic",
+    "analysis_id": "cm_ac_rout",
+    "purpose": "cm_basic Rout by AC injection",
+    "connections": {
+     "iref": "ideal 20 uA into pin",
+     "iout": "voltage source (see netlist_text)",
+     "vss": "0 V"
+    },
+    "sweep": {},
+    "metrics": [
+     "rout"
+    ]
+   },
+   {
+    "id": "cm_ac_rout_casc",
+    "analysis_id": "cm_ac_rout",
+    "purpose": "cm_cascode Rout by AC injection",
+    "connections": {
+     "iref": "ideal 20 uA into pin",
+     "iout": "voltage source (see netlist_text)",
+     "vss": "0 V"
+    },
+    "sweep": {},
+    "metrics": [
+     "rout"
+    ]
+   },
+   {
+    "id": "cm_iref_sweep_basic",
+    "analysis_id": "cm_iref_sweep",
+    "purpose": "cm_basic ratio error vs Iref 2..100 uA",
+    "connections": {
+     "iref": "ideal 20 uA into pin",
+     "iout": "voltage source (see netlist_text)",
+     "vss": "0 V"
+    },
+    "sweep": {},
+    "metrics": [
+     "ratio_err"
+    ]
+   },
+   {
+    "id": "cm_iref_sweep_casc",
+    "analysis_id": "cm_iref_sweep",
+    "purpose": "cm_cascode ratio error vs Iref 2..100 uA",
+    "connections": {
+     "iref": "ideal 20 uA into pin",
+     "iout": "voltage source (see netlist_text)",
+     "vss": "0 V"
+    },
+    "sweep": {},
+    "metrics": [
+     "ratio_err"
+    ]
+   }
+  ],
+  "order": [
+   "op_basic",
+   "op_casc",
+   "cm_dc_basic",
+   "cm_dc_casc",
+   "cm_ac_rout_basic",
+   "cm_ac_rout_casc",
+   "cm_iref_sweep_basic",
+   "cm_iref_sweep_casc"
+  ]
+ },
+ "stimulus": {
+  "testbenches": [
+   {
+    "test_id": "op_basic",
+    "file": "tb_op_basic.sp",
+    "netlist_text": "* 02_CM op (cm_basic): Iref=20 uA, Vout held at 0.6 V\n* EXPECT_SAT: xi0.m1,xi0.m2\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 0.6\nxi0 din vo 0 cm_basic\n.op\n.dc vo 0.6 0.6 0.1\n.meas dc iout_a find par('-i(vo)') at=0.6\n.meas dc ratio_v_v param='iout_a/20u'\n.meas dc vref_node_v find v(din) at=0.6\n.end\n"
+   },
+   {
+    "test_id": "op_casc",
+    "file": "tb_op_casc.sp",
+    "netlist_text": "* 02_CM op (cm_cascode): Iref=20 uA, Vout held at 1.0 V (inside cascode compliance)\n* EXPECT_SAT: xi0.m1,xi0.m2,xi0.m3,xi0.m4\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 1.0\nxi0 din vo 0 cm_cascode\n.op\n.dc vo 1.0 1.0 0.1\n.meas dc iout_a find par('-i(vo)') at=1.0\n.meas dc ratio_v_v param='iout_a/20u'\n.meas dc vref_node_v find v(din) at=1.0\n.end\n"
+   },
+   {
+    "test_id": "cm_dc_basic",
+    "file": "tb_cm_dc_basic.sp",
+    "netlist_text": "* 02_CM cm_dc (cm_basic): Vout sweep 0 -> 1.25 V at Iref = 20 uA. Reference output voltage for 'plateau' = 0.6 V\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 0\nxi0 din vo 0 cm_basic\n.op\n.dc vo 0 1.25 2m\n.meas dc vref_node_v find v(din) at=0.6\n.meas dc iout_ref_a find par('-i(vo)') at=0.6\n.meas dc ratio_at_vref_node_v_v find par('-i(vo)/20u') at=vref_node_v\n.meas dc ratio_at_plateau_v_v param='iout_ref_a/20u'\n.meas dc i_plus_a find par('-i(vo)') at=.65\n.meas dc i_minus_a find par('-i(vo)') at=.55\n.meas dc rout_dc_ohm param='0.1/(i_plus_a-i_minus_a)'\n.meas dc vcomp_v when par('-i(vo)')='0.99*iout_ref_a' cross=1\n.end\n"
+   },
+   {
+    "test_id": "cm_dc_casc",
+    "file": "tb_cm_dc_casc.sp",
+    "netlist_text": "* 02_CM cm_dc (cm_cascode): Vout sweep 0 -> 1.25 V at Iref = 20 uA. Reference output voltage for 'plateau' = 1.0 V\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 0\nxi0 din vo 0 cm_cascode\n.op\n.dc vo 0 1.25 2m\n.meas dc vref_node_v find v(din) at=1.0\n.meas dc iout_ref_a find par('-i(vo)') at=1.0\n.meas dc ratio_at_vref_node_v_v find par('-i(vo)/20u') at=vref_node_v\n.meas dc ratio_at_plateau_v_v param='iout_ref_a/20u'\n.meas dc i_plus_a find par('-i(vo)') at=1.05\n.meas dc i_minus_a find par('-i(vo)') at=.95\n.meas dc rout_dc_ohm param='0.1/(i_plus_a-i_minus_a)'\n.meas dc vcomp_v when par('-i(vo)')='0.99*iout_ref_a' cross=1\n.end\n"
+   },
+   {
+    "test_id": "cm_ac_rout_basic",
+    "file": "tb_cm_ac_rout_basic.sp",
+    "netlist_text": "* 02_CM cm_ac_rout (cm_basic): AC 1 V on the output voltage source (Iref DC only) -> Rout = 1/|i(vo)|; Vout bias = 0.6 V\n* EXPECT_SAT: xi0.m1,xi0.m2\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 0.6 ac 1\nxi0 din vo 0 cm_basic\n.op\n.ac dec 10 10 1g\n.meas ac im_1khz_a find im(vo) at=1k\n.meas ac rout_ohm param='1/im_1khz_a'\n.meas ac im_100khz_a find im(vo) at=100k\n.meas ac rout_100khz_ohm param='1/im_100khz_a'\n.meas ac im_10meg_a find im(vo) at=10meg\n.meas ac rout_10meg_ohm param='1/im_10meg_a'\n.end\n"
+   },
+   {
+    "test_id": "cm_ac_rout_casc",
+    "file": "tb_cm_ac_rout_casc.sp",
+    "netlist_text": "* 02_CM cm_ac_rout (cm_cascode): AC 1 V on the output voltage source (Iref DC only) -> Rout = 1/|i(vo)|; Vout bias = 1.0 V\n* EXPECT_SAT: xi0.m1,xi0.m2,xi0.m3,xi0.m4\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\niref 0 din dc 20u\nvo vo 0 dc 1.0 ac 1\nxi0 din vo 0 cm_cascode\n.op\n.ac dec 10 10 1g\n.meas ac im_1khz_a find im(vo) at=1k\n.meas ac rout_ohm param='1/im_1khz_a'\n.meas ac im_100khz_a find im(vo) at=100k\n.meas ac rout_100khz_ohm param='1/im_100khz_a'\n.meas ac im_10meg_a find im(vo) at=10meg\n.meas ac rout_10meg_ohm param='1/im_10meg_a'\n.end\n"
+   },
+   {
+    "test_id": "cm_iref_sweep_basic",
+    "file": "tb_cm_iref_sweep_basic.sp",
+    "netlist_text": "* 02_CM cm_iref_sweep (cm_basic): Iref 2 -> 100 uA. xi0: Vout tracks the diode node (ideal VCVS, isolates pure mismatch); xi1: Vout fixed at 0.6 V (adds lambda error)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.param iin=20u\niref 0 din dc iin\niref2 0 din2 dc iin\nvo vo 0 dc 0\neo vtrk 0 din 0 1\nvt vtrk vo2 dc 0\nxi0 din vo2 0 cm_basic\nvo2src vo2x 0 dc 0.6\nxi1 din2 vo2x 0 cm_basic\n.op\n.dc iin 2u 100u 2u\n.meas dc ratio_trk_20u_v_v find par('i(vt)/iin') at=20u\n.meas dc ratio_trk_2u_v_v find par('i(vt)/iin') at=2u\n.meas dc ratio_trk_100u_v_v find par('i(vt)/iin') at=100u\n.meas dc ratio_fix_20u_v_v find par('-i(vo2src)/iin') at=20u\n.meas dc ratio_fix_2u_v_v find par('-i(vo2src)/iin') at=2u\n.meas dc ratio_fix_100u_v_v find par('-i(vo2src)/iin') at=100u\n.meas dc err_trk_max_ppm max par('abs(i(vt)/iin-1)*1e6')\n.meas dc err_fix_max_ppm max par('abs(-i(vo2src)/iin-1)*1e6')\n.end\n"
+   },
+   {
+    "test_id": "cm_iref_sweep_casc",
+    "file": "tb_cm_iref_sweep_casc.sp",
+    "netlist_text": "* 02_CM cm_iref_sweep (cm_cascode): Iref 2 -> 100 uA. xi0: Vout tracks the diode node (ideal VCVS, isolates pure mismatch); xi1: Vout fixed at 1.0 V (adds lambda error)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\n.param iin=20u\niref 0 din dc iin\niref2 0 din2 dc iin\nvo vo 0 dc 0\neo vtrk 0 din 0 1\nvt vtrk vo2 dc 0\nxi0 din vo2 0 cm_cascode\nvo2src vo2x 0 dc 1.0\nxi1 din2 vo2x 0 cm_cascode\n.op\n.dc iin 2u 100u 2u\n.meas dc ratio_trk_20u_v_v find par('i(vt)/iin') at=20u\n.meas dc ratio_trk_2u_v_v find par('i(vt)/iin') at=2u\n.meas dc ratio_trk_100u_v_v find par('i(vt)/iin') at=100u\n.meas dc ratio_fix_20u_v_v find par('-i(vo2src)/iin') at=20u\n.meas dc ratio_fix_2u_v_v find par('-i(vo2src)/iin') at=2u\n.meas dc ratio_fix_100u_v_v find par('-i(vo2src)/iin') at=100u\n.meas dc err_trk_max_ppm max par('abs(i(vt)/iin-1)*1e6')\n.meas dc err_fix_max_ppm max par('abs(-i(vo2src)/iin-1)*1e6')\n.end\n"
+   }
+  ]
+ },
+ "measure": {
+  "measurements": [
+   {
+    "test_id": "op_basic",
+    "name": "iout_a",
+    "statement": ".meas dc iout_a find par('-i(vo)') at=0.6",
+    "expect": {
+     "min": 1.9643554e-05,
+     "max": 2.0445332e-05,
+     "unit": "A"
+    },
+    "golden": 2.0044443199999998e-05
+   },
+   {
+    "test_id": "op_basic",
+    "name": "ratio_v_v",
+    "statement": ".meas dc ratio_v_v param='iout_a/20u'",
+    "expect": {
+     "min": 0.9972222,
+     "max": 1.0072222,
+     "unit": "V/V"
+    },
+    "golden": 1.0022222
+   },
+   {
+    "test_id": "op_basic",
+    "name": "vref_node_v",
+    "statement": ".meas dc vref_node_v find v(din) at=0.6",
+    "expect": {
+     "min": 0.543288549375,
+     "max": 0.554264075625,
+     "unit": "V"
+    },
+    "golden": 0.5487763125
+   },
+   {
+    "test_id": "op_casc",
+    "name": "iout_a",
+    "statement": ".meas dc iout_a find par('-i(vo)') at=1.0",
+    "expect": {
+     "min": 1.9596757e-05,
+     "max": 2.0396624e-05,
+     "unit": "A"
+    },
+    "golden": 1.99966906e-05
+   },
+   {
+    "test_id": "op_casc",
+    "name": "ratio_v_v",
+    "statement": ".meas dc ratio_v_v param='iout_a/20u'",
+    "expect": {
+     "min": 0.9948345276,
+     "max": 1.0048345276,
+     "unit": "V/V"
+    },
+    "golden": 0.9998345276
+   },
+   {
+    "test_id": "op_casc",
+    "name": "vref_node_v",
+    "statement": ".meas dc vref_node_v find v(din) at=1.0",
+    "expect": {
+     "min": 0.98717981076,
+     "max": 1.00712283724,
+     "unit": "V"
+    },
+    "golden": 0.9971513240000001
+   },
+   {
+    "test_id": "cm_dc_basic",
+    "name": "vref_node_v",
+    "statement": ".meas dc vref_node_v find v(din) at=0.6",
+    "expect": {
+     "min": 0.543288549375,
+     "max": 0.554264075625,
+     "unit": "V"
+    },
+    "golden": 0.5487763125
+   },
+   {
+    "test_id": "cm_dc_basic",
+    "name": "iout_ref_a",
+    "statement": ".meas dc iout_ref_a find par('-i(vo)') at=0.6",
+    "expect": {
+     "min": 1.9643554e-05,
+     "max": 2.0445332e-05,
+     "unit": "A"
+    },
+    "golden": 2.0044443199999998e-05
+   },
+   {
+    "test_id": "cm_dc_basic",
+    "name": "ratio_at_vref_node_v_v",
+    "statement": ".meas dc ratio_at_vref_node_v_v find par('-i(vo)/20u') at=vref_node_v",
+    "expect": {
+     "min": 0.9949634505,
+     "max": 1.0049634505,
+     "unit": "V/V"
+    },
+    "golden": 0.9999634505
+   },
+   {
+    "test_id": "cm_dc_basic",
+    "name": "ratio_at_plateau_v_v",
+    "statement": ".meas dc ratio_at_plateau_v_v param='iout_ref_a/20u'",
+    "expect": {
+     "min": 0.9972222,
+     "max": 1.0072222,
+     "unit": "V/V"
+    },
+    "golden": 1.0022222
+   },
+   {
+    "test_id": "cm_dc_basic",
+    "name": "i_plus_a",
+    "statement": ".meas dc i_plus_a find par('-i(vo)') at=.65",
+    "expect": {
+     "min": 1.9684721e-05,
+     "max": 2.0488179e-05,
+     "unit": "A"
+    },
+    "golden": 2.0086450399999998e-05
+   },
+   {
+    "test_id": "cm_dc_basic",
+    "name": "i_minus_a",
+    "statement": ".meas dc i_minus_a find par('-i(vo)') at=.55",
+    "expect": {
+     "min": 1.9600372e-05,
+     "max": 2.0400387e-05,
+     "unit": "A"
+    },
+    "golden": 2.0000379299999996e-05
+   },
+   {
+    "test_id": "cm_dc_basic",
+    "name": "rout_dc_ohm",
+    "statement": ".meas dc rout_dc_ohm param='0.1/(i_plus_a-i_minus_a)'",
+    "expect": {
+     "min": 1045646.9100000001,
+     "max": 1278012.8900000004,
+     "unit": "Ohm"
+    },
+    "golden": 1161829.9000000001
+   },
+   {
+    "test_id": "cm_dc_basic",
+    "name": "vcomp_v",
+    "statement": ".meas dc vcomp_v when par('-i(vo)')='0.99*iout_ref_a' cross=1",
+    "expect": {
+     "min": 0.395108236314,
+     "max": 0.403090220886,
+     "unit": "V"
+    },
+    "golden": 0.3990992286
+   },
+   {
+    "test_id": "cm_dc_casc",
+    "name": "vref_node_v",
+    "statement": ".meas dc vref_node_v find v(din) at=1.0",
+    "expect": {
+     "min": 0.98717981076,
+     "max": 1.00712283724,
+     "unit": "V"
+    },
+    "golden": 0.9971513240000001
+   },
+   {
+    "test_id": "cm_dc_casc",
+    "name": "iout_ref_a",
+    "statement": ".meas dc iout_ref_a find par('-i(vo)') at=1.0",
+    "expect": {
+     "min": 1.9596757e-05,
+     "max": 2.0396624e-05,
+     "unit": "A"
+    },
+    "golden": 1.99966906e-05
+   },
+   {
+    "test_id": "cm_dc_casc",
+    "name": "ratio_at_vref_node_v_v",
+    "statement": ".meas dc ratio_at_vref_node_v_v find par('-i(vo)/20u') at=vref_node_v",
+    "expect": {
+     "min": 0.9948339534,
+     "max": 1.0048339534,
+     "unit": "V/V"
+    },
+    "golden": 0.9998339534
+   },
+   {
+    "test_id": "cm_dc_casc",
+    "name": "ratio_at_plateau_v_v",
+    "statement": ".meas dc ratio_at_plateau_v_v param='iout_ref_a/20u'",
+    "expect": {
+     "min": 0.9948345276,
+     "max": 1.0048345276,
+     "unit": "V/V"
+    },
+    "golden": 0.9998345276
+   },
+   {
+    "test_id": "cm_dc_casc",
+    "name": "i_plus_a",
+    "statement": ".meas dc i_plus_a find par('-i(vo)') at=1.05",
+    "expect": {
+     "min": 1.9596951e-05,
+     "max": 2.0396826e-05,
+     "unit": "A"
+    },
+    "golden": 1.99968887e-05
+   },
+   {
+    "test_id": "cm_dc_casc",
+    "name": "i_minus_a",
+    "statement": ".meas dc i_minus_a find par('-i(vo)') at=.95",
+    "expect": {
+     "min": 1.9596555e-05,
+     "max": 2.0396415e-05,
+     "unit": "A"
+    },
+    "golden": 1.99964851e-05
+   },
+   {
+    "test_id": "cm_dc_casc",
+    "name": "rout_dc_ohm",
+    "statement": ".meas dc rout_dc_ohm param='0.1/(i_plus_a-i_minus_a)'",
+    "expect": {
+     "min": 222997925.79,
+     "max": 272553020.41,
+     "unit": "Ohm"
+    },
+    "golden": 247775473.1
+   },
+   {
+    "test_id": "cm_dc_casc",
+    "name": "vcomp_v",
+    "statement": ".meas dc vcomp_v when par('-i(vo)')='0.99*iout_ref_a' cross=1",
+    "expect": {
+     "min": 0.320734758267,
+     "max": 0.327214248333,
+     "unit": "V"
+    },
+    "golden": 0.3239745033
+   },
+   {
+    "test_id": "cm_ac_rout_basic",
+    "name": "im_1khz_a",
+    "statement": ".meas ac im_1khz_a find im(vo) at=1k",
+    "expect": {
+     "min": 8.41605e-07,
+     "max": 8.75956e-07,
+     "unit": "A"
+    },
+    "golden": 8.587803400000001e-07
+   },
+   {
+    "test_id": "cm_ac_rout_basic",
+    "name": "rout_ohm",
+    "statement": ".meas ac rout_ohm param='1/im_1khz_a'",
+    "expect": {
+     "min": 1047997.8900000001,
+     "max": 1280886.3100000003,
+     "unit": "Ohm"
+    },
+    "golden": 1164442.1
+   },
+   {
+    "test_id": "cm_ac_rout_basic",
+    "name": "im_100khz_a",
+    "statement": ".meas ac im_100khz_a find im(vo) at=100k",
+    "expect": {
+     "min": 8.41605e-07,
+     "max": 8.75956e-07,
+     "unit": "A"
+    },
+    "golden": 8.587807603e-07
+   },
+   {
+    "test_id": "cm_ac_rout_basic",
+    "name": "rout_100khz_ohm",
+    "statement": ".meas ac rout_100khz_ohm param='1/im_100khz_a'",
+    "expect": {
+     "min": 1047997.44,
+     "max": 1280885.76,
+     "unit": "Ohm"
+    },
+    "golden": 1164441.5999999999
+   },
+   {
+    "test_id": "cm_ac_rout_basic",
+    "name": "im_10meg_a",
+    "statement": ".meas ac im_10meg_a find im(vo) at=10meg",
+    "expect": {
+     "min": 8.45714e-07,
+     "max": 8.80233e-07,
+     "unit": "A"
+    },
+    "golden": 8.629736857000001e-07
+   },
+   {
+    "test_id": "cm_ac_rout_basic",
+    "name": "rout_10meg_ohm",
+    "statement": ".meas ac rout_10meg_ohm param='1/im_10meg_a'",
+    "expect": {
+     "min": 1042905.5099999999,
+     "max": 1274662.29,
+     "unit": "Ohm"
+    },
+    "golden": 1158783.9
+   },
+   {
+    "test_id": "cm_ac_rout_casc",
+    "name": "im_1khz_a",
+    "statement": ".meas ac im_1khz_a find im(vo) at=1k",
+    "expect": {
+     "min": 3.946e-09,
+     "max": 4.108e-09,
+     "unit": "A"
+    },
+    "golden": 4.0270320000000005e-09
+   },
+   {
+    "test_id": "cm_ac_rout_casc",
+    "name": "rout_ohm",
+    "statement": ".meas ac rout_ohm param='1/im_1khz_a'",
+    "expect": {
+     "min": 223489658.88,
+     "max": 273154027.52,
+     "unit": "Ohm"
+    },
+    "golden": 248321843.2
+   },
+   {
+    "test_id": "cm_ac_rout_casc",
+    "name": "im_100khz_a",
+    "statement": ".meas ac im_100khz_a find im(vo) at=100k",
+    "expect": {
+     "min": 5.197e-09,
+     "max": 5.409e-09,
+     "unit": "A"
+    },
+    "golden": 5.3029766e-09
+   },
+   {
+    "test_id": "cm_ac_rout_casc",
+    "name": "rout_100khz_ohm",
+    "statement": ".meas ac rout_100khz_ohm param='1/im_100khz_a'",
+    "expect": {
+     "min": 169716005.01000002,
+     "max": 207430672.79000002,
+     "unit": "Ohm"
+    },
+    "golden": 188573338.9
+   },
+   {
+    "test_id": "cm_ac_rout_casc",
+    "name": "im_10meg_a",
+    "statement": ".meas ac im_10meg_a find im(vo) at=10meg",
+    "expect": {
+     "min": 3.3814e-07,
+     "max": 3.51941e-07,
+     "unit": "A"
+    },
+    "golden": 3.450404802e-07
+   },
+   {
+    "test_id": "cm_ac_rout_casc",
+    "name": "rout_10meg_ohm",
+    "statement": ".meas ac rout_10meg_ohm param='1/im_10meg_a'",
+    "expect": {
+     "min": 2608389.63,
+     "max": 3188031.77,
+     "unit": "Ohm"
+    },
+    "golden": 2898210.6999999997
+   },
+   {
+    "test_id": "cm_iref_sweep_basic",
+    "name": "ratio_trk_20u_v_v",
+    "statement": ".meas dc ratio_trk_20u_v_v find par('i(vt)/iin') at=20u",
+    "expect": {
+     "min": 0.9949634752,
+     "max": 1.0049634752,
+     "unit": "V/V"
+    },
+    "golden": 0.9999634752
+   },
+   {
+    "test_id": "cm_iref_sweep_basic",
+    "name": "ratio_trk_2u_v_v",
+    "statement": ".meas dc ratio_trk_2u_v_v find par('i(vt)/iin') at=2u",
+    "expect": {
+     "min": 0.9949785546,
+     "max": 1.0049785546,
+     "unit": "V/V"
+    },
+    "golden": 0.9999785546000001
+   },
+   {
+    "test_id": "cm_iref_sweep_basic",
+    "name": "ratio_trk_100u_v_v",
+    "statement": ".meas dc ratio_trk_100u_v_v find par('i(vt)/iin') at=100u",
+    "expect": {
+     "min": 0.9949263879,
+     "max": 1.0049263879,
+     "unit": "V/V"
+    },
+    "golden": 0.9999263879
+   },
+   {
+    "test_id": "cm_iref_sweep_basic",
+    "name": "ratio_fix_20u_v_v",
+    "statement": ".meas dc ratio_fix_20u_v_v find par('-i(vo2src)/iin') at=20u",
+    "expect": {
+     "min": 0.9972222,
+     "max": 1.0072222,
+     "unit": "V/V"
+    },
+    "golden": 1.0022222
+   },
+   {
+    "test_id": "cm_iref_sweep_basic",
+    "name": "ratio_fix_2u_v_v",
+    "statement": ".meas dc ratio_fix_2u_v_v find par('-i(vo2src)/iin') at=2u",
+    "expect": {
+     "min": 1.0073457,
+     "max": 1.0173457,
+     "unit": "V/V"
+    },
+    "golden": 1.0123457
+   },
+   {
+    "test_id": "cm_iref_sweep_basic",
+    "name": "ratio_fix_100u_v_v",
+    "statement": ".meas dc ratio_fix_100u_v_v find par('-i(vo2src)/iin') at=100u",
+    "expect": {
+     "min": 0.9857576251,
+     "max": 0.9957576251,
+     "unit": "V/V"
+    },
+    "golden": 0.9907576251000001
+   },
+   {
+    "test_id": "cm_iref_sweep_basic",
+    "name": "err_trk_max_ppm",
+    "statement": ".meas dc err_trk_max_ppm max par('abs(i(vt)/iin-1)*1e6')",
+    "expect": {
+     "min": 66.25090377,
+     "max": 80.97332683,
+     "unit": "ppm"
+    },
+    "golden": 73.6121153
+   },
+   {
+    "test_id": "cm_iref_sweep_basic",
+    "name": "err_fix_max_ppm",
+    "statement": ".meas dc err_fix_max_ppm max par('abs(-i(vo2src)/iin-1)*1e6')",
+    "expect": {
+     "min": 11111.15979,
+     "max": 13580.306410000001,
+     "unit": "ppm"
+    },
+    "golden": 12345.7331
+   },
+   {
+    "test_id": "cm_iref_sweep_casc",
+    "name": "ratio_trk_20u_v_v",
+    "statement": ".meas dc ratio_trk_20u_v_v find par('i(vt)/iin') at=20u",
+    "expect": {
+     "min": 0.9948339533,
+     "max": 1.0048339533,
+     "unit": "V/V"
+    },
+    "golden": 0.9998339533
+   },
+   {
+    "test_id": "cm_iref_sweep_casc",
+    "name": "ratio_trk_2u_v_v",
+    "statement": ".meas dc ratio_trk_2u_v_v find par('i(vt)/iin') at=2u",
+    "expect": {
+     "min": 0.9948765065,
+     "max": 1.0048765065,
+     "unit": "V/V"
+    },
+    "golden": 0.9998765065
+   },
+   {
+    "test_id": "cm_iref_sweep_casc",
+    "name": "ratio_trk_100u_v_v",
+    "statement": ".meas dc ratio_trk_100u_v_v find par('i(vt)/iin') at=100u",
+    "expect": {
+     "min": 0.9948321837,
+     "max": 1.0048321837,
+     "unit": "V/V"
+    },
+    "golden": 0.9998321837
+   },
+   {
+    "test_id": "cm_iref_sweep_casc",
+    "name": "ratio_fix_20u_v_v",
+    "statement": ".meas dc ratio_fix_20u_v_v find par('-i(vo2src)/iin') at=20u",
+    "expect": {
+     "min": 0.9948345278,
+     "max": 1.0048345278,
+     "unit": "V/V"
+    },
+    "golden": 0.9998345278
+   },
+   {
+    "test_id": "cm_iref_sweep_casc",
+    "name": "ratio_fix_2u_v_v",
+    "statement": ".meas dc ratio_fix_2u_v_v find par('-i(vo2src)/iin') at=2u",
+    "expect": {
+     "min": 0.994946842,
+     "max": 1.004946842,
+     "unit": "V/V"
+    },
+    "golden": 0.999946842
+   },
+   {
+    "test_id": "cm_iref_sweep_casc",
+    "name": "ratio_fix_100u_v_v",
+    "statement": ".meas dc ratio_fix_100u_v_v find par('-i(vo2src)/iin') at=100u",
+    "expect": {
+     "min": 0.9947498402,
+     "max": 1.0047498402,
+     "unit": "V/V"
+    },
+    "golden": 0.9997498402
+   },
+   {
+    "test_id": "cm_iref_sweep_casc",
+    "name": "err_trk_max_ppm",
+    "statement": ".meas dc err_trk_max_ppm max par('abs(i(vt)/iin-1)*1e6')",
+    "expect": {
+     "min": 153.95570658,
+     "max": 188.16808582,
+     "unit": "ppm"
+    },
+    "golden": 171.0618962
+   },
+   {
+    "test_id": "cm_iref_sweep_casc",
+    "name": "err_fix_max_ppm",
+    "statement": ".meas dc err_fix_max_ppm max par('abs(-i(vo2src)/iin-1)*1e6')",
+    "expect": {
+     "min": 225.14386401,
+     "max": 275.17583379,
+     "unit": "ppm"
+    },
+    "golden": 250.1598489
+   }
+  ]
+ },
+ "golden_meta": {
+  "topology": "02_CM cm_basic + cm_cascode (NMOS 1:1 mirrors)",
+  "tech": "SAED90 TT_12",
+  "simulator": "HSPICE X-2025.06-SP2",
+  "vdd": 1.2,
+  "temp": 25,
+  "bias": {
+   "iref_a": 2e-05,
+   "vout_plateau_basic_v": 0.6,
+   "vout_plateau_casc_v": 1.0
+  },
+  "ideal_elements": [
+   "Iref 20 uA current source",
+   "Vout test source",
+   "VCVS tracking diode node in cm_iref_sweep (xi0 branch)"
+  ],
+  "book_coverage": "full",
+  "status": "golden_candidate"
+ }
+}

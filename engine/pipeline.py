@@ -1,0 +1,1257 @@
+#!/usr/bin/env python3
+"""tMAGE boru hattı (v0): job -> ajanlar -> testbench -> HSPICE -> doğrulama -> rapor.
+
+Kullanım: python3 engine/pipeline.py runs/<koşu klasörü>
+Her adım logs/ altına kaydedilir (bkz. log.py).
+"""
+import math
+import fcntl
+import json
+import os
+import re
+import shutil
+import sys
+import time
+import traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import socket  # noqa: E402
+from cardgen import parse_number
+from analysis_scope import AnalysisCheckpoint, AnalysisScope, atomic_json, digest, file_digest
+import handoff  # noqa: E402
+import llm  # noqa: E402
+import rag  # noqa: E402
+import sim  # noqa: E402
+from log import RunLogger  # noqa: E402
+
+# Sağlamlık kuralları: bir ölçüm bu aralığın dışındaysa aday elenir (LLM gerekmez)
+RULES = {"gain": (0, 140), "gainvv": (0, 140), "phase_margin": (0, 180), "cmrr": (0, 220), "psrr": (0, 220),
+         "zpower": (1e-12, 1), "ugf": (1, 1e12), "power": (1e-9, 1), "bw": (1, 1e12), "gbw": (1, 1e12), "bw_3db": (1, 1e12), "ppm": (0, 1e4), "slewrate": (0, 1e12),
+         "cl_gain": (-60, 60), "cl_gain_err": (0, 30), "cl_bw": (1, 1e12), "vos": (-0.3, 0.3), "vos_max": (-0.3, 0.3),
+         "vos_min": (-0.3, 0.3), "vos_drift": (0, 1e5), "tsettle": (0, 1e-3)}
+DEFAULT_URL = "http://100.113.87.120:11434"
+CONTEXT_RESERVE = 300
+FEEDBACK_LIMIT = 1200
+
+
+def _fnum(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def safe(name):
+    return re.sub(r"[^\w\-]+", "_", str(name)).strip("_") or "t"
+
+
+def extract_dut(text, subckt):
+    """Netlistten yalnızca devreyi alır: .param, .inc ve .subckt ... .ends blokları."""
+    keep, in_sub = [], False
+    for ln in text.splitlines():
+        low = ln.strip().lower()
+        if low.startswith(".subckt"):
+            in_sub = True
+        if in_sub:
+            keep.append(ln)
+            if low.startswith(".ends"):
+                in_sub = False
+            continue
+        if low.startswith(".param"):
+            keep.append(ln)
+        elif low.startswith((".inc", ".include")) and not re.search(r"130nm|nfet|pfet|pnp_", low):
+            keep.append(ln)
+    return "\n".join(keep)
+
+
+def license_spec():
+    """env.sh içindeki SNPSLMD_LICENSE_FILE='port@sunucu' değerinden 'sunucu:port' üretir."""
+    lic = sim.hspice_env().get("SNPSLMD_LICENSE_FILE", "")
+    m = re.match(r"(\d+)@(\S+)", lic)
+    return f"{m.group(2)}:{m.group(1)}" if m else ""
+
+
+def license_reachable(spec=None, timeout=4):
+    spec = spec or license_spec()
+    if not spec:
+        return False
+    host, port = spec.rsplit(":", 1)
+    try:
+        socket.create_connection((host, int(port)), timeout=timeout).close()
+        return True
+    except OSError:
+        return False
+
+
+# section layout of every generated deck (after the lab template circuit_tb_template.txt); comments only, no value changes
+TB_TITLES = {"ac_loop": "open loop gain, bandwidth, UGF and phase margin", "cmrr": "CMRR", "psrr": "PSRR (positive supply)",
+             "tran_slew": "slew rate (unity-gain follower)", "offset": "input offset voltage", "power_area": "static supply power"}
+
+
+def deck_layout(test_id, corner, lib, dut, tb, meas):
+    from deckformat import render_deck
+    return render_deck(test_id, corner, lib, dut, tb, meas, title=TB_TITLES.get(test_id, test_id)).text
+
+
+class LicenseError(RuntimeError):
+    pass
+
+
+class PrecheckError(RuntimeError):
+    pass
+
+
+class StageError(RuntimeError):
+    def __init__(self, code, message):
+        self.code = code
+        super().__init__(f"{code}: {message}")
+
+
+class Pipeline:
+    def __init__(self, run_dir):
+        self.run = Path(run_dir).resolve()
+        self.lg = RunLogger(self.run)
+        self.job = json.loads((self.run / "job.json").read_text())
+        self.ctx = json.loads((self.run / "context.json").read_text())
+        self.url = (self.ctx.get("llm") or {}).get("url") or DEFAULT_URL
+        self.agents = (self.ctx.get("llm") or {}).get("agents") or {}
+        self.circ = self.ctx["circuit"]
+        self.tech = self.ctx["technology"]
+        self.corner = (self.tech.get("corners") or ["TT"])[0]
+        self.analyses = {a["id"]: a for a in self.ctx.get("analyses", [])}
+        ver = self.ctx.get("verification") or {}
+        self.n_cand = int(ver.get("n", 1))
+        self.voters = [v for v in ((self.ctx.get("llm") or {}).get("voters") or []) if v]
+        self.cand_model = None
+        self.filled = {}
+        self.tol = float(ver.get("tolerance_pct", 5)) / 100.0
+        # golden circuits: the card/rag switches travel in job.json; use them if the context does not carry them (yet)
+        if self.job.get("golden_card") and not self.circ.get("card"):
+            self.circ["card"] = self.job["golden_card"]
+        if self.job.get("rag") and not self.ctx.get("rag"):
+            self.ctx["rag"] = self.job["rag"]
+        self.card = self.circ.get("card") or None
+        if not self.card and self.job.get("pin_map"):  # without agent mode the user's pin map replaces the name-based port hints
+            import autocard
+            try:
+                roles = autocard.user_roles(self.job["pin_map"], self.circ.get("ports") or [])
+            except autocard.CardError as e:
+                roles = None
+                self.lg.warn(str(e))
+            if roles:
+                self.circ["port_hints"] = {p: ("reference" if roles[p.lower()].startswith("bias") else roles[p.lower()]) for p in self.circ["ports"]}
+                self.ctx["circuit"] = self.circ
+                (self.run / "context.json").write_text(json.dumps(self.ctx, ensure_ascii=False, indent=2))
+
+    def ensure_card(self):
+        """Agent mode on a user netlist: generate the circuit card (roles, bias, input range) and store it in the run context."""
+        if self.card or str((self.ctx.get("rag") or {}).get("detdecks")) != "agent":
+            return
+        import autocard
+        try:
+            card = autocard.build(self.ctx, self.run, self.lg, self.job.get("pin_map"))
+        except autocard.CardError as e:
+            raise PrecheckError(str(e))
+        self.card = card
+        self.circ["card"] = card
+        self.ctx["rag"] = dict(self.ctx.get("rag") or {}, prompt="v4")
+        (self.run / "context.json").write_text(json.dumps(self.ctx, ensure_ascii=False, indent=2))
+        (self.run / "card.json").write_text(json.dumps(card, ensure_ascii=False, indent=1))
+
+    def role_of(self, pin):
+        if self.card:
+            return self.card["roles"].get(pin)
+        return self.circ.get("port_hints", {}).get(pin)
+
+    # ---------- LLM ----------
+    def model_for(self, stage):
+        if stage in ("stimulus", "measure") and getattr(self, "cand_model", None):
+            return self.cand_model  # oylamada her aday kendi modeliyle üretilir
+        m = self.agents.get(stage) or next((v for v in self.agents.values() if v), "")
+        if not m:
+            raise RuntimeError(f"No model selected for the '{stage}' agent.")
+        return m
+
+    def call_stage(self, stage, check, overrides=None, feedback=None, temperature=0.2, tag="", *, scope=None, messages=None):
+        from retry2 import est_tokens, loop_info
+
+        base = messages if messages is not None else handoff.build_messages(self.run, stage, overrides, scope=scope, context=self.ctx)
+        model = self.model_for(stage)
+        num_ctx = int(handoff.rag_cfg(self.ctx)["num_ctx"] or 8192)
+        limit = handoff.MAX_TOKENS.get(stage, 1500)
+        if handoff.v4_active(self.ctx):
+            limit = handoff.MAX_TOKENS_V4.get(stage, limit)
+        timeout = int(os.environ.get("TMAGE_LLM_TIMEOUT", "600"))
+        label = f"{stage}/{scope.analysis_id}" if scope else stage
+        initial_feedback = " ".join(m["content"] for m in (feedback or []) if m["role"] == "user")[:FEEDBACK_LIMIT]
+        repair = initial_feedback
+        started = time.monotonic()
+        self.last = {"attempts": 0, "ms_total": 0, "ms_llm": 0, "out_tokens": 0, "failures": []}
+        for attempt in range(1, 4):
+            msgs = base + ([{"role": "user", "content": repair}] if repair else [])
+            est = est_tokens(msgs)
+            if repair and num_ctx - CONTEXT_RESERVE - est < min(limit, 300):
+                msgs, est = base, est_tokens(base)
+            room = num_ctx - CONTEXT_RESERVE - est
+            record = {"stage": stage, "analysis": scope.analysis_id if scope else None,
+                      "test_ids": list(scope.test_ids) if scope else None, "model": model, "attempt": attempt,
+                      "endpoint": self.url, "ms": 0, "prompt_tokens": None, "output_tokens": None,
+                      "estimated_prompt_tokens": est, "num_ctx": num_ctx, "configured_output_limit": limit,
+                      "num_predict": max(0, min(limit, room)), "done_reason": None, "messages": msgs, "response": None}
+            self.lg.info(f"LLM call: {label}{tag} model={model} attempt={attempt}", stage=stage, model=model, attempt=attempt,
+                         analysis=record["analysis"], estimated_prompt_tokens=est, num_ctx=num_ctx, num_predict=record["num_predict"])
+            data, code, errs = None, None, []
+            if room <= 0:
+                code = "E_CONTEXT_LENGTH"
+                errs = [f"{label}: estimated prompt {est} tokens plus {CONTEXT_RESERVE} reserved exceeds context {num_ctx}. "
+                        "Increase num_ctx or reduce the circuit, retrieved references or draft length."]
+            else:
+                try:
+                    first_schema = handoff.schema_for(stage, self.ctx, scope) if attempt == 1 and (scope or handoff.improved()) else None
+                    response = llm.chat(self.url, model, msgs, temperature=temperature, timeout=timeout,
+                                        json_mode=not (handoff.improved() and attempt >= 2), schema=first_schema,
+                                        num_predict=record["num_predict"], num_ctx=num_ctx)
+                except llm.ContextLengthError:
+                    code = "E_CONTEXT_LENGTH"
+                    errs = [f"{label}: {model} rejected the request for context {num_ctx} (estimated prompt {est}, "
+                            f"output limit {record['num_predict']}). Increase num_ctx or reduce the prompt references."]
+                except (OSError, RuntimeError, ValueError) as exc:
+                    code = "E_INFRA"
+                    errs = [f"LLM transport failed for {label} model={model} endpoint={self.url}: {exc}"]
+                else:
+                    reply = response.get("text", "")
+                    record.update({k: response.get(k) for k in ("ms", "prompt_tokens", "output_tokens", "done_reason")})
+                    record["response"] = reply
+                    loop = loop_info(reply, tail_slack=400) if len(reply) >= 300 else None
+                    if loop:
+                        code = "E_REPEAT_LOOP"
+                        record["diagnostics"] = {"repetitions": loop["repeats"], "chunk": loop["chunk"][:150]}
+                        errs = [f"{label}: repeated block ({loop['repeats']} copies). Write each statement once."]
+                    else:
+                        try:
+                            data = self.post(stage, llm.parse_json(reply), scope=scope)
+                        except ValueError as exc:
+                            code = "E_JSON_PARSE"
+                            errs = [f"JSON could not be parsed: {exc}"]
+                        else:
+                            errs = handoff.validate(stage, data, scope) or (check(data, scope=scope) if scope else check(data))
+                            code = "E_VALIDATION" if errs else None
+                        if errs and record["done_reason"] == "length":
+                            code = "E_JSON_CUT"
+                            errs = [f"{label}: response reached its output limit ({record['num_predict']} tokens). "
+                                    "Return compact JSON containing only the requested test and required statements."]
+            record.update(code=code, errors=errs)
+            self.last.update(attempts=attempt, ms_total=int((time.monotonic() - started) * 1000))
+            self.last["ms_llm"] += record["ms"] or 0
+            self.last["out_tokens"] += record["output_tokens"] or 0
+            name = self.lg.llm_call(stage + tag, record)
+            if not errs:
+                self.lg.info(f"LLM reply: {label} {record['ms']} ms, {record['output_tokens']} output tokens [{name}]",
+                             stage=stage, analysis=record["analysis"], attempt=attempt, ms=record["ms"], tokens=record["output_tokens"], errors=[])
+                return data
+            failure = {"code": code, "stage": stage, "attempt": attempt, "errors": errs, "log": name}
+            self.last["failures"].append(failure)
+            self.lg.warn(f"{code}: {label} attempt {attempt}: " + " | ".join(errs[:3]), stage=stage,
+                         analysis=record["analysis"], attempt=attempt, code=code, errors=errs)
+            if code == "E_CONTEXT_LENGTH":
+                raise StageError(code, errs[0])
+            if code == "E_INFRA":
+                if attempt < 3:
+                    time.sleep(3)
+                continue
+            if attempt == 3 and stage in ("stimulus", "measure"):
+                repaired = self.recover_stage(stage, data, record["response"], check, code, scope, overrides)
+                if repaired is not None:
+                    return repaired
+            hint = handoff.retry_hint(self.run, stage, scope, self.ctx)
+            repair = ("Correct this output: " + " | ".join(errs[:4]) + "\n" + hint)[:FEEDBACK_LIMIT]
+        raise StageError(code, f"{label} did not produce valid output in 3 attempts. " + " | ".join(errs[:3]))
+
+    # ---------- aşamalar ----------
+    def stage_spec(self):
+        ports = self.circ["ports"]
+        if self.card:  # golden circuit: roles come from the card, no LLM call
+            roles = {p: ("reference" if r in ("bias_voltage", "bias_current") else r) for p, r in self.card["roles"].items()}
+            data = {"port_roles": {p: roles.get(p, "unknown") for p in ports},
+                    "circuit_summary": f"{self.ctx['topology'].get('label')} ({self.circ.get('subckt')}), {len(ports)} ports.",
+                    "assumptions": ["Port roles come from the circuit card (no LLM call)."], "open_questions": []}
+            handoff.save_stage(self.run, "spec", data, "script")
+            self.lg.info("spec (card): " + json.dumps(data["port_roles"], ensure_ascii=False))
+            return data
+
+        hints = self.circ.get("port_hints", {})
+        if handoff.improved() and ports and all(hints.get(p, "unknown") != "unknown" for p in ports):
+            data = {"port_roles": {p: hints[p] for p in ports},
+                    "circuit_summary": f"{self.ctx['topology'].get('label')} ({self.circ.get('subckt')}), {len(ports)} ports.",
+                    "assumptions": ["Port roles were derived from port names by a script (no LLM call needed)."], "open_questions": []}
+            handoff.save_stage(self.run, "spec", data, "script")
+            self.lg.info("spec (script): " + json.dumps(data["port_roles"], ensure_ascii=False))
+            return data
+
+        def check(d):
+            pr = d.get("port_roles")
+            if not isinstance(pr, dict):
+                return ["port_roles must be an object"]
+            bad = [p for p in pr if p not in ports]
+            return [f"unknown port: {', '.join(bad)}"] if bad else []
+        data = self.call_stage("spec", check)
+        handoff.save_stage(self.run, "spec", data, self.model_for("spec"))
+        self.lg.info("spec done: " + json.dumps(data["port_roles"], ensure_ascii=False))
+        return data
+
+    def stage_scenario(self):
+        ids = set(self.analyses)
+        agent_mode = str((self.ctx.get("rag") or {}).get("detdecks")) in ("agent", "sessions")
+        if (handoff.improved() or agent_mode) and self.analyses:  # agent mode: the user's selection is the scenario, the model plans the methods
+            data = {"tests": [{"id": a["id"], "analysis_id": a["id"], "purpose": a.get("label", a["id"]), "connections": {}, "sweep": a.get("params", {}),
+                               "metrics": a.get("metrics", [])} for a in self.analyses.values()], "order": list(self.analyses)}
+            handoff.save_stage(self.run, "scenario", data, "script")
+            self.lg.info(f"scenario (script): {len(data['tests'])} tests: " + ", ".join(self.analyses))
+            return data
+
+        def check(d):
+            t = d.get("tests")
+            if not isinstance(t, list) or not t:
+                return ["tests must not be empty"]
+            if any(not isinstance(x, dict) or not isinstance(x.get("id"), str) or not x["id"].strip() for x in t):
+                return ["each scenario test requires a nonempty string id"]
+            tests = [safe(x["id"]) for x in t]
+            if len(tests) != len(set(tests)):
+                return ["test IDs must be unique, including after conversion to filenames"]
+            present = {x.get("analysis_id") for x in t}
+            return [f"analysis_id {aid!r} must be present exactly in the selected analyses" for aid in ids ^ present]
+        data = self.call_stage("scenario", check)
+        handoff.save_stage(self.run, "scenario", data, self.model_for("scenario"))
+        self.lg.info(f"scenario done: {len(data['tests'])} tests: " + ", ".join(str(t.get("id")) for t in data["tests"]))
+        return data
+
+    def assemble(self, test_id, tb, meas):
+        lib = self.tech["lib_lines"].get(self.corner, "")
+        if self.tech["id"] != "saed90" or not lib:
+            raise RuntimeError("v0 runs SAED90 only.")
+        path, sec = lib.rsplit(" ", 1)
+        src = (self.run / "circuit.sp").read_text()
+        extra = f".lib '{path}' BJT_12\n" if self.corner.upper() != "TT" and re.search(r"\b[VL]PNP\b", src) else ""
+        dut = extract_dut(src, self.circ["subckt"])
+        tb = re.sub(r"(?im)^\s*\.(end|lib|inc|include|meas|measure)\b.*$", "", tb)
+        from deckformat import render_deck
+        rendered = render_deck(test_id, self.corner, f".lib '{path}' {sec}\n{extra}", dut, tb, meas,
+                               pin_order=self.circ.get('ports'), pin_roles=(self.card or {}).get('roles'),
+                               provenance={'run': self.run.name, 'analysis': test_id,
+                                           'source details': 'See candidate result.json for stimulus and measurement provenance'})
+        self._last_rendered = rendered
+        return rendered.text
+
+    def copy_includes(self, workdir):
+        src_dir = Path(self.job.get("circuit", {}).get("path") or "").parent
+        for inc in re.findall(r"(?im)^\s*\.inc(?:lude)?\s+['\"]?([^'\"\s]+)", (self.run / "circuit.sp").read_text()):
+            f = src_dir / inc
+            if f.exists():
+                shutil.copy(f, workdir / Path(inc).name)
+            elif not (workdir / inc).exists():
+                self.lg.warn(f"include file not found: {inc}")
+
+    def drafts(self, scope=None):
+        if scope:
+            return rag.drafts(scope.context(self.ctx), handoff.load_stage(self.run, "spec"),
+                              scope.scenario(handoff.load_stage(self.run, "scenario")))
+        if not hasattr(self, "_dr"):
+            self._dr = rag.drafts(self.ctx, handoff.load_stage(self.run, "spec"), handoff.load_stage(self.run, "scenario"))
+        return self._dr
+
+    def recover_stage(self, stage, data, text, check, code, scope, overrides):
+        if not scope:
+            if stage != "stimulus" or (self.card or {}).get("id") != "DA90":
+                return None
+            if code == "E_JSON_CUT" and handoff.v4_active(self.ctx):
+                return self.recover_truncated_stimulus(text, check)
+            if isinstance(data, dict) and isinstance(data.get("testbenches"), list):
+                return self.recover_stimulus_entries(data["testbenches"], check)
+            return None
+        if not handoff.improved() or code == "E_REPEAT_LOOP":
+            return None
+
+        from analysis_scope import LIST_KEYS
+
+        key = LIST_KEYS[stage]
+        entries = data.get(key) if isinstance(data, dict) else None
+        if not isinstance(entries, list):
+            entries = []
+            # Recover only complete JSON objects. A closing brace invented after truncation can hide a cut deck.
+            array = re.search(r'"' + key + r'"\s*:\s*\[', text or "")
+            if array:
+                tail = text[array.end():].lstrip()
+                decoder = json.JSONDecoder(strict=False)
+                while tail.startswith("{"):
+                    try:
+                        entry, end = decoder.raw_decode(tail)
+                    except ValueError:
+                        break
+                    entries.append(entry)
+                    tail = tail[end:].lstrip()
+                    if not tail.startswith(","):
+                        break
+                    tail = tail[1:].lstrip()
+        draft_key = "draft_" + key
+        drafts = self.drafts(scope)[draft_key]
+        out, filled = [], []
+        for tid in scope.test_ids:
+            one = AnalysisScope(scope.analysis_id, (tid,), scope.requested_metrics)
+            own = [x for x in entries if isinstance(x, dict) and x.get("test_id") == tid]
+            part = self.post(stage, {key: own}, scope=one)
+            if handoff.validate(stage, part, one) or check(part, scope=one):
+                part = {key: [dict(x) for x in drafts if x["test_id"] == tid]}
+                if stage == "measure":
+                    for entry in part[key]:
+                        entry.setdefault("expect", {"min": -1e12, "max": 1e12, "unit": ""})
+                if handoff.validate(stage, part, one) or check(part, scope=one):
+                    return None
+                filled.append(tid)
+            out.extend(part[key])
+        self.filled[stage] = filled
+        for tid in filled:
+            self.lg.warn(f"{tid}: recovered {stage} from script draft after {code}", stage=stage, test=tid, code=code,
+                         source="draft_stimulus" if stage == "stimulus" else "draft_measure")
+        return {key: out}
+
+    def recover_truncated_stimulus(self, text, check):
+        """Keep complete, validated tests and use marked drafts for the rest."""
+        from retry2 import salvage_json, prepare_salvage
+        tests = handoff.load_stage(self.run, "scenario")["tests"]
+        ids = [t["id"] for t in tests]
+        partial = salvage_json(text)
+        entries = []
+        if partial and isinstance(partial.get("testbenches"), list):
+            clean, _ = prepare_salvage("stimulus", partial, ids, "")
+            entries = clean["testbenches"]
+        self.filled["stimulus"] = []  # salvaged entries come directly from the current reply
+        return self.recover_stimulus_entries(entries, check)
+
+    def recover_stimulus_entries(self, entries, check):
+        ids = [t["id"] for t in handoff.load_stage(self.run, "scenario")["tests"]]
+        usable, reasons = {}, {}
+        for tb in entries:
+            if not isinstance(tb, dict) or tb.get("test_id") not in ids:
+                continue
+            tid = tb["test_id"]
+            errors = (check({"testbenches": [tb]}) if tb.get("file") and isinstance(tb.get("netlist_text"), str)
+                      else ["missing file or netlist text"])
+            if errors:
+                reasons[tid] = errors
+            else:
+                usable[tid] = tb
+        drafts = {tb["test_id"]: tb for tb in self.drafts()["draft_testbenches"]}
+        missing = [tid for tid in ids if tid not in usable]
+        if not ids or any(tid not in drafts for tid in missing):
+            return None
+        repaired = {"testbenches": [usable[tid] if tid in usable else drafts[tid] for tid in ids]}
+        if handoff.validate("stimulus", repaired) or check(repaired):
+            return None
+        previously_filled = set(self.filled.get("stimulus", []))
+        self.filled["stimulus"] = [tid for tid in ids if tid in missing or tid in previously_filled]
+        for tid in missing:
+            why = reasons.get(tid, ["no complete test entry available"])
+            self.lg.warn(f"{tid}: draft_stimulus selected: " + " | ".join(why),
+                         stage="stimulus", test=tid, source="draft_stimulus", reasons=why)
+        self.lg.warn("stimulus recovery: script stimulus used for " + ", ".join(self.filled["stimulus"]))
+        return repaired
+
+    def post(self, stage, d, scope=None):
+        """Model çıktısını onarır: çift kaçışlı \\n, eksik test_id, eksik testlerin script taslağıyla tamamlanması (loga işaretlenir)."""
+        if not isinstance(d, dict) or not handoff.improved():
+            return d
+        if stage == "stimulus" and isinstance(d.get("testbenches"), list):
+            self.filled["stimulus"] = []
+            tbs = [x for x in d["testbenches"] if isinstance(x, dict)]
+            for x in tbs:
+                if not x.get("test_id") and x.get("file"):
+                    x["test_id"] = Path(str(x["file"])).stem
+                n = x.get("netlist_text")
+                if isinstance(n, str) and "\n" not in n and "\\n" in n:
+                    x["netlist_text"] = n.replace("\\n", "\n")
+            if scope:
+                return d
+            have = {x.get("test_id") for x in tbs}
+            for t in self.drafts()["draft_testbenches"]:
+                if t["test_id"] not in have:
+                    tbs.append(dict(t))
+                    self.filled.setdefault("stimulus", []).append(t["test_id"])
+                    self.lg.warn(f"stimulus: testbench '{t['test_id']}' was missing from the model output; completed from the script draft")
+            d["testbenches"] = tbs
+        if stage == "measure" and isinstance(d.get("measurements"), list):
+            if scope:
+                self.filled["measure"] = []
+                return d
+            ms = [x for x in d["measurements"] if isinstance(x, dict)]
+            have = {x.get("test_id") for x in ms}
+            for t in (getattr(self, "cur_stim", None) or {}).get("testbenches", []):
+                tid = t.get("test_id")
+                if tid not in have:
+                    drs = [m for m in self.drafts()["draft_measurements"] if m["test_id"] == tid]
+                    for m in drs:
+                        ms.append({**m, "expect": {"min": -1e12, "max": 1e12, "unit": ""}})
+                    if drs:
+                        self.filled.setdefault("measure", []).append(tid)
+                        self.lg.warn(f"measure: model wrote no measurements for '{tid}'; completed from the script draft")
+            d["measurements"] = ms
+        return d
+
+    def fallback(self, wd, tid):
+        """Model çıktısı çalışmadıysa scriptin doğrulanmış taslağını dener. Başarılıysa (değerler, lis sorunları) döner."""
+        tb = next((x for x in self.drafts()["draft_testbenches"] if safe(x["test_id"]) == tid), None)
+        ms = [m["statement"] for m in self.drafts()["draft_measurements"] if safe(m["test_id"]) == tid]
+        if not tb or not ms:
+            return None
+        name = tid + "_taslak"
+        (wd / f"{name}.sp").write_text(self.assemble(tid, tb["netlist_text"], "\n".join(ms)))
+        r = sim.run_hspice(wd, f"{name}.sp")
+        self.lg.sim_output(f"{wd.name}_{name}", r["stdout"])
+        prob, vals = sim.lis_problems(wd, name), sim.read_measures(wd, name)
+        return (vals, prob) if vals and not prob["errors"] else None
+
+    def precheck(self):
+        """Script taslağıyla devrenin çalışıp çalışmadığına bakar (LLM yok). Bozuk devre için LLM denemeleri boşa gider."""
+        sc = handoff.load_stage(self.run, "scenario") or {}
+        t = next((x for x in sc.get("tests", []) if x.get("analysis_id") == "ac_loop"), None)
+        if not t:
+            return
+        tid = safe(t["id"])
+        tb = next((x for x in self.drafts()["draft_testbenches"] if safe(x["test_id"]) == tid), None)
+        ms = [m["statement"] for m in self.drafts()["draft_measurements"] if safe(m["test_id"]) == tid]
+        if not tb or not ms:
+            return
+        wd = self.run / "work" / "precheck"
+        wd.mkdir(parents=True, exist_ok=True)
+        self.copy_includes(wd)
+        (wd / "precheck.sp").write_text(self.assemble(tid, tb["netlist_text"], "\n".join(ms)))
+        r = sim.run_hspice(wd, "precheck.sp")
+        self.lg.sim_output("precheck", r["stdout"])
+        prob, vals = sim.lis_problems(wd, "precheck"), sim.read_measures(wd, "precheck")
+        gain = vals.get("gain")
+        self.lg.info(f"DUT precheck (script draft, no LLM): gain={gain} dB, errors={len(prob['errors'])}  supply_hint={bool(self.circ.get('supply_hint'))}")
+        if prob["errors"] or gain is None or gain <= 0:
+            raise PrecheckError(f"DUT sanity precheck failed: the script's reference testbench gives open-loop gain {gain} dB "
+                                f"(HSPICE errors: {prob['errors'][:1]}). The circuit itself is probably not biased correctly in this technology/supply, "
+                                "so LLM retries would not help. Check bias sources, supplies and transistor sizes.")
+
+    def run_tests(self, ci, stim, meas, *, scope=None, allow_fallback=True):
+        if not license_reachable():
+            raise LicenseError(f"License server ({license_spec() or 'SNPSLMD_LICENSE_FILE undefined'}) unreachable. Is the VPN up? (sudo openvpn --config ~/vpn/gtu.ovpn)")
+        wd = self.run / "work" / f"cand{ci}"
+        wd.mkdir(parents=True, exist_ok=True)
+        self.copy_includes(wd)
+        by_test = {}
+        for m in meas["measurements"]:
+            by_test.setdefault(safe(m["test_id"]), []).append(m["statement"].replace("\\n", "\n"))
+        metrics, issues, tests = {}, [], {}
+        det_mode = "off"
+        self.phys = []
+        import detdecks
+        if detdecks.agent_ok(self.card):
+            det_mode = detdecks.mode_of(self.ctx)
+        det_done = set()
+        for tb in stim["testbenches"]:
+            tid = safe(tb["test_id"])
+            aid = scope.analysis_id if scope else tid
+            if detdecks.scripted(det_mode) and aid in detdecks.DET_TESTS:
+                det_done.add(aid)
+                self.run_det_test(ci, wd, aid, tb.get("netlist_text"), det_mode, metrics, issues, tests)
+                continue
+            if det_mode == "agent" and tid in detdecks.agent_tests(self.card, det_mode):
+                det_done.add(tid)  # planned and measured by the agent loop after this loop
+                continue
+            statements = by_test.get(tid)
+            if not statements:
+                issues.append(f"{tid}: no measurement statements")
+                continue
+            text = self.assemble(tid, tb["netlist_text"], "\n".join(statements))
+            (wd / f"{tid}.sp").write_text(text)
+            from deckformat import diagnose_deck
+            findings = diagnose_deck(self._last_rendered, deck_path=str(wd / f"{tid}.sp"))
+            atomic_json(wd / f"{tid}.diagnostics.json", {'source_map': self._last_rendered.source_map, 'findings': findings})
+            r = sim.run_hspice(wd, f"{tid}.sp")
+            self.lg.sim_output(f"cand{ci}_{tid}", r["stdout"])
+            prob = sim.lis_problems(wd, tid)
+            listing = wd / f"{tid}.lis"
+            if "Unable to checkout" in r["stdout"] or (listing.exists() and "Unable to checkout" in listing.read_text(errors="replace")):
+                raise LicenseError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
+            vals, failed = sim.read_measures(wd, tid, with_failed=True)
+            self.lg.info(f"HSPICE {tid}: rc={r['rc']} {r['ms']} ms, measures={len(vals)}, errors={len(prob['errors'])}  {prob['license']}",
+                         test=tid, ms=r["ms"], measures=vals, errors=prob["errors"])
+            used_fallback = False
+            missing = scope.missing_metrics(tid, vals) if scope else []
+            reasons = [*prob["errors"], *missing]
+            if failed:
+                reasons.append("failed .meas: " + ", ".join(failed))
+            if not vals:
+                reasons.append("no measures")
+            if reasons and allow_fallback and handoff.improved():
+                fb = self.fallback(wd, tid)
+                if fb:
+                    reasons.extend(w for w in prob["warnings"] if re.search(r"undefined|ignored|omitted", w, re.I))
+                    self.lg.warn(f"{tid}: draft_fallback selected: " + " | ".join(reasons),
+                                 test=tid, source="draft_fallback", reasons=reasons)
+                    vals, prob, used_fallback, failed = fb[0], fb[1], True, []
+                    missing = scope.missing_metrics(tid, vals) if scope else []
+            for w in prob["warnings"][:3]:
+                self.lg.warn(f"{tid}: {w}")
+            if failed:
+                issues.append(f"{tid}: measure(s) failed in HSPICE (no value): " + ", ".join(failed))
+            if prob["errors"]:
+                issues.append(f"{tid}: simulation error: " + " | ".join(prob["errors"][:3]))
+            elif not vals:
+                issues.append(f"{tid}: no measurement produced (.meas statements gave no result)")
+            issues.extend(missing)
+            metrics.update(vals)
+            if det_mode == "recipes" and tid in detdecks.DET_TESTS and vals and not used_fallback and not prob["errors"]:
+                slots = detdecks.slots_from_model(tb.get("netlist_text"), tid, self.card)[0]
+                self.phys += [f"{tid}: {p}" for p in detdecks.validate(tid, vals, slots)]
+            filled = {k: {safe(x) for x in v} for k, v in self.filled.items()}
+            fs, fm = tid in filled.get("stimulus", set()), tid in filled.get("measure", set())
+            src = "draft_fallback" if used_fallback else ("draft_filled" if fs and fm else "draft_stimulus" if fs else "draft_measure" if fm else "model")
+            tests[tid] = {"measures": vals, "errors": list(prob["errors"]) + missing + (["failed .meas: " + ", ".join(failed)] if failed else []) + (["no measures"] if not vals else []),
+                          "warnings": prob["warnings"], "ms": r["ms"], "fallback": used_fallback, "source": src,
+                          "stimulus_source": "draft_fallback" if used_fallback else "draft_stimulus" if fs else "model",
+                          "measurement_source": "draft_fallback" if used_fallback else "draft_measure" if fm else "model",
+                          "recovery_reasons": reasons if used_fallback else []}
+        if not scope and detdecks.scripted(det_mode):  # tests the model left out are still built by the script skeleton
+            for tid in detdecks.DET_TESTS:
+                if tid in self.analyses and tid not in det_done:
+                    self.run_det_test(ci, wd, tid, None, det_mode, metrics, issues, tests)
+        if not scope and det_mode == "agent":
+            self.run_agent_tests(ci, wd, metrics, issues, tests)
+        if "cmrr" not in metrics and "gain" in metrics and "gaincm" in metrics:  # CMRR iki testten türetilir (in-deck 'cmrr' wins)
+            metrics["cmrr"] = metrics["gain"] - metrics["gaincm"]
+        return metrics, issues, tests
+
+    def det_skips(self, test_id):
+        """True when the script skeleton builds this test, so the model's own deck/.meas for it is not validated."""
+        import detdecks
+        if not detdecks.agent_ok(self.card):
+            return False
+        mode = detdecks.mode_of(self.ctx)
+        return detdecks.owned(mode) and safe(test_id) in detdecks.agent_tests(self.card, mode)
+
+    def run_agent_tests(self, ci, wd, metrics, issues, tests):
+        """cmrr / psrr / tran_slew / offset by the agent loop (engine/agent.py): the model chooses method and parameters, the script builds,
+        simulates, validates (physics + textbook) and feeds the observation back. The result of a candidate is computed once and cached."""
+        import agent
+        import detdecks
+        ids = [t for t in detdecks.agent_tests(self.card, "agent") if t in self.analyses]
+        if not ids:
+            return
+        cache = self.__dict__.setdefault("_agent_cache", {})
+        if ci not in cache:
+            identity = {**self.checkpoint_inputs(), "candidate": ci, "model": self.model_for("stimulus"), "owner": "agent"}
+            checkpoints = {tid: AnalysisCheckpoint(self.run / "stages" / f"cand{ci}" / (tid + "_agent"), identity) for tid in ids}
+            completed = {}
+            for tid, checkpoint in checkpoints.items():
+                saved = checkpoint.read("result")
+                if saved and saved.get("artifacts") and all(file_digest(self.run / f) == sha for f, sha in saved['artifacts'].items()):
+                    completed[tid] = saved['result']
+                    self.lg.info(f"candidate {ci} {tid}: resumed completed agent analysis", test=tid, resumed=True)
+            pending = [tid for tid in ids if tid not in completed]
+            def save_agent_result(tid, result):
+                if result['final']['problems']:
+                    return
+                files = {str(p.relative_to(self.run)): file_digest(p) for p in wd.glob(tid + '_*')
+                         if p.is_file() and p.suffix in ('.sp', '.lis', '.ma0', '.mt0', '.ms0')}
+                checkpoints[tid].write('result', {'result': result, 'artifacts': files})
+            self._agent_result_callback = save_agent_result
+            try:
+                produced = agent.Agent(self).run(ci, wd, pending, self.model_for("stimulus")) if pending else {}
+            finally:
+                del self._agent_result_callback
+            cache[ci] = None if produced is None else {**completed, **produced}
+        out = cache[ci]
+        if out is None:  # methods not applicable to this card: the script skeleton with defaults takes over
+            for tid in ids:
+                if tid in detdecks.DET_TESTS:
+                    self.run_det_test(ci, wd, tid, None, "defaults", metrics, issues, tests)
+            return
+        for tid, R in out.items():
+            fin = R["final"]
+            vals, probs = fin["vals"], fin["problems"]
+            hard = [p for p in probs if re.search(r"HSPICE error|measurement missing|failed \.meas|no measurement", p)]
+            if not hard:
+                metrics.update({k: vals[k] for k in agent.METRIC[tid] if k in vals})
+            if hard:
+                issues.append(f"{tid}: agent result unusable: " + " | ".join(hard[:2]))
+            elif probs:
+                self.lg.warn(f"{tid}: {R['source']} result kept with open findings: " + " | ".join(probs[:2]), test=tid, source=R["source"])
+            tests[tid] = {"measures": vals, "errors": probs, "fallback": False, "source": R["source"], "plan": R["plan"], "rounds": R["rounds"],
+                          "history": R["history"], "textbook": fin["obs"].get("textbook")}
+
+    def run_det_test(self, ci, wd, tid, model_text, mode, metrics, issues, tests):
+        """cmrr / psrr / tran_slew from the script skeleton (engine/detdecks.py); the model only supplies range-checked slots."""
+        import detdecks
+        if mode == "slots":
+            slots, got = detdecks.slots_from_model(model_text, tid, self.card)
+        else:
+            slots, got = detdecks.defaults(self.card), set()
+        tries = ([("skeleton_slots", slots)] if got else []) + [("skeleton_default", detdecks.defaults(self.card))]
+        vals, prob, problems, src, used = {}, {"errors": [], "warnings": [], "license": ""}, [], "skeleton_default", slots
+        for src, used in tries:
+            body, meas = detdecks.build(tid, self.card, self.circ["subckt"], used)
+            (wd / f"{tid}.sp").write_text(self.assemble(tid, body, meas))
+            r = sim.run_hspice(wd, f"{tid}.sp")
+            self.lg.sim_output(f"cand{ci}_{tid}", r["stdout"])
+            prob = sim.lis_problems(wd, tid)
+            if "Unable to checkout" in r["stdout"] or "Unable to checkout" in (wd / f"{tid}.lis").read_text(errors="replace"):
+                raise LicenseError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
+            vals, failed = sim.read_measures(wd, tid, with_failed=True)
+            problems = list(prob["errors"]) + ([f"failed .meas: {', '.join(failed)}"] if failed else []) + detdecks.validate(tid, vals, used)
+            self.lg.info(f"HSPICE {tid} ({src}): rc={r['rc']} {r['ms']} ms, measures={len(vals)}, problems={len(problems)}  {prob['license']}",
+                         test=tid, ms=r["ms"], measures=vals, errors=problems, source=src)
+            if not problems:
+                break
+            self.lg.warn(f"{tid}: {src} rejected: " + " | ".join(problems[:3]), test=tid, source=src, reasons=problems)
+        if problems:
+            issues.append(f"{tid}: skeleton deck rejected: " + " | ".join(problems[:3]))
+        else:
+            want = {"cmrr": "cmrr", "psrr": "psrr", "tran_slew": "slewrate", "offset": "vos"}[tid]
+            if want in vals:
+                metrics[want] = vals[want]
+        tests[tid] = {"measures": vals, "errors": problems, "fallback": False, "source": src,
+                      "slots": {k: used[k] for k in sorted(got)} if src == "skeleton_slots" else {}, "model_slots": sorted(got)}
+
+    def rules_check(self, metrics):
+        bad = []
+        for k, v in metrics.items():
+            lo_hi = RULES.get(k)
+            if lo_hi and not (lo_hi[0] <= v <= lo_hi[1]):
+                bad.append(f"{k}={v:g} is outside the plausible range {lo_hi}")
+        if not metrics:
+            bad.append("no measurements at all")
+        bad += list(getattr(self, "phys", []))  # physical validators of engine/detdecks.py (mode "recipes")
+        return bad
+
+    def autofix_stimulus(self, tb):
+        """Deterministic repairs (engine/autofix.py) before validation; every repair is logged."""
+        if not (self.card and str(self.card.get("id", "")).upper() == "DA90"):
+            return
+        import autofix
+        for x in tb:
+            if isinstance(x, dict) and isinstance(x.get("netlist_text"), str):
+                x["netlist_text"], notes = autofix.fix_stimulus(x["netlist_text"], x.get("test_id"), self.card, self.circ["subckt"])
+                for n in notes:
+                    self.lg.info(f"autofix {x.get('test_id')}: {n}", stage="stimulus", code="AUTOFIX")
+
+    def check_stimulus(self, d, scope=None):
+        tb = d.get("testbenches")
+        if not isinstance(tb, list) or not tb:
+            return ["testbenches must not be empty"]
+        errs = []
+        bias_pin = None
+        self.autofix_stimulus(tb)
+        if self.card and str(self.card.get("id", "")).upper() == "DA90":
+            bias_pin = next((i for i, pin in enumerate(self.card["pins"]) if pin.lower() == "vbias"), None)
+        for x in tb:
+            t, n = x.get("test_id"), str(x.get("netlist_text", ""))
+            aid = scope.analysis_id if scope else t
+            if self.det_skips(aid):
+                continue
+            if not n.strip():
+                errs.append(f"{t}: netlist_text is empty")
+                continue
+            if "{" in n or "context." in n:
+                errs.append(f"{t}: placeholder ({{...}} or 'context.') found; write literal numbers")
+            if not re.search(r"(?im)^\s*x\w*\s.*\b" + re.escape(self.circ["subckt"]) + r"\s*$", n):
+                errs.append(f"{t}: missing CUT instance (X0 ... {self.circ['subckt']})")
+            elif self.card:  # several (twin) instances allowed; each needs the exact pin count of the card
+                npin = len(self.card["pins"])
+                bias_nodes = set()
+                check_follower = aid == "tran_slew" and self.card.get("id") == "DA90"
+                if check_follower:
+                    pulse_nodes = set(re.findall(r"(?im)^[ \t]*v\S+\s+(\S+)[ \t]+\S+[ \t]+[^\n$]*?\bpulse\b", n.lower()))
+                for m in re.finditer(r"(?im)^\s*x\w*\s+(.*?)\s+" + re.escape(self.circ["subckt"]) + r"\s*$", n):
+                    nodes = m.group(1).lower().split()
+                    if len(nodes) != npin:
+                        errs.append(f"{t}: instance line has {len(nodes)} nodes, {self.circ['subckt']} needs exactly {npin} in the order: {' '.join(self.card['pins'])}")
+                        continue
+                    if bias_pin is not None:
+                        bias_nodes.add(nodes[bias_pin])
+                    if check_follower:
+                        pins = dict(zip(self.card["pins"], nodes))
+                        if self.card.get("tail_mirror_ua"):
+                            sensor = re.search(r"(?im)^\s*cder[ \t]+" + re.escape(pins["vout"]) +
+                                               r"[ \t]+dsn[ \t]+(\S+)", n)
+                            if not sensor or parse_number(sensor[1]) != 1e-15 or not re.search(
+                                    r"(?im)^\s*vder[ \t]+dsn[ \t]+0[ \t]+(?:dc[ \t]+)?0(?:\.0*)?\s*$", n):
+                                errs.append("tran_slew: connect Cder (1f) from the actual DUT output to dsn, and Vder dsn 0 0.")
+                        if pins["vinn"] != pins["vout"]:
+                            errs.append(f"{t}: connect the negative input to the same node as the output in the DUT instance. Keep the card pin order and remove output voltage clamps.")
+                        if pins["vinp"] not in pulse_nodes:
+                            errs.append(f"{t}: use Vin vin 0 PULSE(...) with the actual step levels inside the card ICMR; connect vin to the DUT positive input.")
+                        elif self.card.get("slew_pulse"):
+                            expected = self.card["slew_pulse"]
+                            pulse = re.search(r"(?im)^[ \t]*v\S+[ \t]+" + re.escape(pins["vinp"])
+                                              + r"[ \t]+0[ \t]+[^\n$]*?\bpulse[ \t(]+([^)$\n]+)", n)
+                            args = re.split(r"[\s,]+", pulse[1].strip()) if pulse else []
+                            want = expected.split()
+                            if len(args) != len(want) or not all(
+                                parse_number(a) is not None and math.isclose(parse_number(a), parse_number(b))
+                                for a, b in zip(args, want)
+                            ):
+                                errs.append(f"{t}: match the DA Lab reference stimulus: Vin {pins['vinp']} 0 PULSE({expected}).")
+                if aid in ("cmrr", "psrr") and "vout" in [q.lower() for q in self.card["pins"]]:
+                    oi = [q.lower() for q in self.card["pins"]].index("vout")
+                    outs = {m.group(1).lower().split()[oi] for m in re.finditer(
+                        r"(?im)^\s*x\w*\s+(.*?)\s+" + re.escape(self.circ["subckt"]) + r"\s*$", n)
+                        if len(m.group(1).split()) == npin}
+                    if len(outs) < 2:
+                        errs.append(f"{t}: the two DUT copies share one output node. Copy 1 ({'common-mode input' if aid == 'cmrr' else 'own supply vddn with ac 1'}) "
+                                    "drives vout, copy 2 (balanced +0.5/-0.5 differential) drives vout2; each copy has its own CL.")
+                    if aid == "cmrr" and not re.search(r"(?im)^\s*v\S+\s+\S+\s+0\s+(?:dc\s+)?\S+\s+ac\s+1\b", n):
+                        errs.append("cmrr: no common-mode source. Use 'vcm cm 0 dc <VCM> ac 1' and tie both copy-1 inputs to cm with 'dc 0' sources.")
+                if bias_nodes:
+                    dc_sources = re.findall(
+                        r"(?im)^[ \t]*v\S+[ \t]+(\S+)[ \t]+(\S+)[ \t]+(?:dc[ \t]+)?"
+                        r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?[a-z]*(?=[ \t\r\n$]|$)", n,
+                    )
+                    dc_driven = {"0"}
+                    # A source referenced to an independently driven rail also sets a DC bias.
+                    while True:
+                        connected = {node.lower() for a, b in dc_sources for node, ref in ((a, b), (b, a))
+                                     if ref.lower() in dc_driven}
+                        if connected <= dc_driven:
+                            break
+                        dc_driven.update(connected)
+                    value = (self.card.get("bias") or {}).get("vbias")
+                    value = f"{value:g}" if isinstance(value, (int, float)) else "<card vbias>"
+                    for node in sorted(bias_nodes - (dc_driven - {"0"})):
+                        errs.append(f"{t}: DA90 vbias pin uses node '{node}' without a DC voltage source. "
+                                    f"Drive it with the card bias, e.g. Vbias_source {node} 0 DC {value}.")
+            if not re.search(r"(?im)^\s*v\w+\s", n):
+                errs.append(f"{t}: no voltage source (V...); write supply and input sources")
+            if not re.search(r"(?im)^\s*\.(ac|tran|dc|op|noise)\b", n):
+                errs.append(f"{t}: no analysis card (.ac/.tran/.dc/.op)")
+            if re.search(r"(?im)^\s*\.ac\b", n) and not re.search(r"(?im)^\s*v\w+\s.*\bac\b", n):
+                errs.append(f"{t}: .ac analysis but no source has 'AC <magnitude>'")
+            if "psrr" in str(aid).lower():
+                vp = next((p for p in self.circ.get("ports", []) if self.role_of(p) == "supply_pos"), None)
+                # with a card, twin DUT copies may use their own rail node (vddp, vddn ...)
+                if vp and not re.search(r"(?im)^\s*v\w+\s+" + re.escape(vp) + (r"\w*" if self.card else "") + r"\s+\S+\s.*\bac\b", n):
+                    errs.append(f"{t}: for PSRR the supply source needs 'AC 1' (e.g. Vdd {vp} 0 1.2 AC 1)")
+        return errs
+
+    def check_measure(self, d, scope=None):
+        ms = d.get("measurements")
+        if not isinstance(ms, list) or not ms:
+            return ["measurements must not be empty"]
+        errs = []
+        if self.card and str(self.card.get("id", "")).upper() == "DA90":
+            import autofix
+            for x in ms:
+                if isinstance(x, dict) and isinstance(x.get("statement"), str):
+                    x["statement"], notes = autofix.fix_measure(x["statement"], x.get("test_id"))
+                    for n in notes:
+                        self.lg.info(f"autofix {x.get('test_id')}: {n}", stage="measure", code="AUTOFIX")
+        for x in ms:
+            st = str(x.get("statement", ""))
+            aid = scope.analysis_id if scope else x.get("test_id")
+            if self.det_skips(aid):
+                continue
+            if aid == "tran_slew" and re.search(r"\b(?:max|min)\s+deriv(?:ative)?\s*\(", st, re.I):
+                errs.append("tran_slew: invalid peak derivative syntax. Measure the peak capacitor current divided by its capacitance using MAX PAR, with the actual stimulus element names and rising-edge window.")
+            if aid == "tran_slew":
+                for line in st.splitlines():
+                    if re.match(r"\s*\.meas(?:ure)?\s+tran\s+slewrate\s", line, re.I) and re.search(
+                        r"(?:\*\s*(?:1(?:\.0*)?e-0?6|1u)|/\s*(?:1(?:\.0*)?e\+?0?6|1meg|1000000))(?=[\s')]|$)", line, re.I
+                    ):
+                        errs.append("tran_slew: return peak dV/dt in V/s (sensor current divided by capacitance in F). Remove the V/us scale factor; the report converts units.")
+            if not re.match(r"\s*\.meas", st, re.I):
+                errs.append(f"{x.get('test_id')}: statement must start with '.meas'")
+            if "{" in st or "context." in st:
+                errs.append(f"{x.get('test_id')}: placeholder found; write literal numbers/node names")
+        if getattr(self, 'cur_stim', None):
+            from deckformat import diagnose_deck
+            for tb in self.cur_stim.get('testbenches', []):
+                tid = tb['test_id']
+                statements = '\n'.join(x['statement'] for x in ms if x.get('test_id') == tid)
+                if not statements:
+                    continue
+                self.assemble(tid, tb['netlist_text'], statements)
+                for finding in diagnose_deck(self._last_rendered):
+                    if finding['severity'] == 'error':
+                        errs.append(f"{tid}: {finding['code']} line {finding['line']}: {finding['message']}")
+        slew_tests = (scope.test_ids if scope.analysis_id == "tran_slew" else ()) if scope else (
+            ("tran_slew",) if any(x.get("test_id") == "tran_slew" for x in ms) else ()
+        )
+        if self.card and self.card.get("tail_mirror_ua") and not self.det_skips("tran_slew") and slew_tests:
+            peak = re.compile(r"\.meas(?:ure)?\s+tran\s+slewrate\s+max\s+par\(\s*'\s*i\(vder\)\s*/\s*([.\w+-]+)\s*'\s*\)"
+                              r"\s+from\s*=\s*([.\w+-]+)\s+to\s*=\s*([.\w+-]+)", re.I)
+            for tid in slew_tests:
+                lines = [line.strip() for x in ms if x.get("test_id") == tid
+                         for line in str(x.get("statement", "")).replace("\\n", "\n").splitlines() if line.strip()]
+                matches = [peak.fullmatch(line) for line in lines]
+                matches = [m for m in matches if m]
+                if len(matches) != 1 or not all(parse_number(v) is not None and math.isclose(parse_number(v), expected)
+                                                for v, expected in zip(matches[0].groups(), (1e-15, 20e-9, 100e-9))):
+                    errs.append(f"{tid}: V5 reference requires .meas tran slewrate max par('i(vder)/1e-15') from=20n to=100n (V/s).")
+        return errs
+
+    def checkpoint_inputs(self):
+        """Shared generation and simulation inputs for the candidate's analysis checkpoints."""
+        if hasattr(self, "_checkpoint_inputs"):
+            return self._checkpoint_inputs
+        source_dir = Path(__file__).resolve().parent
+        circuit = self.run / "circuit.sp"
+        text = circuit.read_text()
+        original_dir = Path(self.job.get("circuit", {}).get("path") or "").parent
+        includes = re.findall(r"(?im)^\s*\.inc(?:lude)?\s+['\"]?([^'\"\s]+)", text)
+        library = self.tech.get("lib_lines", {}).get(self.corner, "")
+        simulator = shutil.which("hspice", path=sim.hspice_env().get("PATH"))
+        simulator_stat = Path(simulator).stat() if simulator else None
+        self._checkpoint_inputs = {
+            "circuit_sha256": file_digest(circuit),
+            "includes": {inc: file_digest(original_dir / inc) for inc in includes},
+            "card_sha256": digest(self.card), "pin_mapping_sha256": digest(self.job.get("pin_map")),
+            "technology": self.tech, "corner": self.corner, "mode": handoff.rag_cfg(self.ctx),
+            "code": {p.name: file_digest(p) for p in sorted(source_dir.glob("*.py"))},
+            "engine_config_sha256": file_digest(sim.ENV_SH),
+            "pdk_library_sha256": file_digest(library.rsplit(" ", 1)[0]) if library else None,
+            "simulator": {"path": simulator, "size": simulator_stat.st_size, "mtime_ns": simulator_stat.st_mtime_ns} if simulator_stat else None,
+            "llm_settings": self.ctx.get("llm"), "llm_endpoint": self.url,
+            "llm_timeout": os.environ.get("TMAGE_LLM_TIMEOUT", "600"), "improved": handoff.improved(),
+        }
+        return self._checkpoint_inputs
+
+    def analysis_artifacts(self, ci, tests):
+        work = self.run / "work" / f"cand{ci}"
+        files = {}
+        for tid, test in tests.items():
+            name = tid + "_taslak" if test.get("fallback") else tid
+            for ext in ("sp", "lis", "ma0", "mt0", "ms0"):
+                path = work / f"{name}.{ext}"
+                if path.is_file():
+                    files[str(path.relative_to(self.run))] = file_digest(path)
+        return files
+
+    def checkpoint_stage(self, checkpoint, stage, ci, scope, temp, attempt, feedback, base, overrides=None):
+        identity = digest({"messages": base, "feedback": feedback, "attempt": attempt})
+        saved = checkpoint.read(stage)
+        if not saved or saved.get("request") != identity or "data" not in saved:
+            check = self.check_stimulus if stage == "stimulus" else self.check_measure
+            messages = [{"role": "user", "content": feedback}] if feedback else None
+            try:
+                data = self.call_stage(stage, check, overrides=overrides, feedback=messages, temperature=temp,
+                                       tag=f"_c{ci}_{safe(scope.analysis_id)}_a{attempt}", scope=scope, messages=base)
+            except StageError:
+                checkpoint.write(stage, {"request": identity, "model": self.model_for(stage), "failure": self.last})
+                raise
+            saved = {"request": identity, "model": self.model_for(stage), "data": data,
+                     "filled": self.filled.get(stage, []), "stats": self.last}
+            checkpoint.write(stage, saved)
+        self.filled[stage] = saved["filled"]
+        return saved
+
+    def raw_analysis(self, ci, scope, temp, *, slots=False):
+        self.filled = {}
+        aid = scope.analysis_id
+        stim = {"testbenches": []}
+        meas = {"measurements": []}
+        bases = {stage: handoff.build_messages(self.run, stage, {"stimulus": stim}, scope=scope, context=self.ctx)
+                 for stage in ("stimulus", "measure")}
+        checkpoint = AnalysisCheckpoint(self.run / "stages" / f"cand{ci}" / safe(aid), {
+            **self.checkpoint_inputs(), "candidate": ci, "analysis": aid, "test_ids": scope.test_ids,
+            "temperature": temp, "stimulus_model": self.model_for("stimulus"),
+            "measure_model": None if slots else self.model_for("measure"),
+            "prompts": {stage: digest(base) for stage, base in bases.items()},
+        })
+        previous = checkpoint.read("result")
+        if previous and previous.get("artifacts") and not previous["issues"] and not previous["rules"] and all(
+            file_digest(self.run / file) == sha for file, sha in previous["artifacts"].items()
+        ):
+            self.lg.info(f"candidate {ci} {aid}: resumed completed analysis", test=aid, candidate=ci, resumed=True)
+            return {**previous, "resumed": True}
+        state = checkpoint.read("state") if previous is None else None
+        state = state or {"attempt": 1, "stim_attempt": 1, "stim_feedback": "", "measure_feedback": "", "history": []}
+        history = state["history"]
+        fail = None
+        for attempt in range(state["attempt"], 4):
+            metrics, issues, tests, bad = {}, [], {}, []
+            stage_records = {}
+            try:
+                stimulus = self.checkpoint_stage(checkpoint, "stimulus", ci, scope, temp, state["stim_attempt"],
+                                                 state["stim_feedback"], bases["stimulus"])
+                stim = stimulus["data"]
+                self.cur_stim = stim
+                stage_records["stimulus"] = stimulus["stats"]
+                if not slots:
+                    overrides = {"stimulus": stim}
+                    base = handoff.build_messages(self.run, "measure", overrides, scope=scope, context=self.ctx)
+                    measurement = self.checkpoint_stage(checkpoint, "measure", ci, scope, temp, attempt,
+                                                        state["measure_feedback"], base, overrides)
+                    meas = measurement["data"]
+                    stage_records["measure"] = measurement["stats"]
+            except StageError as exc:
+                fail = exc.code
+                history.append({"attempt": attempt, "stage_failure": self.last, "issues": [str(exc)]})
+                if not slots:
+                    issues.append(str(exc))
+                    break
+            if slots and not stim["testbenches"]:
+                # A missing optional slot proposal can use the same script defaults as a rejected proposal.
+                sim_stim = {"testbenches": [{"test_id": scope.test_ids[0], "netlist_text": None}]}
+            else:
+                sim_stim = stim
+            metrics, issues, tests = self.run_tests(ci, sim_stim, meas, scope=scope, allow_fallback=attempt == 3)
+            bad = self.rules_check(metrics) if not issues else []
+            history.append({"attempt": attempt, "stages": stage_records, "issues": issues + bad})
+            if not issues and not bad:
+                break
+            fail = "E_SIMULATION" if issues else "E_SANITY"
+            self.lg.warn(f"candidate {ci} {aid} attempt {attempt} failed: " + " | ".join(issues + bad),
+                         test=aid, attempt=attempt, candidate=ci, code=fail)
+            if slots or attempt == 3:
+                break
+            detail = " | ".join((issues + bad)[:4])[:850]
+            state.update(attempt=attempt + 1, measure_feedback=f"The last simulation of {aid} reported {detail}. Fix its measurements.")
+            if bad or any("simulation error" in issue for issue in issues):
+                state.update(stim_attempt=attempt + 1, stim_feedback=f"The last simulation of {aid} reported {detail}. Fix its testbench.")
+            checkpoint.write("state", state)
+        result = {"analysis_id": aid, "test_ids": list(scope.test_ids), "metrics": metrics, "issues": issues, "rules": bad,
+                  "tests": tests, "attempts": attempt, "history": history, "failure_code": fail,
+                  "stimulus": stim, "measure": meas, "filled": dict(self.filled), "artifacts": self.analysis_artifacts(ci, tests)}
+        checkpoint.write("result", result)
+        return result
+
+    def candidate(self, ci):
+        import detdecks
+
+        mode = detdecks.mode_of(self.ctx) if detdecks.agent_ok(self.card) else "off"
+        owned = set(detdecks.agent_tests(self.card, mode)) if mode in ("agent", "defaults") else set()
+        scenario = handoff.load_stage(self.run, "scenario") or {}
+        by_analysis = {}
+        for test in scenario.get("tests", []):
+            by_analysis.setdefault(test["analysis_id"], []).append(test["id"])
+        temp = 0.2 + 0.25 * ci
+        out = {"candidate": ci, "metrics": {}, "issues": [], "tests": {}, "attempts": 1, "filled": {},
+               "stimulus": {"testbenches": []}, "measure": {"measurements": []}, "analyses": {}}
+        for aid, analysis in self.analyses.items():
+            if aid in owned:
+                continue
+            tid = tuple(by_analysis.get(aid, ()))
+            if not tid:
+                out["issues"].append(f"{aid}: scenario has no test for the selected analysis")
+                continue
+            scope = AnalysisScope(aid, tid, tuple(analysis.get("metrics", [])))
+            raw = self.raw_analysis(ci, scope, temp, slots=mode == "slots" and aid in detdecks.DET_TESTS)
+            out["analyses"][aid] = {k: raw[k] for k in ("test_ids", "attempts", "issues", "rules", "failure_code", "history", "artifacts")}
+            out["analyses"][aid]["resumed"] = raw.get("resumed", False)
+            out["metrics"].update(raw["metrics"])
+            out["issues"].extend(raw["issues"] + raw["rules"])
+            out["tests"].update(raw["tests"])
+            out["attempts"] = max(out["attempts"], raw["attempts"])
+            out["stimulus"]["testbenches"].extend(raw["stimulus"]["testbenches"])
+            out["measure"]["measurements"].extend(raw["measure"]["measurements"])
+            for stage, ids in raw["filled"].items():
+                out["filled"].setdefault(stage, []).extend(ids)
+        if owned & self.analyses.keys():
+            self.filled = {}
+            vals, issues, tests = self.run_tests(ci, {"testbenches": []}, {"measurements": []})
+            out["metrics"].update(vals)
+            out["issues"].extend(issues)
+            if not issues:
+                out["issues"].extend(self.rules_check(vals))
+            out["tests"].update(tests)
+        metrics = out["metrics"]
+        if "cmrr" not in metrics and "gain" in metrics and "gaincm" in metrics:
+            metrics["cmrr"] = metrics["gain"] - metrics["gaincm"]
+        if not out["issues"]:
+            out["issues"].extend(self.rules_check(metrics))
+        out["rules_passed"] = not out["issues"]
+        return out
+
+    def cluster(self, cands):
+        ok = [c for c in cands if c["rules_passed"]]
+        groups = []
+        for c in ok:
+            for g in groups:
+                ref = g[0]["metrics"]
+                keys = set(ref) & set(c["metrics"])
+                floor = {"vos": 1e-3} if self.card else {}  # golden circuits: offsets near 0 need an absolute floor
+                if keys and all(abs(c["metrics"][k] - ref[k]) <= self.tol * max(abs(ref[k]), floor.get(k, 1e-12)) for k in keys):
+                    g.append(c)
+                    break
+            else:
+                groups.append([c])
+        groups.sort(key=len, reverse=True)
+        return groups
+
+    def spec_checks(self, m):
+        """Kullanıcının girdiği spesifikasyon sınırlarına göre kontrol (0 = sınır yok). Testbench hatası değil, tasarım değerlendirmesi."""
+        out = []
+        P = lambda aid, k: _fnum((self.analyses.get(aid) or {}).get("params", {}).get(k))
+        lim = P("offset", "vos_max")
+        if lim and "vos" in m:
+            out.append({"name": "Input offset", "ok": abs(m["vos"]) <= lim * 1e-3, "detail": f"|vos| = {abs(m['vos']) * 1e3:.3g} mV (limit {lim:g} mV)"})
+        lim = P("cl_gain", "tol_db")
+        if lim and "cl_gain_err" in m:
+            out.append({"name": "Closed-loop gain error", "ok": m["cl_gain_err"] <= lim, "detail": f"{m['cl_gain_err']:.3g} dB (limit {lim:g} dB)"})
+        lim = P("tran_slew", "slew_min")
+        if lim and "slewrate" in m:
+            out.append({"name": "Slew rate", "ok": m["slewrate"] >= lim * 1e6, "detail": f"{m['slewrate'] / 1e6:.3g} V/µs (min {lim:g})"})
+        lim = P("tran_slew", "ts_max")
+        if lim and "tsettle" in m:
+            out.append({"name": "Settling time", "ok": m["tsettle"] <= lim * 1e-6, "detail": f"{m['tsettle'] * 1e6:.3g} µs (max {lim:g})"})
+        lim = P("vos_temp", "drift_max")
+        if lim and "vos_drift" in m:
+            out.append({"name": "Offset temperature drift", "ok": m["vos_drift"] <= lim, "detail": f"{m['vos_drift']:.3g} µV/°C (max {lim:g})"})
+        return out
+
+    def stage_verify(self, cands):
+        groups = self.cluster(cands)
+        flags = []
+        if not groups:
+            flags.append("No candidate passed the sanity rules.")
+        winner = groups[0][0]["candidate"] if groups else None
+        if len(cands) == 1:
+            flags.append("Single candidate: no voting (N=1). Low confidence, no cross-check beyond the sanity rules.")
+        elif groups and len(groups[0]) * 2 <= len(cands):
+            flags.append(f"No majority: largest cluster {len(groups[0])}/{len(cands)}.")
+        data = {"runs": [{"candidate": c["candidate"], "metrics": c["metrics"], "rules_passed": c["rules_passed"], "issues": c["issues"]} for c in cands],
+                "clusters": [[c["candidate"] for c in g] for g in groups], "winner": winner, "flags": flags,
+                "spec": self.spec_checks(next((c["metrics"] for c in cands if c["candidate"] == winner), {}))}
+        handoff.save_stage(self.run, "verify", data, "script")
+        self.lg.info(f"verify: winner={winner}, clusters={data['clusters']}, flags={flags}")
+        return data
+
+    def stage_report(self, ver, cands):
+        from provenance import analysis_summary
+        summary = analysis_summary(self.run, cands)
+        win = next((c for c in cands if c["candidate"] == ver["winner"]), None)
+        L = [f"# tMAGE report: {self.job.get('name')}", "",
+             f"- Topology: {self.ctx['topology'].get('label')}", f"- Technology: {self.tech.get('label')} · corner {self.corner} · {self.tech.get('simulator')}",
+             f"- Circuit: {self.circ.get('file')} · subckt `{self.circ.get('subckt')}`", f"- Candidates: {len(cands)}, winner: {ver['winner']}"]
+        bsrc = (self.card or {}).get("bias_source") or {}
+        if bsrc:  # where the operating point came from: the user's value or the card's HSPICE search
+            b = self.card.get("bias") or {}
+            def _bv(p):
+                if self.card["roles"].get(p) == "bias_current":
+                    v = b.get("ibias"); v = v.get(p) if isinstance(v, dict) else v
+                    return "%g uA" % (v * 1e6) if isinstance(v, (int, float)) else "?"
+                v = b.get("vbias"); v = v.get(p) if isinstance(v, dict) else v
+                return "%g V" % v if isinstance(v, (int, float)) else "?"
+            L.append("- Bias: " + ", ".join(f"{p} = {_bv(p)} ({'user value' if src == 'user' else 'found by the card search'})" for p, src in bsrc.items()))
+        L.append("")
+        L += ["## Analysis sources", "", "| Candidate | Model-written | Agent plan | Recovered | Unknown |", "|---|---|---|---|---|"]
+        for entry in summary['candidates']:
+            counts = entry['sources']
+            L.append(f"| {entry['candidate']} | {counts['model_written']} | {counts['agent_plan']} | {counts['recovered']} | {counts['unknown']} |")
+        L += ["", "Per-analysis findings and file paths are recorded in diagnostics.json. Exact prompts and responses are in logs/llm.", ""]
+        if win:
+            L += ["## Measurements", "", "| Measurement | Value | Sanity range |", "|---|---|---|"]
+            for k, v in sorted(win["metrics"].items()):
+                rng = RULES.get(k)
+                chk = "-" if not rng else (f"{rng[0]:g} … {rng[1]:g} " + ("✓" if rng[0] <= v <= rng[1] else "✗"))
+                L.append(f"| {k} | {v:.6g} | {chk} |")
+            L.append("")
+        if win and any(str(x.get("source", "")).startswith("agent") for x in win["tests"].values()):
+            L += ["## Agent decisions and textbook check", "", "| Test | Source | Rounds | Textbook (first order, from the deck's .op) | Open findings |", "|---|---|---|---|---|"]
+            for t, x in win["tests"].items():
+                if not str(x.get("source", "")).startswith("agent"):
+                    continue
+                tbk = x.get("textbook")
+                txt = "; ".join(f"{r['metric']} {r['measured']:.4g} vs {r['predicted']:.4g} {'ok' if r['ok'] else 'OUT'}" for r in tbk) if isinstance(tbk, list) and tbk else "no formula"
+                L.append(f"| {t} | {x.get('source')} | {x.get('rounds')} | {txt} | {'; '.join(x.get('errors') or [])[:160] or '-'} |")
+            L.append("")
+            dflt = [t for t, x in win["tests"].items() if str(x.get("source", "")).startswith("agent_default")]
+            if any(x.get("source") == "agent_default_rail" for x in win["tests"].values()):
+                L += ["Slew rate by the **rail-step fallback**: no valid value inside the input range (missing or rejected as an edge spike), so the script stepped 0 to VDD and took the average slope between 40 % and 60 % of the output swing.", ""]
+            if dflt:
+                L += ["**Not decided by the model** (script defaults used; the model was unreachable or its plans never passed): " + ", ".join(dflt), ""]
+            if (self.card or {}).get("agent"):
+                L += ["## Circuit card (generated from the netlist)", "", "- Roles: " + ", ".join(f"{p}={r}" for p, r in self.card["roles"].items()),
+                      f"- Input common-mode range: {self.card.get('icmr')} V, VCM {self.card['bias'].get('vcm')} V", ""]
+        if ver["flags"]:
+            L += ["## Warnings", ""] + [f"- {f}" for f in ver["flags"]] + [""]
+        if ver.get("spec"):
+            L += ["## Specification check", ""] + [f"- {'✓' if x['ok'] else '✗'} {x['name']}: {x['detail']}" for x in ver["spec"]] + [""]
+        if win and win["stimulus"]["testbenches"]:
+            n_tb = len(win["stimulus"]["testbenches"])
+            fs, fm = win.get("filled", {}).get("stimulus", []), win.get("filled", {}).get("measure", [])
+            L += ["## Model contribution", "", f"- Testbenches: {n_tb - len(fs)}/{n_tb} written by the model" + (f"; completed from the script draft: {', '.join(fs)}" if fs else ""),
+                  f"- Measurements: the model wrote measurements for {n_tb - len(fm)}/{n_tb} tests" + (f"; completed from the script draft: {', '.join(fm)}" if fm else ""), ""]
+            fbt = [t for t, x in win["tests"].items() if x.get("fallback")]
+            if fbt:
+                L += ["## Tests that used the script draft", "", "The model output did not run in HSPICE, so the verified script draft was used for: " + ", ".join(fbt), ""]
+        bad = [c for c in cands if not c["rules_passed"]]
+        if bad:
+            L += ["## Dropped candidates", ""] + [f"- candidate {c['candidate']}: " + "; ".join(c["issues"]) for c in bad] + [""]
+        L.append("_This report was generated by a script; the numbers are taken directly from the HSPICE output._")
+        md = "\n".join(L)
+        (self.run / "report.md").write_text(md)
+        handoff.save_stage(self.run, "report", {"markdown": md}, "script")
+        self.lg.info("report written: report.md")
+
+    def go(self):
+        t0 = time.time()
+        self.lg.status("running", started=time.strftime("%Y-%m-%d %H:%M:%S"), stage="spec", pid=os.getpid())
+        self.lg.info(f"Run started: {self.job.get('name')} · {self.ctx['topology'].get('id')} · {self.tech.get('id')} · corner {self.corner} · N={self.n_cand}")
+        try:
+            if not license_reachable():
+                raise LicenseError(f"Pre-run license check failed: {license_spec()} unreachable. Bring the VPN up and restart.")
+            self.lg.status("running", stage="spec")
+            self.ensure_card()
+            from provenance import run_manifest
+            run_manifest(self.run)
+            self.stage_spec()
+            self.lg.status("running", stage="scenario")
+            self.stage_scenario()
+            if handoff.improved() and not (self.card and self.card.get("agent")):  # a generated card is already checked in HSPICE
+                self.precheck()
+            cands = []
+            for ci in range(self.n_cand):
+                self.cand_model = self.voters[ci % len(self.voters)] if self.voters else None
+                self.lg.status("running", stage=f"candidate {ci + 1}/{self.n_cand}")
+                self.lg.info(f"Candidate {ci + 1}/{self.n_cand}: model={self.cand_model or 'agent default'}")
+                try:
+                    c = self.candidate(ci)
+                except LicenseError:
+                    raise
+                except Exception as e:  # tek adayın çökmesi oylamayı iptal etmez; aday elenmiş sayılır
+                    self.lg.error(f"Candidate {ci + 1} could not be produced and was dropped: {e}")
+                    c = {"candidate": ci, "metrics": {}, "rules_passed": False, "issues": [f"candidate failed: {e}"], "tests": {}, "attempts": 3,
+                         "filled": dict(self.filled), "stimulus": {"testbenches": []}, "measure": {"measurements": []}}
+                cands.append(c)
+                if ci == 0 and c["stimulus"].get("testbenches"):
+                    handoff.save_stage(self.run, "stimulus", c["stimulus"], self.model_for("stimulus"))
+                    handoff.save_stage(self.run, "measure", c["measure"], self.model_for("measure"))
+                c["model"] = self.cand_model
+                c["test_sources"] = {t: x.get("source", "model") for t, x in c.get("tests", {}).items()}
+                if self.ctx.get("rag"):
+                    c["rag"] = self.ctx["rag"]
+                if getattr(handoff, "LAST_SOURCES", None):  # retrieved sources, if the handoff exposes them
+                    c["retrieved_sources"] = handoff.LAST_SOURCES
+                (self.run / "work" / f"cand{ci}").mkdir(parents=True, exist_ok=True)
+                atomic_json(self.run / "work" / f"cand{ci}" / "result.json", c)
+                self.cand_model = None
+            self.lg.status("running", stage="verify")
+            ver = self.stage_verify(cands)
+            self.stage_report(ver, cands)
+            ok = ver["winner"] is not None
+            self.lg.status("done" if ok else "failed", stage="finished", finished=time.strftime("%Y-%m-%d %H:%M:%S"), seconds=int(time.time() - t0))
+            self.lg.info(f"Run finished ({int(time.time() - t0)} s): {'SUCCESS' if ok else 'no valid candidate'}")
+            return ok
+        except PrecheckError as e:
+            self.lg.error(str(e))
+            (self.run / "report.md").write_text(f"# tMAGE report: {self.job.get('name')}\n\n## Run stopped by the DUT precheck\n\n{e}\n")
+            self.lg.status("failed", error=str(e)[:300], finished=time.strftime("%Y-%m-%d %H:%M:%S"))
+            return False
+        except Exception as e:
+            self.lg.error(f"Run error: {e}\n{traceback.format_exc()}")
+            self.lg.status("failed", error=str(e), finished=time.strftime("%Y-%m-%d %H:%M:%S"))
+            return False
+
+
+if __name__ == "__main__":
+    run_path = Path(sys.argv[1]).resolve()
+    with (run_path / '.pipeline.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit('This run already has an active pipeline.')
+        sys.exit(0 if Pipeline(run_path).go() else 1)

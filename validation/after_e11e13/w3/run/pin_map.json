@@ -1,0 +1,16 @@
+{
+ "subckt": "fcpml_90",
+ "pins": {
+  "vinp": "vinp",
+  "vinn": "vinn",
+  "vout": "vout",
+  "vdd": "vdd",
+  "vss": "vss",
+  "vbias": "vcm1",
+  "vbias2": "vcm2"
+ },
+ "bias": {
+  "vbias_v": 0.58,
+  "vbias2_v": 0.64
+ }
+}

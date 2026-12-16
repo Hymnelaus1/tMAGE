@@ -1,0 +1,245 @@
+{
+ "vout_1ma_v": {
+  "value": 1.0026478,
+  "unit": "V",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "Vout at Vin=1.2 V, ILOAD=1 mA, 25 C (Vref=0.75 V, vbias=0.5 V)",
+  "book_ref": "Vout=Vref(1+R1/R2): Sedra PDF p.825ff"
+ },
+ "vg_1ma_v": {
+  "value": 0.8194506079,
+  "unit": "V",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "pass-device gate (EA output) at 1 mA",
+  "book_ref": ""
+ },
+ "line_reg_mv_v": {
+  "value": 3.0676775,
+  "unit": "mV/V",
+  "test_id": "ldo_line",
+  "tb": "tb_ldo_line.sp",
+  "tol": "+-10 %",
+  "definition": "(Vout(1.32)-Vout(1.1))/0.22 V at ILOAD=1 mA",
+  "book_ref": ""
+ },
+ "line_reg_pct_v": {
+  "value": 0.3059576469,
+  "unit": "%/V",
+  "test_id": "ldo_line",
+  "tb": "tb_ldo_line.sp",
+  "tol": "+-10 %",
+  "definition": "line_reg_mv_v/Vout(1.2 V), ILOAD=1 mA",
+  "book_ref": ""
+ },
+ "vout_0ma_v": {
+  "value": 1.0113643,
+  "unit": "V",
+  "test_id": "ldo_load",
+  "tb": "tb_ldo_load.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "Vout at ILOAD=0 (internal bleeder ~67 uA + divider 12.5 uA still drawn)",
+  "book_ref": ""
+ },
+ "vout_5ma_v": {
+  "value": 0.9982881011,
+  "unit": "V",
+  "test_id": "ldo_load",
+  "tb": "tb_ldo_load.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "Vout at ILOAD=5 mA",
+  "book_ref": ""
+ },
+ "load_reg_mv_ma": {
+  "value": -2.6152425,
+  "unit": "mV/mA",
+  "test_id": "ldo_load",
+  "tb": "tb_ldo_load.sp",
+  "tol": "+-10 %",
+  "definition": "(Vout(5 mA)-Vout(0))/5 mA (negative = Vout falls with load)",
+  "book_ref": "Rout,cl=Ro/(1+T): Sedra PDF p.837"
+ },
+ "load_reg_pct": {
+  "value": -1.3041681,
+  "unit": "%",
+  "test_id": "ldo_load",
+  "tb": "tb_ldo_load.sp",
+  "tol": "+-10 %",
+  "definition": "(Vout(5 mA)-Vout(0))/Vout(1 mA)*100",
+  "book_ref": ""
+ },
+ "rout_cl_5ma_ohm": {
+  "value": 1.0161129,
+  "unit": "ohm",
+  "test_id": "ldo_load",
+  "tb": "tb_ldo_load.sp",
+  "tol": "+-10 %",
+  "definition": "(Vout(4 mA)-Vout(5 mA))/1 mA, local closed-loop output resistance at max load",
+  "book_ref": "Sedra PDF p.837"
+ },
+ "rout_cl_0ma_ohm": {
+  "value": 28.9166436,
+  "unit": "ohm",
+  "test_id": "ldo_load",
+  "tb": "tb_ldo_load.sp",
+  "tol": "+-10 %",
+  "definition": "(Vout(0)-Vout(0.2 mA))/0.2 mA at min load",
+  "book_ref": ""
+ },
+ "vdropout_v": {
+  "value": 0.1248991791,
+  "unit": "V",
+  "test_id": "ldo_dropout",
+  "tb": "tb_ldo_dropout.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "Vin-Vout where Vout = 0.99*Vout_nom, ILOAD=5 mA, Vout_nom = Vout(Vin=1.2 V,5 mA), VIN swept upward from 0.7 V",
+  "book_ref": ""
+ },
+ "vin_dropout_v": {
+  "value": 1.1132044,
+  "unit": "V",
+  "test_id": "ldo_dropout",
+  "tb": "tb_ldo_dropout.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "Vin at that point",
+  "book_ref": ""
+ },
+ "pm_min_load_deg": {
+  "value": 91.292054,
+  "unit": "deg",
+  "test_id": "stb_min",
+  "tb": "tb_stb_min.sp",
+  "tol": "+-2 deg",
+  "definition": "PM, ILOAD=0 (+bleeder), Cout=1 uF ESR 0.2 ohm, .lstb at EA output",
+  "book_ref": "Sedra PDF p.883; Razavi PDF p.662"
+ },
+ "ugf_min_load_hz": {
+  "value": 1754.1842000000001,
+  "unit": "Hz",
+  "test_id": "stb_min",
+  "tb": "tb_stb_min.sp",
+  "tol": "+-5 %",
+  "definition": "loop unity-gain frequency, ILOAD=0",
+  "book_ref": ""
+ },
+ "pm_max_load_deg": {
+  "value": 100.9185118,
+  "unit": "deg",
+  "test_id": "stb_max",
+  "tb": "tb_stb_max.sp",
+  "tol": "+-2 deg",
+  "definition": "PM, ILOAD=5 mA",
+  "book_ref": "Sedra PDF p.883; Razavi PDF p.662"
+ },
+ "ugf_max_load_hz": {
+  "value": 149046.56660000002,
+  "unit": "Hz",
+  "test_id": "stb_max",
+  "tb": "tb_stb_max.sp",
+  "tol": "+-5 %",
+  "definition": "loop unity-gain frequency, ILOAD=5 mA",
+  "book_ref": ""
+ },
+ "psrr_1k_db": {
+  "value": 55.1179546,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "-20log|vout/vin| @1 kHz, ILOAD=1 mA, Cout=1 uF",
+  "book_ref": ""
+ },
+ "psrr_100k_db": {
+  "value": 59.0672898,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "-20log|vout/vin| @100 kHz, ILOAD=1 mA, Cout=1 uF",
+  "book_ref": ""
+ },
+ "psrr_1m_db": {
+  "value": 72.8144749,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "-20log|vout/vin| @1 MHz, ILOAD=1 mA, Cout=1 uF",
+  "book_ref": ""
+ },
+ "tran_dip_mv": {
+  "value": 8.757031,
+  "unit": "mV",
+  "test_id": "ldo_tran_load",
+  "tb": "tb_ldo_tran_load.sp",
+  "tol": "+-10 %",
+  "definition": "Vout(0.1 mA, before step) - min Vout after 0.1->5 mA step; equals the DC load step (no dynamic undershoot)",
+  "book_ref": ""
+ },
+ "tran_undershoot_beyond_final_mv": {
+  "value": 0.0003846110319,
+  "unit": "mV",
+  "test_id": "ldo_tran_load",
+  "tb": "tb_ldo_tran_load.sp",
+  "tol": "info",
+  "definition": "final(5 mA) - min Vout during step (0 = monotone)",
+  "book_ref": ""
+ },
+ "tran_overshoot_beyond_final_mv": {
+  "value": 1.0474449999999999e-06,
+  "unit": "mV",
+  "test_id": "ldo_tran_load",
+  "tb": "tb_ldo_tran_load.sp",
+  "tol": "info",
+  "definition": "max Vout - final after 5->0.1 mA step (0 = monotone)",
+  "book_ref": ""
+ },
+ "tran_settle_up_s": {
+  "value": 2.0614164e-06,
+  "unit": "s",
+  "test_id": "ldo_tran_load",
+  "tb": "tb_ldo_tran_load.sp",
+  "tol": "+-5 %",
+  "definition": "time from end of 1 us edge to enter +-1 mV of final, 0.1->5 mA",
+  "book_ref": ""
+ },
+ "tran_settle_dn_s": {
+  "value": 1.92269972e-05,
+  "unit": "s",
+  "test_id": "ldo_tran_load",
+  "tb": "tb_ldo_tran_load.sp",
+  "tol": "+-5 %",
+  "definition": "same for 5->0.1 mA",
+  "book_ref": ""
+ },
+ "iq_a": {
+  "value": 0.00023990836719999997,
+  "unit": "A",
+  "test_id": "power_area",
+  "tb": "tb_power_area.sp",
+  "tol": "+-2 %",
+  "definition": "quiescent current at ILOAD=0, Vin=1.2 V (EA tail + divider + bleeder + pass)",
+  "book_ref": ""
+ },
+ "power_w": {
+  "value": 0.0002878900406,
+  "unit": "W",
+  "test_id": "power_area",
+  "tb": "tb_power_area.sp",
+  "tol": "+-2 %",
+  "definition": "Vin*Iq",
+  "book_ref": ""
+ },
+ "gate_area_um2": {
+  "value": 16.6,
+  "unit": "um^2",
+  "test_id": "power_area",
+  "tb": "dut.inc",
+  "tol": "info",
+  "definition": "sum W*L of MOSFETs (EA 5 devices + pass); excludes ideal R/C (Cout 1 uF external)",
+  "book_ref": ""
+ }
+}

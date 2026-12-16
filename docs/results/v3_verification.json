@@ -1,0 +1,56 @@
+{
+  "mode": "offline",
+  "results": [
+    {
+      "command": [
+        "/bin/python3",
+        "scripts/v3_runtime_selftest.py"
+      ],
+      "returncode": 0,
+      "output": "test_active_run_rejects_second_start (__main__.RuntimeTests) ... ok\ntest_cancel_rejects_foreign_process (__main__.RuntimeTests) ... ok\ntest_failed_simulation_cannot_reuse_measure (__main__.RuntimeTests) ... ok\ntest_log_restart_preserves_calls (__main__.RuntimeTests) ... ok\ntest_project_isolation (__main__.RuntimeTests) ... ok\ntest_resume_preserves_stage_and_result (__main__.RuntimeTests) ... ok\ntest_revision_feedback_is_compact (__main__.RuntimeTests) ... ok\ntest_source_categories (__main__.RuntimeTests) ... ok\n\n----------------------------------------------------------------------\nRan 8 tests in 0.009s\n\nOK\n",
+      "seconds": 0.13
+    },
+    {
+      "command": [
+        "/bin/python3",
+        "scripts/v3_deck_selftest.py"
+      ],
+      "returncode": 0,
+      "output": "test_combined_rejects_incompatible_load (__main__.DeckTests) ... ok\ntest_formatter_keeps_semantic_order_and_continuations (__main__.DeckTests) ... ok\ntest_methods_render_and_combined_cards (__main__.DeckTests) ... ok\ntest_undefined_dependency_has_exact_line (__main__.DeckTests) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 0.035s\n\nOK\n",
+      "seconds": 0.09
+    },
+    {
+      "command": [
+        "/bin/python3",
+        "scripts/v3_scope_selftest.py"
+      ],
+      "returncode": 0,
+      "output": "test_agent_resume_preserves_completed_methods (__main__.ScopeTests) ... ok\ntest_changed_artifact_reruns_only_one_simulation (__main__.ScopeTests) ... ok\ntest_failed_stage_can_resume_without_recursive_loop (__main__.ScopeTests) ... ok\ntest_mixed_agent_and_raw_ownership (__main__.ScopeTests) ... ok\ntest_six_independent_analyses_and_resume (__main__.ScopeTests) ... ok\ntest_unreachable_license_publishes_failed_status (__main__.ScopeTests) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 18.690s\n\nOK\n",
+      "seconds": 18.81
+    },
+    {
+      "command": [
+        "/bin/python3",
+        "scripts/v3_regression.py"
+      ],
+      "returncode": 0,
+      "output": "fixture_provenance passed 11\noversized passed Oversized prompt records E_CONTEXT_LENGTH on attempt 1 with an actionable message and zero calls.\ntruncation passed One saved length-cut reply is deduplicated; fake Ollama replay retries only the scoped slew request.\nrepetition passed Historical tran_slew response contains 20 repetitions; scoped retry records its chunk.\ntimeout passed Three mocked transport failures retain endpoint, model and attempt; historical agent recovery stays agent_default.\nundriven_vbias passed Exact historical response reproduces the undriven-pin error with autofix disabled; normal path logs its repair.\ninternal_mirror passed Archived five-pin DUT and generated power TB place the internal 160 \u00b5A Iref branch on the measured supply.\npsrr_drive passed Historical omitted supply excitation triggers the validator; method deck drives only the tested supply copy.\nundefined_measures passed Removing local ad_db yields CMRR and PSRR diagnostics with rendered and source lines before simulation.\ngain passed Historical DAX90 explicit-map values are 36.4968 dB gain, 3328000 Hz BW and 219900000 Hz UGF.\nslew_invalid passed Historical wrong units and synthetic zero/edge-spike measure tables are rejected with specific diagnostics.\nnarrow_slew passed All four DA cards build in-range and rail decks with separate rising/falling definitions.\nslope_definition passed Historical mapped DAX90 peak 219.0 V/\u00b5s and same-window average 161.2 V/\u00b5s are distinct.\nmissing_metrics passed Scoped measure validation identifies missing offset/power tests and each absent requested metric.\npower passed Saved DAX90 power (146.50 \u00b5W) matches supply current \u00d7 VDD; DAI90 reference draws from the sensed supply.\ndrafts passed The historical all-draft run has zero model-written passes and six recovered tests; its initiating E_JSON_CUT remains linked.\nchanged_identity passed Changing DUT, load or bias invalidates the checkpoint key; the old run manifest remains archived.\npin_map passed Archived shuffled DAX90 pin map yields exact declared instance order; duplicate mapping is rejected.\nambiguity passed Auto-card refuses the synthetic unsupported topology and reports low confidence and inconclusive polarity individually.\nicmr passed Synthetic auto-card records both no usable ICMR and the failed bias search reason.\nunsupported_formula passed Two-stage TSO90 and folded-cascode FCO90 return no estimate with a populated operating-point listing.\nlicense_unavailable passed License preflight failure raises LicenseError before simulator invocation; historical failure status is preserved.\nlegacy passed Current readers open the October multi-test wrappers with 28 saved entries and the candidate verification votes.\n",
+      "seconds": 1.1
+    },
+    {
+      "command": [
+        "/bin/python3",
+        "scripts/da_lab_wave_selftest.py",
+        "/home/hym/tmagev3/runs/v3_wave_fixture_z_qe1dwo"
+      ],
+      "returncode": 0,
+      "output": "PASS  tran print has output, input and derivative current\nPASS  at most 4 signals per .print line\nPASS  .meas lines unchanged\nPASS  exactly one .end\nPASS  only the option and print lines were added\nPASS  old print/probe/post removed, other options kept\nPASS  slew marks: t20 level, window t20..t80, derivative scale\nPASS  two print blocks parsed and joined\nPASS  SI suffixes accepted\nPASS  decimate keeps global min/max, ends and the edge\nPASS  path guard rejects '/etc'\nPASS  path guard rejects '/home/hym/tmagev3/runs/../app'\nPASS  path guard rejects '/home/hym/tmagev3/runs'\nPASS  path guard rejects ''\nPASS  path guard rejects None\nPASS  path guard accepts a run folder\nPASS  how_rows gives 9 rows\nPASS  agent decks and .meas lines are attached\nPASS  probe decks are collected\nPASS  deck choice\nPASS  summarize adds tests and how\n0 failed\n",
+      "seconds": 0.6
+    }
+  ],
+  "pending": [
+    "Licensed HSPICE numerical comparison",
+    "Jetson queue integration and live benchmark",
+    "Browser click-through in the host environment"
+  ]
+}

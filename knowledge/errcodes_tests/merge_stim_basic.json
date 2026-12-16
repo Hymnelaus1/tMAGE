@@ -1,0 +1,55 @@
+{
+ "kind": "merge",
+ "stage": "stimulus",
+ "previous": {
+  "testbenches": [
+   {
+    "test_id": "ac_loop",
+    "file": "ac_loop.sp",
+    "netlist_text": "vdd vdd 0 1.2\nxi0 inp inn out vdd vss demo_amp\n.ac dec 10 1 1g"
+   },
+   {
+    "test_id": "cmrr",
+    "file": "cmrr.sp",
+    "netlist_text": "vdd vdd 0 1.2\nxi0 inp inn out vdd demo_amp\n.ac dec 10 1 1g"
+   },
+   {
+    "test_id": "psrr",
+    "file": "psrr.sp",
+    "netlist_text": "vdd vdd 0 1.2\nxi0 inp inn out vdd vss demo_amp\n.ac dec 10 1 1g"
+   }
+  ]
+ },
+ "retry": {
+  "testbenches": [
+   {
+    "test_id": "cmrr",
+    "file": "cmrr.sp",
+    "netlist_text": "vdd vdd 0 1.2\nxi0 inp inn out vdd vss demo_amp\n.ac dec 10 1 1g"
+   }
+  ]
+ },
+ "ok_tests": [
+  "ac_loop",
+  "psrr"
+ ],
+ "expect": {
+  "testbenches": [
+   {
+    "test_id": "ac_loop",
+    "file": "ac_loop.sp",
+    "netlist_text": "vdd vdd 0 1.2\nxi0 inp inn out vdd vss demo_amp\n.ac dec 10 1 1g"
+   },
+   {
+    "test_id": "cmrr",
+    "file": "cmrr.sp",
+    "netlist_text": "vdd vdd 0 1.2\nxi0 inp inn out vdd vss demo_amp\n.ac dec 10 1 1g"
+   },
+   {
+    "test_id": "psrr",
+    "file": "psrr.sp",
+    "netlist_text": "vdd vdd 0 1.2\nxi0 inp inn out vdd vss demo_amp\n.ac dec 10 1 1g"
+   }
+  ]
+ }
+}

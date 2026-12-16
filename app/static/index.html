@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tMAGE</title>
+<style>
+  :root { --bg:#eaf4f0; --panel:#ffffff; --ink:#0d2b28; --muted:#5b7873; --line:#c5dbd5; --accent:#1c7c74; --accent2:#dcefe9; --accent3:#6cc5a1;
+          --ok:#1a7f4b; --bad:#c0392b; --warn:#a96b00; --code:#f1f7f5; --grad:linear-gradient(90deg,#0d3b36,#1c7c74 55%,#7fd1ae); }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0b1a19; --panel:#102523; --ink:#e3f1ed; --muted:#8fb0aa; --line:#25413e;
+          --accent:#4fc1b2; --accent2:#173a36; --accent3:#7fd1ae; --ok:#4cc38a; --bad:#ff7b6b; --warn:#e5b567; --code:#0b1a19;
+          --grad:linear-gradient(90deg,#4fc1b2,#7fd1ae); } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg) radial-gradient(1200px 500px at 85% -10%, color-mix(in srgb, var(--accent3) 22%, transparent), transparent 70%); background-attachment:fixed; color:var(--ink); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:12px 28px 15px; background:color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter:blur(6px); position:sticky; top:0; z-index:5; }
+  header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:3px; background:var(--grad); }
+  .brand { display:flex; align-items:center; gap:12px; } .brand svg { width:34px; height:34px; flex:none; }
+  header h1 { margin:0; font-size:26px; font-weight:800; letter-spacing:-.045em; color:var(--ink); line-height:1; }
+  header h1 small { display:block; font-weight:500; color:var(--muted); font-size:11.5px; letter-spacing:0; margin:5px 0 0; }
+  .chip { font-size:12px; padding:2px 10px; border-radius:99px; border:1px solid var(--line); color:var(--muted); }
+  .chip.ok { color:var(--ok); border-color:var(--ok); } .chip.bad { color:var(--bad); border-color:var(--bad); }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:18px; padding:18px 24px 40px; max-width:1300px; margin:0 auto; align-items:start; }
+  @media (max-width:980px) { main { grid-template-columns:1fr; padding:12px; } aside { position:static !important; } }
+  section.card, aside .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-bottom:16px; box-shadow:0 8px 24px -18px color-mix(in srgb, var(--ink) 35%, transparent); }
+  h2 { font-size:17px; font-weight:800; letter-spacing:-.02em; margin:0 0 4px; display:flex; align-items:center; gap:10px; color:var(--ink); }
+  h2 .n { color:var(--accent); font-size:13px; font-weight:800; letter-spacing:.08em; }
+  h2 .ic { width:20px; height:20px; stroke:var(--accent); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  h2::after { content:""; flex:1; height:3px; border-radius:3px; background:var(--grad); opacity:.55; max-width:90px; margin-left:4px; }
+  .sub { color:var(--muted); font-size:12.5px; margin:0 0 10px; }
+  label.f { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--muted); min-width:0; }
+  input, select, textarea, button { font:inherit; font-size:13px; }
+  input[type=text], select, textarea { padding:6px 8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); min-width:0; width:100%; }
+  textarea { font-family:ui-monospace,Consolas,monospace; font-size:12px; height:200px; resize:vertical; }
+  button { padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); } button:disabled { opacity:.5; cursor:default; }
+  button.primary { background:linear-gradient(90deg,#14665f,#1c7c74); border-color:#14665f; color:#fff; font-weight:700; } button.primary:hover:not(:disabled) { filter:brightness(1.08); }
+  .row { display:flex; flex-wrap:wrap; gap:10px 14px; margin-bottom:10px; align-items:flex-end; } .row > * { flex:1 1 150px; } .row > .nofl { flex:0 0 auto; }
+  .tabs { display:flex; gap:4px; margin-bottom:10px; } .tabs button.on { border-color:var(--accent); background:var(--accent2); color:var(--accent); font-weight:600; }
+  .fb { border:1px solid var(--line); border-radius:8px; overflow:hidden; } .fb .bar { display:flex; gap:6px; padding:6px; background:var(--code); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .fb .bar input { flex:1 1 220px; } .fb .list { max-height:220px; overflow:auto; }
+  .fb .it { display:flex; justify-content:space-between; gap:10px; padding:4px 10px; cursor:pointer; border-bottom:1px solid var(--line); font-size:13px; }
+  .fb .it:hover { background:var(--accent2); } .fb .it .sz { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .fb .it.sel { background:var(--accent2); font-weight:600; }
+  pre.prev { background:var(--code); border:1px solid var(--line); border-radius:8px; padding:8px 10px; max-height:200px; overflow:auto; font-size:12px; margin:8px 0 0; white-space:pre; }
+  .tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; } .tag { font-size:12px; background:var(--accent2); color:var(--accent); padding:2px 9px; border-radius:99px; }
+  .topos { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px; }
+  .topo { border:1px solid var(--line); border-radius:10px; padding:10px 12px; cursor:pointer; background:var(--bg); }
+  .topo.on { border-color:var(--accent); background:var(--accent2); box-shadow:0 0 0 1px var(--accent) inset; }
+  .topo b { display:block; } .topo span { color:var(--muted); font-size:12px; } .topo em { float:right; font-style:normal; font-size:11px; color:var(--ok); }
+  .grp { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:12px 0 4px; }
+  .an { border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin-bottom:6px; background:var(--bg); }
+  .an.on { border-color:var(--accent); } .an .top { display:flex; gap:10px; align-items:flex-start; } .an .top input { margin-top:4px; }
+  .an .t { flex:1; } .an .t b { font-weight:600; } .an .t span { display:block; color:var(--muted); font-size:12px; }
+  .an .m { font-size:11.5px; color:var(--muted); font-family:ui-monospace,Consolas,monospace; }
+  .an .pr { display:none; gap:8px 12px; flex-wrap:wrap; margin:8px 0 2px 26px; } .an.on .pr { display:flex; } .an .pr label { width:130px; }
+  table { width:100%; border-collapse:collapse; } td { padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:middle; } td.a { width:46%; } td small { color:var(--muted); display:block; font-size:11.5px; }
+  .ck { display:flex; gap:8px; align-items:center; font-size:13px; } .corners { display:flex; gap:12px; flex-wrap:wrap; }
+  aside { position:sticky; top:68px; } aside h3 { font-size:12px; margin:0 0 8px; text-transform:uppercase; letter-spacing:.09em; color:var(--accent); font-weight:800; display:flex; align-items:center; gap:8px; } aside h3 .ic { width:16px; height:16px; stroke:var(--accent); fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+  dl.sum { margin:0; font-size:13px; } dl.sum dt { color:var(--muted); font-size:11.5px; margin-top:8px; } dl.sum dd { margin:0; word-break:break-word; }
+  .warn { color:var(--warn); font-size:12.5px; margin:3px 0; } .okmsg { color:var(--ok); font-size:12.5px; }
+  .job { display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0; border-bottom:1px solid var(--line); } .job span { color:var(--muted); }
+  .hint { font-size:12px; color:var(--muted); }
+  .stg { display:flex; flex-wrap:wrap; gap:4px; } .stg span { font-size:11px; padding:1px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); }
+  .stg span.done { color:var(--ok); border-color:var(--ok); } .job { cursor:pointer; } .job:hover { color:var(--accent); } .job.sel { font-weight:600; }
+  .adapt { border:1px solid var(--warn); border-radius:8px; padding:8px 12px; margin-top:10px; font-size:13px; }
+  .adapt.done { border-color:var(--ok); } .adapt ul { margin:6px 0 0; padding-left:18px; font-size:12.5px; } .adapt li.w { color:var(--warn); }
+  .adapt .btns { margin-top:8px; display:flex; gap:8px; }
+  #runCard.wide { position:fixed; inset:3vh 3vw; z-index:30; overflow:auto; margin:0; box-shadow:0 0 0 100vmax rgba(0,0,0,.55); }
+  .rtabs { display:flex; gap:4px; margin:8px 0; } .rtabs button.on { border-color:var(--accent); background:var(--accent2); color:var(--accent); font-weight:600; }
+  #runLog { background:#0b1514; color:#bff0dc; border-radius:8px; padding:10px; }
+  #runCard.wide #runLog, #runCard.wide #runChat { height:62vh !important; max-height:62vh !important; }
+  #runChat { height:300px; overflow:auto; font-size:12.5px; }
+  .msg { margin:0 0 12px; max-width:94%; } .msg .who { font-size:11px; color:var(--muted); margin-bottom:2px; }
+  .msg .b { border:1px solid var(--line); border-radius:12px; padding:8px 10px; white-space:pre-wrap; word-break:break-word; font-family:ui-monospace,Consolas,monospace; font-size:11.5px; max-height:260px; overflow:auto; }
+  .msg.ask .b { background:var(--accent2); } .msg.ans { margin-left:auto; } .msg.ans .b { background:var(--panel); border-color:var(--accent); }
+  .msg.err .b { border-color:var(--bad); } .msg details summary { cursor:pointer; font-size:11px; color:var(--muted); }
+  #runFiles .fr { display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--line); font-size:12.5px; } #runFiles .fr span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  #runFiles .cd { margin:10px 0 2px; font-weight:600; color:var(--accent); } #runFileView { max-height:260px; overflow:auto; white-space:pre; font-size:11px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d3b36"/><stop offset="1" stop-color="#2a9d8f"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M5 17h5l3-9 5 16 3-7h6" fill="none" stroke="#bff0dc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>tMAGE<small>Analog devreler için çok ajanlı testbench üretim motoru</small></h1></div>
+  <span class="chip" id="chipSrv">sunucu</span>
+  <span class="chip" id="chipLlm">LLM: kontrol edilmedi</span>
+</header>
+<main>
+<div>
+
+<section class="card">
+  <h2><span class="n">01</span><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Devre</h2>
+  <p class="sub">Kendi devre netlistini ver: dosyadan seç ya da yapıştır.</p>
+  <div class="row"><label class="f">Proje adı<input type="text" id="name" placeholder="örn. da_deneme1"></label></div>
+  <div class="tabs"><button id="tabFile" class="on">Dosyadan seç</button><button id="tabPaste">Yapıştır</button></div>
+  <div id="paneFile">
+    <div class="fb">
+      <div class="bar">
+        <button id="fbUp" title="Üst klasör">↑</button>
+        <input type="text" id="fbPath">
+        <button id="fbGo">Git</button>
+        <button id="fbHome">Ev</button><button id="fbKit">Kit örnekleri</button><button id="fbUsb">USB tb/inputs</button><button id="fbCirc">circuits</button>
+      </div>
+      <div class="list" id="fbList"></div>
+    </div>
+    <div class="hint" style="margin-top:6px">.sp .cir .txt .scs .inc dosyaları seçilebilir. USB takılı değilse klasör boş görünür.</div>
+  </div>
+  <div id="panePaste" style="display:none">
+    <textarea id="paste" placeholder="* netlist buraya&#10;.subckt da vinp vinn vout vdd vss&#10;..."></textarea>
+    <div class="row" style="margin-top:8px"><button id="pasteGo" class="nofl">Çözümle</button></div>
+  </div>
+  <div id="circInfo" style="display:none">
+    <div class="tags" id="circTags"></div>
+    <div id="adaptBox" class="adapt" style="display:none"></div>
+    <pre class="prev" id="circPrev"></pre>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="n">02</span><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/></svg>Topoloji</h2>
+  <p class="sub">Testbench bu topolojiye göre kurulacak. Dosyadan tahmin varsa işaretlenir.</p>
+  <div class="topos" id="topos"></div>
+  <div id="pinBox" style="display:none">
+    <p class="sub" style="margin-top:14px">Pin eşleme: soldaki şemadaki standart adların karşısına kendi netlist'inizdeki port adını seçin. Boş bırakırsanız roller netlist'ten tahmin edilir.</p>
+    <div class="row" style="align-items:flex-start">
+      <pre class="prev" id="pinSchem" style="flex:1;min-width:300px;max-height:none;line-height:1.25"></pre>
+      <div style="flex:1;min-width:300px" id="pinRows"></div>
+    </div>
+    <div id="pinWarn"></div>
+    <div class="btns"><button id="pinSave" class="nofl">Eşlemeyi JSON olarak indir</button></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="n">03</span><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12.5l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>Teknoloji ve simülatör</h2>
+  <p class="sub">Ana hedef SAED 90 nm. Kitteki 130 nm kıyas için duruyor.</p>
+  <div class="row">
+    <label class="f">Teknoloji<select id="tech"></select></label>
+    <label class="f">Simülatör<select id="sim"></select></label>
+    <label class="f">Besleme VDD (V)<input type="text" id="vdd"></label>
+  </div>
+  <div class="row">
+    <label class="f">PDK klasörü<input type="text" id="pdk"></label>
+    <label class="f">Sıcaklıklar (°C, virgülle)<input type="text" id="temps"></label>
+  </div>
+  <div class="grp" style="margin-top:0">Köşeler</div>
+  <div class="corners" id="corners"></div>
+</section>
+
+<section class="card">
+  <h2><span class="n">04</span><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Analizler</h2>
+  <p class="sub">Hangi analizlerin testbench'e girmesini seç. Topolojiye göre önerilenler işaretlenir.</p>
+  <div class="row"><button id="anDef" class="nofl">Topoloji varsayılanları</button><button id="anNone" class="nofl">Hepsini kapat</button><span class="hint" id="anCount"></span></div>
+  <div id="analyses"></div>
+</section>
+
+<section class="card">
+  <h2><span class="n">05</span><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3.5"/><path d="M12 8V5"/><circle cx="12" cy="3.6" r="1.2"/><path d="M9 13h.01M15 13h.01M9.5 16.2h5"/></svg>LLM seçimi</h2>
+  <p class="sub">Her ajan için model seç. Jetson Orin Nano'daki Ollama modelleri canlı listelenir.</p>
+  <div class="row">
+    <label class="f">Sağlayıcı<select id="backend"></select></label>
+    <label class="f" id="urlWrap">Sunucu adresi<input type="text" id="llmUrl"></label>
+    <button id="fetchModels" class="nofl">Modelleri getir</button>
+  </div>
+  <div class="hint" id="modelInfo"></div>
+  <div class="row"><label class="f" style="max-width:260px">Aday sayısı (oylama)<select id="nCand"><option value="1">1 (hızlı, oylama yok)</option><option value="3">3 (oylama)</option><option value="5">5 (oylama, yavaş)</option></select></label>
+    <label class="f" style="max-width:200px">Tolerans (%)<input type="text" id="tolPct" value="5"></label></div>
+  <div class="ck" style="margin:10px 0"><input type="checkbox" id="agentMode"><label for="agentMode">v7 agent: devre kartını netlist'ten çıkar, model yöntemi seçsin, script kursun ve kontrol etsin (SAED90 differential amplifier)</label></div>
+  <div class="ck" style="margin:10px 0"><input type="checkbox" id="same"><label for="same">Tüm ajanlar aynı modeli kullansın</label>
+    <select id="sameModel" style="max-width:260px"></select></div>
+  <table id="agents"></table>
+  <div id="voteBox" style="display:none;margin-top:14px">
+    <div class="grp" style="margin-top:0">Hakem: oylama</div>
+    <div class="hint" style="margin-bottom:8px">Her aday testbench'i farklı bir modelle üretilir; sonuçlar toleransla kümelenir, çoğunluk kazanır. Farklı model aileleri seçmek daha güvenilirdir.</div>
+    <div id="voters"></div>
+  </div>
+</section>
+
+</div>
+<aside>
+  <div class="card">
+    <h3><svg class="ic" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Özet</h3>
+    <dl class="sum" id="sum"></dl>
+    <div id="warns" style="margin-top:10px"></div>
+    <div style="margin-top:12px"><button class="primary" id="save" style="width:100%">İş tanımını kaydet</button></div>
+    <div class="hint" style="margin-top:6px">Kayıt: ~/tmage/runs/…/job.json. Testbench üretimi sonraki adımda bağlanacak.</div>
+    <div id="saveMsg" style="margin-top:6px"></div>
+  </div>
+  <div class="card"><h3><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Son işler</h3><div id="jobs" class="hint">yok</div></div>
+  <div class="card" id="runCard" style="display:none">
+    <h3><svg class="ic" viewBox="0 0 24 24"><path d="M7 4.5l12 7.5-12 7.5z"/></svg>Koşu <span id="runName" style="text-transform:none;letter-spacing:0;color:var(--ink)"></span></h3>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span class="chip" id="runState">hazır</span><span class="hint" id="runStage"></span></div>
+    <div class="stg" id="runStages"></div>
+    <button class="primary" id="runGo" style="width:100%;margin:8px 0">Koşuyu başlat</button>
+    <div class="rtabs"><button id="rtLog" class="on">Terminal</button><button id="rtChat">LLM conversation</button><button id="rtFiles">Testbenches</button><button id="rtWide" class="nofl" style="margin-left:auto">Expand</button></div>
+    <pre class="prev" id="runLog" style="height:260px;max-height:260px;font-size:11px;white-space:pre-wrap"></pre>
+    <div id="runChat" style="display:none"></div>
+    <div id="runFiles" style="display:none"><div class="hint" id="runFilesInfo"></div><div id="runFileList"></div><pre class="prev" id="runFileView" style="display:none"></pre></div>
+    <div id="runDiagnostics"></div>
+    <pre class="prev" id="runReport" style="display:none;white-space:pre-wrap"></pre>
+  </div>
+</aside>
+</main>
+
+<script>
+window.onerror = (m, src, l) => { const c = document.getElementById("chipSrv"); c.className = "chip bad"; c.textContent = "JS hata: " + m + " (satır " + l + ")"; };
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let C = null;                      // katalog
+let S = {name:'', circuit:null, topology:null, tech:'saed90', sim:'hspice', vdd:'1.2', pdk:'', temps:'-40, 27, 125',
+         corners:['TT'], analyses:{}, llm:{backend:'ollama', url:'', models:[], same:true, sameModel:'', agents:{}}};
+let guess = null, saveTimer = null;
+
+async function api(path, opt) {
+  const r = await fetch(path, opt);
+  return r.json();
+}
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => api('/api/state', {method:'POST', body:JSON.stringify(S)}), 400);
+  renderSummary();
+}
+
+/* ---------- Devre ---------- */
+let fbCur = '';
+async function fbLoad(path) {
+  const d = await api('/api/fs?path=' + encodeURIComponent(path));
+  const list = $('fbList'); list.textContent = '';
+  if (d.error) { list.innerHTML = '<div class="it">' + esc(d.error) + '</div>'; return; }
+  fbCur = d.path; $('fbPath').value = d.path;
+  if (!d.items.length) list.innerHTML = '<div class="it"><span>(boş)</span></div>';
+  for (const it of d.items) {
+    const el = document.createElement('div'); el.className = 'it';
+    if (S.circuit && S.circuit.path === d.path + '/' + it.name) el.classList.add('sel');
+    el.innerHTML = '<span>' + (it.dir ? '📁 ' : '📄 ') + esc(it.name) + '</span><span class="sz">' + (it.dir ? '' : (it.size / 1024).toFixed(1) + ' KB') + '</span>';
+    el.onclick = () => it.dir ? fbLoad(d.path + '/' + it.name) : pickFile(d.path + '/' + it.name);
+    list.appendChild(el);
+  }
+  $('fbUp').onclick = () => fbLoad(d.parent);
+}
+async function pickFile(path) {
+  const d = await api('/api/file?path=' + encodeURIComponent(path));
+  if (d.error) { alert(d.error); return; }
+  setCircuit({path:d.path, name:d.name, text:d.text, parsed:d.parsed, tech:d.tech, srcTech:d.tech}, d.guess);
+  if (!$('name').value) { $('name').value = d.name.replace(/\.[^.]+$/, ''); S.name = $('name').value; }
+  fbLoad(fbCur);
+}
+function setCircuit(c, g) {
+  S.circuit = c; guess = g || null;
+  renderCircuit(); renderTopos();
+  if (guess && !S.topology) selectTopo(guess, true);
+  persist();
+}
+function renderCircuit() {
+  if (C) renderPins();
+  const c = S.circuit; $('circInfo').style.display = c ? '' : 'none'; if (!c) return;
+  const p = c.parsed, tags = $('circTags'); tags.textContent = '';
+  const add = t => { const s = document.createElement('span'); s.className = 'tag'; s.textContent = t; tags.appendChild(s); };
+  add(c.name || 'yapıştırılan'); add(p.lines + ' satır');
+  p.subckts.forEach(s => add('subckt ' + s.name + ' (' + s.ports.length + ' port)'));
+  if (p.params.length) add(p.params.length + ' .param');
+  if (p.includes.length) add(p.includes.length + ' .inc/.lib');
+  if (p.analyses.length) add('mevcut: ' + p.analyses.join(' '));
+  renderAdapt();
+  $('circPrev').textContent = c.text.split('\n').slice(0, 40).join('\n') + (p.lines > 40 ? '\n…' : '');
+}
+function techLabel(id) { return (C.technologies.find(t => t.id === id) || {label:id || 'bilinmiyor'}).label; }
+function renderAdapt() {
+  const c = S.circuit, box = $('adaptBox'); box.style.display = 'none'; box.className = 'adapt'; box.textContent = '';
+  if (!c) return;
+  const needs = c.srcTech && c.srcTech !== S.tech && !(c.adapted && c.adapted.tech === S.tech);
+  if (!needs && !(c.adapted && c.adapted.tech === S.tech)) return;
+  box.style.display = '';
+  if (needs) {
+    box.innerHTML = '<b>Netlist ' + esc(techLabel(c.srcTech)) + ' için yazılmış, seçili teknoloji ' + esc(techLabel(S.tech)) + '.</b>' +
+      '<div class="hint">Model adları, kütüphane satırı ve besleme farkları otomatik uyarlanır. Orijinal korunur.</div>' +
+      '<div class="btns"><button class="primary" id="adaptGo">Seçili teknolojiye uyarla</button></div>';
+    $('adaptGo').onclick = doAdapt;
+  } else {
+    box.classList.add('done');
+    box.innerHTML = '<b>' + esc(techLabel(c.adapted.tech)) + ' için uyarlandı.</b><ul>' +
+      c.adapted.report.map(r => '<li' + (r.startsWith('UYARI') ? ' class="w"' : '') + '>' + esc(r) + '</li>').join('') + '</ul>' +
+      '<div class="btns"><button id="adaptRev">Orijinale dön</button></div>';
+    $('adaptRev').onclick = () => { c.text = c.orig; c.parsed = c.origParsed; c.tech = c.srcTech; c.adapted = null; renderCircuit(); persist(); };
+  }
+}
+async function doAdapt() {
+  const c = S.circuit; const base = c.adapted ? c.orig : c.text;
+  const d = await api('/api/adapt', {method:'POST', body:JSON.stringify({text:base, tech:S.tech, pdk:S.pdk, corner:S.corners[0] || 'TT'})});
+  if (!d.ok) { alert(d.error); return; }
+  c.orig = base; c.origParsed = c.origParsed || c.parsed;
+  c.text = d.text; c.parsed = d.parsed; c.tech = S.tech; c.adapted = {tech:S.tech, report:d.report};
+  renderCircuit(); persist();
+}
+$('tabFile').onclick = () => { $('paneFile').style.display = ''; $('panePaste').style.display = 'none'; $('tabFile').classList.add('on'); $('tabPaste').classList.remove('on'); };
+$('tabPaste').onclick = () => { $('paneFile').style.display = 'none'; $('panePaste').style.display = ''; $('tabPaste').classList.add('on'); $('tabFile').classList.remove('on'); };
+$('pasteGo').onclick = async () => {
+  const text = $('paste').value; if (!text.trim()) return;
+  const d = await api('/api/parse', {method:'POST', body:JSON.stringify({text, name:$('name').value})});
+  setCircuit({path:'', name:'(yapıştırılan)', text, parsed:d.parsed, tech:d.tech, srcTech:d.tech}, d.guess);
+};
+$('fbGo').onclick = () => fbLoad($('fbPath').value);
+$('fbPath').onkeydown = e => { if (e.key === 'Enter') fbLoad($('fbPath').value); };
+$('fbHome').onclick = () => fbLoad(C.home);
+$('fbKit').onclick = () => fbLoad(C.home + '/tmage/knowledge/inputs');
+$('fbCirc').onclick = () => fbLoad(C.home + '/tmage/circuits');
+$('fbUsb').onclick = () => fbLoad((C.usb_tb || '/run/media') + (C.usb_tb ? '/inputs' : ''));
+$('name').oninput = e => { S.name = e.target.value; persist(); };
+
+/* ---------- Topoloji ---------- */
+function renderTopos() {
+  const box = $('topos'); box.textContent = '';
+  for (const t of C.topologies) {
+    const el = document.createElement('div'); el.className = 'topo' + (S.topology === t.id ? ' on' : '');
+    el.innerHTML = (guess === t.id ? '<em>önerilen</em>' : '') + '<b>' + esc(t.label) + '</b><span>' + esc(t.desc) + '</span>';
+    el.onclick = () => selectTopo(t.id);
+    box.appendChild(el);
+  }
+  renderPins();
+}
+function selectTopo(id, quiet) {
+  S.topology = id; renderTopos();
+  if (!quiet || !Object.keys(S.analyses).length) applyDefaults();
+  persist();
+}
+
+/* ---------- Pin eşleme ---------- */
+const PIN_DEFS = [['vinp','non-inverting giriş',true], ['vinn','inverting giriş',true], ['vout','çıkış',true], ['vdd','pozitif besleme',true],
+                  ['vss','negatif besleme / toprak',true], ['vbias','voltage bias (varsa)',false], ['vbias2','2. voltage bias (varsa)',false], ['vbias3','3. voltage bias (varsa)',false], ['ibias','current bias (varsa)',false]];
+const SCHEM = {
+  DA: `  VDD (vdd) ──┬─────────┬──
+              M5 ◄──────  M4        current mirror
+               │          ├──────── vout
+   vinp ───── M1          M2 ───── vinn
+               └────┬─────┘         differential pair
+                    M0 ────── vbias   (veya ibias -> mirror)
+                    │
+  VSS (vss) ────────┴──
+  (PMOS girişli devrede aynı yapı ters çevrilmiştir)`,
+  TSO: `  VDD (vdd) ──┬─────────┬────────────┬──
+              M3 ◄──────  M4          M6        2. kat
+               │          ├──── Cc ───┤ (gate: 1. kat çıkışı)
+               │          └───────────┤
+   vinp/vinn ─ M1         M2 ─ vinn/vinp      ├──── vout
+               └────┬─────┘           │
+                    M5 ── bias ────── M7
+  VSS (vss) ────────┴─────────────────┴──
+  vinp = çıkışı aynı yönde süren giriş`,
+  FCO: `  VDD (vdd) ──┬──────────────┬──────────┬──
+            M9 (IB)        M10 (IB)
+              ├── M3 cascode  ├── M4 cascode ──┬── vout
+   vinp ──── M1               │                M6 cascode
+   vinn ──── M2 ──────────────┘          M7/M8 mirror
+              └── M11 tail
+  VSS (vss) ────┴────────────────────────────┴──
+  bias dahili ise vbias/ibias boş kalır`};
+const pinFamily = id => !id ? null : id.startsWith('DA') ? 'DA' : id.startsWith('TSO') ? 'TSO' : id.startsWith('FCO') ? 'FCO' : null;
+function pinPorts() { const s = S.circuit && S.circuit.parsed && S.circuit.parsed.subckts; return s && s.length ? s[0].ports : []; }
+function pinMap() {
+  const fam = pinFamily(S.topology); if (!fam) return null;
+  const ports = pinPorts(), pins = {};
+  for (const [k] of PIN_DEFS) { const v = (S.pins || {})[k]; if (v && ports.includes(v)) pins[k] = v; }
+  if (!Object.keys(pins).length) return null;
+  const m = {topology:S.topology, subckt:S.circuit.parsed.subckts[0].name, pins}, b = {};
+  const iv = parseFloat((S.biasVals || {}).ibias_ua), vv = parseFloat((S.biasVals || {}).vbias_v);
+  for (const n of ['2', '3']) { const x = parseFloat((S.biasVals || {})['vbias' + n + '_v']); if (pins['vbias' + n] && x > 0) b['vbias' + n + '_v'] = x; }
+  if (pins.ibias && iv > 0) b.ibias_ua = iv;          // empty -> the card searches the bias current
+  if (pins.vbias && vv > 0) b.vbias_v = vv;           // empty -> the card searches the bias voltage
+  if (Object.keys(b).length) m.bias = b;
+  return m;
+}
+function pinProblems() {
+  const m = pinMap(); if (!m) return [];
+  const w = [], vals = Object.values(m.pins), ports = pinPorts();
+  PIN_DEFS.filter(d => d[2] && !m.pins[d[0]]).forEach(d => w.push('Pin eşleme: ' + d[0] + ' boş.'));
+  vals.filter((v, i) => vals.indexOf(v) !== i).forEach(v => w.push('Pin eşleme: ' + v + ' iki kez seçildi.'));
+  ports.filter(p => !vals.includes(p)).forEach(p => w.push('Pin eşleme: ' + p + ' portunun rolü yok.'));
+  return w;
+}
+function renderPins() {
+  const fam = pinFamily(S.topology), ports = pinPorts();
+  $('pinBox').style.display = fam ? '' : 'none'; if (!fam) return;
+  S.pins = S.pins || {};
+  $('pinSchem').textContent = SCHEM[fam];
+  const box = $('pinRows'); box.textContent = '';
+  if (!ports.length) box.innerHTML = '<div class="hint">Önce .subckt içeren netlist yükleyin.</div>';
+  else for (const [k, label, req] of PIN_DEFS) {
+    const l = document.createElement('label'); l.className = 'f'; l.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
+    const t = document.createElement('span'); t.style.minWidth = '230px'; t.innerHTML = '<b>' + k + '</b> ' + esc(label) + (req ? ' *' : '');
+    const sel = document.createElement('select'); sel.add(new Option('— seçin —', ''));
+    ports.forEach(p => sel.add(new Option(p, p)));
+    sel.value = ports.includes(S.pins[k]) ? S.pins[k] : '';
+    sel.onchange = () => { S.pins[k] = sel.value; renderPins(); persist(); };
+    l.append(t, sel); box.appendChild(l);
+  }
+  S.biasVals = S.biasVals || {};
+  for (const [pin, key, unit, hint] of [['ibias', 'ibias_ua', 'µA', 'bias akımı'], ['vbias', 'vbias_v', 'V', 'bias gerilimi'], ['vbias2', 'vbias2_v', 'V', '2. bias gerilimi'], ['vbias3', 'vbias3_v', 'V', '3. bias gerilimi']]) {
+    if (!ports.includes(S.pins[pin])) continue;
+    const l = document.createElement('label'); l.className = 'f'; l.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
+    const t = document.createElement('span'); t.style.minWidth = '230px'; t.innerHTML = '<b>' + pin + ' değeri</b> ' + hint + ' (' + unit + ')';
+    const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.min = '0'; inp.placeholder = 'boş = otomatik arama';
+    inp.value = S.biasVals[key] || '';
+    inp.onchange = () => { S.biasVals[key] = inp.value; persist(); };
+    l.append(t, inp); box.appendChild(l);
+  }
+  const w = pinProblems();
+  $('pinWarn').innerHTML = w.length ? w.map(x => '<div class="warn">• ' + esc(x) + '</div>').join('') : (pinMap() ? '<div class="okmsg">Eşleme tam.</div>' : '');
+}
+$('pinSave').onclick = () => {
+  const m = pinMap(); if (!m) { alert('Henüz pin seçilmedi.'); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(m, null, 1)], {type:'application/json'}));
+  a.download = 'pin_map_' + m.subckt + '.json'; a.click();
+};
+
+/* ---------- Teknoloji ---------- */
+function techObj() { return C.technologies.find(t => t.id === S.tech) || C.technologies[0]; }
+function renderTech(reset) {
+  const t = techObj();
+  if (reset) {
+    S.vdd = String(t.vdd); S.pdk = t.pdk; S.temps = t.temp.join(', ');
+    S.sim = t.simulators[0]; S.corners = [t.corners[0]];
+  }
+  $('tech').value = S.tech; $('vdd').value = S.vdd; $('pdk').value = S.pdk; $('temps').value = S.temps;
+  const sim = $('sim'); sim.textContent = '';
+  t.simulators.forEach(s => sim.add(new Option(s, s))); if (!t.simulators.includes(S.sim)) S.sim = t.simulators[0]; sim.value = S.sim;
+  const cr = $('corners'); cr.textContent = '';
+  t.corners.forEach(c => {
+    const l = document.createElement('label'); l.className = 'ck';
+    const i = document.createElement('input'); i.type = 'checkbox'; i.checked = S.corners.includes(c);
+    i.onchange = () => { S.corners = i.checked ? [...new Set([...S.corners, c])] : S.corners.filter(x => x !== c); persist(); };
+    l.append(i, c); cr.appendChild(l);
+  });
+}
+function applyTechParams() {
+  const pd = techObj().param_defaults || {};
+  for (const [key, val] of Object.entries(pd)) { const [id, k] = key.split('.'); if (S.analyses[id]) S.analyses[id].p[k] = String(val); }
+}
+$('tech').onchange = e => { S.tech = e.target.value; renderTech(true); applyTechParams(); renderAnalyses(); renderAdapt(); persist(); };
+$('sim').onchange = e => { S.sim = e.target.value; persist(); };
+['vdd', 'pdk', 'temps'].forEach(k => $(k).oninput = e => { S[k] = e.target.value; persist(); });
+
+/* ---------- Analizler ---------- */
+function applyDefaults() {
+  S.analyses = {};
+  for (const a of C.analyses) S.analyses[a.id] = {on: a.on.includes(S.topology), p: Object.fromEntries(a.params.map(p => [p.k, String(p.d)]))};
+  applyTechParams(); renderAnalyses();
+}
+function renderAnalyses() {
+  const box = $('analyses'); box.textContent = ''; let lastG = '';
+  for (const a of C.analyses) {
+    if (!S.analyses[a.id]) S.analyses[a.id] = {on:false, p:Object.fromEntries(a.params.map(p => [p.k, String(p.d)]))};
+    const st = S.analyses[a.id];
+    if (a.group !== lastG) { const g = document.createElement('div'); g.className = 'grp'; g.textContent = a.group; box.appendChild(g); lastG = a.group; }
+    const el = document.createElement('div'); el.className = 'an' + (st.on ? ' on' : '');
+    el.innerHTML = '<div class="top"><input type="checkbox" ' + (st.on ? 'checked' : '') + '><div class="t"><b>' + esc(a.label) + '</b><span>' + esc(a.desc) +
+      '</span><span class="m">' + esc(a.spice) + ' → ' + esc(a.metrics.join(', ')) + '</span></div></div>';
+    const pr = document.createElement('div'); pr.className = 'pr';
+    for (const p of a.params) {
+      const l = document.createElement('label'); l.className = 'f'; l.textContent = p.l + (p.u ? ' (' + p.u + ')' : '');
+      const i = document.createElement('input'); i.type = 'text'; i.value = st.p[p.k];
+      i.oninput = () => { st.p[p.k] = i.value; persist(); };
+      l.appendChild(i); pr.appendChild(l);
+    }
+    el.appendChild(pr);
+    el.querySelector('input[type=checkbox]').onchange = e => { st.on = e.target.checked; el.classList.toggle('on', st.on); updCount(); persist(); };
+    box.appendChild(el);
+  }
+  updCount();
+}
+function updCount() { $('anCount').textContent = Object.values(S.analyses).filter(a => a.on).length + ' analiz seçili'; }
+$('anDef').onclick = () => { applyDefaults(); persist(); };
+$('anNone').onclick = () => { Object.values(S.analyses).forEach(a => a.on = false); renderAnalyses(); persist(); };
+
+/* ---------- LLM ---------- */
+function modelList() {
+  const b = C.backends.find(x => x.id === S.llm.backend);
+  if (b && b.models) return b.models;
+  return S.llm.models.map(m => m.name || m);
+}
+function renderLlm() {
+  const L = S.llm, b = C.backends.find(x => x.id === L.backend);
+  $('backend').value = L.backend;
+  $('urlWrap').style.display = b.needs_url ? '' : 'none';
+  $('fetchModels').style.display = (L.backend === 'ollama') ? '' : 'none';
+  $('llmUrl').value = L.url;
+  const names = modelList();
+  const fill = (sel, cur) => { sel.textContent = ''; sel.add(new Option('(seç)', '')); names.forEach(n => sel.add(new Option(n, n)));
+    if (cur && !names.includes(cur)) sel.add(new Option(cur, cur)); sel.value = cur || ''; };
+  fill($('sameModel'), L.sameModel);
+  $('same').checked = L.same; $('sameModel').style.display = L.same ? '' : 'none';
+  const t = $('agents'); t.textContent = '';
+  for (const a of C.agents) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td class="a"><b>' + esc(a.label) + '</b><small>' + esc(a.desc) + '</small></td><td></td>';
+    const sel = document.createElement('select'); fill(sel, L.same ? L.sameModel : L.agents[a.id]);
+    sel.disabled = L.same;
+    sel.onchange = () => { L.agents[a.id] = sel.value; persist(); };
+    tr.children[1].appendChild(sel); t.appendChild(tr);
+  }
+  renderVoters(names);
+}
+const PREFERRED_VOTERS = ['qwen3:4b-instruct', 'qwen2.5:7b', 'command-r7b:latest', 'qwen3.5:4b', 'mistral:latest'];
+function renderVoters(names) {
+  const n = parseInt(S.nCand || '1', 10), box = $('voteBox'), L = S.llm;
+  box.style.display = n > 1 ? '' : 'none'; if (n <= 1) return;
+  L.voters = (L.voters || []).slice(0, n);
+  const pref = PREFERRED_VOTERS.filter(m => names.includes(m));
+  // Kullanıcı elle seçmediyse varsayılanlar her çizimde güncel model listesinden (farklı ailelerden) yeniden hesaplanır
+  for (let i = 0; i < n; i++) if (!L.votersManual || !L.voters[i]) L.voters[i] = pref[i % Math.max(pref.length, 1)] || names[i % Math.max(names.length, 1)] || '';
+  const w = $('voters'); w.textContent = '';
+  for (let i = 0; i < n; i++) {
+    const row = document.createElement('div'); row.className = 'row'; row.style.marginBottom = '6px';
+    const lab = document.createElement('label'); lab.className = 'f'; lab.textContent = 'Oy ' + (i + 1) + '. model';
+    const sel = document.createElement('select'); sel.add(new Option('(seç)', ''));
+    names.forEach(m => sel.add(new Option(m, m))); if (L.voters[i] && !names.includes(L.voters[i])) sel.add(new Option(L.voters[i], L.voters[i]));
+    sel.value = L.voters[i] || ''; sel.onchange = () => { L.voters[i] = sel.value; L.votersManual = true; renderVoters(names); persist(); };
+    lab.appendChild(sel); row.appendChild(lab); w.appendChild(row);
+  }
+  const fam = new Set(L.voters.map(m => (m || '').split(/[:\d.]/)[0]));
+  if (fam.size < Math.min(n, 2)) { const h = document.createElement('div'); h.className = 'warn'; h.textContent = 'Uyarı: aynı model ailesi seçili; ortak hatalar oylamada elenmez.'; w.appendChild(h); }
+}
+async function fetchModels() {
+  const L = S.llm; if (!L.url) return;
+  $('modelInfo').textContent = 'Bağlanıyor…';
+  const d = await api('/api/models?url=' + encodeURIComponent(L.url));
+  const chip = $('chipLlm');
+  if (d.ok) {
+    const skipped = d.models.filter(m => m.ok === false); L.models = d.models.filter(m => m.ok !== false); chip.className = 'chip ok'; chip.textContent = 'Jetson: bağlı · ' + d.ms + ' ms';
+    $('modelInfo').textContent = L.models.length + ' kullanılabilir model: ' + L.models.map(m => m.name + ' (' + (m.params || m.size_gb + ' GB') + (m.quant ? ' ' + m.quant : '') + ')').join(', ') + (skipped.length ? ' · dışarıda: ' + skipped.map(m => m.name + ' (' + m.why + ')').join(', ') : '');
+  } else {
+    chip.className = 'chip bad'; chip.textContent = 'Jetson: erişilemiyor';
+    $('modelInfo').textContent = d.error + ' · Tailscale bağlı mı ve Jetson açık mı?';
+  }
+  renderLlm(); persist();
+}
+$('backend').onchange = e => { S.llm.backend = e.target.value; if (S.llm.backend === 'ollama') S.llm.url = S.llm.url || C.env.ollama_url; renderLlm(); persist(); if (S.llm.backend === 'ollama') fetchModels(); };
+$('llmUrl').oninput = e => { S.llm.url = e.target.value; persist(); };
+$('fetchModels').onclick = fetchModels;
+$('nCand').onchange = e => { S.nCand = e.target.value; renderLlm(); persist(); };
+$('tolPct').oninput = e => { S.tolPct = e.target.value; persist(); };
+$('same').onchange = e => { S.llm.same = e.target.checked; renderLlm(); persist(); };
+$('sameModel').onchange = e => { S.llm.sameModel = e.target.value; renderLlm(); persist(); };
+
+/* ---------- Özet ve kayıt ---------- */
+function problems() {
+  const w = [], L = S.llm;
+  if (!S.circuit) w.push('Devre seçilmedi.');
+  if (!S.topology) w.push('Topoloji seçilmedi.');
+  w.push(...pinProblems());
+  if (!Object.values(S.analyses).some(a => a.on)) w.push('En az bir analiz seç.');
+  if (!S.corners.length) w.push('En az bir köşe seç.');
+  const missing = C.agents.filter(a => !(L.same ? L.sameModel : L.agents[a.id]));
+  if (missing.length) w.push('Model seçilmeyen ajan: ' + missing.map(a => a.label.split(' ')[0]).join(', '));
+  return w;
+}
+function renderSummary() {
+  if (!C) return;
+  const on = C.analyses.filter(a => (S.analyses[a.id] || {}).on).map(a => a.label);
+  const t = C.topologies.find(x => x.id === S.topology), L = S.llm;
+  const rows = [['Proje', S.name || '—'], ['Devre', S.circuit ? S.circuit.name : '—'], ['Topoloji', t ? t.label : '—'],
+    ['Teknoloji', techObj().label + ' · ' + S.sim + ' · ' + S.vdd + ' V'], ['Köşeler', S.corners.join(', ') || '—'],
+    ['Analizler', on.length ? on.join(', ') : '—'], ['LLM', (C.backends.find(b => b.id === L.backend) || {}).label + (L.same && L.sameModel ? ' · ' + L.sameModel : '')]];
+  if (parseInt(S.nCand || '1', 10) > 1) rows.push(['Oylama', S.nCand + ' aday: ' + (L.voters || []).join(', ')]);
+  $('sum').innerHTML = rows.map(r => '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>').join('');
+  const w = problems();
+  $('warns').innerHTML = w.length ? w.map(x => '<div class="warn">• ' + esc(x) + '</div>').join('') : '<div class="okmsg">Hazır.</div>';
+}
+$('save').onclick = async () => {
+  const w = problems(), msg = $('saveMsg');
+  if (w.length && !confirm('Eksikler var:\n' + w.join('\n') + '\n\nYine de kaydedilsin mi?')) return;
+  if (S.circuit && S.circuit.srcTech && S.circuit.srcTech !== S.tech && !(S.circuit.adapted && S.circuit.adapted.tech === S.tech)) await doAdapt();
+  const L = S.llm;
+  const job = {name:S.name || 'devre', topology:S.topology, technology:{id:S.tech, simulator:S.sim, vdd:S.vdd, pdk:S.pdk, temps:S.temps, corners:S.corners},
+    circuit:S.circuit ? {path:S.circuit.path, name:S.circuit.name, parsed:S.circuit.parsed} : null,
+    netlist_text:S.circuit ? S.circuit.text : '', netlist_original:S.circuit && S.circuit.orig ? S.circuit.orig : '',
+    adaptation:S.circuit && S.circuit.adapted ? S.circuit.adapted : null,
+    analyses:C.analyses.filter(a => (S.analyses[a.id] || {}).on).map(a => ({id:a.id, label:a.label, spice:a.spice, metrics:a.metrics, params:S.analyses[a.id].p})),
+    verification:{method:'voting', n:parseInt(S.nCand || '1', 10), tolerance_pct:parseFloat(S.tolPct || '5')},
+    llm:{backend:L.backend, url:L.url, voters:(parseInt(S.nCand || '1', 10) > 1 ? (L.voters || []) : []), agents:Object.fromEntries(C.agents.map(a => [a.id, L.same ? L.sameModel : (L.agents[a.id] || '')]))}};
+  if (pinMap()) job.pin_map = pinMap();
+  if ($('agentMode').checked) job.rag = {prompt:'v4', rag:'cards', loo:true, drafts:false, num_ctx:8192, detdecks:'agent'};
+  const d = await api('/api/jobs', {method:'POST', body:JSON.stringify(job)});
+  msg.className = d.ok ? 'okmsg' : 'warn'; msg.textContent = d.ok ? 'Kaydedildi: ' + d.dir + ' · aşamalar: ' + d.stages.map(x => x.label).join(' → ') : 'Hata: ' + d.error;
+  loadJobs(); if (d.ok) selectRun(d.dir.split('/').pop(), job.name);
+};
+async function loadJobs() {
+  const d = await api('/api/jobs'), box = $('jobs'); box.textContent = '';
+  if (!d.jobs.length) { box.textContent = 'yok'; return; }
+  d.jobs.slice(0, 8).forEach(j => { const r = document.createElement('div'); r.className = 'job';
+    r.innerHTML = '<div>' + esc(j.name) + ' <span>' + esc(j.topology || '') + '</span></div><span>' + esc((j.created || '').slice(5, 16)) + '</span>';
+    if (j.dir === curRun) r.classList.add('sel');
+    r.onclick = () => selectRun(j.dir, j.name); box.appendChild(r); });
+}
+
+/* ---------- Koşu ve log ---------- */
+let curRun = '', logN = 0, pollT = null;
+function selectRun(dir, name) {
+  curRun = dir; logN = 0; traceN = 0; filesKey = ''; $('runChat').innerHTML = ''; $('runFileView').style.display = 'none'; $('runCard').style.display = ''; $('runName').textContent = name || dir; $('runLog').textContent = ''; $('runReport').style.display = 'none';
+  clearInterval(pollT); pollT = setInterval(pollRun, 2000); pollRun(); loadJobs();
+}
+async function pollRun() {
+  if (!curRun) return;
+  const d = await api('/api/run/log?dir=' + encodeURIComponent(curRun) + '&since=' + logN);
+  if (d.error) return;
+  const log = $('runLog'), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+  if (d.lines.length) { log.textContent += d.lines.join('\n') + '\n'; logN = d.total; if (atEnd) log.scrollTop = log.scrollHeight; }
+  const st = d.status || {}, chip = $('runState');
+  chip.textContent = {running:'çalışıyor', done:'bitti', failed:'başarısız', hazir:'hazır'}[st.state] || st.state;
+  chip.className = 'chip ' + (st.state === 'done' ? 'ok' : st.state === 'failed' ? 'bad' : '');
+  $('runStage').textContent = st.state === 'running' ? (st.stage || '') : (st.seconds ? st.seconds + ' sn' : '');
+  resumeButton.disabled = st.state === 'running';
+  cancelButton.disabled = st.state !== 'running';
+  $('runGo').disabled = st.state === 'running'; $('runGo').textContent = st.state === 'running' ? 'Çalışıyor…' : (logN ? 'Yeniden çalıştır' : 'Koşuyu başlat');
+  $('runStages').innerHTML = (d.stages || []).map(x => '<span class="' + (x.done ? 'done' : '') + '">' + esc(x.label) + '</span>').join('');
+  renderDiagnostics(d.diagnostics || {});
+  if (d.report) { $('runReport').style.display = ''; $('runReport').textContent = d.report; }
+  if (st.state !== 'running' && logN && !d.lines.length) { clearInterval(pollT); pollT = setInterval(pollRun, 8000); }
+}
+
+function renderDiagnostics(data) {
+  const rows = data.analyses || [];
+  const box = $('runDiagnostics');
+  if (!rows.length) { box.innerHTML = ''; return; }
+  box.innerHTML = '<table><thead><tr><th>Candidate</th><th>Analysis</th><th>Status</th><th>Source</th><th>Findings and files</th></tr></thead><tbody>' + rows.map(row =>
+    '<tr><td>' + esc(row.candidate) + '</td><td>' + esc(row.test_id) + '</td><td>' + esc(row.status) + '</td><td>' + esc(row.source) + '</td><td>' +
+    esc((row.errors || []).join(' · ')) + (row.artifacts || []).map(file => '<button data-artifact="' + esc(file) + '">' + esc(file.split('/').pop()) + '</button>').join(' ') + '</td></tr>'
+  ).join('') + '</tbody></table>';
+  box.querySelectorAll('[data-artifact]').forEach(button => button.onclick = async () => {
+    const result = await api('/api/run/filetext?dir=' + encodeURIComponent(curRun) + '&rel=' + encodeURIComponent(button.dataset.artifact));
+    rtab('Files');
+    $('runFileView').style.display = '';
+    $('runFileView').textContent = result.text || result.error;
+  });
+}
+
+/* ---------- LLM conversation, testbenches, WaveView ---------- */
+let traceN = 0, filesKey = '';
+function rtab(w) {
+  ['Log', 'Chat', 'Files'].forEach(k => $('rt' + k).classList.toggle('on', k === w));
+  $('runLog').style.display = w === 'Log' ? '' : 'none'; $('runChat').style.display = w === 'Chat' ? '' : 'none'; $('runFiles').style.display = w === 'Files' ? '' : 'none';
+  if (w === 'Files') loadFiles(true);
+}
+$('rtLog').onclick = () => rtab('Log'); $('rtChat').onclick = () => rtab('Chat'); $('rtFiles').onclick = () => rtab('Files');
+$('rtWide').onclick = () => { const w = $('runCard').classList.toggle('wide'); $('rtWide').textContent = w ? 'Close' : 'Expand'; };
+const ROLE = {spec:'Spec agent', scenario:'Scenario agent', stimulus:'Stimulus agent (testbench)', measure:'Measure agent (.meas)'};
+function bubble(cls, who, text, extra) {
+  return '<div class="msg ' + cls + '"><div class="who">' + esc(who) + '</div><div class="b">' + esc(text) + '</div>' + (extra || '') + '</div>';
+}
+async function pollTrace() {
+  if (!curRun) return;
+  const d = await api('/api/run/trace?dir=' + encodeURIComponent(curRun) + '&since=' + traceN);
+  if (d.error || !d.items.length) return;
+  const box = $('runChat'), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  box.insertAdjacentHTML('beforeend', d.items.map(x => {
+    const role = ROLE[x.stage] || x.stage, bad = x.errors && x.errors !== '[]' && String(x.errors).length > 2;
+    const meta = x.model + ' · attempt ' + x.attempt + ' · ' + (x.ms / 1000).toFixed(1) + ' s · ' + x.prompt_tokens + ' in / ' + x.output_tokens + ' out tokens';
+    return bubble('ask', 'tMAGE → ' + role + ' (' + x.model + ')', x.user, '<details><summary>system prompt</summary><div class="b">' + esc(x.system) + '</div></details>')
+         + bubble('ans' + (bad ? ' err' : ''), x.model + ' → ' + role + '  [' + meta + ']', x.response + (bad ? '\n\nchecker: ' + JSON.stringify(x.errors) : ''));
+  }).join(''));
+  traceN = d.total; if (atEnd) box.scrollTop = box.scrollHeight;
+}
+async function loadFiles(force) {
+  const d = await api('/api/run/files?dir=' + encodeURIComponent(curRun));
+  if (d.error) return;
+  const key = d.files.length + ':' + d.wv; if (!force && key === filesKey) return; filesKey = key;
+  $('runFilesInfo').textContent = d.wv ? 'Open in WaveView re-simulates a copy of the testbench with waveform output (a few seconds), then starts WaveView on this machine.' : 'WaveView (wv) was not found: source config/env.sh before starting the server.';
+  let cur = '', h = '';
+  d.files.filter(f => f.kind !== 'wave').forEach(f => {
+    if (f.cand !== cur) { cur = f.cand; h += '<div class="cd">' + esc(cur) + '</div>'; }
+    h += '<div class="fr"><span>' + esc(f.name) + '</span><button class="nofl" data-v="' + esc(f.rel) + '">View</button>' + (f.kind === 'netlist' ? '<button class="nofl" data-w="' + esc(f.rel) + '">Open in WaveView</button>' : '') + '</div>';
+  });
+  $('runFileList').innerHTML = h || '<div class="hint">No testbenches yet.</div>';
+  $('runFileList').querySelectorAll('[data-v]').forEach(b => b.onclick = async () => { const r = await api('/api/run/filetext?dir=' + encodeURIComponent(curRun) + '&rel=' + encodeURIComponent(b.dataset.v)); const v = $('runFileView'); v.style.display = ''; v.textContent = r.text || r.error; });
+  $('runFileList').querySelectorAll('[data-w]').forEach(b => b.onclick = async () => {
+    b.disabled = true; const t = b.textContent; b.textContent = 'Simulating…';
+    const r = await api('/api/run/open', {method:'POST', body:JSON.stringify({dir:curRun, rel:b.dataset.w})});
+    b.disabled = false; b.textContent = r.ok ? 'Opened' : t; if (!r.ok) alert(r.error);
+  });
+}
+setInterval(() => { if (curRun) { pollTrace(); if ($('runFiles').style.display !== 'none') loadFiles(false); } }, 3000);
+async function launchRun(resume) {
+  const d = await api('/api/run/start', {method:'POST', body:JSON.stringify({dir:curRun, resume:resume})});
+  if (!d.ok) { alert(d.error); return; }
+  logN = 0; traceN = 0; $('runChat').innerHTML = ''; $('runLog').textContent = ''; $('runReport').style.display = 'none'; clearInterval(pollT); pollT = setInterval(pollRun, 2000); setTimeout(pollRun, 600);
+};
+
+$('runGo').onclick = () => launchRun(false);
+const resumeButton = document.createElement('button');
+resumeButton.textContent = 'Resume completed analyses';
+resumeButton.onclick = () => launchRun(true);
+$('runGo').after(resumeButton);
+const cancelButton = document.createElement('button');
+cancelButton.textContent = 'Cancel run';
+cancelButton.onclick = async () => {
+  const result = await api('/api/run/cancel', {method:'POST', body:JSON.stringify({dir:curRun})});
+  if (!result.ok) alert(result.error);
+  await pollRun();
+};
+resumeButton.after(cancelButton);
+
+/* ---------- Başlangıç ---------- */
+(async () => {
+  try { C = await api('/api/config'); $('chipSrv').className = 'chip ok'; $('chipSrv').textContent = 'sunucu çalışıyor'; }
+  catch (e) { $('chipSrv').className = 'chip bad'; $('chipSrv').textContent = 'sunucu yok'; return; }
+  const saved = await api('/api/state');
+  if (saved && saved.tech) S = Object.assign(S, saved, {llm:Object.assign(S.llm, saved.llm || {})});
+  if (!S.llm.url) S.llm.url = C.env.ollama_url;
+  if (!S.llm.models.length && C.env.ollama_models.length) S.llm.models = C.env.ollama_models.map(n => ({name:n}));
+  if (!S.llm.sameModel && C.env.ollama_model) S.llm.sameModel = C.env.ollama_model;
+  C.technologies.forEach(t => $('tech').add(new Option(t.label, t.id)));
+  C.backends.forEach(b => $('backend').add(new Option(b.label, b.id)));
+  $('name').value = S.name;
+  if (!S.pdk) { renderTech(true); } else renderTech(false);
+  renderTopos(); renderCircuit();
+  if (Object.keys(S.analyses).length) renderAnalyses(); else if (S.topology) applyDefaults(); else renderAnalyses();
+  $('nCand').value = S.nCand || '1'; $('tolPct').value = S.tolPct || '5';
+  renderLlm(); renderSummary(); loadJobs();
+  fbLoad(C.home + '/tmage/knowledge/inputs');
+  if (S.llm.backend === 'ollama') fetchModels();
+})();
+</script>
+</body>
+</html>

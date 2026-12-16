@@ -1,0 +1,3 @@
+Using: /opt/synopsys/tools/hspice/X-2025.06-SP2/hspice/linux64/hspice  -i 'bias_vbias_350.sp' -o 'bias_vbias_350'
+
+>info:         ***** hspice job concluded

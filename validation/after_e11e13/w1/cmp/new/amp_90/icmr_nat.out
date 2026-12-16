@@ -1,0 +1,3 @@
+Using: /opt/synopsys/tools/hspice/X-2025.06-SP2/hspice/linux64/hspice  -i 'icmr_nat.sp' -o 'icmr_nat'
+
+>info:         ***** hspice job concluded

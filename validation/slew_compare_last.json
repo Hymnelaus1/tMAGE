@@ -1,0 +1,104 @@
+[
+ {
+  "circuit": "DA90_golden",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "src": "agent_default",
+  "rounds": "0",
+  "step": [
+   0.68,
+   1.06
+  ],
+  "sr": 109100000.0,
+  "manual": 109153581.00344701,
+  "diff_pct": -0.04908771929830191,
+  "ratio": 0.7258332778923557
+ },
+ {
+  "circuit": "DA90_half",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "src": "agent_default",
+  "rounds": "0",
+  "step": [
+   0.683,
+   1.045
+  ],
+  "sr": 25900000.0,
+  "manual": 25930922.50570073,
+  "diff_pct": -0.11924953959479012,
+  "ratio": 0.7328805885681947
+ },
+ {
+  "circuit": "DA90_small",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "src": "agent_default_rail",
+  "rounds": "0",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 6032000.0,
+  "manual": null,
+  "diff_pct": null,
+  "ratio": 0.050132978723404255
+ },
+ {
+  "circuit": "DAX90",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "src": "agent_default",
+  "rounds": "0",
+  "step": [
+   0.671,
+   1.064
+  ],
+  "sr": 82290000.0,
+  "manual": 82372668.20373087,
+  "diff_pct": -0.10035877862594189,
+  "ratio": 0.7411510402593894
+ },
+ {
+  "circuit": "DAP90",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "src": "agent_default",
+  "rounds": "0",
+  "step": [
+   0.158,
+   0.409
+  ],
+  "sr": 14310000.0,
+  "manual": 14330573.793890953,
+  "diff_pct": -0.14356573705180953,
+  "ratio": 0.5468720143692437
+ },
+ {
+  "circuit": "DAI90",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "src": "agent_default",
+  "rounds": "0",
+  "step": [
+   0.671,
+   1.066
+  ],
+  "sr": 108000000.0,
+  "manual": 108110573.85275067,
+  "diff_pct": -0.10227848101267423,
+  "ratio": 0.7469912851016738
+ },
+ {
+  "circuit": "da5_nmos_ref",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "src": "?",
+  "rounds": "?",
+  "step": null,
+  "sr": null,
+  "manual": null,
+  "diff_pct": null,
+  "ratio": null
+ }
+]

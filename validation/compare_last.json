@@ -1,0 +1,1154 @@
+[
+ {
+  "ver": "V3",
+  "circuit": "DA90_golden",
+  "model": "qwen3:8b",
+  "rep": 1,
+  "ok": true,
+  "s": 89.7,
+  "metrics": {
+   "gain": [
+    36.4985,
+    true,
+    36.4985
+   ],
+   "bw": [
+    2236000.0,
+    true,
+    2235792.0
+   ],
+   "ugf": [
+    148800000.0,
+    true,
+    148806400.0
+   ],
+   "phase_margin": [
+    86.6395,
+    true,
+    86.63947
+   ],
+   "cmrr": [
+    74.544,
+    true,
+    74.54402
+   ],
+   "psrr": [
+    36.4994,
+    true,
+    36.49943
+   ],
+   "slewrate": [
+    153600000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.003981,
+    true,
+    -0.003980914
+   ],
+   "power": [
+    0.0001955,
+    true,
+    0.0001955253
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "DA90_half",
+  "model": "qwen3:8b",
+  "rep": 1,
+  "ok": true,
+  "s": 90.3,
+  "metrics": {
+   "gain": [
+    40.6969,
+    true,
+    40.6969
+   ],
+   "bw": [
+    334900.0,
+    true,
+    334946.2
+   ],
+   "ugf": [
+    36130000.0,
+    true,
+    36133830.0
+   ],
+   "phase_margin": [
+    86.4154,
+    true,
+    86.4154
+   ],
+   "cmrr": [
+    82.2713,
+    true,
+    82.27129
+   ],
+   "psrr": [
+    40.6974,
+    true,
+    40.69736
+   ],
+   "slewrate": [
+    36370000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.00279,
+    true,
+    -0.002790307
+   ],
+   "power": [
+    4.566e-05,
+    true,
+    4.566062e-05
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "DA90_small",
+  "model": "qwen3:8b",
+  "rep": 1,
+  "ok": true,
+  "s": 104.6,
+  "metrics": {
+   "gain": [
+    27.0056,
+    true,
+    27.00561
+   ],
+   "bw": [
+    4079000.0,
+    true,
+    4079260.0
+   ],
+   "ugf": [
+    91280000.0,
+    true,
+    91283440.0
+   ],
+   "phase_margin": [
+    90.6723,
+    true,
+    90.67229
+   ],
+   "cmrr": [
+    56.6325,
+    true,
+    56.63251
+   ],
+   "psrr": [
+    27.0158,
+    true,
+    27.01585
+   ],
+   "slewrate": [
+    126200000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.01699,
+    true,
+    -0.01698912
+   ],
+   "power": [
+    0.0001934,
+    true,
+    0.0001934203
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "DAX90",
+  "model": "qwen3:8b",
+  "rep": 1,
+  "ok": true,
+  "s": 247.7,
+  "metrics": {
+   "gain": [
+    36.4968,
+    true,
+    36.497
+   ],
+   "bw": [
+    1681000.0,
+    true,
+    1677200.0
+   ],
+   "ugf": [
+    112000000.0,
+    true,
+    111980000.0
+   ],
+   "phase_margin": [
+    87.6685,
+    true,
+    87.668
+   ],
+   "cmrr": [
+    74.5407,
+    true,
+    74.541
+   ],
+   "psrr": [
+    36.4978,
+    true,
+    36.498
+   ],
+   "slewrate": [
+    116900000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.003982,
+    true,
+    -0.0039818
+   ],
+   "power": [
+    0.0001465,
+    true,
+    0.00014651
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "DAP90",
+  "model": "qwen3:8b",
+  "rep": 1,
+  "ok": true,
+  "s": 250.1,
+  "metrics": {
+   "gain": [
+    35.8657,
+    true,
+    35.866
+   ],
+   "bw": [
+    383400.0,
+    true,
+    382520.0
+   ],
+   "ugf": [
+    23860000.0,
+    true,
+    23821000.0
+   ],
+   "phase_margin": [
+    90.144,
+    true,
+    90.144
+   ],
+   "cmrr": [
+    83.3857,
+    true,
+    83.386
+   ],
+   "psrr": [
+    39.9225,
+    true,
+    39.922
+   ],
+   "slewrate": [
+    26340000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    0.0008211,
+    true,
+    0.00082111
+   ],
+   "power": [
+    3.093e-05,
+    true,
+    3.0928e-05
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "DAI90",
+  "model": "qwen3:8b",
+  "rep": 1,
+  "ok": true,
+  "s": 150.6,
+  "metrics": {
+   "gain": [
+    36.6335,
+    true,
+    36.633
+   ],
+   "bw": [
+    2162000.0,
+    true,
+    2157200.0
+   ],
+   "ugf": [
+    146100000.0,
+    true,
+    145970000.0
+   ],
+   "phase_margin": [
+    86.6523,
+    true,
+    86.656
+   ],
+   "cmrr": [
+    74.9287,
+    true,
+    74.929
+   ],
+   "psrr": [
+    36.6344,
+    true,
+    36.634
+   ],
+   "slewrate": [
+    148600000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.003826,
+    true,
+    -0.003826
+   ],
+   "power": [
+    0.0002857,
+    true,
+    0.0002857
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "da5_nmos_ref",
+  "model": "qwen3:8b",
+  "rep": 1,
+  "ok": true,
+  "s": 124.8,
+  "metrics": {
+   "gain": [
+    38.166,
+    true,
+    38.166
+   ],
+   "bw": [
+    1346000.0,
+    true,
+    1342600.0
+   ],
+   "ugf": [
+    108700000.0,
+    true,
+    108580000.0
+   ],
+   "phase_margin": [
+    87.2699,
+    true,
+    87.273
+   ],
+   "cmrr": [
+    77.8826,
+    true,
+    77.883
+   ],
+   "psrr": [
+    38.1666,
+    true,
+    38.167
+   ],
+   "slewrate": [
+    95150000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.002415,
+    true,
+    -0.0024147
+   ],
+   "power": [
+    0.000179,
+    true,
+    0.00017903
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "da5_pmos_ref",
+  "model": "qwen3:8b",
+  "rep": 1,
+  "ok": true,
+  "s": 115.2,
+  "metrics": {
+   "gain": [
+    32.8541,
+    true,
+    32.854
+   ],
+   "bw": [
+    1192000.0,
+    true,
+    1189600.0
+   ],
+   "ugf": [
+    52440000.0,
+    true,
+    52365000.0
+   ],
+   "phase_margin": [
+    90.2341,
+    true,
+    90.234
+   ],
+   "cmrr": [
+    75.5473,
+    true,
+    75.547
+   ],
+   "psrr": [
+    75.2409,
+    true,
+    75.241
+   ],
+   "slewrate": [
+    71600000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    0.003227,
+    true,
+    0.0032272
+   ],
+   "power": [
+    0.000143,
+    true,
+    0.000143
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "da5_nmos_res",
+  "model": "qwen3:8b",
+  "rep": 1,
+  "ok": true,
+  "s": 105.6,
+  "metrics": {
+   "gain": [
+    39.9031,
+    true,
+    39.903
+   ],
+   "bw": [
+    1065000.0,
+    true,
+    1062500.0
+   ],
+   "ugf": [
+    102200000.0,
+    true,
+    102090000.0
+   ],
+   "phase_margin": [
+    80.5238,
+    true,
+    80.528
+   ],
+   "cmrr": [
+    77.2987,
+    true,
+    77.299
+   ],
+   "psrr": [
+    42.2366,
+    true,
+    42.237
+   ],
+   "slewrate": [
+    94200000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.003332,
+    true,
+    -0.0033322
+   ],
+   "power": [
+    0.000199,
+    true,
+    0.00019898
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "DA90_golden",
+  "model": "qwen3:8b",
+  "rep": 2,
+  "ok": true,
+  "s": 72.4,
+  "metrics": {
+   "gain": [
+    36.4985,
+    true,
+    36.4985
+   ],
+   "bw": [
+    2236000.0,
+    true,
+    2235792.0
+   ],
+   "ugf": [
+    148800000.0,
+    true,
+    148806400.0
+   ],
+   "phase_margin": [
+    86.6395,
+    true,
+    86.63947
+   ],
+   "cmrr": [
+    74.544,
+    true,
+    74.54402
+   ],
+   "psrr": [
+    36.4994,
+    true,
+    36.49943
+   ],
+   "slewrate": [
+    153600000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.003981,
+    true,
+    -0.003980914
+   ],
+   "power": [
+    0.0001955,
+    true,
+    0.0001955253
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "DA90_half",
+  "model": "qwen3:8b",
+  "rep": 2,
+  "ok": true,
+  "s": 71.9,
+  "metrics": {
+   "gain": [
+    40.6969,
+    true,
+    40.6969
+   ],
+   "bw": [
+    334900.0,
+    true,
+    334946.2
+   ],
+   "ugf": [
+    36130000.0,
+    true,
+    36133830.0
+   ],
+   "phase_margin": [
+    86.4154,
+    true,
+    86.4154
+   ],
+   "cmrr": [
+    82.2713,
+    true,
+    82.27129
+   ],
+   "psrr": [
+    40.6974,
+    true,
+    40.69736
+   ],
+   "slewrate": [
+    36370000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.00279,
+    true,
+    -0.002790307
+   ],
+   "power": [
+    4.566e-05,
+    true,
+    4.566062e-05
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "DA90_small",
+  "model": "qwen3:8b",
+  "rep": 2,
+  "ok": true,
+  "s": 75.7,
+  "metrics": {
+   "gain": [
+    27.0056,
+    true,
+    27.00561
+   ],
+   "bw": [
+    4079000.0,
+    true,
+    4079260.0
+   ],
+   "ugf": [
+    91280000.0,
+    true,
+    91283440.0
+   ],
+   "phase_margin": [
+    90.6723,
+    true,
+    90.67229
+   ],
+   "cmrr": [
+    56.6325,
+    true,
+    56.63251
+   ],
+   "psrr": [
+    27.0158,
+    true,
+    27.01585
+   ],
+   "slewrate": [
+    126200000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.01699,
+    true,
+    -0.01698912
+   ],
+   "power": [
+    0.0001934,
+    true,
+    0.0001934203
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "DAX90",
+  "model": "qwen3:8b",
+  "rep": 2,
+  "ok": true,
+  "s": 80.3,
+  "metrics": {
+   "gain": [
+    36.4968,
+    true,
+    36.497
+   ],
+   "bw": [
+    1681000.0,
+    true,
+    1677200.0
+   ],
+   "ugf": [
+    112000000.0,
+    true,
+    111980000.0
+   ],
+   "phase_margin": [
+    87.6685,
+    true,
+    87.668
+   ],
+   "cmrr": [
+    74.5407,
+    true,
+    74.541
+   ],
+   "psrr": [
+    36.4978,
+    true,
+    36.498
+   ],
+   "slewrate": [
+    116900000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.003982,
+    true,
+    -0.0039818
+   ],
+   "power": [
+    0.0001465,
+    true,
+    0.00014651
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "DAP90",
+  "model": "qwen3:8b",
+  "rep": 2,
+  "ok": true,
+  "s": 77.1,
+  "metrics": {
+   "gain": [
+    35.8657,
+    true,
+    35.866
+   ],
+   "bw": [
+    383400.0,
+    true,
+    382520.0
+   ],
+   "ugf": [
+    23860000.0,
+    true,
+    23821000.0
+   ],
+   "phase_margin": [
+    90.144,
+    true,
+    90.144
+   ],
+   "cmrr": [
+    83.3857,
+    true,
+    83.386
+   ],
+   "psrr": [
+    39.9225,
+    true,
+    39.922
+   ],
+   "slewrate": [
+    26340000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    0.0008211,
+    true,
+    0.00082111
+   ],
+   "power": [
+    3.093e-05,
+    true,
+    3.0928e-05
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "DAI90",
+  "model": "qwen3:8b",
+  "rep": 2,
+  "ok": true,
+  "s": 74.1,
+  "metrics": {
+   "gain": [
+    36.6335,
+    true,
+    36.633
+   ],
+   "bw": [
+    2162000.0,
+    true,
+    2157200.0
+   ],
+   "ugf": [
+    146100000.0,
+    true,
+    145970000.0
+   ],
+   "phase_margin": [
+    86.6523,
+    true,
+    86.656
+   ],
+   "cmrr": [
+    74.9287,
+    true,
+    74.929
+   ],
+   "psrr": [
+    36.6344,
+    true,
+    36.634
+   ],
+   "slewrate": [
+    148600000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.003826,
+    true,
+    -0.003826
+   ],
+   "power": [
+    0.0002857,
+    true,
+    0.0002857
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "da5_nmos_ref",
+  "model": "qwen3:8b",
+  "rep": 2,
+  "ok": true,
+  "s": 76.0,
+  "metrics": {
+   "gain": [
+    38.166,
+    true,
+    38.166
+   ],
+   "bw": [
+    1346000.0,
+    true,
+    1342600.0
+   ],
+   "ugf": [
+    108700000.0,
+    true,
+    108580000.0
+   ],
+   "phase_margin": [
+    87.2699,
+    true,
+    87.273
+   ],
+   "cmrr": [
+    77.8826,
+    true,
+    77.883
+   ],
+   "psrr": [
+    38.1666,
+    true,
+    38.167
+   ],
+   "slewrate": [
+    95150000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.002415,
+    true,
+    -0.0024147
+   ],
+   "power": [
+    0.000179,
+    true,
+    0.00017903
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "da5_pmos_ref",
+  "model": "qwen3:8b",
+  "rep": 2,
+  "ok": true,
+  "s": 75.3,
+  "metrics": {
+   "gain": [
+    32.8541,
+    true,
+    32.854
+   ],
+   "bw": [
+    1192000.0,
+    true,
+    1189600.0
+   ],
+   "ugf": [
+    52440000.0,
+    true,
+    52365000.0
+   ],
+   "phase_margin": [
+    90.2341,
+    true,
+    90.234
+   ],
+   "cmrr": [
+    75.5473,
+    true,
+    75.547
+   ],
+   "psrr": [
+    75.2409,
+    true,
+    75.241
+   ],
+   "slewrate": [
+    71600000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    0.003227,
+    true,
+    0.0032272
+   ],
+   "power": [
+    0.000143,
+    true,
+    0.000143
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ },
+ {
+  "ver": "V3",
+  "circuit": "da5_nmos_res",
+  "model": "qwen3:8b",
+  "rep": 2,
+  "ok": true,
+  "s": 72.7,
+  "metrics": {
+   "gain": [
+    39.9031,
+    true,
+    39.903
+   ],
+   "bw": [
+    1065000.0,
+    true,
+    1062500.0
+   ],
+   "ugf": [
+    102200000.0,
+    true,
+    102090000.0
+   ],
+   "phase_margin": [
+    80.5238,
+    true,
+    80.528
+   ],
+   "cmrr": [
+    77.2987,
+    true,
+    77.299
+   ],
+   "psrr": [
+    42.2366,
+    true,
+    42.237
+   ],
+   "slewrate": [
+    94200000.0,
+    true,
+    "manual same step"
+   ],
+   "vos": [
+    -0.003332,
+    true,
+    -0.0033322
+   ],
+   "power": [
+    0.000199,
+    true,
+    0.00019898
+   ]
+  },
+  "pass": 9,
+  "sources": {
+   "ac_loop": "agent_plan",
+   "cmrr": "agent_plan",
+   "psrr": "agent_plan",
+   "tran_slew": "agent_plan",
+   "offset": "agent_plan",
+   "power_area": "agent_plan"
+  }
+ }
+]

@@ -1,0 +1,1556 @@
+{
+ "spec": {
+  "port_roles": {
+   "elecp": "electrode_pos (-> C1 -> OTA inverting input; virtual-ground side)",
+   "elecn": "electrode_neg (-> C1 -> OTA non-inverting input; high-impedance side)",
+   "vout": "output (single-ended, referenced to vref)",
+   "vdd": "supply_pos",
+   "vss": "supply_neg",
+   "vref": "mid-rail reference: DC bias of the OTA input via the pseudo-resistors (0.4 V)",
+   "ibias": "bias_input (TSO m8 diode node: 20 uA sink to vss)"
+  },
+  "pin_order": [
+   "elecp",
+   "elecn",
+   "vout",
+   "vdd",
+   "vss",
+   "vref",
+   "ibias"
+  ],
+  "circuit_summary": "bio: Harrison-Charles style capacitive-feedback biopotential amplifier. Frozen 03_TSO OTA, C1 = 20 pF, C2 = 200 fF (ideal), gain -C1/C2 = 40 dB, two pseudo-resistors (2 series pairs of diode-connected HVT PMOS, W/L = 0.12u/15u, ~0.5 TOhm each) across C2 / from OTA non-inverting input to VREF, plus ideal 2.18 pA gate-leakage compensation on both OTA inputs.",
+  "assumptions": [
+   "VDD=1.2 V, VSS=0, VREF=0.4 V, Ibias=20 uA ideal sink, CL=1 pF (matches the TSO design load; typical on-chip sampling/ADC input load)",
+   "X line: xb elecp elecn vout vdd vss vref ibias bio  (pin order = pin_order); optional subckt parameter mis=0.01 = 1 % C1 mismatch of the elecn branch (cmrr variant only)",
+   "balanced differential ac drive (+0.5/-0.5 V) so vdb(vout) = differential gain",
+   "HSPICE option abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 REQUIRED: default tolerances return a wrong DC state for the TOhm nodes",
+   "transient tests start from the true DC equilibrium; the first 25 s of bio_offset_tol let TOhm nodes settle",
+   "temperature 25 C, TT_12 (+ TT_12_HVT for the pseudo-resistor), no mismatch except the labelled cmrr variant"
+  ],
+  "open_questions": [
+   "HPF corner is 1.6 Hz, not sub-Hz: the TSO input gate leakage (2.2 pA at 0.4 V, slope 2.9 pS) and pseudo-R conductance limit it; a sub-Hz target needs a lower-leakage input stage",
+   "noise/NEF: not in the three books; NEF = 132 is large because the unchanged TSO draws 141 uA and is flicker-limited"
+  ]
+ },
+ "scenario": {
+  "tests": [
+   {
+    "id": "op",
+    "analysis_id": "op",
+    "purpose": "DC operating point, both electrodes and VREF at 0.4 V; all 8 OTA devices saturated, input nodes at VREF",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vref": "0.4 V",
+     "ibias": "20 uA sink to vss",
+     "elecp/elecn": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "vout",
+     "vninn",
+     "itot"
+    ]
+   },
+   {
+    "id": "bio_band",
+    "analysis_id": "bio_band",
+    "purpose": "differential frequency response 1 mHz-10 MHz: midband gain, HPF and LPF corners",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vref": "0.4 V",
+     "ibias": "20 uA sink to vss",
+     "elecp/elecn": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "gain_100hz",
+     "gain_1khz",
+     "fhp",
+     "flp"
+    ]
+   },
+   {
+    "id": "cmrr",
+    "analysis_id": "cmrr",
+    "purpose": "CMRR at 50 Hz, 60 Hz, 1 kHz: symmetric (mis=0, unrealistic) and 1 % C1 mismatch (realistic) variants",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vref": "0.4 V",
+     "ibias": "20 uA sink to vss",
+     "elecp/elecn": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "cmrr_sym_50hz",
+     "cmrr_mis_50hz",
+     "cmrr_mis_60hz",
+     "cmrr_mis_1khz"
+    ]
+   },
+   {
+    "id": "psrr",
+    "analysis_id": "psrr",
+    "purpose": "PSRR+ and PSRR- at 100 Hz, 1 kHz, 10 kHz",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vref": "0.4 V",
+     "ibias": "20 uA sink to vss",
+     "elecp/elecn": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "psrr_p_100hz",
+     "psrr_n_100hz",
+     "psrr_n_10khz"
+    ]
+   },
+   {
+    "id": "noise",
+    "analysis_id": "noise",
+    "purpose": "differential input-referred noise: spot 10 Hz-10 kHz, 1 Hz-10 kHz integral, NEF",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vref": "0.4 V",
+     "ibias": "20 uA sink to vss",
+     "elecp/elecn": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "vn_in_1khz",
+     "vn_in_int",
+     "nef"
+    ]
+   },
+   {
+    "id": "bio_offset_tol",
+    "analysis_id": "bio_offset_tol",
+    "purpose": "+-300 mV electrode DC offset step with a 10 Hz differential test tone: clipping, recovery time, tone gain after recovery",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vref": "0.4 V",
+     "ibias": "20 uA sink to vss",
+     "elecp/elecn": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "trec_dp_rel",
+     "trec_dn_rel",
+     "gain_vs_ref_dp",
+     "vdev_cm"
+    ]
+   },
+   {
+    "id": "bio_zin",
+    "analysis_id": "bio_zin",
+    "purpose": "input impedance per electrode at 10 Hz and 1 kHz",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vref": "0.4 V",
+     "ibias": "20 uA sink to vss",
+     "elecp/elecn": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "zin_elecp_10hz",
+     "zin_elecp_1khz",
+     "zin_elecn_10hz"
+    ]
+   },
+   {
+    "id": "power_area",
+    "analysis_id": "power_area",
+    "purpose": "quiescent supply current / power; gate area of active devices",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vref": "0.4 V",
+     "ibias": "20 uA sink to vss",
+     "elecp/elecn": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "itot",
+     "ptot"
+    ]
+   },
+   {
+    "id": "gate_leak",
+    "analysis_id": "op",
+    "purpose": "finding F9: DC gate leakage of the frozen TSO input m2 vs VCM (2.2 pA at 0.4 V)",
+    "connections": {
+     "vdd": "1.2 V",
+     "vss": "0 V",
+     "vref": "0.4 V",
+     "ibias": "20 uA sink to vss",
+     "elecp/elecn": "see netlist_text",
+     "vout": "CL 1 pF to ground"
+    },
+    "sweep": {},
+    "metrics": [
+     "ileak_040",
+     "gleak"
+    ]
+   }
+  ],
+  "order": [
+   "op",
+   "bio_band",
+   "cmrr",
+   "psrr",
+   "noise",
+   "bio_offset_tol",
+   "bio_zin",
+   "power_area",
+   "gate_leak"
+  ]
+ },
+ "stimulus": {
+  "testbenches": [
+   {
+    "test_id": "op",
+    "file": "tb_op.sp",
+    "netlist_text": "* 10_BIO op: both electrodes at VREF=0.4 V (DC), ideal Ibias 20 uA, CL 1 pF. All 8 OTA devices must be saturated.\n* The pseudo-resistor devices (xb.xrp.*, xb.xrn.*) are intentionally in subthreshold (Vgs ~ 0, TOhm).\n* EXPECT_SAT: xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nvep elecp 0 0.4\nven elecn 0 0.4\nib ibias vss 20u\nxb elecp elecn vout vdd vss vref ibias bio\ncl vout 0 1p\n.op\n.dc vref 0.4 0.4 0.1\n.meas dc vout_v find v(vout) at=0.4\n.meas dc vninn_v find v(xb.ninn) at=0.4\n.meas dc vninp_v find v(xb.ninp) at=0.4\n.meas dc itot_a find par('-i(vdd)') at=0.4\n.end\n"
+   },
+   {
+    "test_id": "bio_band",
+    "file": "tb_bio_band.sp",
+    "netlist_text": "* 10_BIO bio_band: balanced differential drive (elecp = VREF+0.5 ac, elecn = VREF-0.5 ac, Vid = 1 V ac) so vdb(vout) = differential gain.\n* 1 mHz .. 10 MHz sweep. Midband gain at 100 Hz and 1 kHz, HPF corner (-3 dB below the 1 kHz gain, rising) and LPF corner (falling).\n* EXPECT_SAT: xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nvep elecp vref 0 ac 0.5\nven elecn vref 0 ac -0.5\nib ibias vss 20u\nxb elecp elecn vout vdd vss vref ibias bio\ncl vout 0 1p\n.op\n.ac dec 20 1m 10meg\n.meas ac gain_100hz_db find vdb(vout) at=100\n.meas ac gain_1khz_db find vdb(vout) at=1k\n.meas ac gain_10hz_db find vdb(vout) at=10\n.meas ac gain_1hz_db find vdb(vout) at=1\n.meas ac fhp_hz when vdb(vout)='gain_1khz_db-3.0103' rise=1\n.meas ac flp_hz when vdb(vout)='gain_1khz_db-3.0103' fall=1\n.meas ac gain_phase_1khz_deg find vp(vout) at=1k\n.end\n"
+   },
+   {
+    "test_id": "cmrr",
+    "file": "tb_cmrr.sp",
+    "netlist_text": "* 10_BIO cmrr: three identical amplifier copies, each with its own Ibias.\n*  xd  : differential drive (elecp ac +0.5, elecn ac -0.5, Vid = 1 V)  -> Ad\n*  xc0 : common-mode drive (both electrodes ac 1 V), PERFECTLY SYMMETRIC (mis=0)       -> Acm,sym  (unrealistically high CMRR)\n*  xc1 : common-mode drive, 1 % C1 mismatch in the elecn branch (mis=0.01)             -> Acm,mis  (REALISTIC: mismatch-limited CMRR)\n* CMRR = Ad(dB) - Acm(dB) at 50 Hz, 60 Hz, 1 kHz.\n* EXPECT_SAT: xd.xota.m1,xd.xota.m2,xd.xota.m3,xd.xota.m4,xd.xota.m5,xd.xota.m6,xd.xota.m7,xd.xota.m8,xc0.xota.m1,xc0.xota.m2,xc0.xota.m3,xc0.xota.m4,xc0.xota.m5,xc0.xota.m6,xc0.xota.m7,xc0.xota.m8,xc1.xota.m1,xc1.xota.m2,xc1.xota.m3,xc1.xota.m4,xc1.xota.m5,xc1.xota.m6,xc1.xota.m7,xc1.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nibd ibd vss 20u\nib0 ib0 vss 20u\nib1 ib1 vss 20u\nvepd epd vref 0 ac 0.5\nvend end vref 0 ac -0.5\nxd epd end vod vdd vss vref ibd bio\ncld vod 0 1p\nvcm0 vcm0 vref 0 ac 1\nxc0 vcm0 vcm0 voc0 vdd vss vref ib0 bio\nclc0 voc0 0 1p\nvcm1 vcm1 vref 0 ac 1\nxc1 vcm1 vcm1 voc1 vdd vss vref ib1 bio mis=0.01\nclc1 voc1 0 1p\n.op\n.ac dec 20 1 100k\n.meas ac ad_50hz_db find vdb(vod) at=50\n.meas ac ad_60hz_db find vdb(vod) at=60\n.meas ac ad_1khz_db find vdb(vod) at=1k\n.meas ac acm_sym_50hz_db find vdb(voc0) at=50\n.meas ac acm_sym_60hz_db find vdb(voc0) at=60\n.meas ac acm_sym_1khz_db find vdb(voc0) at=1k\n.meas ac acm_mis_50hz_db find vdb(voc1) at=50\n.meas ac acm_mis_60hz_db find vdb(voc1) at=60\n.meas ac acm_mis_1khz_db find vdb(voc1) at=1k\n.meas ac cmrr_sym_50hz_db param='ad_50hz_db-acm_sym_50hz_db'\n.meas ac cmrr_sym_60hz_db param='ad_60hz_db-acm_sym_60hz_db'\n.meas ac cmrr_sym_1khz_db param='ad_1khz_db-acm_sym_1khz_db'\n.meas ac cmrr_mis_50hz_db param='ad_50hz_db-acm_mis_50hz_db'\n.meas ac cmrr_mis_60hz_db param='ad_60hz_db-acm_mis_60hz_db'\n.meas ac cmrr_mis_1khz_db param='ad_1khz_db-acm_mis_1khz_db'\n.end\n"
+   },
+   {
+    "test_id": "psrr",
+    "file": "tb_psrr.sp",
+    "netlist_text": "* 10_BIO psrr: three copies (own supplies, own Ibias). Inputs both at VREF (AC 0) except xd.\n*  xd : differential signal  -> Ad ;  xp : 1 V AC on VDD -> Avdd ;  xn : 1 V AC on VSS -> Avss (Ibias and VREF are the ideal references, NOT rippled)\n* PSRR = Ad(dB) - Asupply(dB)\n* EXPECT_SAT: xd.xota.m1,xd.xota.m2,xd.xota.m3,xd.xota.m4,xd.xota.m5,xd.xota.m6,xd.xota.m7,xd.xota.m8,xp.xota.m1,xp.xota.m2,xp.xota.m3,xp.xota.m4,xp.xota.m5,xp.xota.m6,xp.xota.m7,xp.xota.m8,xn.xota.m1,xn.xota.m2,xn.xota.m3,xn.xota.m4,xn.xota.m5,xn.xota.m6,xn.xota.m7,xn.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvss vss 0 0\nvdd vdd 0 1.2\nvref vref 0 0.4\nibd ibd vss 20u\nvepd epd vref 0 ac 0.5\nvend end vref 0 ac -0.5\nxd epd end vod vdd vss vref ibd bio\ncld vod 0 1p\nvddp vddp 0 1.2 ac 1\nibp ibp vss 20u\nxp vref vref vop vddp vss vref ibp bio\nclp vop 0 1p\nvssn vssn 0 0 ac 1\nvddn vddn 0 1.2\nibn ibn vssn 20u\nxn vref vref von vddn vssn vref ibn bio\ncln von 0 1p\n.op\n.ac dec 20 1 100k\n.meas ac ad_100hz_db find vdb(vod) at=100\n.meas ac avdd_100hz_db find vdb(vop) at=100\n.meas ac avss_100hz_db find vdb(von) at=100\n.meas ac psrr_p_100hz_db param='ad_100hz_db-avdd_100hz_db'\n.meas ac psrr_n_100hz_db param='ad_100hz_db-avss_100hz_db'\n.meas ac ad_1khz_db find vdb(vod) at=1k\n.meas ac avdd_1khz_db find vdb(vop) at=1k\n.meas ac avss_1khz_db find vdb(von) at=1k\n.meas ac psrr_p_1khz_db param='ad_1khz_db-avdd_1khz_db'\n.meas ac psrr_n_1khz_db param='ad_1khz_db-avss_1khz_db'\n.meas ac ad_10khz_db find vdb(vod) at=10k\n.meas ac avdd_10khz_db find vdb(vop) at=10k\n.meas ac avss_10khz_db find vdb(von) at=10k\n.meas ac psrr_p_10khz_db param='ad_10khz_db-avdd_10khz_db'\n.meas ac psrr_n_10khz_db param='ad_10khz_db-avss_10khz_db'\n.end\n"
+   },
+   {
+    "test_id": "noise",
+    "file": "tb_noise.sp",
+    "netlist_text": "* 10_BIO noise: input-referred to the DIFFERENTIAL input (elecp = VREF+0.5*vid, elecn = VREF-0.5*vid, vid ac 1 -> inoise is per volt of Vid).\n* Spot at 10 Hz / 100 Hz / 1 kHz / 10 kHz, integrated 1 Hz-10 kHz (Vrms), NEF (Steyaert/Sansen 1987, Harrison 2003) =\n*   Vrms_in * sqrt( 2*Itot / (pi * UT * 4kT * BW) ),  UT = kT/q, BW = 10 kHz - 1 Hz. Itot = total supply current (incl. Ibias).\n* NOTE: HSPICE has no '.meas noise'; inoise is read with '.meas ac ... par(inoise)'.\n* EXPECT_SAT: xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nvid vid 0 0 ac 1\nep elecp vref vid 0 0.5\nen elecn vref vid 0 -0.5\nib ibias vss 20u\nxb elecp elecn vout vdd vss vref ibias bio\ncl vout 0 1p\n.op\n.dc vref 0.4 0.4 0.1\n.ac dec 20 1 1meg\n.noise v(vout) vid 10\n.meas dc itot_a find par('-i(vdd)') at=0.4\n.meas ac vn_in_10hz_v_rthz find par('inoise') at=10\n.meas ac vn_in_100hz_v_rthz find par('inoise') at=100\n.meas ac vn_in_1khz_v_rthz find par('inoise') at=1k\n.meas ac vn_in_10khz_v_rthz find par('inoise') at=10k\n.meas ac vint2_v2 integ par('inoise*inoise') from=1 to=10k\n.meas ac vn_in_int_vrms param='sqrt(vint2_v2)'\n.param kt=4.1158e-21 ut=0.025852 bw=9999\n.meas ac nef param='vn_in_int_vrms*sqrt(2*itot_a/(3.14159265*ut*4*kt*bw))'\n.end\n"
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "file": "tb_bio_offset_tol.sp",
+    "netlist_text": "* 10_BIO bio_offset_tol: 10 Hz differential test tone (0.2 mV pk diff = +-0.1 mV on each electrode; a bigger tone rectifies/compresses in the pseudo-resistor) plus a +-300 mV electrode DC offset step at t=25 s (the first 25 s let the TOhm pseudo-resistor nodes and the tone start-up settle) (1 ms edge).\n*  xdp : +300 mV on elecp only (differential offset, worst case: 100x gain would be 30 V -> output clips)\n*  xdn : -300 mV on elecp only\n*  xcm : +300 mV on BOTH electrodes (common-mode offset, e.g. a shifted skin potential)\n* Tran 0..50 s: HPF tau is ~0.1 s (fhp~1.6 Hz) but the pseudo-resistor is TOhm and non-linear after a large step, so 50 s is used to see full recovery.\n* Windows: pre = 24..25 s, post = 49..50 s (10 cycles each); vmin/vmax_post use 47..50 s (after recovery). Tone gain = synchronous (sin/cos) detection of the 10 Hz component over 10 whole cycles / 0.2 mV (pk-pk is unusable: slow ~mV wobble of the TOhm nodes).\n* Recovery time = time after the step (t=25 s) when vout re-enters the signal band (rises through 0.35 V after the negative clip, falls through 0.45 V after the positive clip).\n* EXPECT_SAT: xdp.xota.m1,xdp.xota.m2,xdp.xota.m3,xdp.xota.m4,xdp.xota.m5,xdp.xota.m6,xdp.xota.m7,xdp.xota.m8,xdn.xota.m1,xdn.xota.m2,xdn.xota.m3,xdn.xota.m4,xdn.xota.m5,xdn.xota.m6,xdn.xota.m7,xdn.xota.m8,xcm.xota.m1,xcm.xota.m2,xcm.xota.m3,xcm.xota.m4,xcm.xota.m5,xcm.xota.m6,xcm.xota.m7,xcm.xota.m8,xrf.xota.m1,xrf.xota.m2,xrf.xota.m3,xrf.xota.m4,xrf.xota.m5,xrf.xota.m6,xrf.xota.m7,xrf.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\n* offset waveforms (relative to VREF)\nvo_p op 0 pwl(0 0 25 0 25.001 0.3)\nvo_n on 0 pwl(0 0 25 0 25.001 -0.3)\n* differential-offset copy (+300 mV on elecp)\nibdp ibdp vss 20u\nep_dp epdp 0 vol='v(vref)+v(op)+0.1m*sin(6.283185307*10*time)'\nen_dp endp 0 vol='v(vref)-0.1m*sin(6.283185307*10*time)'\nxdp epdp endp vodp vdd vss vref ibdp bio\ncldp vodp 0 1p\nibdn ibdn vss 20u\nep_dn epdn 0 vol='v(vref)+v(on)+0.1m*sin(6.283185307*10*time)'\nen_dn endn 0 vol='v(vref)-0.1m*sin(6.283185307*10*time)'\nxdn epdn endn vodn vdd vss vref ibdn bio\ncldn vodn 0 1p\nibcm ibcm vss 20u\nep_cm epcm 0 vol='v(vref)+v(op)+0.1m*sin(6.283185307*10*time)'\nen_cm encm 0 vol='v(vref)+v(op)-0.1m*sin(6.283185307*10*time)'\nxcm epcm encm vocm vdd vss vref ibcm bio\nclcm vocm 0 1p\n* reference copy: same tone, NO offset step (the gain keeps creeping slowly as the TOhm nodes settle, so the step response is judged against this copy)\nibrf ibrf vss 20u\nep_rf eprf 0 vol='v(vref)+0.1m*sin(6.283185307*10*time)'\nen_rf enrf 0 vol='v(vref)-0.1m*sin(6.283185307*10*time)'\nxrf eprf enrf vorf vdd vss vref ibrf bio\nclrf vorf 0 1p\n.op\n.tran 2m 50 \n.meas tran vmin_post_dp_v min v(vodp) from=47 to=50\n.meas tran vmax_post_dp_v max v(vodp) from=47 to=50\n.meas tran vmean_post_dp_v avg v(vodp) from=47 to=50\n.meas tran vmin_step_dp_v min v(vodp) from=25 to=50\n.meas tran vmax_step_dp_v max v(vodp) from=25 to=50\n.meas tran vmin_post_dn_v min v(vodn) from=47 to=50\n.meas tran vmax_post_dn_v max v(vodn) from=47 to=50\n.meas tran vmean_post_dn_v avg v(vodn) from=47 to=50\n.meas tran vmin_step_dn_v min v(vodn) from=25 to=50\n.meas tran vmax_step_dn_v max v(vodn) from=25 to=50\n.meas tran vmin_post_cm_v min v(vocm) from=47 to=50\n.meas tran vmax_post_cm_v max v(vocm) from=47 to=50\n.meas tran vmean_post_cm_v avg v(vocm) from=47 to=50\n.meas tran vmin_step_cm_v min v(vocm) from=25 to=50\n.meas tran vmax_step_cm_v max v(vocm) from=25 to=50\n.meas tran trec_dp_s when v(vodp)=0.35 rise=1 td=25.01\n.meas tran trec_dn_s when v(vodn)=0.45 fall=1 td=25.01\n.meas tran vdev_cm_v max par('abs(v(vocm)-0.4)') from=25.01 to=50\n.meas tran vsat_dp_v min v(vodp) from=25 to=26\n.meas tran vsat_dn_v max v(vodn) from=25 to=26\n.meas tran isin_pre_dp_v integ par('(v(vodp)-v(vref))*sin(6.283185307*10*time)') from=24 to=25\n.meas tran icos_pre_dp_v integ par('(v(vodp)-v(vref))*cos(6.283185307*10*time)') from=24 to=25\n.meas tran tone_gain_pre_dp_v_v param='2*sqrt(isin_pre_dp_v*isin_pre_dp_v+icos_pre_dp_v*icos_pre_dp_v)/0.2m'\n.meas tran isin_post_dp_v integ par('(v(vodp)-v(vref))*sin(6.283185307*10*time)') from=49 to=50\n.meas tran icos_post_dp_v integ par('(v(vodp)-v(vref))*cos(6.283185307*10*time)') from=49 to=50\n.meas tran tone_gain_post_dp_v_v param='2*sqrt(isin_post_dp_v*isin_post_dp_v+icos_post_dp_v*icos_post_dp_v)/0.2m'\n.meas tran gain_vs_ref_dp_v_v param='tone_gain_post_dp_v_v/tone_gain_post_rf_v_v'\n.meas tran gain_vs_pre_dp_v_v param='tone_gain_post_dp_v_v/tone_gain_pre_dp_v_v'\n.meas tran isin_pre_dn_v integ par('(v(vodn)-v(vref))*sin(6.283185307*10*time)') from=24 to=25\n.meas tran icos_pre_dn_v integ par('(v(vodn)-v(vref))*cos(6.283185307*10*time)') from=24 to=25\n.meas tran tone_gain_pre_dn_v_v param='2*sqrt(isin_pre_dn_v*isin_pre_dn_v+icos_pre_dn_v*icos_pre_dn_v)/0.2m'\n.meas tran isin_post_dn_v integ par('(v(vodn)-v(vref))*sin(6.283185307*10*time)') from=49 to=50\n.meas tran icos_post_dn_v integ par('(v(vodn)-v(vref))*cos(6.283185307*10*time)') from=49 to=50\n.meas tran tone_gain_post_dn_v_v param='2*sqrt(isin_post_dn_v*isin_post_dn_v+icos_post_dn_v*icos_post_dn_v)/0.2m'\n.meas tran gain_vs_ref_dn_v_v param='tone_gain_post_dn_v_v/tone_gain_post_rf_v_v'\n.meas tran gain_vs_pre_dn_v_v param='tone_gain_post_dn_v_v/tone_gain_pre_dn_v_v'\n.meas tran isin_pre_cm_v integ par('(v(vocm)-v(vref))*sin(6.283185307*10*time)') from=24 to=25\n.meas tran icos_pre_cm_v integ par('(v(vocm)-v(vref))*cos(6.283185307*10*time)') from=24 to=25\n.meas tran tone_gain_pre_cm_v_v param='2*sqrt(isin_pre_cm_v*isin_pre_cm_v+icos_pre_cm_v*icos_pre_cm_v)/0.2m'\n.meas tran isin_post_cm_v integ par('(v(vocm)-v(vref))*sin(6.283185307*10*time)') from=49 to=50\n.meas tran icos_post_cm_v integ par('(v(vocm)-v(vref))*cos(6.283185307*10*time)') from=49 to=50\n.meas tran tone_gain_post_cm_v_v param='2*sqrt(isin_post_cm_v*isin_post_cm_v+icos_post_cm_v*icos_post_cm_v)/0.2m'\n.meas tran gain_vs_ref_cm_v_v param='tone_gain_post_cm_v_v/tone_gain_post_rf_v_v'\n.meas tran gain_vs_pre_cm_v_v param='tone_gain_post_cm_v_v/tone_gain_pre_cm_v_v'\n.meas tran isin_pre_rf_v integ par('(v(vorf)-v(vref))*sin(6.283185307*10*time)') from=24 to=25\n.meas tran icos_pre_rf_v integ par('(v(vorf)-v(vref))*cos(6.283185307*10*time)') from=24 to=25\n.meas tran tone_gain_pre_rf_v_v param='2*sqrt(isin_pre_rf_v*isin_pre_rf_v+icos_pre_rf_v*icos_pre_rf_v)/0.2m'\n.meas tran isin_post_rf_v integ par('(v(vorf)-v(vref))*sin(6.283185307*10*time)') from=49 to=50\n.meas tran icos_post_rf_v integ par('(v(vorf)-v(vref))*cos(6.283185307*10*time)') from=49 to=50\n.meas tran tone_gain_post_rf_v_v param='2*sqrt(isin_post_rf_v*isin_post_rf_v+icos_post_rf_v*icos_post_rf_v)/0.2m'\n.meas tran trec_dp_rel_s param='trec_dp_s-25'\n.meas tran trec_dn_rel_s param='trec_dn_s-25'\n.end\n"
+   },
+   {
+    "test_id": "bio_zin",
+    "file": "tb_bio_zin.sp",
+    "netlist_text": "* 10_BIO bio_zin: input impedance per electrode from the source current (two copies, 1 V ac, the other electrode at VREF with ac 0).\n*  xp: elecp driven  -> sees C1 into the virtual ground of the inverting input: |Z| ~ 1/(2 pi f C1)\n*  xn: elecn driven  -> sees C1 in series with (C2 + Cin) at the non-inverting input (high-impedance side): |Z| ~ 1/(2 pi f Cseries)\n* EXPECT_SAT: xp.xota.m1,xp.xota.m2,xp.xota.m3,xp.xota.m4,xp.xota.m5,xp.xota.m6,xp.xota.m7,xp.xota.m8,xn.xota.m1,xn.xota.m2,xn.xota.m3,xn.xota.m4,xn.xota.m5,xn.xota.m6,xn.xota.m7,xn.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nibp ibp vss 20u\nibn ibn vss 20u\nvepp epp vref 0 ac 1\nvenp enp vref 0 ac 0\nxp epp enp voutp vdd vss vref ibp bio\nclp voutp 0 1p\nvepn epn vref 0 ac 0\nvenn enn vref 0 ac 1\nxn epn enn voutn vdd vss vref ibn bio\ncln voutn 0 1p\n.op\n.ac dec 10 1 100k\n.meas ac zin_elecp_10hz_ohm find par('1/im(vepp)') at=10\n.meas ac zin_elecp_1khz_ohm find par('1/im(vepp)') at=1k\n.meas ac zin_elecn_10hz_ohm find par('1/im(venn)') at=10\n.meas ac zin_elecn_1khz_ohm find par('1/im(venn)') at=1k\n.end\n"
+   },
+   {
+    "test_id": "power_area",
+    "file": "tb_power_area.sp",
+    "netlist_text": "* 10_BIO power_area: quiescent supply current / power at VREF=0.4 V; gate area of active devices from netlist (caps listed separately).\n* EXPECT_SAT: xb.xota.m1,xb.xota.m2,xb.xota.m3,xb.xota.m4,xb.xota.m5,xb.xota.m6,xb.xota.m7,xb.xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvref vref 0 0.4\nvep elecp 0 0.4\nven elecn 0 0.4\nib ibias vss 20u\nxb elecp elecn vout vdd vss vref ibias bio\ncl vout 0 1p\n.op\n.dc vref 0.4 0.4 0.1\n.meas dc itot_a find par('-i(vdd)') at=0.4\n.meas dc ptot_w find par('-i(vdd)*1.2') at=0.4\n* gate area (um^2): TSO 56 + pseudo-resistors 2 x 4 devices x (0.12 x 15) = 14.4 ; capacitors: C1 2x20 pF + C2 2x0.2 pF (ideal, not in area)\n.param gate_area_um2=70.4\n.meas dc area_um2 param='gate_area_um2'\n.end\n"
+   },
+   {
+    "test_id": "gate_leak",
+    "file": "tb_gate_leak.sp",
+    "netlist_text": "* 10_BIO gate_leak (finding F9): DC current into the gate of the frozen TSO input m2 (unity-gain follower, vin swept 0.1..0.8 V).\n* i(vin) > 0 = current injected by the OTA gate INTO the source node, i.e. into a floating input node (it charges a TOhm node upward).\n* Used to size the ideal leakage compensation (ileak=2.18 pA) and to estimate the leakage conductance G = -dI/dV at Vcm = 0.4 V.\n* EXPECT_SAT: xota.m1,xota.m2,xota.m3,xota.m4,xota.m5,xota.m6,xota.m7,xota.m8\n.option post=2 measdgt=7 abstol=1e-20 gmin=1e-20 reltol=1e-9 vntol=1e-9 itl1=500\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include '../03_TSO/dut.inc'\nvdd vdd 0 1.2\nvss vss 0 0\nvin vin 0 0.4\nib ibias vss 20u\nxota vin vout vout vdd vss ibias tso\ncl vout 0 1p\n.op\n.dc vin 0.1 0.8 0.05\n.meas dc ileak_040_a find i(vin) at=0.4\n.meas dc ileak_035_a find i(vin) at=0.35\n.meas dc ileak_045_a find i(vin) at=0.45\n.meas dc ileak_010_a find i(vin) at=0.1\n.meas dc ileak_070_a find i(vin) at=0.7\n.meas dc gleak_s param='(ileak_035_a-ileak_045_a)/0.1'\n.end\n"
+   }
+  ]
+ },
+ "measure": {
+  "measurements": [
+   {
+    "test_id": "op",
+    "name": "vout_v",
+    "statement": ".meas dc vout_v find v(vout) at=0.4",
+    "expect": {
+     "min": 0.396312515676,
+     "max": 0.404318829124,
+     "unit": "V"
+    },
+    "golden": 0.4003156724
+   },
+   {
+    "test_id": "op",
+    "name": "vninn_v",
+    "statement": ".meas dc vninn_v find v(xb.ninn) at=0.4",
+    "expect": {
+     "min": 0.396869586894,
+     "max": 0.404887154306,
+     "unit": "V"
+    },
+    "golden": 0.4008783706
+   },
+   {
+    "test_id": "op",
+    "name": "vninp_v",
+    "statement": ".meas dc vninp_v find v(xb.ninp) at=0.4",
+    "expect": {
+     "min": 0.396854212095,
+     "max": 0.404871468905,
+     "unit": "V"
+    },
+    "golden": 0.40086284050000004
+   },
+   {
+    "test_id": "op",
+    "name": "itot_a",
+    "statement": ".meas dc itot_a find par('-i(vdd)') at=0.4",
+    "expect": {
+     "min": 0.000138543934564,
+     "max": 0.000144198789036,
+     "unit": "A"
+    },
+    "golden": 0.00014137136179999998
+   },
+   {
+    "test_id": "bio_band",
+    "name": "gain_100hz_db",
+    "statement": ".meas ac gain_100hz_db find vdb(vout) at=100",
+    "expect": {
+     "min": 39.3674689,
+     "max": 40.3674689,
+     "unit": "dB"
+    },
+    "golden": 39.8674689
+   },
+   {
+    "test_id": "bio_band",
+    "name": "gain_1khz_db",
+    "statement": ".meas ac gain_1khz_db find vdb(vout) at=1k",
+    "expect": {
+     "min": 39.3685777,
+     "max": 40.3685777,
+     "unit": "dB"
+    },
+    "golden": 39.8685777
+   },
+   {
+    "test_id": "bio_band",
+    "name": "gain_10hz_db",
+    "statement": ".meas ac gain_10hz_db find vdb(vout) at=10",
+    "expect": {
+     "min": 39.2553938,
+     "max": 40.2553938,
+     "unit": "dB"
+    },
+    "golden": 39.7553938
+   },
+   {
+    "test_id": "bio_band",
+    "name": "gain_1hz_db",
+    "statement": ".meas ac gain_1hz_db find vdb(vout) at=1",
+    "expect": {
+     "min": 33.7560055,
+     "max": 34.7560055,
+     "unit": "dB"
+    },
+    "golden": 34.2560055
+   },
+   {
+    "test_id": "bio_band",
+    "name": "fhp_hz",
+    "statement": ".meas ac fhp_hz when vdb(vout)='gain_1khz_db-3.0103' rise=1",
+    "expect": {
+     "min": 1.547590565,
+     "max": 1.710494835,
+     "unit": "Hz"
+    },
+    "golden": 1.6290427
+   },
+   {
+    "test_id": "bio_band",
+    "name": "flp_hz",
+    "statement": ".meas ac flp_hz when vdb(vout)='gain_1khz_db-3.0103' fall=1",
+    "expect": {
+     "min": 397756.481255,
+     "max": 439625.584545,
+     "unit": "Hz"
+    },
+    "golden": 418691.0329
+   },
+   {
+    "test_id": "bio_band",
+    "name": "gain_phase_1khz_deg",
+    "statement": ".meas ac gain_phase_1khz_deg find vp(vout) at=1k",
+    "expect": {
+     "min": 170.95822992499998,
+     "max": 188.953833075,
+     "unit": "deg"
+    },
+    "golden": 179.9560315
+   },
+   {
+    "test_id": "cmrr",
+    "name": "ad_50hz_db",
+    "statement": ".meas ac ad_50hz_db find vdb(vod) at=50",
+    "expect": {
+     "min": 39.3640264,
+     "max": 40.3640264,
+     "unit": "dB"
+    },
+    "golden": 39.8640264
+   },
+   {
+    "test_id": "cmrr",
+    "name": "ad_60hz_db",
+    "statement": ".meas ac ad_60hz_db find vdb(vod) at=60",
+    "expect": {
+     "min": 39.3653996,
+     "max": 40.3653996,
+     "unit": "dB"
+    },
+    "golden": 39.8653996
+   },
+   {
+    "test_id": "cmrr",
+    "name": "ad_1khz_db",
+    "statement": ".meas ac ad_1khz_db find vdb(vod) at=1k",
+    "expect": {
+     "min": 39.3685777,
+     "max": 40.3685777,
+     "unit": "dB"
+    },
+    "golden": 39.8685777
+   },
+   {
+    "test_id": "cmrr",
+    "name": "acm_sym_50hz_db",
+    "statement": ".meas ac acm_sym_50hz_db find vdb(voc0) at=50",
+    "expect": {
+     "min": -53.8021936,
+     "max": -52.8021936,
+     "unit": "dB"
+    },
+    "golden": -53.3021936
+   },
+   {
+    "test_id": "cmrr",
+    "name": "acm_sym_60hz_db",
+    "statement": ".meas ac acm_sym_60hz_db find vdb(voc0) at=60",
+    "expect": {
+     "min": -53.8021396,
+     "max": -52.8021396,
+     "unit": "dB"
+    },
+    "golden": -53.3021396
+   },
+   {
+    "test_id": "cmrr",
+    "name": "acm_sym_1khz_db",
+    "statement": ".meas ac acm_sym_1khz_db find vdb(voc0) at=1k",
+    "expect": {
+     "min": -53.7967034,
+     "max": -52.7967034,
+     "unit": "dB"
+    },
+    "golden": -53.2967034
+   },
+   {
+    "test_id": "cmrr",
+    "name": "acm_mis_50hz_db",
+    "statement": ".meas ac acm_mis_50hz_db find vdb(voc1) at=50",
+    "expect": {
+     "min": -37.9460453,
+     "max": -36.9460453,
+     "unit": "dB"
+    },
+    "golden": -37.4460453
+   },
+   {
+    "test_id": "cmrr",
+    "name": "acm_mis_60hz_db",
+    "statement": ".meas ac acm_mis_60hz_db find vdb(voc1) at=60",
+    "expect": {
+     "min": -37.9481461,
+     "max": -36.9481461,
+     "unit": "dB"
+    },
+    "golden": -37.4481461
+   },
+   {
+    "test_id": "cmrr",
+    "name": "acm_mis_1khz_db",
+    "statement": ".meas ac acm_mis_1khz_db find vdb(voc1) at=1k",
+    "expect": {
+     "min": -37.9525357,
+     "max": -36.9525357,
+     "unit": "dB"
+    },
+    "golden": -37.4525357
+   },
+   {
+    "test_id": "cmrr",
+    "name": "cmrr_sym_50hz_db",
+    "statement": ".meas ac cmrr_sym_50hz_db param='ad_50hz_db-acm_sym_50hz_db'",
+    "expect": {
+     "min": 92.6662201,
+     "max": 93.6662201,
+     "unit": "dB"
+    },
+    "golden": 93.1662201
+   },
+   {
+    "test_id": "cmrr",
+    "name": "cmrr_sym_60hz_db",
+    "statement": ".meas ac cmrr_sym_60hz_db param='ad_60hz_db-acm_sym_60hz_db'",
+    "expect": {
+     "min": 92.6675391,
+     "max": 93.6675391,
+     "unit": "dB"
+    },
+    "golden": 93.1675391
+   },
+   {
+    "test_id": "cmrr",
+    "name": "cmrr_sym_1khz_db",
+    "statement": ".meas ac cmrr_sym_1khz_db param='ad_1khz_db-acm_sym_1khz_db'",
+    "expect": {
+     "min": 92.665281,
+     "max": 93.665281,
+     "unit": "dB"
+    },
+    "golden": 93.165281
+   },
+   {
+    "test_id": "cmrr",
+    "name": "cmrr_mis_50hz_db",
+    "statement": ".meas ac cmrr_mis_50hz_db param='ad_50hz_db-acm_mis_50hz_db'",
+    "expect": {
+     "min": 76.8100718,
+     "max": 77.8100718,
+     "unit": "dB"
+    },
+    "golden": 77.3100718
+   },
+   {
+    "test_id": "cmrr",
+    "name": "cmrr_mis_60hz_db",
+    "statement": ".meas ac cmrr_mis_60hz_db param='ad_60hz_db-acm_mis_60hz_db'",
+    "expect": {
+     "min": 76.8135457,
+     "max": 77.8135457,
+     "unit": "dB"
+    },
+    "golden": 77.3135457
+   },
+   {
+    "test_id": "cmrr",
+    "name": "cmrr_mis_1khz_db",
+    "statement": ".meas ac cmrr_mis_1khz_db param='ad_1khz_db-acm_mis_1khz_db'",
+    "expect": {
+     "min": 76.8211134,
+     "max": 77.8211134,
+     "unit": "dB"
+    },
+    "golden": 77.3211134
+   },
+   {
+    "test_id": "psrr",
+    "name": "ad_100hz_db",
+    "statement": ".meas ac ad_100hz_db find vdb(vod) at=100",
+    "expect": {
+     "min": 39.3674688,
+     "max": 40.3674688,
+     "unit": "dB"
+    },
+    "golden": 39.8674688
+   },
+   {
+    "test_id": "psrr",
+    "name": "avdd_100hz_db",
+    "statement": ".meas ac avdd_100hz_db find vdb(vop) at=100",
+    "expect": {
+     "min": -56.7111978,
+     "max": -55.7111978,
+     "unit": "dB"
+    },
+    "golden": -56.2111978
+   },
+   {
+    "test_id": "psrr",
+    "name": "avss_100hz_db",
+    "statement": ".meas ac avss_100hz_db find vdb(von) at=100",
+    "expect": {
+     "min": -46.134507,
+     "max": -45.134507,
+     "unit": "dB"
+    },
+    "golden": -45.634507
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_p_100hz_db",
+    "statement": ".meas ac psrr_p_100hz_db param='ad_100hz_db-avdd_100hz_db'",
+    "expect": {
+     "min": 95.5786667,
+     "max": 96.5786667,
+     "unit": "dB"
+    },
+    "golden": 96.0786667
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_n_100hz_db",
+    "statement": ".meas ac psrr_n_100hz_db param='ad_100hz_db-avss_100hz_db'",
+    "expect": {
+     "min": 85.0019758,
+     "max": 86.0019758,
+     "unit": "dB"
+    },
+    "golden": 85.5019758
+   },
+   {
+    "test_id": "psrr",
+    "name": "ad_1khz_db",
+    "statement": ".meas ac ad_1khz_db find vdb(vod) at=1k",
+    "expect": {
+     "min": 39.3685777,
+     "max": 40.3685777,
+     "unit": "dB"
+    },
+    "golden": 39.8685777
+   },
+   {
+    "test_id": "psrr",
+    "name": "avdd_1khz_db",
+    "statement": ".meas ac avdd_1khz_db find vdb(vop) at=1k",
+    "expect": {
+     "min": -56.7100419,
+     "max": -55.7100419,
+     "unit": "dB"
+    },
+    "golden": -56.2100419
+   },
+   {
+    "test_id": "psrr",
+    "name": "avss_1khz_db",
+    "statement": ".meas ac avss_1khz_db find vdb(von) at=1k",
+    "expect": {
+     "min": -45.3240736,
+     "max": -44.3240736,
+     "unit": "dB"
+    },
+    "golden": -44.8240736
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_p_1khz_db",
+    "statement": ".meas ac psrr_p_1khz_db param='ad_1khz_db-avdd_1khz_db'",
+    "expect": {
+     "min": 95.5786195,
+     "max": 96.5786195,
+     "unit": "dB"
+    },
+    "golden": 96.0786195
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_n_1khz_db",
+    "statement": ".meas ac psrr_n_1khz_db param='ad_1khz_db-avss_1khz_db'",
+    "expect": {
+     "min": 84.1926512,
+     "max": 85.1926512,
+     "unit": "dB"
+    },
+    "golden": 84.6926512
+   },
+   {
+    "test_id": "psrr",
+    "name": "ad_10khz_db",
+    "statement": ".meas ac ad_10khz_db find vdb(vod) at=10k",
+    "expect": {
+     "min": 39.3661369,
+     "max": 40.3661369,
+     "unit": "dB"
+    },
+    "golden": 39.8661369
+   },
+   {
+    "test_id": "psrr",
+    "name": "avdd_10khz_db",
+    "statement": ".meas ac avdd_10khz_db find vdb(vop) at=10k",
+    "expect": {
+     "min": -56.7059058,
+     "max": -55.7059058,
+     "unit": "dB"
+    },
+    "golden": -56.2059058
+   },
+   {
+    "test_id": "psrr",
+    "name": "avss_10khz_db",
+    "statement": ".meas ac avss_10khz_db find vdb(von) at=10k",
+    "expect": {
+     "min": -32.7635192,
+     "max": -31.763519199999998,
+     "unit": "dB"
+    },
+    "golden": -32.2635192
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_p_10khz_db",
+    "statement": ".meas ac psrr_p_10khz_db param='ad_10khz_db-avdd_10khz_db'",
+    "expect": {
+     "min": 95.5720427,
+     "max": 96.5720427,
+     "unit": "dB"
+    },
+    "golden": 96.0720427
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_n_10khz_db",
+    "statement": ".meas ac psrr_n_10khz_db param='ad_10khz_db-avss_10khz_db'",
+    "expect": {
+     "min": 71.6296561,
+     "max": 72.6296561,
+     "unit": "dB"
+    },
+    "golden": 72.1296561
+   },
+   {
+    "test_id": "noise",
+    "name": "itot_a",
+    "statement": ".meas dc itot_a find par('-i(vdd)') at=0.4",
+    "expect": {
+     "min": 0.000138543934564,
+     "max": 0.000144198789036,
+     "unit": "A"
+    },
+    "golden": 0.00014137136179999998
+   },
+   {
+    "test_id": "noise",
+    "name": "vn_in_10hz_v_rthz",
+    "statement": ".meas ac vn_in_10hz_v_rthz find par('inoise') at=10",
+    "expect": {
+     "min": 2.67716223e-06,
+     "max": 3.27208717e-06,
+     "unit": "V/rtHz"
+    },
+    "golden": 2.9746247e-06
+   },
+   {
+    "test_id": "noise",
+    "name": "vn_in_100hz_v_rthz",
+    "statement": ".meas ac vn_in_100hz_v_rthz find par('inoise') at=100",
+    "expect": {
+     "min": 8.0531768e-07,
+     "max": 9.84277164e-07,
+     "unit": "V/rtHz"
+    },
+    "golden": 8.947974220000001e-07
+   },
+   {
+    "test_id": "noise",
+    "name": "vn_in_1khz_v_rthz",
+    "statement": ".meas ac vn_in_1khz_v_rthz find par('inoise') at=1k",
+    "expect": {
+     "min": 2.53639138e-07,
+     "max": 3.10003391e-07,
+     "unit": "V/rtHz"
+    },
+    "golden": 2.818212643e-07
+   },
+   {
+    "test_id": "noise",
+    "name": "vn_in_10khz_v_rthz",
+    "statement": ".meas ac vn_in_10khz_v_rthz find par('inoise') at=10k",
+    "expect": {
+     "min": 8.1165513e-08,
+     "max": 9.9202294e-08,
+     "unit": "V/rtHz"
+    },
+    "golden": 9.01839038e-08
+   },
+   {
+    "test_id": "noise",
+    "name": "vint2_v2",
+    "statement": ".meas ac vint2_v2 integ par('inoise*inoise') from=1 to=10k",
+    "expect": {
+     "min": 7.86099e-10,
+     "max": 8.68846e-10,
+     "unit": ""
+    },
+    "golden": 8.274724497e-10
+   },
+   {
+    "test_id": "noise",
+    "name": "vn_in_int_vrms",
+    "statement": ".meas ac vn_in_int_vrms param='sqrt(vint2_v2)'",
+    "expect": {
+     "min": 2.588923881e-05,
+     "max": 3.164240299e-05,
+     "unit": "Vrms"
+    },
+    "golden": 2.87658209e-05
+   },
+   {
+    "test_id": "noise",
+    "name": "nef",
+    "statement": ".meas ac nef param='vn_in_int_vrms*sqrt(2*itot_a/(3.14159265*ut*4*kt*bw))'",
+    "expect": {
+     "min": 125.67204276000001,
+     "max": 138.90067884,
+     "unit": ""
+    },
+    "golden": 132.2863608
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmin_post_dp_v",
+    "statement": ".meas tran vmin_post_dp_v min v(vodp) from=47 to=50",
+    "expect": {
+     "min": 0.374876828469,
+     "max": 0.382450097731,
+     "unit": "V"
+    },
+    "golden": 0.3786634631
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmax_post_dp_v",
+    "statement": ".meas tran vmax_post_dp_v max v(vodp) from=47 to=50",
+    "expect": {
+     "min": 0.421259025825,
+     "max": 0.429769309175,
+     "unit": "V"
+    },
+    "golden": 0.4255141675
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmean_post_dp_v",
+    "statement": ".meas tran vmean_post_dp_v avg v(vodp) from=47 to=50",
+    "expect": {
+     "min": 0.396203315409,
+     "max": 0.404207422791,
+     "unit": "V"
+    },
+    "golden": 0.4002053691
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmin_step_dp_v",
+    "statement": ".meas tran vmin_step_dp_v min v(vodp) from=25 to=50",
+    "expect": {
+     "min": 0.0050616988,
+     "max": 0.0090616988,
+     "unit": "V"
+    },
+    "golden": 0.0070616988
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmax_step_dp_v",
+    "statement": ".meas tran vmax_step_dp_v max v(vodp) from=25 to=50",
+    "expect": {
+     "min": 0.421259025825,
+     "max": 0.429769309175,
+     "unit": "V"
+    },
+    "golden": 0.4255141675
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmin_post_dn_v",
+    "statement": ".meas tran vmin_post_dn_v min v(vodn) from=47 to=50",
+    "expect": {
+     "min": 0.374872306347,
+     "max": 0.382445484253,
+     "unit": "V"
+    },
+    "golden": 0.37865889529999996
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmax_post_dn_v",
+    "statement": ".meas tran vmax_post_dn_v max v(vodn) from=47 to=50",
+    "expect": {
+     "min": 0.421260044139,
+     "max": 0.429770348061,
+     "unit": "V"
+    },
+    "golden": 0.42551519610000005
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmean_post_dn_v",
+    "statement": ".meas tran vmean_post_dn_v avg v(vodn) from=47 to=50",
+    "expect": {
+     "min": 0.396197856252,
+     "max": 0.404201853348,
+     "unit": "V"
+    },
+    "golden": 0.40019985480000003
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmin_step_dn_v",
+    "statement": ".meas tran vmin_step_dn_v min v(vodn) from=25 to=50",
+    "expect": {
+     "min": 0.372822921405,
+     "max": 0.380354697595,
+     "unit": "V"
+    },
+    "golden": 0.3765888095
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmax_step_dn_v",
+    "statement": ".meas tran vmax_step_dn_v max v(vodn) from=25 to=50",
+    "expect": {
+     "min": 1.187964657,
+     "max": 1.211963943,
+     "unit": "V"
+    },
+    "golden": 1.1999643
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmin_post_cm_v",
+    "statement": ".meas tran vmin_post_cm_v min v(vocm) from=47 to=50",
+    "expect": {
+     "min": 0.374879320893,
+     "max": 0.382452640507,
+     "unit": "V"
+    },
+    "golden": 0.37866598069999996
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmax_post_cm_v",
+    "statement": ".meas tran vmax_post_cm_v max v(vocm) from=47 to=50",
+    "expect": {
+     "min": 0.421269577839,
+     "max": 0.429780074361,
+     "unit": "V"
+    },
+    "golden": 0.4255248261
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmean_post_cm_v",
+    "statement": ".meas tran vmean_post_cm_v avg v(vocm) from=47 to=50",
+    "expect": {
+     "min": 0.396208125324,
+     "max": 0.404212329876,
+     "unit": "V"
+    },
+    "golden": 0.4002102276
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmin_step_cm_v",
+    "statement": ".meas tran vmin_step_cm_v min v(vocm) from=25 to=50",
+    "expect": {
+     "min": 0.372702022704,
+     "max": 0.380231356496,
+     "unit": "V"
+    },
+    "golden": 0.3764666896
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vmax_step_cm_v",
+    "statement": ".meas tran vmax_step_cm_v max v(vocm) from=25 to=50",
+    "expect": {
+     "min": 0.426034978776,
+     "max": 0.434641746024,
+     "unit": "V"
+    },
+    "golden": 0.4303383624
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "trec_dp_s",
+    "statement": ".meas tran trec_dp_s when v(vodp)=0.35 rise=1 td=25.01",
+    "expect": {
+     "min": 24.387654915000002,
+     "max": 26.954776485,
+     "unit": "s"
+    },
+    "golden": 25.6712157
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "trec_dn_s",
+    "statement": ".meas tran trec_dn_s when v(vodn)=0.45 fall=1 td=25.01",
+    "expect": {
+     "min": 23.965487455,
+     "max": 26.488170345,
+     "unit": "s"
+    },
+    "golden": 25.2268289
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vdev_cm_v",
+    "statement": ".meas tran vdev_cm_v max par('abs(v(vocm)-0.4)') from=25.01 to=50",
+    "expect": {
+     "min": 0.0283383624,
+     "max": 0.0323383624,
+     "unit": "V"
+    },
+    "golden": 0.030338362400000003
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vsat_dp_v",
+    "statement": ".meas tran vsat_dp_v min v(vodp) from=25 to=26",
+    "expect": {
+     "min": 0.0050616988,
+     "max": 0.0090616988,
+     "unit": "V"
+    },
+    "golden": 0.0070616988
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "vsat_dn_v",
+    "statement": ".meas tran vsat_dn_v max v(vodn) from=25 to=26",
+    "expect": {
+     "min": 1.187964657,
+     "max": 1.211963943,
+     "unit": "V"
+    },
+    "golden": 1.1999643
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "isin_pre_dp_v",
+    "statement": ".meas tran isin_pre_dp_v integ par('(v(vodp)-v(vref))*sin(6.283185307*10*time)') from=24 to=25",
+    "expect": {
+     "min": -0.0124327141,
+     "max": -0.0084327141,
+     "unit": "V"
+    },
+    "golden": -0.0104327141
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "icos_pre_dp_v",
+    "statement": ".meas tran icos_pre_dp_v integ par('(v(vodp)-v(vref))*cos(6.283185307*10*time)') from=24 to=25",
+    "expect": {
+     "min": -0.0041068403,
+     "max": -0.0001068403,
+     "unit": "V"
+    },
+    "golden": -0.0021068403
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "tone_gain_pre_dp_v_v",
+    "statement": ".meas tran tone_gain_pre_dp_v_v param='2*sqrt(isin_pre_dp_v*isin_pre_dp_v+icos_pre_dp_v*icos_pre_dp_v)/0.2m'",
+    "expect": {
+     "min": 105.368885622,
+     "max": 107.497549978,
+     "unit": "V/V"
+    },
+    "golden": 106.4332178
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "isin_post_dp_v",
+    "statement": ".meas tran isin_post_dp_v integ par('(v(vodp)-v(vref))*sin(6.283185307*10*time)') from=49 to=50",
+    "expect": {
+     "min": -0.0120486824,
+     "max": -0.0080486824,
+     "unit": "V"
+    },
+    "golden": -0.010048682400000002
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "icos_post_dp_v",
+    "statement": ".meas tran icos_post_dp_v integ par('(v(vodp)-v(vref))*cos(6.283185307*10*time)') from=49 to=50",
+    "expect": {
+     "min": -0.0046672844,
+     "max": -0.0006672844,
+     "unit": "V"
+    },
+    "golden": -0.0026672844000000004
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "tone_gain_post_dp_v_v",
+    "statement": ".meas tran tone_gain_post_dp_v_v param='2*sqrt(isin_post_dp_v*isin_post_dp_v+icos_post_dp_v*icos_post_dp_v)/0.2m'",
+    "expect": {
+     "min": 102.926879055,
+     "max": 105.006209945,
+     "unit": "V/V"
+    },
+    "golden": 103.9665445
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "gain_vs_ref_dp_v_v",
+    "statement": ".meas tran gain_vs_ref_dp_v_v param='tone_gain_post_dp_v_v/tone_gain_post_rf_v_v'",
+    "expect": {
+     "min": 0.989917955136,
+     "max": 1.009916297664,
+     "unit": "V/V"
+    },
+    "golden": 0.9999171264000001
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "gain_vs_pre_dp_v_v",
+    "statement": ".meas tran gain_vs_pre_dp_v_v param='tone_gain_post_dp_v_v/tone_gain_pre_dp_v_v'",
+    "expect": {
+     "min": 0.967055973246,
+     "max": 0.986592457554,
+     "unit": "V/V"
+    },
+    "golden": 0.9768242154
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "isin_pre_dn_v",
+    "statement": ".meas tran isin_pre_dn_v integ par('(v(vodn)-v(vref))*sin(6.283185307*10*time)') from=24 to=25",
+    "expect": {
+     "min": -0.012432714,
+     "max": -0.008432714,
+     "unit": "V"
+    },
+    "golden": -0.010432714000000001
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "icos_pre_dn_v",
+    "statement": ".meas tran icos_pre_dn_v integ par('(v(vodn)-v(vref))*cos(6.283185307*10*time)') from=24 to=25",
+    "expect": {
+     "min": -0.0041068403,
+     "max": -0.0001068403,
+     "unit": "V"
+    },
+    "golden": -0.0021068403
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "tone_gain_pre_dn_v_v",
+    "statement": ".meas tran tone_gain_pre_dn_v_v param='2*sqrt(isin_pre_dn_v*isin_pre_dn_v+icos_pre_dn_v*icos_pre_dn_v)/0.2m'",
+    "expect": {
+     "min": 105.36888542400001,
+     "max": 107.497549776,
+     "unit": "V/V"
+    },
+    "golden": 106.4332176
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "isin_post_dn_v",
+    "statement": ".meas tran isin_post_dn_v integ par('(v(vodn)-v(vref))*sin(6.283185307*10*time)') from=49 to=50",
+    "expect": {
+     "min": -0.0120496997,
+     "max": -0.0080496997,
+     "unit": "V"
+    },
+    "golden": -0.0100496997
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "icos_post_dn_v",
+    "statement": ".meas tran icos_post_dn_v integ par('(v(vodn)-v(vref))*cos(6.283185307*10*time)') from=49 to=50",
+    "expect": {
+     "min": -0.0046672898,
+     "max": -0.0006672898,
+     "unit": "V"
+    },
+    "golden": -0.0026672898
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "tone_gain_post_dn_v_v",
+    "statement": ".meas tran tone_gain_post_dn_v_v param='2*sqrt(isin_post_dn_v*isin_post_dn_v+icos_post_dn_v*icos_post_dn_v)/0.2m'",
+    "expect": {
+     "min": 102.936627189,
+     "max": 105.016155011,
+     "unit": "V/V"
+    },
+    "golden": 103.9763911
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "gain_vs_ref_dn_v_v",
+    "statement": ".meas tran gain_vs_ref_dn_v_v param='tone_gain_post_dn_v_v/tone_gain_post_rf_v_v'",
+    "expect": {
+     "min": 0.990011682,
+     "max": 1.010011918,
+     "unit": "V/V"
+    },
+    "golden": 1.0000118
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "gain_vs_pre_dn_v_v",
+    "statement": ".meas tran gain_vs_pre_dn_v_v param='tone_gain_post_dn_v_v/tone_gain_pre_dn_v_v'",
+    "expect": {
+     "min": 0.967147564383,
+     "max": 0.986685899017,
+     "unit": "V/V"
+    },
+    "golden": 0.9769167317
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "isin_pre_cm_v",
+    "statement": ".meas tran isin_pre_cm_v integ par('(v(vocm)-v(vref))*sin(6.283185307*10*time)') from=24 to=25",
+    "expect": {
+     "min": -0.012432714,
+     "max": -0.008432714,
+     "unit": "V"
+    },
+    "golden": -0.010432714000000001
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "icos_pre_cm_v",
+    "statement": ".meas tran icos_pre_cm_v integ par('(v(vocm)-v(vref))*cos(6.283185307*10*time)') from=24 to=25",
+    "expect": {
+     "min": -0.0041068403,
+     "max": -0.0001068403,
+     "unit": "V"
+    },
+    "golden": -0.0021068403
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "tone_gain_pre_cm_v_v",
+    "statement": ".meas tran tone_gain_pre_cm_v_v param='2*sqrt(isin_pre_cm_v*isin_pre_cm_v+icos_pre_cm_v*icos_pre_cm_v)/0.2m'",
+    "expect": {
+     "min": 105.368885523,
+     "max": 107.497549877,
+     "unit": "V/V"
+    },
+    "golden": 106.4332177
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "isin_post_cm_v",
+    "statement": ".meas tran isin_post_cm_v integ par('(v(vocm)-v(vref))*sin(6.283185307*10*time)') from=49 to=50",
+    "expect": {
+     "min": -0.0120465696,
+     "max": -0.0080465696,
+     "unit": "V"
+    },
+    "golden": -0.0100465696
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "icos_post_cm_v",
+    "statement": ".meas tran icos_post_cm_v integ par('(v(vocm)-v(vref))*cos(6.283185307*10*time)') from=49 to=50",
+    "expect": {
+     "min": -0.0046670797,
+     "max": -0.0006670797,
+     "unit": "V"
+    },
+    "golden": -0.0026670797
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "tone_gain_post_cm_v_v",
+    "statement": ".meas tran tone_gain_post_cm_v_v param='2*sqrt(isin_post_cm_v*isin_post_cm_v+icos_post_cm_v*icos_post_cm_v)/0.2m'",
+    "expect": {
+     "min": 102.90614291099999,
+     "max": 104.985054889,
+     "unit": "V/V"
+    },
+    "golden": 103.9455989
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "gain_vs_ref_cm_v_v",
+    "statement": ".meas tran gain_vs_ref_cm_v_v param='tone_gain_post_cm_v_v/tone_gain_post_rf_v_v'",
+    "expect": {
+     "min": 0.989718521814,
+     "max": 1.009712835386,
+     "unit": "V/V"
+    },
+    "golden": 0.9997156786000001
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "gain_vs_pre_cm_v_v",
+    "statement": ".meas tran gain_vs_pre_cm_v_v param='tone_gain_post_cm_v_v/tone_gain_pre_cm_v_v'",
+    "expect": {
+     "min": 0.966861146493,
+     "max": 0.986393694907,
+     "unit": "V/V"
+    },
+    "golden": 0.9766274207000001
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "isin_pre_rf_v",
+    "statement": ".meas tran isin_pre_rf_v integ par('(v(vorf)-v(vref))*sin(6.283185307*10*time)') from=24 to=25",
+    "expect": {
+     "min": -0.012432714,
+     "max": -0.008432714,
+     "unit": "V"
+    },
+    "golden": -0.010432714000000001
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "icos_pre_rf_v",
+    "statement": ".meas tran icos_pre_rf_v integ par('(v(vorf)-v(vref))*cos(6.283185307*10*time)') from=24 to=25",
+    "expect": {
+     "min": -0.0041068403,
+     "max": -0.0001068403,
+     "unit": "V"
+    },
+    "golden": -0.0021068403
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "tone_gain_pre_rf_v_v",
+    "statement": ".meas tran tone_gain_pre_rf_v_v param='2*sqrt(isin_pre_rf_v*isin_pre_rf_v+icos_pre_rf_v*icos_pre_rf_v)/0.2m'",
+    "expect": {
+     "min": 105.368885523,
+     "max": 107.497549877,
+     "unit": "V/V"
+    },
+    "golden": 106.4332177
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "isin_post_rf_v",
+    "statement": ".meas tran isin_post_rf_v integ par('(v(vorf)-v(vref))*sin(6.283185307*10*time)') from=49 to=50",
+    "expect": {
+     "min": -0.0120495626,
+     "max": -0.0080495626,
+     "unit": "V"
+    },
+    "golden": -0.0100495626
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "icos_post_rf_v",
+    "statement": ".meas tran icos_post_rf_v integ par('(v(vorf)-v(vref))*cos(6.283185307*10*time)') from=49 to=50",
+    "expect": {
+     "min": -0.0046673268,
+     "max": -0.0006673268,
+     "unit": "V"
+    },
+    "golden": -0.0026673268
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "tone_gain_post_rf_v_v",
+    "statement": ".meas tran tone_gain_post_rf_v_v param='2*sqrt(isin_post_rf_v*isin_post_rf_v+icos_post_rf_v*icos_post_rf_v)/0.2m'",
+    "expect": {
+     "min": 102.935409687,
+     "max": 105.01491291299999,
+     "unit": "V/V"
+    },
+    "golden": 103.9751613
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "trec_dp_rel_s",
+    "statement": ".meas tran trec_dp_rel_s param='trec_dp_s-25'",
+    "expect": {
+     "min": 0.6376549511,
+     "max": 0.7047765249,
+     "unit": "s"
+    },
+    "golden": 0.671215738
+   },
+   {
+    "test_id": "bio_offset_tol",
+    "name": "trec_dn_rel_s",
+    "statement": ".meas tran trec_dn_rel_s param='trec_dn_s-25'",
+    "expect": {
+     "min": 0.215487460605,
+     "max": 0.238170351195,
+     "unit": "s"
+    },
+    "golden": 0.2268289059
+   },
+   {
+    "test_id": "bio_zin",
+    "name": "zin_elecp_10hz_ohm",
+    "statement": ".meas ac zin_elecp_10hz_ohm find par('1/im(vepp)') at=10",
+    "expect": {
+     "min": 760295321.9399999,
+     "max": 840326408.4599999,
+     "unit": "ohm"
+    },
+    "golden": 800310865.1999999
+   },
+   {
+    "test_id": "bio_zin",
+    "name": "zin_elecp_1khz_ohm",
+    "statement": ".meas ac zin_elecp_1khz_ohm find par('1/im(vepp)') at=1k",
+    "expect": {
+     "min": 7603887.0200000005,
+     "max": 8404296.18,
+     "unit": "ohm"
+    },
+    "golden": 8004091.600000001
+   },
+   {
+    "test_id": "bio_zin",
+    "name": "zin_elecn_10hz_ohm",
+    "statement": ".meas ac zin_elecn_10hz_ohm find par('1/im(venn)') at=10",
+    "expect": {
+     "min": 60713225765.0,
+     "max": 67104091635.0,
+     "unit": "ohm"
+    },
+    "golden": 63908658700.0
+   },
+   {
+    "test_id": "bio_zin",
+    "name": "zin_elecn_1khz_ohm",
+    "statement": ".meas ac zin_elecn_1khz_ohm find par('1/im(venn)') at=1k",
+    "expect": {
+     "min": 641945826.265,
+     "max": 709519071.1349999,
+     "unit": "ohm"
+    },
+    "golden": 675732448.6999999
+   },
+   {
+    "test_id": "power_area",
+    "name": "itot_a",
+    "statement": ".meas dc itot_a find par('-i(vdd)') at=0.4",
+    "expect": {
+     "min": 0.000138543934564,
+     "max": 0.000144198789036,
+     "unit": "A"
+    },
+    "golden": 0.00014137136179999998
+   },
+   {
+    "test_id": "power_area",
+    "name": "ptot_w",
+    "statement": ".meas dc ptot_w find par('-i(vdd)*1.2') at=0.4",
+    "expect": {
+     "min": 0.000166252721516,
+     "max": 0.000173038546884,
+     "unit": "W"
+    },
+    "golden": 0.00016964563419999998
+   },
+   {
+    "test_id": "power_area",
+    "name": "area_um2",
+    "statement": ".meas dc area_um2 param='gate_area_um2'",
+    "expect": {
+     "min": 66.88000000000001,
+     "max": 73.92,
+     "unit": ""
+    },
+    "golden": 70.4
+   },
+   {
+    "test_id": "gate_leak",
+    "name": "ileak_040_a",
+    "statement": ".meas dc ileak_040_a find i(vin) at=0.4",
+    "expect": {
+     "min": 2.141e-12,
+     "max": 2.228e-12,
+     "unit": "A"
+    },
+    "golden": 2.1844748e-12
+   },
+   {
+    "test_id": "gate_leak",
+    "name": "ileak_035_a",
+    "statement": ".meas dc ileak_035_a find i(vin) at=0.35",
+    "expect": {
+     "min": 2.296e-12,
+     "max": 2.39e-12,
+     "unit": "A"
+    },
+    "golden": 2.3427926000000002e-12
+   },
+   {
+    "test_id": "gate_leak",
+    "name": "ileak_045_a",
+    "statement": ".meas dc ileak_045_a find i(vin) at=0.45",
+    "expect": {
+     "min": 2.01e-12,
+     "max": 2.092e-12,
+     "unit": "A"
+    },
+    "golden": 2.0505819000000002e-12
+   },
+   {
+    "test_id": "gate_leak",
+    "name": "ileak_010_a",
+    "statement": ".meas dc ileak_010_a find i(vin) at=0.1",
+    "expect": {
+     "min": 4.049e-12,
+     "max": 4.214e-12,
+     "unit": "A"
+    },
+    "golden": 4.1314174e-12
+   },
+   {
+    "test_id": "gate_leak",
+    "name": "ileak_070_a",
+    "statement": ".meas dc ileak_070_a find i(vin) at=0.7",
+    "expect": {
+     "min": 9.1e-13,
+     "max": 9.48e-13,
+     "unit": "A"
+    },
+    "golden": 9.290346270000001e-13
+   },
+   {
+    "test_id": "gate_leak",
+    "name": "gleak_s",
+    "statement": ".meas dc gleak_s param='(ileak_035_a-ileak_045_a)/0.1'",
+    "expect": {
+     "min": 2.776e-12,
+     "max": 3.068e-12,
+     "unit": "s"
+    },
+    "golden": 2.922107e-12
+   }
+  ]
+ },
+ "golden_meta": {
+  "topology": "10_BIO bio capacitive-feedback biopotential amplifier (Harrison-Charles style) on frozen 03_TSO",
+  "tech": "SAED90 TT_12",
+  "simulator": "HSPICE X-2025.06-SP2",
+  "vdd": 1.2,
+  "temp": 25,
+  "bias": {
+   "ibias_a": 2e-05,
+   "vref_v": 0.4,
+   "cl_f": 1e-12,
+   "c1_f": 2e-11,
+   "c2_f": 2e-13,
+   "ileak_a": 2.18e-12
+  },
+  "ideal_elements": [
+   "Ibias 20 uA",
+   "VREF 0.4 V",
+   "C1 20 pF",
+   "C2 200 fF",
+   "CL 1 pF",
+   "gate-leakage compensation 2.18 pA x2 (ideal DC sinks)",
+   "input/supply sources"
+  ],
+  "book_coverage": "partial",
+  "book_coverage_note": "full for midband gain -C1/C2 (Sedra 2.5.1), finite-A gain and LPF (2.7), |Zin| elecp, CMRR definition; none for pseudo-resistor, HPF, NEF/noise (Steyaert/Harrison), offset recovery",
+  "status": "golden_candidate"
+ }
+}

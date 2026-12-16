@@ -1,0 +1,670 @@
+{
+ "command-r7b_latest": {
+  "DA": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 989,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 0,
+    "dropped": []
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 938,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 0,
+    "dropped": []
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 980,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     6,
+     6
+    ],
+    "fallback_tests": 0,
+    "dropped": []
+   }
+  ],
+  "FCO": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 854,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     4,
+     4
+    ],
+    "fallback_tests": 0,
+    "dropped": []
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 849,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     4,
+     4
+    ],
+    "fallback_tests": 0,
+    "dropped": []
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 859,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     4,
+     4
+    ],
+    "fallback_tests": 0,
+    "dropped": []
+   }
+  ],
+  "TSO": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 1635,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 2,
+    "winner": "cand0",
+    "acc": [
+     4,
+     4
+    ],
+    "fallback_tests": 0,
+    "dropped": []
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 1016,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     4,
+     4
+    ],
+    "fallback_tests": 1,
+    "dropped": []
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 1001,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     4,
+     4
+    ],
+    "fallback_tests": 0,
+    "dropped": []
+   }
+  ]
+ },
+ "deepseek-coder_6.7b": {
+  "DA": [
+   {
+    "rep": 1,
+    "status": "failed",
+    "seconds": 1373,
+    "n_cands": 3,
+    "n_ok": 0,
+    "majority": 0,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 0,
+    "dropped": [
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   },
+   {
+    "rep": 2,
+    "status": "failed",
+    "seconds": 1703,
+    "n_cands": 3,
+    "n_ok": 0,
+    "majority": 0,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 0,
+    "dropped": [
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 1389,
+    "n_cands": 3,
+    "n_ok": 1,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 1,
+    "dropped": [
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   }
+  ],
+  "FCO": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 1888,
+    "n_cands": 3,
+    "n_ok": 1,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 1,
+    "dropped": [
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 1887,
+    "n_cands": 3,
+    "n_ok": 1,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 1,
+    "dropped": [
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 1592,
+    "n_cands": 3,
+    "n_ok": 1,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 2,
+    "dropped": [
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   }
+  ],
+  "TSO": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 740,
+    "n_cands": 3,
+    "n_ok": 2,
+    "majority": 2,
+    "winner": "cand1",
+    "acc": [
+     2,
+     5
+    ],
+    "fallback_tests": 0,
+    "dropped": [
+     [
+      "no measurements"
+     ]
+    ]
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 1957,
+    "n_cands": 3,
+    "n_ok": 1,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 4,
+    "dropped": [
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 2261,
+    "n_cands": 3,
+    "n_ok": 1,
+    "majority": 1,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 0,
+    "dropped": [
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   }
+  ]
+ },
+ "qwen3_4b-instruct": {
+  "DA": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 607,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 2,
+    "winner": "cand0",
+    "acc": [
+     6,
+     6
+    ],
+    "fallback_tests": 1,
+    "dropped": []
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 695,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 2,
+    "winner": "cand1",
+    "acc": [
+     6,
+     6
+    ],
+    "fallback_tests": 3,
+    "dropped": []
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 749,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     6,
+     6
+    ],
+    "fallback_tests": 2,
+    "dropped": []
+   }
+  ],
+  "FCO": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 673,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 4,
+    "dropped": []
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 630,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 1,
+    "dropped": []
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 692,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 1,
+    "dropped": []
+   }
+  ],
+  "TSO": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 585,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 0,
+    "dropped": []
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 611,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 0,
+    "dropped": []
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 681,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 2,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 2,
+    "dropped": []
+   }
+  ]
+ },
+ "qwen3_4b-instruct-2507-q8_0": {
+  "DA": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 740,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     6,
+     6
+    ],
+    "fallback_tests": 3,
+    "dropped": []
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 642,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     6,
+     6
+    ],
+    "fallback_tests": 3,
+    "dropped": []
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 629,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     6,
+     6
+    ],
+    "fallback_tests": 5,
+    "dropped": []
+   }
+  ],
+  "FCO": [
+   {
+    "rep": 1,
+    "status": "failed",
+    "seconds": 33,
+    "n_cands": 3,
+    "n_ok": 0,
+    "majority": 0,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 0,
+    "dropped": [
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   },
+   {
+    "rep": 2,
+    "status": "failed",
+    "seconds": 33,
+    "n_cands": 3,
+    "n_ok": 0,
+    "majority": 0,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 0,
+    "dropped": [
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   },
+   {
+    "rep": 3,
+    "status": "failed",
+    "seconds": 33,
+    "n_cands": 3,
+    "n_ok": 0,
+    "majority": 0,
+    "winner": null,
+    "acc": [
+     0,
+     0
+    ],
+    "fallback_tests": 0,
+    "dropped": [
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ],
+     [
+      "no measurements"
+     ]
+    ]
+   }
+  ],
+  "TSO": [
+   {
+    "rep": 1,
+    "status": "done",
+    "seconds": 690,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 2,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 3,
+    "dropped": []
+   },
+   {
+    "rep": 2,
+    "status": "done",
+    "seconds": 683,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 2,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 4,
+    "dropped": []
+   },
+   {
+    "rep": 3,
+    "status": "done",
+    "seconds": 683,
+    "n_cands": 3,
+    "n_ok": 3,
+    "majority": 3,
+    "winner": "cand0",
+    "acc": [
+     5,
+     5
+    ],
+    "fallback_tests": 3,
+    "dropped": []
+   }
+  ]
+ }
+}

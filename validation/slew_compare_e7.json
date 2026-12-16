@@ -1,0 +1,614 @@
+[
+ {
+  "run": "v3m_20261213_190027_DA90_golden_e7_qwen3-4b-instruct_r1",
+  "circuit": "DA90_golden",
+  "model": "qwen3-4b-instruct",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 153600000.0,
+  "manual": 153590000.0,
+  "diff_pct": 0.006510840549522889,
+  "ratio": 1.0327756544527975
+ },
+ {
+  "run": "v3m_20261213_190143_DA90_half_e7_qwen3-4b-instruct_r1",
+  "circuit": "DA90_half",
+  "model": "qwen3-4b-instruct",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 36370000.0,
+  "manual": 36374000.0,
+  "diff_pct": -0.010996865893220242,
+  "ratio": 1.0346724019405773
+ },
+ {
+  "run": "v3m_20261213_190253_DA90_small_e7_qwen3-4b-instruct_r1",
+  "circuit": "DA90_small",
+  "model": "qwen3-4b-instruct",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 126200000.0,
+  "manual": 126190000.0,
+  "diff_pct": 0.007924558205885113,
+  "ratio": 1.0537599602194148
+ },
+ {
+  "run": "v3m_20261213_190355_DAX90_e7_qwen3-4b-instruct_r1",
+  "circuit": "DAX90",
+  "model": "qwen3-4b-instruct",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.64,
+   1.16
+  ],
+  "sr": 116900000.0,
+  "manual": 116860000.0,
+  "diff_pct": 0.034228991956197774,
+  "ratio": 1.0612412988840854
+ },
+ {
+  "run": "v3m_20261213_190703_DAP90_e7_qwen3-4b-instruct_r1",
+  "circuit": "DAP90",
+  "model": "qwen3-4b-instruct",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.03,
+   0.63
+  ],
+  "sr": 26340000.0,
+  "manual": 26336000.0,
+  "diff_pct": 0.015188335358451432,
+  "ratio": 1.0095517806024876
+ },
+ {
+  "run": "v3m_20261213_191010_DAI90_e7_qwen3-4b-instruct_r1",
+  "circuit": "DAI90",
+  "model": "qwen3-4b-instruct",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.64,
+   1.16
+  ],
+  "sr": 148600000.0,
+  "manual": 148610000.0,
+  "diff_pct": -0.006729022273066487,
+  "ratio": 1.0386970052496887
+ },
+ {
+  "run": "v3m_20261213_191212_da5_nmos_ref_e7_qwen3-4b-instruct_r1",
+  "circuit": "da5_nmos_ref",
+  "model": "qwen3-4b-instruct",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.58,
+   1.18
+  ],
+  "sr": 95150000.0,
+  "manual": 95153000.0,
+  "diff_pct": -0.003152817042029188,
+  "ratio": 1.0721349677514131
+ },
+ {
+  "run": "v3m_20261213_191344_da5_pmos_ref_e7_qwen3-4b-instruct_r1",
+  "circuit": "da5_pmos_ref",
+  "model": "qwen3-4b-instruct",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.12,
+   0.49
+  ],
+  "sr": 71600000.0,
+  "manual": 71602000.0,
+  "diff_pct": -0.0027932180665324324,
+  "ratio": 0.8986714681421548
+ },
+ {
+  "run": "v3m_20261213_191517_da5_nmos_res_e7_qwen3-4b-instruct_r1",
+  "circuit": "da5_nmos_res",
+  "model": "qwen3-4b-instruct",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.67,
+   1.08
+  ],
+  "sr": 94200000.0,
+  "manual": 94833000.0,
+  "diff_pct": -0.6674891651640258,
+  "ratio": 0.9273045518884245
+ },
+ {
+  "run": "v3m_20261213_191648_DA90_golden_e7_qwen3-8b_r1",
+  "circuit": "DA90_golden",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 153600000.0,
+  "manual": 153590000.0,
+  "diff_pct": 0.006510840549522889,
+  "ratio": 1.0327756544527975
+ },
+ {
+  "run": "v3m_20261213_191825_DA90_half_e7_qwen3-8b_r1",
+  "circuit": "DA90_half",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 36370000.0,
+  "manual": 36374000.0,
+  "diff_pct": -0.010996865893220242,
+  "ratio": 1.0346724019405773
+ },
+ {
+  "run": "v3m_20261213_191946_DA90_small_e7_qwen3-8b_r1",
+  "circuit": "DA90_small",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 126200000.0,
+  "manual": 126190000.0,
+  "diff_pct": 0.007924558205885113,
+  "ratio": 1.0537599602194148
+ },
+ {
+  "run": "v3m_20261213_192108_DAX90_e7_qwen3-8b_r1",
+  "circuit": "DAX90",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.64,
+   1.16
+  ],
+  "sr": 116900000.0,
+  "manual": 116860000.0,
+  "diff_pct": 0.034228991956197774,
+  "ratio": 1.0612412988840854
+ },
+ {
+  "run": "v3m_20261213_192311_DAP90_e7_qwen3-8b_r1",
+  "circuit": "DAP90",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.03,
+   0.63
+  ],
+  "sr": 26340000.0,
+  "manual": 26336000.0,
+  "diff_pct": 0.015188335358451432,
+  "ratio": 1.0095517806024876
+ },
+ {
+  "run": "v3m_20261213_192438_DAI90_e7_qwen3-8b_r1",
+  "circuit": "DAI90",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.64,
+   1.16
+  ],
+  "sr": 148600000.0,
+  "manual": 148610000.0,
+  "diff_pct": -0.006729022273066487,
+  "ratio": 1.0386970052496887
+ },
+ {
+  "run": "v3m_20261213_192603_da5_nmos_ref_e7_qwen3-8b_r1",
+  "circuit": "da5_nmos_ref",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.58,
+   1.18
+  ],
+  "sr": 95150000.0,
+  "manual": 95153000.0,
+  "diff_pct": -0.003152817042029188,
+  "ratio": 1.0721349677514131
+ },
+ {
+  "run": "v3m_20261213_192732_da5_pmos_ref_e7_qwen3-8b_r1",
+  "circuit": "da5_pmos_ref",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.12,
+   0.49
+  ],
+  "sr": 71600000.0,
+  "manual": 71602000.0,
+  "diff_pct": -0.0027932180665324324,
+  "ratio": 0.8986714681421548
+ },
+ {
+  "run": "v3m_20261213_192934_da5_nmos_res_e7_qwen3-8b_r1",
+  "circuit": "da5_nmos_res",
+  "model": "qwen3-8b",
+  "rep": "1",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.67,
+   1.08
+  ],
+  "sr": 94200000.0,
+  "manual": 94833000.0,
+  "diff_pct": -0.6674891651640258,
+  "ratio": 0.9273045518884245
+ },
+ {
+  "run": "v3m_20261213_193132_DA90_golden_e7_qwen3-4b-instruct_r2",
+  "circuit": "DA90_golden",
+  "model": "qwen3-4b-instruct",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 153600000.0,
+  "manual": 153590000.0,
+  "diff_pct": 0.006510840549522889,
+  "ratio": 1.0327756544527975
+ },
+ {
+  "run": "v3m_20261213_193247_DA90_half_e7_qwen3-4b-instruct_r2",
+  "circuit": "DA90_half",
+  "model": "qwen3-4b-instruct",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 36370000.0,
+  "manual": 36374000.0,
+  "diff_pct": -0.010996865893220242,
+  "ratio": 1.0346724019405773
+ },
+ {
+  "run": "v3m_20261213_193352_DA90_small_e7_qwen3-4b-instruct_r2",
+  "circuit": "DA90_small",
+  "model": "qwen3-4b-instruct",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 126200000.0,
+  "manual": 126190000.0,
+  "diff_pct": 0.007924558205885113,
+  "ratio": 1.0537599602194148
+ },
+ {
+  "run": "v3m_20261213_193457_DAX90_e7_qwen3-4b-instruct_r2",
+  "circuit": "DAX90",
+  "model": "qwen3-4b-instruct",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.64,
+   1.16
+  ],
+  "sr": 116900000.0,
+  "manual": 116860000.0,
+  "diff_pct": 0.034228991956197774,
+  "ratio": 1.0612412988840854
+ },
+ {
+  "run": "v3m_20261213_193606_DAP90_e7_qwen3-4b-instruct_r2",
+  "circuit": "DAP90",
+  "model": "qwen3-4b-instruct",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.03,
+   0.63
+  ],
+  "sr": 26340000.0,
+  "manual": 26336000.0,
+  "diff_pct": 0.015188335358451432,
+  "ratio": 1.0095517806024876
+ },
+ {
+  "run": "v3m_20261213_193712_DAI90_e7_qwen3-4b-instruct_r2",
+  "circuit": "DAI90",
+  "model": "qwen3-4b-instruct",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.64,
+   1.16
+  ],
+  "sr": 148600000.0,
+  "manual": 148610000.0,
+  "diff_pct": -0.006729022273066487,
+  "ratio": 1.0386970052496887
+ },
+ {
+  "run": "v3m_20261213_193819_da5_nmos_ref_e7_qwen3-4b-instruct_r2",
+  "circuit": "da5_nmos_ref",
+  "model": "qwen3-4b-instruct",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.58,
+   1.18
+  ],
+  "sr": 95150000.0,
+  "manual": 95153000.0,
+  "diff_pct": -0.003152817042029188,
+  "ratio": 1.0721349677514131
+ },
+ {
+  "run": "v3m_20261213_193928_da5_pmos_ref_e7_qwen3-4b-instruct_r2",
+  "circuit": "da5_pmos_ref",
+  "model": "qwen3-4b-instruct",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.12,
+   0.49
+  ],
+  "sr": 71600000.0,
+  "manual": 71602000.0,
+  "diff_pct": -0.0027932180665324324,
+  "ratio": 0.8986714681421548
+ },
+ {
+  "run": "v3m_20261213_194038_da5_nmos_res_e7_qwen3-4b-instruct_r2",
+  "circuit": "da5_nmos_res",
+  "model": "qwen3-4b-instruct",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.67,
+   1.08
+  ],
+  "sr": 94200000.0,
+  "manual": 94833000.0,
+  "diff_pct": -0.6674891651640258,
+  "ratio": 0.9273045518884245
+ },
+ {
+  "run": "v3m_20261213_194147_DA90_golden_e7_qwen3-8b_r2",
+  "circuit": "DA90_golden",
+  "model": "qwen3-8b",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 153600000.0,
+  "manual": 153590000.0,
+  "diff_pct": 0.006510840549522889,
+  "ratio": 1.0327756544527975
+ },
+ {
+  "run": "v3m_20261213_194322_DA90_half_e7_qwen3-8b_r2",
+  "circuit": "DA90_half",
+  "model": "qwen3-8b",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 36370000.0,
+  "manual": 36374000.0,
+  "diff_pct": -0.010996865893220242,
+  "ratio": 1.0346724019405773
+ },
+ {
+  "run": "v3m_20261213_194439_DA90_small_e7_qwen3-8b_r2",
+  "circuit": "DA90_small",
+  "model": "qwen3-8b",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.65,
+   1.15
+  ],
+  "sr": 126200000.0,
+  "manual": 126190000.0,
+  "diff_pct": 0.007924558205885113,
+  "ratio": 1.0537599602194148
+ },
+ {
+  "run": "v3m_20261213_194600_DAX90_e7_qwen3-8b_r2",
+  "circuit": "DAX90",
+  "model": "qwen3-8b",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.64,
+   1.16
+  ],
+  "sr": 116900000.0,
+  "manual": 116860000.0,
+  "diff_pct": 0.034228991956197774,
+  "ratio": 1.0612412988840854
+ },
+ {
+  "run": "v3m_20261213_194801_DAP90_e7_qwen3-8b_r2",
+  "circuit": "DAP90",
+  "model": "qwen3-8b",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.03,
+   0.63
+  ],
+  "sr": 26340000.0,
+  "manual": 26336000.0,
+  "diff_pct": 0.015188335358451432,
+  "ratio": 1.0095517806024876
+ },
+ {
+  "run": "v3m_20261213_194919_DAI90_e7_qwen3-8b_r2",
+  "circuit": "DAI90",
+  "model": "qwen3-8b",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.64,
+   1.16
+  ],
+  "sr": 148600000.0,
+  "manual": 148610000.0,
+  "diff_pct": -0.006729022273066487,
+  "ratio": 1.0386970052496887
+ },
+ {
+  "run": "v3m_20261213_195040_da5_nmos_ref_e7_qwen3-8b_r2",
+  "circuit": "da5_nmos_ref",
+  "model": "qwen3-8b",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.58,
+   1.18
+  ],
+  "sr": 95150000.0,
+  "manual": 95153000.0,
+  "diff_pct": -0.003152817042029188,
+  "ratio": 1.0721349677514131
+ },
+ {
+  "run": "v3m_20261213_195200_da5_pmos_ref_e7_qwen3-8b_r2",
+  "circuit": "da5_pmos_ref",
+  "model": "qwen3-8b",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.12,
+   0.49
+  ],
+  "sr": 71600000.0,
+  "manual": 71602000.0,
+  "diff_pct": -0.0027932180665324324,
+  "ratio": 0.8986714681421548
+ },
+ {
+  "run": "v3m_20261213_195357_da5_nmos_res_e7_qwen3-8b_r2",
+  "circuit": "da5_nmos_res",
+  "model": "qwen3-8b",
+  "rep": "2",
+  "llm": true,
+  "src": "agent_plan",
+  "rounds": "1",
+  "step": [
+   0.67,
+   1.08
+  ],
+  "sr": 94200000.0,
+  "manual": 94833000.0,
+  "diff_pct": -0.6674891651640258,
+  "ratio": 0.9273045518884245
+ }
+]

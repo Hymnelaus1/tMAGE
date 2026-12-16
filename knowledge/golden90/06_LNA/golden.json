@@ -1,0 +1,299 @@
+{
+ "op.vg1_v": {
+  "value": 0.3956484576,
+  "unit": "V",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "DC gate voltage of M1 (mirror-set)",
+  "book_ref": "Sedra 8.2.2"
+ },
+ "op.vd1_v": {
+  "value": 0.6622110671000001,
+  "unit": "V",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "DC drain voltage of M1 (= M2 source)",
+  "book_ref": "Sedra 8.2.2"
+ },
+ "op.vout_dc_v": {
+  "value": 1.1635196,
+  "unit": "V",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "DC voltage at the load tank / M2 drain",
+  "book_ref": "n/a"
+ },
+ "rf_sparam.s11_db": {
+  "value": -18.6343049,
+  "unit": "dB",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-0.5 dB",
+  "definition": "S11 at 2.4 GHz, 50 ohm ports",
+  "book_ref": "partial (Lee; not in books)"
+ },
+ "rf_sparam.s21_db": {
+  "value": 19.8121506,
+  "unit": "dB",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-0.5 dB",
+  "definition": "S21 (forward gain) at 2.4 GHz",
+  "book_ref": "partial"
+ },
+ "rf_sparam.s12_db": {
+  "value": -43.6814543,
+  "unit": "dB",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-0.5 dB",
+  "definition": "S12 (reverse isolation) at 2.4 GHz",
+  "book_ref": "n/a"
+ },
+ "rf_sparam.s22_db": {
+  "value": -14.3924376,
+  "unit": "dB",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-0.5 dB",
+  "definition": "S22 at 2.4 GHz",
+  "book_ref": "n/a"
+ },
+ "rf_sparam.nf_db": {
+  "value": 1.5826065,
+  "unit": "dB",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-0.5 dB",
+  "definition": "noise figure at 2.4 GHz (50 ohm source, .lin noisecalc=1)",
+  "book_ref": "none (books lack NF theory)"
+ },
+ "rf_sparam.nfmin_db": {
+  "value": 0.5163913823,
+  "unit": "dB",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-0.5 dB",
+  "definition": "minimum noise figure at 2.4 GHz",
+  "book_ref": "none"
+ },
+ "rf_sparam.s21_pk_db": {
+  "value": 20.0379814,
+  "unit": "dB",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-0.5 dB",
+  "definition": "peak S21 over 0.1-10 GHz",
+  "book_ref": "partial"
+ },
+ "rf_sparam.f_s21_pk_hz": {
+  "value": 2225871000.0,
+  "unit": "Hz",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "frequency of peak S21 (400 pts/dec)",
+  "book_ref": "partial"
+ },
+ "rf_sparam.f_s11_min_hz": {
+  "value": 2426610100.0,
+  "unit": "Hz",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "frequency of S11 minimum (input resonance)",
+  "book_ref": "Razavi 11.2.2 (+Lee)"
+ },
+ "rf_sparam.s11_min_db": {
+  "value": -19.0099945,
+  "unit": "dB",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-0.5 dB",
+  "definition": "minimum S11 over the sweep",
+  "book_ref": "partial"
+ },
+ "rf_sparam.f_3db_lo_hz": {
+  "value": 1532407500.0,
+  "unit": "Hz",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "lower -3 dB frequency of S21 relative to peak",
+  "book_ref": "partial"
+ },
+ "rf_sparam.f_3db_hi_hz": {
+  "value": 2913289200.0,
+  "unit": "Hz",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "upper -3 dB frequency of S21 relative to peak",
+  "book_ref": "partial"
+ },
+ "rf_sparam.bw_3db_hz": {
+  "value": 1380881700.0,
+  "unit": "Hz",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "S21 -3 dB bandwidth (hi - lo)",
+  "book_ref": "partial"
+ },
+ "rf_sparam.rezin_ohm": {
+  "value": 62.6147946,
+  "unit": "ohm",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "Re{Zin} at 2.4 GHz from S11 (50*(1-|S11|^2)/|1-S11|^2)",
+  "book_ref": "Razavi 11.2.2 Eq 11.49 (+Lee)"
+ },
+ "rf_sparam.imzin_ohm": {
+  "value": -3.8061669,
+  "unit": "ohm",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "Im{Zin} at 2.4 GHz",
+  "book_ref": "n/a"
+ },
+ "rf_sparam.f_zout_res_hz": {
+  "value": 2492894800.0,
+  "unit": "Hz",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "Im{Zout}=0 (falling) at port 2: output tank resonance incl. DC block",
+  "book_ref": "LC resonance"
+ },
+ "rf_sparam.mu_min": {
+  "value": 1.0166876,
+  "unit": "",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "min mu (load-side, Edwards-Sinsky) over 0.1-10 GHz, from S-parameters (>1 = unconditionally stable)",
+  "book_ref": "none"
+ },
+ "rf_sparam.mup_min": {
+  "value": 1.0094277,
+  "unit": "",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "min mu-prime (source-side) over 0.1-10 GHz",
+  "book_ref": "none"
+ },
+ "rf_sparam.k_min": {
+  "value": 6.4906299,
+  "unit": "",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "min Rollett K over 0.1-10 GHz (HSPICE K_STABILITY_FACTOR, checked vs hand calc)",
+  "book_ref": "none"
+ },
+ "rf_sparam.delta_max": {
+  "value": 0.974328673,
+  "unit": "",
+  "test_id": "rf_sparam",
+  "tb": "tb_rf_sparam.sp",
+  "tol": "+-5 %",
+  "definition": "max |S11 S22 - S12 S21| over 0.1-10 GHz (<1 with K>1 => unconditionally stable)",
+  "book_ref": "none"
+ },
+ "ft.ft_hz": {
+  "value": 63322794400.0,
+  "unit": "Hz",
+  "test_id": "ft",
+  "tb": "tb_ft.sp",
+  "tol": "+-5 %",
+  "definition": "M1 transit frequency (current gain =1), drain at ac ground, LNA bias",
+  "book_ref": "Razavi Eq 11.49"
+ },
+ "power_area.idd_a": {
+  "value": 0.0084367745,
+  "unit": "A",
+  "test_id": "power_area",
+  "tb": "tb_power_area.sp",
+  "tol": "+-2 %",
+  "definition": "total supply current (M1/M2 branch + Iref)",
+  "book_ref": "Sedra 8.2.2"
+ },
+ "power_area.power_w": {
+  "value": 0.0101241295,
+  "unit": "W",
+  "test_id": "power_area",
+  "tb": "tb_power_area.sp",
+  "tol": "+-2 %",
+  "definition": "DC power at 1.2 V",
+  "book_ref": "n/a"
+ },
+ "power_area.gate_area_m2": {
+  "value": 49.2,
+  "unit": "um2",
+  "test_id": "power_area",
+  "tb": "dut.inc (sum W*L*m, MOS only)",
+  "tol": "n/a",
+  "definition": "drawn gate area of M1, M2, M3 (inductors/caps not counted)",
+  "book_ref": "n/a"
+ },
+ "op.id1_a": {
+  "value": 0.0081068,
+  "unit": "A",
+  "test_id": "op",
+  "tb": "tb_op.sp (.op table)",
+  "tol": "+-2 %",
+  "definition": "M1 drain current at VDD 1.2 V (mirror 20:1 of 330 uA, plus CLM)",
+  "book_ref": "Sedra 8.2.2 Eq 8.7-8.10"
+ },
+ "op.gm1_s": {
+  "value": 0.1192297,
+  "unit": "S",
+  "test_id": "op",
+  "tb": "tb_op.sp (.op table)",
+  "tol": "+-5 %",
+  "definition": "M1 gm",
+  "book_ref": "Razavi 11.2.2"
+ },
+ "op.cgs1_f": {
+  "value": 2.097123e-13,
+  "unit": "F",
+  "test_id": "op",
+  "tb": "tb_op.sp (.op table)",
+  "tol": "+-5 %",
+  "definition": "M1 Cgs (HSPICE op, intrinsic+overlap)",
+  "book_ref": "Razavi 11.2.2"
+ },
+ "p1db.p1db_in_dbm": {
+  "value": -13.446274236288195,
+  "unit": "dBm",
+  "test_id": "p1db",
+  "tb": "tb_p1db.sp + interpolation (book_check.py)",
+  "tol": "+-0.5 dB",
+  "definition": "available source power at which transducer gain drops 1 dB below small-signal (19.80 dB); 12 tran points, linear interpolation in dB",
+  "book_ref": "none"
+ },
+ "p1db.p1db_out_dbm": {
+  "value": 5.349339621992316,
+  "unit": "dBm",
+  "test_id": "p1db",
+  "tb": "tb_p1db.sp + interpolation",
+  "tol": "+-0.5 dB",
+  "definition": "output power at P1dB = Pin,1dB + Gss - 1 dB",
+  "book_ref": "none"
+ },
+ "p1db.gss_db": {
+  "value": 19.79561385828051,
+  "unit": "dB",
+  "test_id": "p1db",
+  "tb": "tb_p1db.sp (-40 dBm point)",
+  "tol": "+-0.5 dB",
+  "definition": "small-signal transducer gain from the tran test (cross-check of S21)",
+  "book_ref": "none"
+ }
+}

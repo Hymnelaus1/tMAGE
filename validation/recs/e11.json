@@ -1,0 +1,46 @@
+{
+ "FCO90": {
+  "now (mid ICMR, out=vcm)": {
+   "gain": 38.84,
+   "nonsat": 1,
+   "pass_": false
+  },
+  "A (mid ICMR\u2229out range 0.32-1.04 = 0.81)": {
+   "gain": 54.77,
+   "nonsat": 0,
+   "pass_": false
+  },
+  "B (mid ICMR, out held at VDD/2)": {
+   "gain": 67.41,
+   "nonsat": 0,
+   "pass_": false
+  },
+  "card vcm (designer)": {
+   "gain": 62.04,
+   "nonsat": 0,
+   "pass_": true
+  }
+ },
+ "fcpm_90": {
+  "now (mid ICMR, out=vcm)": {
+   "gain": 74.52,
+   "nonsat": 0,
+   "pass_": true
+  },
+  "A (mid ICMR\u2229out range 0.28-1.07 = 0.715)": {
+   "gain": 74.52,
+   "nonsat": 0,
+   "pass_": true
+  },
+  "B (mid ICMR, out held at VDD/2)": {
+   "gain": 76.86,
+   "nonsat": 0,
+   "pass_": false
+  },
+  "card vcm (designer)": {
+   "gain": 74.27,
+   "nonsat": 0,
+   "pass_": true
+  }
+ }
+}

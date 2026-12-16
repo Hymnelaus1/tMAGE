@@ -1,0 +1,12 @@
+NEW FCO90 {"ok": true, "gain": 63.91, "ugf": 115.8, "pm": 80.2, "cmrr": 86.2, "psrr": 71.8, "sr": 101.8, "lim": 97.19, "ratio": 1.047, "steer": 0.0, "vos_mV": -0.12, "pw_uW": 338.5, "status": {}}
+OLD FCO90 {"ok": true, "gain": 38.84, "ugf": 113.4, "pm": 81.0, "cmrr": 86.2, "psrr": 39.2, "sr": 101.8, "lim": 97.19, "ratio": 1.047, "steer": 0.0, "vos_mV": -0.62, "pw_uW": 338.6, "status": {}}
+NEW TSO90 {"ok": true, "gain": 84.17, "ugf": 41.53, "pm": 82.9, "cmrr": 101.0, "psrr": 98.2, "sr": 34.71, "lim": 39.62, "ratio": 0.876, "steer": 0.018, "vos_mV": 0.02, "pw_uW": 168.7, "status": {}}
+OLD TSO90 {"ok": true, "gain": 86.84, "ugf": 25.03, "pm": 74.1, "cmrr": 96.7, "psrr": 107.5, "sr": 22.39, "lim": 19.68, "ratio": 1.138, "steer": 0.442, "vos_mV": 0.01, "pw_uW": 84.7, "status": {}}
+NEW fcpm_90 {"ok": true, "gain": 74.75, "ugf": 43.68, "pm": 79.5, "cmrr": 102.1, "psrr": 78.8, "sr": 33.43, "lim": 38.59, "ratio": 0.866, "steer": 0.005, "vos_mV": -0.04, "pw_uW": 196.3, "status": {}}
+OLD fcpm_90 {"ok": true, "gain": 45.13, "ugf": 41.95, "pm": 80.6, "cmrr": 95.5, "psrr": 50.9, "sr": 33.43, "lim": 38.59, "ratio": 0.866, "steer": 0.005, "vos_mV": -0.24, "pw_uW": 196.3, "status": {}}
+NEW fcpml_90 {"ok": true, "gain": 84.16, "ugf": 38.23, "pm": 56.8, "cmrr": 128.6, "psrr": 85.4, "sr": 35.71, "lim": 30.96, "ratio": 1.153, "steer": 0.046, "vos_mV": -0.01, "pw_uW": 151.6, "status": {}}
+OLD fcpml_90 {"ok": false, "gain": null, "ugf": null, "pm": null, "cmrr": null, "psrr": null, "sr": null, "lim": null, "ratio": null, "steer": null, "vos_mV": null, "pw_uW": null, "status": {}}
+NEW tso1_90 {"ok": true, "gain": 86.3, "ugf": 23.6, "pm": 73.7, "cmrr": 94.9, "psrr": 100.0, "sr": 16.27, "lim": 17.13, "ratio": 0.95, "steer": 0.006, "vos_mV": 0.01, "pw_uW": 84.0, "status": {}}
+OLD tso1_90 {"ok": true, "gain": 86.3, "ugf": 23.6, "pm": 73.7, "cmrr": 94.9, "psrr": 100.0, "sr": 21.3, "lim": 17.07, "ratio": 1.248, "steer": 0.317, "vos_mV": 0.01, "pw_uW": 84.0, "status": {}}
+NEW tso2_90 {"ok": true, "gain": 84.13, "ugf": 23.36, "pm": 69.2, "cmrr": 93.2, "psrr": 114.0, "sr": 17.48, "lim": 17.75, "ratio": 0.985, "steer": 0.011, "vos_mV": 0.01, "pw_uW": 107.6, "status": {}}
+OLD tso2_90 {"ok": true, "gain": 84.0, "ugf": 23.37, "pm": 69.2, "cmrr": 93.8, "psrr": 112.4, "sr": 21.57, "lim": 17.75, "ratio": 1.215, "steer": 0.134, "vos_mV": 0.01, "pw_uW": 107.7, "status": {}}

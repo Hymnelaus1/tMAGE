@@ -1,0 +1,739 @@
+{
+ "spec": {
+  "port_roles": {
+   "vin": "supply_pos (unregulated input)",
+   "vss": "supply_neg",
+   "vbias": "bias_input (EA tail gate, 0.5 V)",
+   "vref": "reference_input (0.75 V)",
+   "vout": "regulated_output"
+  },
+  "pin_order": [
+   "vin",
+   "vss",
+   "vbias",
+   "vref",
+   "vout"
+  ],
+  "circuit_summary": "PMOS-pass LDO: error amplifier = user's diffamp_basic (vinp = feedback node, vinn = Vref), pass PMOS W=70u L=0.1u, divider R1=20k/R2=60k (Vout=Vref*(1+R1/R2)=1.0 V), 15k internal bleeder, external Cout=1 uF with 0.2 ohm ESR. Loop broken for .lstb by 0 V source vbrk between EA output and pass gate.",
+  "assumptions": [
+   "Vin=1.2 V, 25 C, TT_12",
+   "Vref=0.75 V and vbias=0.5 V ideal declared pins",
+   "R1,R2,Rbleed,Cout,ESR ideal (TC=0)",
+   "ILOAD is an ideal current sink",
+   "0 mA load still draws ~80 uA (bleeder+divider)",
+   "Vin=1.2 V gives only 0.2 V headroom: pass device is at the triode edge at 5 mA"
+  ],
+  "open_questions": [
+   "Is a 1 uF external capacitor acceptable (cap-less 100 pF was unstable: PM ~0-5 deg at 1-5 mA)?",
+   "Pass device at triode edge at 5 mA/1.2 V: Vout 1.0 V is aggressive for 90 nm"
+  ]
+ },
+ "scenario": {
+  "tests": [
+   {
+    "id": "op",
+    "analysis_id": "op",
+    "purpose": "Nominal operating point, ILOAD=1 mA",
+    "connections": "VIN=1.2, vbias=0.5, vref=0.75, iload=1 mA",
+    "sweep": "none",
+    "metrics": [
+     "vout_v",
+     "vg_v",
+     "iin_a"
+    ]
+   },
+   {
+    "id": "ldo_line",
+    "analysis_id": "ldo_line",
+    "purpose": "Line regulation 1.1-1.32 V at 1 mA",
+    "connections": "iload=1 mA",
+    "sweep": ".dc vin 0.9 1.4 0.005",
+    "metrics": [
+     "vout_nom_v",
+     "vout_1p1_v",
+     "vout_1p32_v",
+     "vg_1p1_v",
+     "vg_1p32_v",
+     "line_reg_mv_v",
+     "line_reg_pct_v"
+    ]
+   },
+   {
+    "id": "ldo_load",
+    "analysis_id": "ldo_load",
+    "purpose": "Load regulation 0-5 mA",
+    "connections": "VIN=1.2",
+    "sweep": ".dc iload 0 5m 0.1m",
+    "metrics": [
+     "vout_0ma_v",
+     "vout_1ma_v",
+     "vout_5ma_v",
+     "vout_4ma_v",
+     "vout_0p2ma_v",
+     "rout_5ma_ohm",
+     "rout_0ma_ohm",
+     "load_reg_mv_ma",
+     "load_reg_pct",
+     "rout_cl_ohm"
+    ]
+   },
+   {
+    "id": "ldo_dropout",
+    "analysis_id": "ldo_dropout",
+    "purpose": "Dropout voltage at 5 mA (1 % Vout drop)",
+    "connections": "iload=5 mA",
+    "sweep": ".dc vin 0.7 1.4 0.005",
+    "metrics": [
+     "vout_nom_v",
+     "vin_do_v",
+     "vdropout_v"
+    ]
+   },
+   {
+    "id": "stb_min",
+    "analysis_id": "stb",
+    "purpose": "Loop PM/UGF at 0 mA external load",
+    "connections": "iload=0",
+    "sweep": ".lstb mode=single vsource=xl.vbrk; .ac dec 20 0.01 1g",
+    "metrics": [
+     "pm_deg",
+     "ugf_hz"
+    ]
+   },
+   {
+    "id": "stb_max",
+    "analysis_id": "stb",
+    "purpose": "Loop PM/UGF at 5 mA",
+    "connections": "iload=5 mA",
+    "sweep": ".lstb mode=single vsource=xl.vbrk; .ac dec 20 0.01 1g",
+    "metrics": [
+     "pm_deg",
+     "ugf_hz"
+    ]
+   },
+   {
+    "id": "psrr",
+    "analysis_id": "psrr",
+    "purpose": "PSRR 1 kHz / 100 kHz / 1 MHz at 1 mA",
+    "connections": "AC 1 V on VIN, iload=1 mA",
+    "sweep": ".ac dec 20 1 1g",
+    "metrics": [
+     "vdb_1k",
+     "vdb_100k",
+     "vdb_1m",
+     "psrr_1k_db",
+     "psrr_100k_db",
+     "psrr_1m_db"
+    ]
+   },
+   {
+    "id": "ldo_tran_load",
+    "analysis_id": "ldo_tran_load",
+    "purpose": "0.1<->5 mA load steps, 1 us edges",
+    "connections": "iload PWL",
+    "sweep": ".tran 0.1u 600u",
+    "metrics": [
+     "v_lo_pre_v",
+     "v_hi_v",
+     "v_lo_post_v",
+     "vmin_v",
+     "vmax_v",
+     "undershoot_mv",
+     "undershoot_vs_pre_mv",
+     "overshoot_mv",
+     "t_us_s",
+     "t_settle_up_s",
+     "t_os_s",
+     "t_settle_dn_s"
+    ]
+   },
+   {
+    "id": "power_area",
+    "analysis_id": "power_area",
+    "purpose": "Quiescent current at no load",
+    "connections": "iload none",
+    "sweep": ".dc vin 1.2 1.2 1",
+    "metrics": [
+     "iq_a",
+     "iin_a",
+     "pwr_w",
+     "vout_v"
+    ]
+   }
+  ],
+  "order": [
+   "op",
+   "ldo_line",
+   "ldo_load",
+   "ldo_dropout",
+   "stb_min",
+   "stb_max",
+   "psrr",
+   "ldo_tran_load",
+   "power_area"
+  ]
+ },
+ "stimulus": {
+  "testbenches": [
+   {
+    "test_id": "op",
+    "file": "tb_op.sp",
+    "netlist_text": "* 09_LDO op : nominal, ILOAD = 1 mA\n* EXPECT_SAT: xl.mp,xl.xea.m0,xl.xea.m6,xl.xea.m2,xl.xea.m4,xl.xea.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 1m\n.op\n.dc vin 1.2 1.2 1\n.meas dc vout_v find v(vout) at=1.2\n.meas dc vg_v find v(xl.vg) at=1.2\n.meas dc iin_a find i(vin) at=1.2\n.end\n"
+   },
+   {
+    "test_id": "ldo_line",
+    "file": "tb_ldo_line.sp",
+    "netlist_text": "* 09_LDO ldo_line : DC sweep of VIN 0.9..1.4 V at ILOAD = 1 mA (not 5 mA: at 5 mA the pass device is near dropout below 1.2 V)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 1m\n.dc vin 0.9 1.4 0.005\n.meas dc vout_nom_v find v(vout) at=1.2\n.meas dc vout_1p1_v find v(vout) at=1.1\n.meas dc vout_1p32_v find v(vout) at=1.32\n.meas dc vg_1p1_v find v(xl.vg) at=1.1\n.meas dc vg_1p32_v find v(xl.vg) at=1.32\n.meas dc line_reg_mv_v param='(vout_1p32_v-vout_1p1_v)/0.22*1e3'\n.meas dc line_reg_pct_v param='(vout_1p32_v-vout_1p1_v)/vout_nom_v/0.22*100'\n.end\n"
+   },
+   {
+    "test_id": "ldo_load",
+    "file": "tb_ldo_load.sp",
+    "netlist_text": "* 09_LDO ldo_load : DC sweep of ILOAD 0..5 mA at VIN = 1.2 V (internal bleeder ~67 uA stays connected)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 0\n.dc iload 0 5m 0.1m\n.meas dc vout_0ma_v find v(vout) at=0\n.meas dc vout_1ma_v find v(vout) at=1m\n.meas dc vout_5ma_v find v(vout) at=5m\n.meas dc vout_4ma_v find v(vout) at=4m\n.meas dc vout_0p2ma_v find v(vout) at=0.2m\n.meas dc rout_5ma_ohm param='(vout_4ma_v-vout_5ma_v)/1m'\n.meas dc rout_0ma_ohm param='(vout_0ma_v-vout_0p2ma_v)/0.2m'\n.meas dc load_reg_mv_ma param='(vout_5ma_v-vout_0ma_v)/5*1e3'\n.meas dc load_reg_pct param='(vout_5ma_v-vout_0ma_v)/vout_1ma_v*100'\n.meas dc rout_cl_ohm param='abs(vout_5ma_v-vout_0ma_v)/5m'\n.end\n"
+   },
+   {
+    "test_id": "ldo_dropout",
+    "file": "tb_ldo_dropout.sp",
+    "netlist_text": "* 09_LDO ldo_dropout : ILOAD = 5 mA, VIN swept 0.7..1.4 V. Definition: Vout_nom = Vout(VIN=1.2 V, 5 mA); dropout = Vin - Vout at the (first, rising VIN) point where Vout = 0.99*Vout_nom\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 5m\n.dc vin 0.7 1.4 0.005\n.meas dc vout_nom_v find v(vout) at=1.2\n.meas dc vin_do_v when v(vout)='0.99*vout_nom_v' cross=1\n.meas dc vdropout_v param='vin_do_v-0.99*vout_nom_v'\n.end\n"
+   },
+   {
+    "test_id": "stb_min",
+    "file": "tb_stb_min.sp",
+    "netlist_text": "* 09_LDO stb_min : loop gain / phase margin, loop broken at EA output (vbrk, 0 V source inside dut), ILOAD=0 (+ ~67 uA internal bleeder)\n* DC loop gain T0 is printed by HSPICE as loop_gain_at_min_freq(dB) in the .lis (parsed by book_check.py)\n* EXPECT_SAT: xl.xea.m0,xl.xea.m6,xl.xea.m2,xl.xea.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 0\n.op\n.lstb mode=single vsource=xl.vbrk\n.ac dec 20 0.01 1g\n.meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq\n.end\n"
+   },
+   {
+    "test_id": "stb_max",
+    "file": "tb_stb_max.sp",
+    "netlist_text": "* 09_LDO stb_max : loop gain / phase margin, loop broken at EA output (vbrk, 0 V source inside dut), ILOAD=5m (+ ~67 uA internal bleeder)\n* DC loop gain T0 is printed by HSPICE as loop_gain_at_min_freq(dB) in the .lis (parsed by book_check.py)\n* EXPECT_SAT: xl.xea.m0,xl.xea.m6,xl.xea.m2,xl.xea.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 5m\n.op\n.lstb mode=single vsource=xl.vbrk\n.ac dec 20 0.01 1g\n.meas lstb pm_deg phase_margin\n.meas lstb ugf_hz unity_gain_freq\n.end\n"
+   },
+   {
+    "test_id": "psrr",
+    "file": "tb_psrr.sp",
+    "netlist_text": "* 09_LDO psrr : small-signal vout/vin, AC 1 V on VIN, ILOAD = 1 mA, ref/bias held by ideal DC sources\n* EXPECT_SAT: xl.xea.m0,xl.xea.m6,xl.xea.m2,xl.xea.m5\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2 ac 1\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 1m\n.op\n.ac dec 20 1 1g\n.meas ac vdb_1k find vdb(vout) at=1k\n.meas ac vdb_100k find vdb(vout) at=100k\n.meas ac vdb_1m find vdb(vout) at=1meg\n.meas ac psrr_1k_db param='-vdb_1k'\n.meas ac psrr_100k_db param='-vdb_100k'\n.meas ac psrr_1m_db param='-vdb_1m'\n.end\n"
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "file": "tb_ldo_tran_load.sp",
+    "netlist_text": "* 09_LDO ldo_tran_load : ILOAD 0.1 mA <-> 5 mA, 1 us edges, VIN = 1.2 V\n* NOTE: response is monotone (no dynamic under/overshoot beyond the DC load-regulation step); settling = time to enter +-1 mV (0.1 %) of the final value, measured from the end of the 1 us edge\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\niload vout 0 pwl(0 0.1m 100u 0.1m 101u 5m 300u 5m 301u 0.1m 600u 0.1m)\n.tran 0.1u 600u\n.meas tran v_lo_pre_v find v(vout) at=99u\n.meas tran v_hi_v find v(vout) at=299u\n.meas tran v_lo_post_v find v(vout) at=599u\n.meas tran vmin_v min v(vout) from=100u to=300u\n.meas tran vmax_v max v(vout) from=300u to=600u\n.meas tran undershoot_mv param='(v_hi_v-vmin_v)*1e3'\n.meas tran undershoot_vs_pre_mv param='(v_lo_pre_v-vmin_v)*1e3'\n.meas tran overshoot_mv param='(vmax_v-v_lo_post_v)*1e3'\n.meas tran t_us_s when v(vout)='v_hi_v+0.001' cross=last from=100u to=300u\n.meas tran t_settle_up_s param='t_us_s-101u'\n.meas tran t_os_s when v(vout)='v_lo_post_v-0.001' cross=last from=300u to=600u\n.meas tran t_settle_dn_s param='t_os_s-301u'\n.end\n"
+   },
+   {
+    "test_id": "power_area",
+    "file": "tb_power_area.sp",
+    "netlist_text": "* 09_LDO power_area : quiescent current at no external load, VIN = 1.2 V (includes EA tail, divider, internal bleeder)\n* EXPECT_SAT: none\n.option post=2 measdgt=7\n.temp 25\n.include '../common/saed90_tt12.inc'\n.include 'dut.inc'\nvin vin 0 1.2\nvbias vbias 0 0.5\nvref vref 0 0.75\nxl vin 0 vbias vref vout ldo_pmos\n.dc vin 1.2 1.2 1\n.meas dc iq_a param='-iin_a'\n.meas dc iin_a find i(vin) at=1.2\n.meas dc pwr_w param='iq_a*1.2'\n.meas dc vout_v find v(vout) at=1.2\n.end\n"
+   }
+  ]
+ },
+ "measure": {
+  "measurements": [
+   {
+    "test_id": "op",
+    "name": "vout_v",
+    "statement": ".meas dc vout_v find v(vout) at=1.2",
+    "expect": {
+     "min": 0.9926213220000001,
+     "max": 1.012674278,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op",
+    "name": "vg_v",
+    "statement": ".meas dc vg_v find v(xl.vg) at=1.2",
+    "expect": {
+     "min": 0.811256101821,
+     "max": 0.827645113979,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "op",
+    "name": "iin_a",
+    "statement": ".meas dc iin_a find i(vin) at=1.2",
+    "expect": {
+     "min": -0.001263861702,
+     "max": -0.0012142984980000001,
+     "unit": "A"
+    }
+   },
+   {
+    "test_id": "ldo_line",
+    "name": "vout_nom_v",
+    "statement": ".meas dc vout_nom_v find v(vout) at=1.2",
+    "expect": {
+     "min": 0.9926213220000001,
+     "max": 1.012674278,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_line",
+    "name": "vout_1p1_v",
+    "statement": ".meas dc vout_1p1_v find v(vout) at=1.1",
+    "expect": {
+     "min": 0.9921298860000001,
+     "max": 1.012172914,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_line",
+    "name": "vout_1p32_v",
+    "statement": ".meas dc vout_1p32_v find v(vout) at=1.32",
+    "expect": {
+     "min": 0.9927980369999999,
+     "max": 1.0128545629999999,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_line",
+    "name": "vg_1p1_v",
+    "statement": ".meas dc vg_1p1_v find v(xl.vg) at=1.1",
+    "expect": {
+     "min": 0.6823338938460001,
+     "max": 0.6961184169540001,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_line",
+    "name": "vg_1p32_v",
+    "statement": ".meas dc vg_1p32_v find v(xl.vg) at=1.32",
+    "expect": {
+     "min": 0.942230688201,
+     "max": 0.961265651599,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_line",
+    "name": "line_reg_mv_v",
+    "statement": ".meas dc line_reg_mv_v param='(vout_1p32_v-vout_1p1_v)/0.22*1e3'",
+    "expect": {
+     "min": 3.037000725,
+     "max": 3.0983542749999997,
+     "unit": "mV/V"
+    }
+   },
+   {
+    "test_id": "ldo_line",
+    "name": "line_reg_pct_v",
+    "statement": ".meas dc line_reg_pct_v param='(vout_1p32_v-vout_1p1_v)/vout_nom_v/0.22*100'",
+    "expect": {
+     "min": 0.302898070431,
+     "max": 0.309017223369,
+     "unit": "%/V"
+    }
+   },
+   {
+    "test_id": "ldo_load",
+    "name": "vout_0ma_v",
+    "statement": ".meas dc vout_0ma_v find v(vout) at=0",
+    "expect": {
+     "min": 1.0012506570000002,
+     "max": 1.021477943,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_load",
+    "name": "vout_1ma_v",
+    "statement": ".meas dc vout_1ma_v find v(vout) at=1m",
+    "expect": {
+     "min": 0.9926213220000001,
+     "max": 1.012674278,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_load",
+    "name": "vout_5ma_v",
+    "statement": ".meas dc vout_5ma_v find v(vout) at=5m",
+    "expect": {
+     "min": 0.988305220089,
+     "max": 1.008270982111,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_load",
+    "name": "vout_4ma_v",
+    "statement": ".meas dc vout_4ma_v find v(vout) at=4m",
+    "expect": {
+     "min": 0.9893111718600001,
+     "max": 1.00929725614,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_load",
+    "name": "vout_0p2ma_v",
+    "statement": ".meas dc vout_0p2ma_v find v(vout) at=0.2m",
+    "expect": {
+     "min": 0.9955251900000001,
+     "max": 1.0156368100000002,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_load",
+    "name": "rout_5ma_ohm",
+    "statement": ".meas dc rout_5ma_ohm param='(vout_4ma_v-vout_5ma_v)/1m'",
+    "expect": {
+     "min": 0.91450161,
+     "max": 1.11772419,
+     "unit": "ohm"
+    }
+   },
+   {
+    "test_id": "ldo_load",
+    "name": "rout_0ma_ohm",
+    "statement": ".meas dc rout_0ma_ohm param='(vout_0ma_v-vout_0p2ma_v)/0.2m'",
+    "expect": {
+     "min": 26.02497924,
+     "max": 31.80830796,
+     "unit": "ohm"
+    }
+   },
+   {
+    "test_id": "ldo_load",
+    "name": "load_reg_mv_ma",
+    "statement": ".meas dc load_reg_mv_ma param='(vout_5ma_v-vout_0ma_v)/5*1e3'",
+    "expect": {
+     "min": -2.87676675,
+     "max": -2.35371825,
+     "unit": "mV/mA"
+    }
+   },
+   {
+    "test_id": "ldo_load",
+    "name": "load_reg_pct",
+    "statement": ".meas dc load_reg_pct param='(vout_5ma_v-vout_0ma_v)/vout_1ma_v*100'",
+    "expect": {
+     "min": -1.43458491,
+     "max": -1.17375129,
+     "unit": "%"
+    }
+   },
+   {
+    "test_id": "ldo_load",
+    "name": "rout_cl_ohm",
+    "statement": ".meas dc rout_cl_ohm param='abs(vout_5ma_v-vout_0ma_v)/5m'",
+    "expect": {
+     "min": 2.35371825,
+     "max": 2.87676675,
+     "unit": "ohm"
+    }
+   },
+   {
+    "test_id": "ldo_dropout",
+    "name": "vout_nom_v",
+    "statement": ".meas dc vout_nom_v find v(vout) at=1.2",
+    "expect": {
+     "min": 0.9883052206830001,
+     "max": 1.008270982717,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_dropout",
+    "name": "vin_do_v",
+    "statement": ".meas dc vin_do_v when v(vout)='0.99*vout_nom_v' cross=1",
+    "expect": {
+     "min": 1.102072356,
+     "max": 1.124336444,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_dropout",
+    "name": "vdropout_v",
+    "statement": ".meas dc vdropout_v param='vin_do_v-0.99*vout_nom_v'",
+    "expect": {
+     "min": 0.12289917909999999,
+     "max": 0.12689917909999998,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "stb_min",
+    "name": "pm_deg",
+    "statement": ".meas lstb pm_deg phase_margin",
+    "expect": {
+     "min": 89.292054,
+     "max": 93.292054,
+     "unit": "deg"
+    }
+   },
+   {
+    "test_id": "stb_min",
+    "name": "ugf_hz",
+    "statement": ".meas lstb ugf_hz unity_gain_freq",
+    "expect": {
+     "min": 1666.4749900000002,
+     "max": 1841.8934100000001,
+     "unit": "Hz"
+    }
+   },
+   {
+    "test_id": "stb_max",
+    "name": "pm_deg",
+    "statement": ".meas lstb pm_deg phase_margin",
+    "expect": {
+     "min": 98.9185118,
+     "max": 102.9185118,
+     "unit": "deg"
+    }
+   },
+   {
+    "test_id": "stb_max",
+    "name": "ugf_hz",
+    "statement": ".meas lstb ugf_hz unity_gain_freq",
+    "expect": {
+     "min": 141594.23827000003,
+     "max": 156498.89493,
+     "unit": "Hz"
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "vdb_1k",
+    "statement": ".meas ac vdb_1k find vdb(vout) at=1k",
+    "expect": {
+     "min": -60.62975006,
+     "max": -49.606159139999995,
+     "unit": ""
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "vdb_100k",
+    "statement": ".meas ac vdb_100k find vdb(vout) at=100k",
+    "expect": {
+     "min": -64.97401878,
+     "max": -53.16056082,
+     "unit": ""
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "vdb_1m",
+    "statement": ".meas ac vdb_1m find vdb(vout) at=1meg",
+    "expect": {
+     "min": -80.09592239,
+     "max": -65.53302740999999,
+     "unit": ""
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_1k_db",
+    "statement": ".meas ac psrr_1k_db param='-vdb_1k'",
+    "expect": {
+     "min": 54.6179546,
+     "max": 55.6179546,
+     "unit": "dB"
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_100k_db",
+    "statement": ".meas ac psrr_100k_db param='-vdb_100k'",
+    "expect": {
+     "min": 58.5672898,
+     "max": 59.5672898,
+     "unit": "dB"
+    }
+   },
+   {
+    "test_id": "psrr",
+    "name": "psrr_1m_db",
+    "statement": ".meas ac psrr_1m_db param='-vdb_1m'",
+    "expect": {
+     "min": 72.3144749,
+     "max": 73.3144749,
+     "unit": "dB"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "v_lo_pre_v",
+    "statement": ".meas tran v_lo_pre_v find v(vout) at=99u",
+    "expect": {
+     "min": 0.996974253,
+     "max": 1.017115147,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "v_hi_v",
+    "statement": ".meas tran v_hi_v find v(vout) at=299u",
+    "expect": {
+     "min": 0.988305219495,
+     "max": 1.0082709815050002,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "v_lo_post_v",
+    "statement": ".meas tran v_lo_post_v find v(vout) at=599u",
+    "expect": {
+     "min": 0.9969740549999999,
+     "max": 1.0171149449999999,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "vmin_v",
+    "statement": ".meas tran vmin_v min v(vout) from=100u to=300u",
+    "expect": {
+     "min": 0.988304838741,
+     "max": 1.008270593059,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "vmax_v",
+    "statement": ".meas tran vmax_v max v(vout) from=300u to=600u",
+    "expect": {
+     "min": 0.996974154,
+     "max": 1.017115046,
+     "unit": "V"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "undershoot_mv",
+    "statement": ".meas tran undershoot_mv param='(v_hi_v-vmin_v)*1e3'",
+    "expect": {
+     "min": 0.00034614992871,
+     "max": 0.00042307213509,
+     "unit": "mV"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "undershoot_vs_pre_mv",
+    "statement": ".meas tran undershoot_vs_pre_mv param='(v_lo_pre_v-vmin_v)*1e3'",
+    "expect": {
+     "min": 7.8813279,
+     "max": 9.6327341,
+     "unit": "mV"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "overshoot_mv",
+    "statement": ".meas tran overshoot_mv param='(vmax_v-v_lo_post_v)*1e3'",
+    "expect": {
+     "min": 9.427004999999999e-07,
+     "max": 1.1521894999999998e-06,
+     "unit": "mV"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "t_us_s",
+    "statement": ".meas tran t_us_s when v(vout)='v_hi_v+0.001' cross=last from=100u to=300u",
+    "expect": {
+     "min": 9.790834557999999e-05,
+     "max": 0.00010821448722,
+     "unit": "s"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "t_settle_up_s",
+    "statement": ".meas tran t_settle_up_s param='t_us_s-101u'",
+    "expect": {
+     "min": 1.95834558e-06,
+     "max": 2.16448722e-06,
+     "unit": "s"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "t_os_s",
+    "statement": ".meas tran t_os_s when v(vout)='v_lo_post_v-0.001' cross=last from=300u to=600u",
+    "expect": {
+     "min": 0.00030421564734,
+     "max": 0.00033623834706,
+     "unit": "s"
+    }
+   },
+   {
+    "test_id": "ldo_tran_load",
+    "name": "t_settle_dn_s",
+    "statement": ".meas tran t_settle_dn_s param='t_os_s-301u'",
+    "expect": {
+     "min": 1.826564734e-05,
+     "max": 2.018834706e-05,
+     "unit": "s"
+    }
+   },
+   {
+    "test_id": "power_area",
+    "name": "iq_a",
+    "statement": ".meas dc iq_a param='-iin_a'",
+    "expect": {
+     "min": 0.00023511019985599999,
+     "max": 0.00024470653454399996,
+     "unit": "A"
+    }
+   },
+   {
+    "test_id": "power_area",
+    "name": "iin_a",
+    "statement": ".meas dc iin_a find i(vin) at=1.2",
+    "expect": {
+     "min": -0.00024470653454399996,
+     "max": -0.00023511019985599999,
+     "unit": "A"
+    }
+   },
+   {
+    "test_id": "power_area",
+    "name": "pwr_w",
+    "statement": ".meas dc pwr_w param='iq_a*1.2'",
+    "expect": {
+     "min": 0.000282132239788,
+     "max": 0.000293647841412,
+     "unit": "W"
+    }
+   },
+   {
+    "test_id": "power_area",
+    "name": "vout_v",
+    "statement": ".meas dc vout_v find v(vout) at=1.2",
+    "expect": {
+     "min": 1.0012506570000002,
+     "max": 1.021477943,
+     "unit": "V"
+    }
+   }
+  ]
+ },
+ "golden_meta": {
+  "topology": "ldo_pmos",
+  "tech": "SAED90 TT_12",
+  "simulator": "HSPICE X-2025.06-SP2",
+  "vdd": 1.2,
+  "temp": 25,
+  "bias": {
+   "vbias": 0.5,
+   "vref": 0.75
+  },
+  "ideal_elements": [
+   "vref 0.75 V",
+   "vbias 0.5 V",
+   "R1 20k, R2 60k, Rbleed 15k",
+   "Cout 1 uF + ESR 0.2 ohm",
+   "ILOAD current source"
+  ],
+  "book_coverage": "partial",
+  "status": "golden_candidate"
+ }
+}

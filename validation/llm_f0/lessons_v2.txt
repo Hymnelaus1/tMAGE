@@ -1,0 +1,9 @@
+Lessons from earlier measurements (verified in HSPICE):
+- Two-stage and folded-cascode: open-loop gain > 60 dB, so ac_loop, cmrr, psrr need servo=true; power_area: servo false is fine.
+- Folded cascode: gain depends strongly on vcm (about 2 dB per 30 mV); stay inside the card's saturated range, not at its edges.
+- Do NOT put vcm at the edge of the input range: devices are barely saturated there (keep >= 10 % of the range from each edge).
+- flo must be far below the -3 dB bandwidth; 10 Hz is safe for all circuits seen so far (bandwidth >= 300 kHz).
+- Slew: the input step must switch the input pair fully (pair_steer <= 0.2) and be large enough that the 20-80 % window is in slewing, not settling.
+  Two-stage: a step of vcm +- 0.25 V worked; +- 0.15 V was too small (ratio 0.86-0.88). Folded cascode: step from 0.2 V below the input range to the upper rail worked.
+- Do NOT use the 20-80 % average slope as slew rate; the peak slope inside 20-80 % is the measured value.
+- A slew ratio (SR / textbook limit) below 0.9 or above 1.2 means the step or the window is wrong, not the circuit.

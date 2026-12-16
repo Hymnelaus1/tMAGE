@@ -1,0 +1,662 @@
+[
+ {
+  "circuit": "TSO90",
+  "option": "tso_half=0.15",
+  "vcm_mode": "card",
+  "vcm": 0.36,
+  "step": [
+   0.21,
+   0.51
+  ],
+  "sr": 34.71,
+  "sr_avg": 30.37,
+  "lim": 39.62,
+  "ratio": 0.8761,
+  "steer": 0.018,
+  "itail_uA": 39.9,
+  "vout": [
+   0.21,
+   0.51
+  ],
+  "idev": {
+   "i_m7": 79.23
+  },
+  "pass_": false
+ },
+ {
+  "circuit": "TSO90",
+  "option": "tso_half=0.18",
+  "vcm_mode": "card",
+  "vcm": 0.36,
+  "step": [
+   0.18,
+   0.54
+  ],
+  "sr": 33.74,
+  "sr_avg": 31.94,
+  "lim": 39.4,
+  "ratio": 0.8563,
+  "steer": 0.009,
+  "itail_uA": 39.75,
+  "vout": [
+   0.18,
+   0.54
+  ],
+  "idev": {
+   "i_m7": 78.79
+  },
+  "pass_": false
+ },
+ {
+  "circuit": "TSO90",
+  "option": "tso_half=0.2",
+  "vcm_mode": "card",
+  "vcm": 0.36,
+  "step": [
+   0.16,
+   0.56
+  ],
+  "sr": 35.24,
+  "sr_avg": 32.56,
+  "lim": 39.48,
+  "ratio": 0.8926,
+  "steer": 0.02,
+  "itail_uA": 39.75,
+  "vout": [
+   0.16,
+   0.56
+  ],
+  "idev": {
+   "i_m7": 78.95
+  },
+  "pass_": false
+ },
+ {
+  "circuit": "TSO90",
+  "option": "tso_half=0.25",
+  "vcm_mode": "card",
+  "vcm": 0.36,
+  "step": [
+   0.11,
+   0.61
+  ],
+  "sr": 39.6,
+  "sr_avg": 33.56,
+  "lim": 39.28,
+  "ratio": 1.0081,
+  "steer": 0.095,
+  "itail_uA": 39.84,
+  "vout": [
+   0.111,
+   0.61
+  ],
+  "idev": {
+   "i_m7": 78.56
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "TSO90",
+  "option": "tso_icmr=0.25",
+  "vcm_mode": "card",
+  "vcm": 0.36,
+  "step": [
+   0.11,
+   0.61
+  ],
+  "sr": 39.6,
+  "sr_avg": 33.56,
+  "lim": 39.28,
+  "ratio": 1.0081,
+  "steer": 0.095,
+  "itail_uA": 39.84,
+  "vout": [
+   0.111,
+   0.61
+  ],
+  "idev": {
+   "i_m7": 78.56
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "tso1_90",
+  "option": "tso_half=0.15",
+  "vcm_mode": "card",
+  "vcm": 0.43,
+  "step": [
+   0.28,
+   0.58
+  ],
+  "sr": 16.27,
+  "sr_avg": 14.06,
+  "lim": 17.13,
+  "ratio": 0.9498,
+  "steer": 0.006,
+  "itail_uA": 17.49,
+  "vout": [
+   0.28,
+   0.58
+  ],
+  "idev": {
+   "i_m7": 34.27
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "tso1_90",
+  "option": "tso_half=0.18",
+  "vcm_mode": "card",
+  "vcm": 0.43,
+  "step": [
+   0.25,
+   0.61
+  ],
+  "sr": 17.5,
+  "sr_avg": 14.46,
+  "lim": 17.11,
+  "ratio": 1.0228,
+  "steer": 0.065,
+  "itail_uA": 17.3,
+  "vout": [
+   0.25,
+   0.61
+  ],
+  "idev": {
+   "i_m7": 34.22
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "tso1_90",
+  "option": "tso_half=0.2",
+  "vcm_mode": "card",
+  "vcm": 0.43,
+  "step": [
+   0.23,
+   0.63
+  ],
+  "sr": 16.74,
+  "sr_avg": 14.56,
+  "lim": 17.16,
+  "ratio": 0.9755,
+  "steer": 0.114,
+  "itail_uA": 17.46,
+  "vout": [
+   0.23,
+   0.63
+  ],
+  "idev": {
+   "i_m7": 34.32
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "tso1_90",
+  "option": "tso_half=0.25",
+  "vcm_mode": "card",
+  "vcm": 0.43,
+  "step": [
+   0.18,
+   0.68
+  ],
+  "sr": 18.56,
+  "sr_avg": 14.58,
+  "lim": 17.15,
+  "ratio": 1.0822,
+  "steer": 0.188,
+  "itail_uA": 17.32,
+  "vout": [
+   0.18,
+   0.68
+  ],
+  "idev": {
+   "i_m7": 34.29
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "tso1_90",
+  "option": "tso_icmr=0.25",
+  "vcm_mode": "card",
+  "vcm": 0.43,
+  "step": [
+   0.18,
+   0.68
+  ],
+  "sr": 18.56,
+  "sr_avg": 14.58,
+  "lim": 17.15,
+  "ratio": 1.0822,
+  "steer": 0.188,
+  "itail_uA": 17.32,
+  "vout": [
+   0.18,
+   0.68
+  ],
+  "idev": {
+   "i_m7": 34.29
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "tso2_90",
+  "option": "tso_half=0.15",
+  "vcm_mode": "card",
+  "vcm": 0.4,
+  "step": [
+   0.25,
+   0.55
+  ],
+  "sr": 17.48,
+  "sr_avg": 15.88,
+  "lim": 17.75,
+  "ratio": 0.9848,
+  "steer": 0.011,
+  "itail_uA": 17.75,
+  "vout": [
+   0.25,
+   0.55
+  ],
+  "idev": {
+   "i_m7": 53.88
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "tso2_90",
+  "option": "tso_half=0.18",
+  "vcm_mode": "card",
+  "vcm": 0.4,
+  "step": [
+   0.22,
+   0.58
+  ],
+  "sr": 18.44,
+  "sr_avg": 16.32,
+  "lim": 17.81,
+  "ratio": 1.0354,
+  "steer": 0.008,
+  "itail_uA": 17.81,
+  "vout": [
+   0.22,
+   0.58
+  ],
+  "idev": {
+   "i_m7": 53.86
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "tso2_90",
+  "option": "tso_half=0.2",
+  "vcm_mode": "card",
+  "vcm": 0.4,
+  "step": [
+   0.2,
+   0.6
+  ],
+  "sr": 18.63,
+  "sr_avg": 16.17,
+  "lim": 17.84,
+  "ratio": 1.0443,
+  "steer": 0.044,
+  "itail_uA": 17.84,
+  "vout": [
+   0.2,
+   0.6
+  ],
+  "idev": {
+   "i_m7": 53.85
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "tso2_90",
+  "option": "tso_half=0.25",
+  "vcm_mode": "card",
+  "vcm": 0.4,
+  "step": [
+   0.15,
+   0.65
+  ],
+  "sr": 19.33,
+  "sr_avg": 16.54,
+  "lim": 17.89,
+  "ratio": 1.0805,
+  "steer": 0.082,
+  "itail_uA": 17.89,
+  "vout": [
+   0.15,
+   0.65
+  ],
+  "idev": {
+   "i_m7": 53.82
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "tso2_90",
+  "option": "tso_icmr=0.25",
+  "vcm_mode": "card",
+  "vcm": 0.4,
+  "step": [
+   0.15,
+   0.65
+  ],
+  "sr": 19.33,
+  "sr_avg": 16.54,
+  "lim": 17.89,
+  "ratio": 1.0805,
+  "steer": 0.082,
+  "itail_uA": 17.89,
+  "vout": [
+   0.15,
+   0.65
+  ],
+  "idev": {
+   "i_m7": 53.82
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "FCO90",
+  "option": "fco_ext=0.1",
+  "vcm_mode": "card",
+  "vcm": 0.72,
+  "step": [
+   0.48,
+   1.2
+  ],
+  "sr": 101.8,
+  "sr_avg": 90.58,
+  "lim": 97.19,
+  "ratio": 1.0474,
+  "steer": 0.0,
+  "itail_uA": 116.1,
+  "vout": [
+   0.48,
+   1.139
+  ],
+  "idev": {
+   "i_mq10": 97.19,
+   "i_mq9": 115.6
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "FCO90",
+  "option": "fco_ext=0.15",
+  "vcm_mode": "card",
+  "vcm": 0.72,
+  "step": [
+   0.43,
+   1.2
+  ],
+  "sr": 101.8,
+  "sr_avg": 91.7,
+  "lim": 97.79,
+  "ratio": 1.041,
+  "steer": 0.001,
+  "itail_uA": 115.0,
+  "vout": [
+   0.43,
+   1.139
+  ],
+  "idev": {
+   "i_mq10": 97.79,
+   "i_mq9": 116.0
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "FCO90",
+  "option": "fco_ext=0.2",
+  "vcm_mode": "card",
+  "vcm": 0.72,
+  "step": [
+   0.38,
+   1.2
+  ],
+  "sr": 101.6,
+  "sr_avg": 92.6,
+  "lim": 98.16,
+  "ratio": 1.035,
+  "steer": 0.002,
+  "itail_uA": 113.1,
+  "vout": [
+   0.382,
+   1.139
+  ],
+  "idev": {
+   "i_mq10": 98.16,
+   "i_mq9": 116.0
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "FCO90",
+  "option": "fco_ext=0.3",
+  "vcm_mode": "card",
+  "vcm": 0.72,
+  "step": [
+   0.28,
+   1.2
+  ],
+  "sr": 99.97,
+  "sr_avg": 92.78,
+  "lim": 98.42,
+  "ratio": 1.0157,
+  "steer": 0.001,
+  "itail_uA": 107.6,
+  "vout": [
+   0.305,
+   1.139
+  ],
+  "idev": {
+   "i_mq10": 98.42,
+   "i_mq9": 115.8
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "fcpm_90",
+  "option": "fco_ext=0.1",
+  "vcm_mode": "card",
+  "vcm": 0.71,
+  "step": [
+   0.46,
+   1.2
+  ],
+  "sr": 33.43,
+  "sr_avg": 35.23,
+  "lim": 38.59,
+  "ratio": 0.8663,
+  "steer": 0.005,
+  "itail_uA": 39.19,
+  "vout": [
+   0.46,
+   1.141
+  ],
+  "idev": {
+   "i_m10": 38.59,
+   "i_m9": 40.21
+  },
+  "pass_": false
+ },
+ {
+  "circuit": "fcpm_90",
+  "option": "fco_ext=0.15",
+  "vcm_mode": "card",
+  "vcm": 0.71,
+  "step": [
+   0.41,
+   1.2
+  ],
+  "sr": 33.92,
+  "sr_avg": 35.57,
+  "lim": 38.8,
+  "ratio": 0.8742,
+  "steer": 0.002,
+  "itail_uA": 38.87,
+  "vout": [
+   0.41,
+   1.141
+  ],
+  "idev": {
+   "i_m10": 38.8,
+   "i_m9": 40.16
+  },
+  "pass_": false
+ },
+ {
+  "circuit": "fcpm_90",
+  "option": "fco_ext=0.2",
+  "vcm_mode": "card",
+  "vcm": 0.71,
+  "step": [
+   0.36,
+   1.2
+  ],
+  "sr": 34.96,
+  "sr_avg": 35.75,
+  "lim": 38.23,
+  "ratio": 0.9145,
+  "steer": 0.005,
+  "itail_uA": 38.23,
+  "vout": [
+   0.361,
+   1.141
+  ],
+  "idev": {
+   "i_m10": 39.25,
+   "i_m9": 40.06
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "fcpm_90",
+  "option": "fco_ext=0.3",
+  "vcm_mode": "card",
+  "vcm": 0.71,
+  "step": [
+   0.26,
+   1.2
+  ],
+  "sr": 34.73,
+  "sr_avg": 36.04,
+  "lim": 36.94,
+  "ratio": 0.9402,
+  "steer": 0.004,
+  "itail_uA": 36.94,
+  "vout": [
+   0.297,
+   1.141
+  ],
+  "idev": {
+   "i_m10": 38.77,
+   "i_m9": 40.24
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "fcpml_90",
+  "option": "fco_ext=0.1",
+  "vcm_mode": "card",
+  "vcm": 0.68,
+  "step": [
+   0.42,
+   1.2
+  ],
+  "sr": 35.71,
+  "sr_avg": 21.32,
+  "lim": 30.96,
+  "ratio": 1.1534,
+  "steer": 0.046,
+  "itail_uA": 30.96,
+  "vout": [
+   0.42,
+   1.147
+  ],
+  "idev": {
+   "i_m10": 31.09,
+   "i_m9": 32.21
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "fcpml_90",
+  "option": "fco_ext=0.15",
+  "vcm_mode": "card",
+  "vcm": 0.68,
+  "step": [
+   0.37,
+   1.2
+  ],
+  "sr": 36.39,
+  "sr_avg": 22.15,
+  "lim": 30.55,
+  "ratio": 1.1912,
+  "steer": 0.017,
+  "itail_uA": 30.55,
+  "vout": [
+   0.37,
+   1.147
+  ],
+  "idev": {
+   "i_m10": 31.02,
+   "i_m9": 32.39
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "fcpml_90",
+  "option": "fco_ext=0.2",
+  "vcm_mode": "card",
+  "vcm": 0.68,
+  "step": [
+   0.32,
+   1.2
+  ],
+  "sr": 36.98,
+  "sr_avg": 23.05,
+  "lim": 30.91,
+  "ratio": 1.1964,
+  "steer": 0.061,
+  "itail_uA": 30.91,
+  "vout": [
+   0.323,
+   1.147
+  ],
+  "idev": {
+   "i_m10": 31.28,
+   "i_m9": 31.61
+  },
+  "pass_": true
+ },
+ {
+  "circuit": "fcpml_90",
+  "option": "fco_ext=0.3",
+  "vcm_mode": "card",
+  "vcm": 0.68,
+  "step": [
+   0.22,
+   1.2
+  ],
+  "sr": 36.81,
+  "sr_avg": 23.54,
+  "lim": 30.76,
+  "ratio": 1.1967,
+  "steer": 0.088,
+  "itail_uA": 30.76,
+  "vout": [
+   0.274,
+   1.147
+  ],
+  "idev": {
+   "i_m10": 31.19,
+   "i_m9": 31.22
+  },
+  "pass_": true
+ }
+]

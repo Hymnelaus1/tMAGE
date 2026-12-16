@@ -1,0 +1,217 @@
+{
+ "id": "03_TSO",
+ "topology": "auto:two_stage_OTA_miller",
+ "family": "OTA",
+ "subckt": "tso",
+ "dut_file": "knowledge/golden90/03_TSO/dut.inc",
+ "pins": [
+  "vinp",
+  "vinn",
+  "vout",
+  "vdd",
+  "vss",
+  "ibias"
+ ],
+ "roles": {
+  "vinp": "input_pos",
+  "vinn": "input_neg",
+  "vout": "output",
+  "vdd": "supply_pos",
+  "vss": "supply_neg",
+  "ibias": "bias_current"
+ },
+ "bias": {
+  "vdd": 1.2,
+  "vss": 0.0,
+  "vcm": 0.36,
+  "vbias": null,
+  "ibias": 2e-05,
+  "cl": 1e-12,
+  "temp": 25
+ },
+ "bias_how": "Supplies: 'vdd vdd 0 1.2', 'vss vss 0 0'. Ideal 20u current source sinking from pin ibias to vss: 'ib ibias vss 20u' (one source per DUT copy). Input common mode 0.36 V: 'vin vinp 0 dc 0.36'; for open-loop AC tests hold the inverting input with a DC servo ('lfb vout vinn 1g', 'cfb vinn 0 1g') and drive vinp only. Load: 'cl vout 0 1p'. Instance: 'xdut vinp vinn vout vdd vss ibias tso'.",
+ "icmr": [
+  0.1,
+  0.62
+ ],
+ "notes": [
+  "PMOS-input source-coupled pair (m1, m2); vinp is non-inverting, vinn inverting. Topology guess: two_stage_OTA_miller.",
+  "ICMR 0.10-0.62 V from a 10 mV VCM sweep with every MOSFET checked by |Vds| >= |Vdsat| (output held at 0.60 V); VCM 0.36 V is the midpoint.",
+  "below 0.10 V m1, m2 leave saturation; above 0.62 V m5 leave saturation.",
+  "Pin order is vinp vinn vout vdd vss ibias."
+ ],
+ "metrics": {},
+ "auto": {
+  "confidence": {
+   "overall": 0.9,
+   "pins": {
+    "vinp": 0.97,
+    "vinn": 0.97,
+    "vout": 0.9,
+    "vdd": 0.95,
+    "vss": 0.95,
+    "ibias": 0.9
+   }
+  },
+  "evidence": {
+   "vinp": "AC sign check (servo) confirms: gate of source-coupled pair m1/m2 (name+structure)",
+   "vinn": "AC sign check (servo) confirms: gate of source-coupled pair m1/m2 (name+structure)",
+   "vout": "drain of 2 non-diode MOS",
+   "vdd": "source/bulk of 13 PMOS",
+   "vss": "source/bulk of 9 NMOS",
+   "ibias": "gate and drain of a diode-connected device"
+  },
+  "open_questions": [],
+  "triode_devices_at_vcm": [],
+  "source_netlist": "/home/hym/tmage/knowledge/golden90/03_TSO/dut.inc",
+  "technology": "saed90",
+  "adaptation": [
+   "technology SAED90 (n12/p12): no adaptation needed"
+  ],
+  "mos_count": 8,
+  "devices": [
+   {
+    "name": "m8",
+    "type": "p",
+    "model": "p12",
+    "w": 8e-06,
+    "l": 5e-07,
+    "nf": 4.0,
+    "m": 1.0,
+    "d": "ibias",
+    "g": "ibias",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "m5",
+    "type": "p",
+    "model": "p12",
+    "w": 1.6e-05,
+    "l": 5e-07,
+    "nf": 8.0,
+    "m": 1.0,
+    "d": "tail",
+    "g": "ibias",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "m7",
+    "type": "p",
+    "model": "p12",
+    "w": 3.2e-05,
+    "l": 5e-07,
+    "nf": 8.0,
+    "m": 1.0,
+    "d": "vout",
+    "g": "ibias",
+    "s": "vdd",
+    "b": "vdd"
+   },
+   {
+    "name": "m1",
+    "type": "p",
+    "model": "p12",
+    "w": 1.6e-05,
+    "l": 5e-07,
+    "nf": 4.0,
+    "m": 1.0,
+    "d": "d1",
+    "g": "vinn",
+    "s": "tail",
+    "b": "vdd"
+   },
+   {
+    "name": "m2",
+    "type": "p",
+    "model": "p12",
+    "w": 1.6e-05,
+    "l": 5e-07,
+    "nf": 4.0,
+    "m": 1.0,
+    "d": "n1",
+    "g": "vinp",
+    "s": "tail",
+    "b": "vdd"
+   },
+   {
+    "name": "m3",
+    "type": "n",
+    "model": "n12",
+    "w": 4e-06,
+    "l": 5e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "d1",
+    "g": "d1",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "m4",
+    "type": "n",
+    "model": "n12",
+    "w": 4e-06,
+    "l": 5e-07,
+    "nf": 2.0,
+    "m": 1.0,
+    "d": "n1",
+    "g": "d1",
+    "s": "vss",
+    "b": "vss"
+   },
+   {
+    "name": "m6",
+    "type": "n",
+    "model": "n12",
+    "w": 1.6e-05,
+    "l": 5e-07,
+    "nf": 4.0,
+    "m": 1.0,
+    "d": "vout",
+    "g": "n1",
+    "s": "vss",
+    "b": "vss"
+   }
+  ],
+  "passives": [
+   {
+    "name": "rz",
+    "nodes": [
+     "n1",
+     "nz"
+    ],
+    "value": "1.5k"
+   },
+   {
+    "name": "cc",
+    "nodes": [
+     "nz",
+     "vout"
+    ],
+    "value": "1p"
+   }
+  ],
+  "internal_sources": [],
+  "ac_sign_check": {
+   "verdict": "confirmed",
+   "a_db_deg": [
+    84.1696433,
+    -0.02111423
+   ],
+   "b_db_deg": [
+    -187.4726132,
+    -0.005078698
+   ]
+  },
+  "devices_never_saturated": [],
+  "sweep": {
+   "output_held_at": 0.6,
+   "step_v": 0.01,
+   "criterion": "all MOSFETs: sign(Vds)*Vds >= |Vdsat| and Vgs above Vth - 0.1 V"
+  },
+  "warnings": [],
+  "log": []
+ }
+}

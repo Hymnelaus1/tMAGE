@@ -1,0 +1,290 @@
+{
+ "gain_100hz_db": {
+  "value": 39.8674689,
+  "unit": "dB",
+  "test_id": "bio_band",
+  "tb": "tb_bio_band.sp",
+  "tol": "+-0.5 dB",
+  "definition": "differential midband gain at 100 Hz (Vid = 1 V balanced)",
+  "book_ref": "Sedra 2.5.1 Z2/Z1 (PDF 118), 2.7.2 (PDF 139)"
+ },
+ "gain_1khz_db": {
+  "value": 39.8685777,
+  "unit": "dB",
+  "test_id": "bio_band",
+  "tb": "tb_bio_band.sp",
+  "tol": "+-0.5 dB",
+  "definition": "differential midband gain at 1 kHz",
+  "book_ref": "Sedra 2.5.1, 2.7.2"
+ },
+ "fhp_hz": {
+  "value": 1.6290427,
+  "unit": "Hz",
+  "test_id": "bio_band",
+  "tb": "tb_bio_band.sp",
+  "tol": "+-5 %",
+  "definition": "HPF -3 dB corner (3 dB below the 1 kHz gain, rising)",
+  "book_ref": "partial (pseudo-R not in books)"
+ },
+ "flp_hz": {
+  "value": 418691.0329,
+  "unit": "Hz",
+  "test_id": "bio_band",
+  "tb": "tb_bio_band.sp",
+  "tol": "+-5 %",
+  "definition": "LPF -3 dB corner (falling)",
+  "book_ref": "Sedra 2.7.2 Eq.2.51 (PDF 138)"
+ },
+ "cmrr_sym_50hz_db": {
+  "value": 93.1662201,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "CMRR 50 Hz, perfectly symmetric (unrealistic upper bound)",
+  "book_ref": "Sedra CMRR definition (PDF 109, 642)"
+ },
+ "cmrr_sym_60hz_db": {
+  "value": 93.1675391,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "CMRR 60 Hz, symmetric",
+  "book_ref": "same"
+ },
+ "cmrr_sym_1khz_db": {
+  "value": 93.165281,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "CMRR 1 kHz, symmetric",
+  "book_ref": "same"
+ },
+ "cmrr_mis1pct_50hz_db": {
+  "value": 77.3100718,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "CMRR 50 Hz with 1 % C1 mismatch (REALISTIC, mismatch-limited)",
+  "book_ref": "same"
+ },
+ "cmrr_mis1pct_60hz_db": {
+  "value": 77.3135457,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "CMRR 60 Hz, 1 % mismatch",
+  "book_ref": "same"
+ },
+ "cmrr_mis1pct_1khz_db": {
+  "value": 77.3211134,
+  "unit": "dB",
+  "test_id": "cmrr",
+  "tb": "tb_cmrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "CMRR 1 kHz, 1 % mismatch",
+  "book_ref": "same"
+ },
+ "psrr_p_100hz_db": {
+  "value": 96.0786667,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "PSRR+ at 100 Hz = Ad - Avdd",
+  "book_ref": "Sedra 13.1.7 via TSO"
+ },
+ "psrr_n_100hz_db": {
+  "value": 85.5019758,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "PSRR- at 100 Hz",
+  "book_ref": "Sedra 13.1.7 via TSO"
+ },
+ "psrr_n_1khz_db": {
+  "value": 84.6926512,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "PSRR- at 1 kHz",
+  "book_ref": "Sedra 13.1.7 via TSO"
+ },
+ "psrr_n_10khz_db": {
+  "value": 72.1296561,
+  "unit": "dB",
+  "test_id": "psrr",
+  "tb": "tb_psrr.sp",
+  "tol": "+-0.5 dB",
+  "definition": "PSRR- at 10 kHz",
+  "book_ref": "Sedra 13.1.7 via TSO"
+ },
+ "vn_in_1khz_v_rthz": {
+  "value": 2.818212643e-07,
+  "unit": "V/rtHz",
+  "test_id": "noise",
+  "tb": "tb_noise.sp",
+  "tol": "+-10 %",
+  "definition": "differential input-referred noise density at 1 kHz",
+  "book_ref": "none (partial)"
+ },
+ "vn_in_10hz_v_rthz": {
+  "value": 2.9746247e-06,
+  "unit": "V/rtHz",
+  "test_id": "noise",
+  "tb": "tb_noise.sp",
+  "tol": "+-10 %",
+  "definition": "differential input-referred noise density at 10 Hz",
+  "book_ref": "none (partial)"
+ },
+ "vn_in_int_vrms": {
+  "value": 2.87658209e-05,
+  "unit": "Vrms",
+  "test_id": "noise",
+  "tb": "tb_noise.sp",
+  "tol": "+-10 %",
+  "definition": "integrated input-referred noise 1 Hz-10 kHz",
+  "book_ref": "none (partial)"
+ },
+ "nef": {
+  "value": 132.2863608,
+  "unit": "",
+  "test_id": "noise",
+  "tb": "tb_noise.sp",
+  "tol": "+-5 %",
+  "definition": "NEF = Vrms,in sqrt(2 Itot/(pi UT 4kT BW)), BW = 9999 Hz",
+  "book_ref": "Steyaert & Sansen 1987; Harrison & Charles 2003 (not in the three books)"
+ },
+ "trec_dp_rel_s": {
+  "value": 0.671215738,
+  "unit": "s",
+  "test_id": "bio_offset_tol",
+  "tb": "tb_bio_offset_tol.sp",
+  "tol": "+-5 %",
+  "definition": "recovery time after +300 mV differential offset (negative output clip -> signal band)",
+  "book_ref": "partial"
+ },
+ "trec_dn_rel_s": {
+  "value": 0.2268289059,
+  "unit": "s",
+  "test_id": "bio_offset_tol",
+  "tb": "tb_bio_offset_tol.sp",
+  "tol": "+-5 %",
+  "definition": "recovery time after -300 mV differential offset",
+  "book_ref": "partial"
+ },
+ "gain_vs_ref_dp_v_v": {
+  "value": 0.9999171264000001,
+  "unit": "V/V",
+  "test_id": "bio_offset_tol",
+  "tb": "tb_bio_offset_tol.sp",
+  "tol": "+-1 %",
+  "definition": "10 Hz tone gain 24 s after the +300 mV step / gain of the no-offset reference",
+  "book_ref": "Sedra 2.5.1"
+ },
+ "gain_vs_ref_cm_v_v": {
+  "value": 0.9997156786000001,
+  "unit": "V/V",
+  "test_id": "bio_offset_tol",
+  "tb": "tb_bio_offset_tol.sp",
+  "tol": "+-1 %",
+  "definition": "same, +300 mV common-mode offset on both electrodes",
+  "book_ref": "Sedra 2.5.1"
+ },
+ "vdev_cm_v": {
+  "value": 0.030338362400000003,
+  "unit": "V",
+  "test_id": "bio_offset_tol",
+  "tb": "tb_bio_offset_tol.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "max |vout - VREF| during +300 mV common-mode offset step (not saturated)",
+  "book_ref": "-"
+ },
+ "zin_elecp_10hz_ohm": {
+  "value": 800310865.1999999,
+  "unit": "ohm",
+  "test_id": "bio_zin",
+  "tb": "tb_bio_zin.sp",
+  "tol": "+-5 %",
+  "definition": "|Zin| of elecp at 10 Hz",
+  "book_ref": "Sedra 2.5.1 (Z1 = 1/sC1)"
+ },
+ "zin_elecp_1khz_ohm": {
+  "value": 8004091.600000001,
+  "unit": "ohm",
+  "test_id": "bio_zin",
+  "tb": "tb_bio_zin.sp",
+  "tol": "+-5 %",
+  "definition": "|Zin| of elecp at 1 kHz",
+  "book_ref": "Sedra 2.5.1"
+ },
+ "zin_elecn_10hz_ohm": {
+  "value": 63908658700.0,
+  "unit": "ohm",
+  "test_id": "bio_zin",
+  "tb": "tb_bio_zin.sp",
+  "tol": "+-5 %",
+  "definition": "|Zin| of elecn at 10 Hz",
+  "book_ref": "circuit theory"
+ },
+ "zin_elecn_1khz_ohm": {
+  "value": 675732448.6999999,
+  "unit": "ohm",
+  "test_id": "bio_zin",
+  "tb": "tb_bio_zin.sp",
+  "tol": "+-5 %",
+  "definition": "|Zin| of elecn at 1 kHz",
+  "book_ref": "circuit theory"
+ },
+ "itot_a": {
+  "value": 0.00014137136179999998,
+  "unit": "A",
+  "test_id": "power_area",
+  "tb": "tb_power_area.sp",
+  "tol": "+-2 %",
+  "definition": "total supply current incl. Ibias",
+  "book_ref": "Sedra 8.2.2 via TSO"
+ },
+ "ptot_w": {
+  "value": 0.00016964563419999998,
+  "unit": "W",
+  "test_id": "power_area",
+  "tb": "tb_power_area.sp",
+  "tol": "+-2 %",
+  "definition": "VDD * Itot",
+  "book_ref": "-"
+ },
+ "vout_dc_v": {
+  "value": 0.4003156724,
+  "unit": "V",
+  "test_id": "op",
+  "tb": "tb_op.sp",
+  "tol": "+-1 % (min 2 mV)",
+  "definition": "DC output (= VREF + 0.3 mV)",
+  "book_ref": "-"
+ },
+ "ileak_040_a": {
+  "value": 2.1844748e-12,
+  "unit": "A",
+  "test_id": "gate_leak",
+  "tb": "tb_gate_leak.sp",
+  "tol": "+-2 %",
+  "definition": "gate current of the TSO input at Vg = 0.4 V",
+  "book_ref": "finding F9"
+ },
+ "area_um2": {
+  "value": 70.4,
+  "unit": "um2",
+  "test_id": "power_area",
+  "tb": "tb_power_area.sp",
+  "tol": "netlist-derived",
+  "definition": "gate area of active devices (TSO 56 + pseudo-R 14.4); C1 2x20 pF + C2 2x0.2 pF ideal caps NOT counted",
+  "book_ref": "-"
+ }
+}

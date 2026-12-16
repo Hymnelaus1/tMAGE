@@ -1,0 +1,3 @@
+Using: /opt/synopsys/tools/hspice/X-2025.06-SP2/hspice/linux64/hspice  -i 'tb_psrr.sp' -o 'tb_psrr'
+
+>info:         ***** hspice job concluded

@@ -1,0 +1,93 @@
+[
+ {
+  "metric": "vout_v",
+  "formula": "Vout = Vref (1 + R1/R2) (non-inverting configuration)",
+  "book": "Sedra/Smith",
+  "section": "11.3.2 series-shunt example Fig. 11.9(a) / ch.2 non-inverting amp",
+  "pdf_page": "PDF p.825ff, p.99",
+  "predicted": 1.0,
+  "simulated": 1.0026478,
+  "unit": "V",
+  "err_pct": 0.265,
+  "verdict": "agree",
+  "note": "sim at ILOAD=1 mA; residual = finite loop gain (T0~50 -> -2 %) partly offset by EA systematic offset"
+ },
+ {
+  "metric": "rout_cl_ohm_min",
+  "formula": "Rof = Ro/(1+A*beta), Ro = 1/(gds_pass + 1/(R1+R2) + 1/Rbleed), A*beta = loop gain T0 (.lstb)",
+  "book": "Sedra/Smith",
+  "section": "11.4 Eq. 11.25",
+  "pdf_page": "PDF p.837",
+  "predicted": 88.89765897126111,
+  "simulated": 28.9166436,
+  "unit": "ohm",
+  "err_pct": -67.472,
+  "verdict": "explainable_deviation",
+  "note": "Ro=4455.3 ohm, T0=49.1 from stb_min op/lstb; sim = local slope of the DC load sweep (0 -> 0.2 mA); pass gds from op table . At 0 mA the pass device is in weak inversion and its gds changes by decades over the 0.2 mA window (exponential I-V) while the formula uses a single point; EA output also sits at the m4 triode edge (lower EA gain than T0 suggests)"
+ },
+ {
+  "metric": "rout_cl_ohm_max",
+  "formula": "Rof = Ro/(1+A*beta), Ro = 1/(gds_pass + 1/(R1+R2) + 1/Rbleed), A*beta = loop gain T0 (.lstb)",
+  "book": "Sedra/Smith",
+  "section": "11.4 Eq. 11.25",
+  "pdf_page": "PDF p.837",
+  "predicted": 1.0648904560056007,
+  "simulated": 1.0161129,
+  "unit": "ohm",
+  "err_pct": -4.581,
+  "verdict": "agree",
+  "note": "Ro=64.5 ohm, T0=59.6 from stb_max op/lstb; sim = local slope of the DC load sweep (4 -> 5 mA); pass gds from op table"
+ },
+ {
+  "metric": "line_reg_mv_v_naive",
+  "formula": "dVout/dVin = [gds/(gds+Gl)]/(1+T0) assuming the pass gate is fixed",
+  "book": "Sedra/Smith",
+  "section": "11.4 (feedback divides disturbance by 1+A*beta)",
+  "pdf_page": "PDF p.837 logic",
+  "predicted": 17.217403314803697,
+  "simulated": 3.0676775,
+  "unit": "mV/V",
+  "err_pct": -82.183,
+  "verdict": "explainable_deviation",
+  "note": "FAILS: in the real LDO the EA output (gate) moves 263 mV for 220 mV of VIN (EA load mirror is referenced to VIN) so Vsg is almost constant; the gate-fixed formula over-predicts. A small-signal re-check with the measured gate swing is ill-conditioned (gm/(gds+Gl) ~ 50: 1 mV of gate error = 50 mV at Vout) and was therefore not used; explanation is qualitative"
+ },
+ {
+  "metric": "ugf_hz_min",
+  "formula": "single-pole loop: UGF ~ T0 * fp, fp = 1/(2 pi Ro Cout)  (output pole dominant)",
+  "book": "Sedra/Smith",
+  "section": "11.9.1 loop gain Bode / unity-gain frequency",
+  "pdf_page": "PDF p.883",
+  "predicted": 1754.5941493541252,
+  "simulated": 1754.1842000000001,
+  "unit": "Hz",
+  "err_pct": -0.023,
+  "verdict": "agree",
+  "note": "Ro=4455.3 ohm, T0=49.1, Cout=1.0 uF; EA output pole (Cg*Rea) and the ESR zero (796 kHz) bend the single-pole estimate"
+ },
+ {
+  "metric": "ugf_hz_max",
+  "formula": "single-pole loop: UGF ~ T0 * fp, fp = 1/(2 pi Ro Cout)  (output pole dominant)",
+  "book": "Sedra/Smith",
+  "section": "11.9.1 loop gain Bode / unity-gain frequency",
+  "pdf_page": "PDF p.883",
+  "predicted": 146988.54398626476,
+  "simulated": 149046.56660000002,
+  "unit": "Hz",
+  "err_pct": 1.4,
+  "verdict": "agree",
+  "note": "Ro=64.5 ohm, T0=59.6, Cout=1.0 uF; EA output pole (Cg*Rea) and the ESR zero (796 kHz) bend the single-pole estimate"
+ },
+ {
+  "metric": "pm_deg_min_load",
+  "formula": "PM = 180 + angle(T(j w_UGF)); stable if >0, design target >= 45",
+  "book": "Sedra/Smith",
+  "section": "11.9.1",
+  "pdf_page": "PDF p.883",
+  "predicted": 45.0,
+  "simulated": 91.292054,
+  "unit": "deg",
+  "err_pct": 102.871,
+  "verdict": "agree",
+  "note": "definition check only (target 45 deg); both loads exceed it, no numeric prediction possible without pole locations"
+ }
+]

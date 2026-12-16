@@ -1,0 +1,121 @@
+{
+  "mode": "offline replay and mock simulation",
+  "cases": [
+    {
+      "case": "fixture_provenance",
+      "status": "passed",
+      "detail": 11
+    },
+    {
+      "case": "oversized",
+      "status": "passed",
+      "detail": "Oversized prompt records E_CONTEXT_LENGTH on attempt 1 with an actionable message and zero calls."
+    },
+    {
+      "case": "truncation",
+      "status": "passed",
+      "detail": "One saved length-cut reply is deduplicated; fake Ollama replay retries only the scoped slew request."
+    },
+    {
+      "case": "repetition",
+      "status": "passed",
+      "detail": "Historical tran_slew response contains 20 repetitions; scoped retry records its chunk."
+    },
+    {
+      "case": "timeout",
+      "status": "passed",
+      "detail": "Three mocked transport failures retain endpoint, model and attempt; historical agent recovery stays agent_default."
+    },
+    {
+      "case": "undriven_vbias",
+      "status": "passed",
+      "detail": "Exact historical response reproduces the undriven-pin error with autofix disabled; normal path logs its repair."
+    },
+    {
+      "case": "internal_mirror",
+      "status": "passed",
+      "detail": "Archived five-pin DUT and generated power TB place the internal 160 µA Iref branch on the measured supply."
+    },
+    {
+      "case": "psrr_drive",
+      "status": "passed",
+      "detail": "Historical omitted supply excitation triggers the validator; method deck drives only the tested supply copy."
+    },
+    {
+      "case": "undefined_measures",
+      "status": "passed",
+      "detail": "Removing local ad_db yields CMRR and PSRR diagnostics with rendered and source lines before simulation."
+    },
+    {
+      "case": "gain",
+      "status": "passed",
+      "detail": "Historical DAX90 explicit-map values are 36.4968 dB gain, 3328000 Hz BW and 219900000 Hz UGF."
+    },
+    {
+      "case": "slew_invalid",
+      "status": "passed",
+      "detail": "Historical wrong units and synthetic zero/edge-spike measure tables are rejected with specific diagnostics."
+    },
+    {
+      "case": "narrow_slew",
+      "status": "passed",
+      "detail": "All four DA cards build in-range and rail decks with separate rising/falling definitions."
+    },
+    {
+      "case": "slope_definition",
+      "status": "passed",
+      "detail": "Historical mapped DAX90 peak 219.0 V/µs and same-window average 161.2 V/µs are distinct."
+    },
+    {
+      "case": "missing_metrics",
+      "status": "passed",
+      "detail": "Scoped measure validation identifies missing offset/power tests and each absent requested metric."
+    },
+    {
+      "case": "power",
+      "status": "passed",
+      "detail": "Saved DAX90 power (146.50 µW) matches supply current × VDD; DAI90 reference draws from the sensed supply."
+    },
+    {
+      "case": "drafts",
+      "status": "passed",
+      "detail": "The historical all-draft run has zero model-written passes and six recovered tests; its initiating E_JSON_CUT remains linked."
+    },
+    {
+      "case": "changed_identity",
+      "status": "passed",
+      "detail": "Changing DUT, load or bias invalidates the checkpoint key; the old run manifest remains archived."
+    },
+    {
+      "case": "pin_map",
+      "status": "passed",
+      "detail": "Archived shuffled DAX90 pin map yields exact declared instance order; duplicate mapping is rejected."
+    },
+    {
+      "case": "ambiguity",
+      "status": "passed",
+      "detail": "Auto-card refuses the synthetic unsupported topology and reports low confidence and inconclusive polarity individually."
+    },
+    {
+      "case": "icmr",
+      "status": "passed",
+      "detail": "Synthetic auto-card records both no usable ICMR and the failed bias search reason."
+    },
+    {
+      "case": "unsupported_formula",
+      "status": "passed",
+      "detail": "Two-stage TSO90 and folded-cascode FCO90 return no estimate with a populated operating-point listing."
+    },
+    {
+      "case": "license_unavailable",
+      "status": "passed",
+      "detail": "License preflight failure raises LicenseError before simulator invocation; historical failure status is preserved."
+    },
+    {
+      "case": "legacy",
+      "status": "passed",
+      "detail": "Current readers open the October multi-test wrappers with 28 saved entries and the candidate verification votes."
+    }
+  ],
+  "numerical_validation": "Pending licensed HSPICE and queued LLM runs"
+}
