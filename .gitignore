@@ -1,0 +1,55 @@
+# Koşu çıktıları, loglar, benchmark sonuçları
+runs/
+logs/
+bench/
+circuits/
+# Yerel/gizli yapılandırma
+config/ui_state.json
+config/env.sh
+config/jetson.env
+config/*.bak
+*.ovpn
+vpn/
+site_info
+# Python / Obsidian
+__pycache__/
+*.pyc
+docs/.obsidian/workspace*.json
+docs/.obsidian/cache
+
+# Benchmark ciktilari ve gecici denemeler
+batch/
+work/
+
+# Not shared: Synopsys material, VPN, vendor process models, simulator outputs
+scripts/vpn.sh
+knowledge/manual/
+knowledge/inputs/130nm.txt
+knowledge/inputs/inductor.txt
+knowledge/inputs/mimcap.txt
+knowledge/inputs/*.lis
+knowledge/inputs/*.[a-z][a-z]0
+knowledge/inputs/*.print*
+knowledge/inputs/*.dump0*
+
+# Golden90 textbook text (copyrighted, never commit)
+knowledge/golden90/books/
+knowledge/books_extra/
+
+# Synopsys-derived manual notes (never commit)
+knowledge/golden90/index/hspice_guide.json
+
+# V3: simulator outputs and extracted backup copies inside validation/
+*.lis
+*.[a-z][a-z]0
+*.ic0
+*.sim.lock
+*.print*
+*.dump0*
+validation/**/orig/
+validation/**/old/
+validation/**/da_old/
+validation/**/da_new/
+validation/**/work/
+validation/**/e13w/
+validation/**/exp/
