@@ -331,3 +331,10 @@ Main path first: S0c -> S1 -> S2 -> S3a-e -> S4 -> S3f -> S5 -> S6, then the tes
 To save time S1 runs in parallel with S0c in a separate git worktree (~/tmagev3-s1, branch tech-S1 from tech-S0); the two touch different
 files (S0c: slew limit in topo/methods; S1: tech record, pipeline/autocard/cardgen/batch). Merged by the planner, then gate.sh re-run.
 Tech record format (planner decision): one JSON per technology in config/tech/<id>.json.
+
+## S2 accepted by the planner (2026-12-17 night)
+G1, G2, G4 pass; G3/G5 pass on BAIcO, kburp, IHP. LPCAS: G5 strict count 20/33 missed because HSPICE drops 13 dummies with all four
+terminals on one node (accounted 20+13=33; listed in auto.shorted_devices); G3 Vds cross-check differs 1e-4 relative (~10 uV) against
+the worker's own 1e-6 tolerance (written too tight; Vdsat/Vth/gm/Id within 1e-6). Planner judges both as definitional, not engine
+faults, and accepts S2; reported to the user. Open for S3: LPCAS 4 bias-chain devices in triode (-250..-144 mV) -> S3d rule for which
+devices the saturation criterion applies to; kburp guards raise MosPathError (two-level hierarchy) -> S3.
