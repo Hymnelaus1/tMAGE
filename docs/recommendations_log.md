@@ -309,3 +309,19 @@ bias grid) + a ".lis has >= 1 MOSFET" check.
 blocking would reject 14/15 good slew plans + 3 DA offset plans -> user decision open (options measure-only / offset-only / drop / mid-step).
 Item 7: rail-step fallback dead in the current flow (0 uses in 60 recent runs; works when forced: 156/75.6/36.2/99.1 V/us) -> proposal (b)
 rewire the trigger as a safety net; user decides. DA 80 files identical vs v4.0; 15x1 run metrics identical to reg3x.
+
+## User decisions on docs/58 §4 (2026-12-17 evening)
+6 -> follower margin guard stays measure-only (S3d confirms, no new criterion). 7 -> rewire the rail-step fallback trigger as a safety net
+(planned with S3b, the slew-step group). 8 -> update the three stale tests to the current engine (slew_invalid, da_lab_wave_selftest,
+deck selftest combined_rejects_incompatible_load); worker updates, planner reviews diff; done as S0b before S1.
+1 -> user has no time for the Custom Compiler analysis; planner (Opus) analyses the fcpml_90 slew limit expression instead.
+
+## fcpml_90 slew 0.842 analysed (planner + measurement worker, validation/fcpml_slew/)
+Cause: the per-edge fco limit divides by C_L only; the out node carries 0.193 pF of device capacitance at mid swing (captab: cdtot m16 95.7 fF
++ cdtot m8 10.3 fF + cgtot m2 87.1 fF). C_L sweep 0.5-4 pF: uncorrected ratio 0.73/0.84/0.91/0.96 (rises toward 1 as C_L grows);
+fitted C_par 0.194 r / 0.207 f pF; corrected ratio I/(C_L+C_par_mid) = 1.002-1.013 at every C_L. Limits: out-node cap is voltage dependent
+(0.18 pF at lv20, 0.63 pF at lv80 when m16 enters triode); the engine compares a peak slope with window-averaged currents, so the
+correction holds on the peak basis (average basis 0.93-0.98). Comparison: fcpm 0.921 -> 0.972, FCO90 1.016 -> ~1.04, TSO90 tail term binds
+at 1 pF (parasitic not relevant). Proposal to user: limit = I/(C_L + C_out,par) with C_out,par from the .op captab at the follower point.
+Source for the correction: Allen & Holberg 2e, Sec. 5.2, p.193, Eq. 5.2-36: SR = Iss/C, where C is "the capacitance from the output node
+to ac ground" (the total node capacitance, so device parasitics are included). Local: knowledge/books_extra/allen_holberg_2e.txt line ~13243.
