@@ -29,7 +29,7 @@ TSO_SLEW_HALF = 0.25    # fallback only (card without vov_in): two-stage half-st
 #   (Sansen, Analog Design Essentials, Ch.1 p.19). Vov_in = mean(Vgs-|Vth|) of the input pair at the card vcm (card auto.vov_in).
 VOV_FLOOR = 0.075
 SLEW_K = 3.54
-SR_BOUND = (0.90, 1.2)  # slew (peak dV/dt inside the 20-80 % window) / (I_tail / C_L): textbook SR = I_tail / C_tot; manual check 0.90-1.07 on 9 DAs (docs/47)
+SR_BOUND = (0.90, 1.2)  # slew (peak dV/dt inside the 20-80 % window) / (I_tail / C_out,tot, S0c; was C_L): textbook SR = I_tail / C_tot; manual check 0.90-1.07 on 9 DAs (docs/47)
 FOLLOW_TOL = 0.03       # V: the follower output must settle within this of both step levels (step inside the output range)
 STEER_MAX = 0.2         # during the 20-80 % window the off-side input device must carry < 20 % of I_tail (pair fully switched)
 HIGH_GAIN_DB = 60.0      # above this the open-loop operating point needs a DC servo (observed on 5T, two-stage and folded-cascode OTAs)
@@ -333,6 +333,11 @@ def _slew_meas(card, p, a, b, t_op, tag="dut"):
         e = T.slew_limit_expr(sd, float(p.get("cl") or 1e-12)) if sd.get("type") else None
         if e:
             m += [f"* textbook slew limit, topology {sd['type']}: {T.limit_text(sd)}", f".meas tran sr_lim param='{e}'"]
+        # S0c: current numerators (no capacitance); the engine divides them by the measured C_out,tot (T.slew_limit_ctot)
+        nums = T.slew_numerators(sd) if sd.get("type") else {}
+        if nums:
+            m += ["* S0c: current numerators of the limit; the check divides by the measured total output-node capacitance"]
+            m += [f".meas tran {k} param='{v}'" for k, v in nums.items()]
     return m
 
 
@@ -357,6 +362,33 @@ def build_slew_follower(card, subckt, p):
             ".meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'", ".meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'"]
     meas += _slew_meas(card, p, "lv20", "lv80", TD - 1e-9)
     return "\n".join(d.lines), "\n".join(meas)
+
+
+_SI = {"a": 1e-18, "f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "meg": 1e6, "x": 1e6, "g": 1e9, "t": 1e12}
+
+
+def cout_probe_deck(deck_text, p):
+    """S0c: the follower deck (assembled) with the input frozen at the middle of its step, 0.5*(vl+vh), HSPICE .option captab and .op instead of the
+    analysis. The follower output sits at about that level, so the captab nodal capacitance of node `out` is C_out,tot at mid swing (C_L + all
+    device capacitances on the node, + Cc for a Miller stage). Same stimulus-freezing pattern as the W21 follower frozen-op decks (agent.guard_margin_follower)."""
+    keep = [l for l in deck_text.splitlines() if not re.match(r"\s*\.(dc|tran|meas|measure|end|option\s+captab)\b", l, re.I)]
+    vm = 0.5 * (float(p["vl"]) + float(p["vh"]))
+    deck = [re.sub(r"^(\s*vin\s+vin\s+0\s+).*$", lambda m: f"{m.group(1)}{_g(vm)}", l, flags=re.I) if re.match(r"\s*vin\s+vin\s+0\b", l, re.I) else l for l in keep]
+    return "\n".join(deck + [".option captab", ".op", ".end", ""])
+
+
+def parse_cout(lis_text, node="out"):
+    """S0c: nodal capacitance (F) of top-level node `node` from the HSPICE captab table in a .lis, or None. The follower decks name the output
+    `out` themselves (method card), so no DUT-internal name is used."""
+    i = lis_text.find("nodal  capacitance table")
+    if i < 0:
+        i = lis_text.lower().find("nodal capacitance table")
+    if i < 0:
+        return None
+    m = re.search(r"(?<![\w:.])0:" + re.escape(node) + r"\s*=\s*([-+]?[0-9.]+(?:[eE][-+]?\d+)?)\s*(meg|[afpnumkxgt])?(?![\w])", lis_text[i:], re.I)
+    if not m:
+        return None
+    return float(m.group(1)) * (_SI[m.group(2).lower()] if m.group(2) else 1.0)
 
 
 def build_slew_rail(card, subckt, p, levels=None):
@@ -503,17 +535,27 @@ def validate(test_id, vals, p, card, obs=None):
 
 
 def slew_limit_problems(vals, p):
-    """Physical check of a slew value (no golden): ratio to the current limit I_tail / C_L and full switching of the input pair."""
+    """Physical check of a slew value (no golden): ratio to the current limit I_tail / C_out,tot (Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36: SR = I/C,
+    C = capacitance from the output node to ac ground; C_out,tot measured by the agent at mid swing, vals["cout_tot"], includes C_L) and full switching
+    of the input pair. Without vals["cout_tot"] the deck's C_L-only limit is used and the messages say so ("C_L only (parasitics not measured)")."""
     bad, sr, it, steer = [], vals.get("slewrate"), vals.get("itail"), vals.get("pair_steer")
     cl = float(p.get("cl") or 0)
+    cout = vals.get("cout_tot")
     if sr and (vals.get("sr_lim") or (it and cl)):
-        lim = vals.get("sr_lim") or it / cl   # topology-aware limit from the deck (topo.py), else I_tail/C_L
+        lim_cl = vals.get("sr_lim") or it / cl   # topology-aware C_L-only limit from the deck (topo.py), else I_tail/C_L
+        import topo as T
+        lim = T.slew_limit_ctot(vals, cout) if cout else None
+        if lim:
+            what = "I_tail/C_out,tot"
+        else:
+            lim, what = lim_cl, "I_tail/C_L (C_L only, parasitics not measured)"
         vals["sr_limit"] = lim
+        vals["sr_limit_cl"] = lim_cl
         q = sr / lim
         if q > SR_BOUND[1]:
-            bad.append(f"slew rate {sr:.3g} V/s is {q:.2f}x the tail-current limit I_tail/C_L = {lim:.3g} V/s: faster than physically possible (spike or wrong node)")
+            bad.append(f"slew rate {sr:.3g} V/s is {q:.2f}x the tail-current limit {what} = {lim:.3g} V/s: faster than physically possible (spike or wrong node)")
         elif q < SR_BOUND[0]:
-            bad.append(f"slew rate {sr:.3g} V/s is only {q:.2f}x I_tail/C_L = {lim:.3g} V/s: the step is not current-limited (make the step larger)")
+            bad.append(f"slew rate {sr:.3g} V/s is only {q:.2f}x {what} = {lim:.3g} V/s: the step is not current-limited (make the step larger)")
     if steer is not None and steer > STEER_MAX:
         bad.append(f"the input pair is not fully switched during the transition (off-side device keeps {steer:.0%} of I_tail): not slew-limited, make the step larger")
     return bad
@@ -548,7 +590,7 @@ def describe(card):
         "methods": {
             "ac_rejection": {"tests": ["cmrr", "psrr"], "idea": "three identical DUT copies at the same DC point: D differential AC (gives Ad), C both inputs on one AC source (Acm), S AC on its own supply (Avdd); CMRR = Ad - Acm, PSRR = Ad - Avdd in dB",
                              "params": {"flo": f"measurement frequency, {f('flo')} Hz (well below the -3 dB bandwidth); vcm is fixed at the card's balanced point", "servo": "true adds a huge DC feedback (L=C=1G) so a high-gain open loop is not saturated; false for low-gain circuits"}},
-            "slew_follower": {"tests": ["tran_slew"], "idea": "unity-gain follower, PULSE vl->vh (10 ps edges); slew rate = min of the rising and falling peak slopes inside 20-80 % of the output swing, in V/s; checked against I_tail/C_L (0.90-1.2) and full switching of the input pair",
+            "slew_follower": {"tests": ["tran_slew"], "idea": "unity-gain follower, PULSE vl->vh (10 ps edges); slew rate = min of the rising and falling peak slopes inside 20-80 % of the output swing, in V/s; checked against I_tail/C_out,tot, the measured total output-node capacitance incl. C_L (0.90-1.2) and full switching of the input pair",
                               "params": {"vl": f"low level, {f('vl')} V", "vh": f"high level, {f('vh')} V (slew test only: the suggested vl/vh already span the input range; the output may stop earlier, the window follows the output)"}},
             "ac_response": {"tests": ["ac_loop"], "idea": "one DUT copy driven differentially (1 V AC): DC gain, -3 dB bandwidth, unity-gain frequency, phase margin", "params": {"vcm": f"input common mode, {f('vcm')} V", "flo": f"gain frequency, {f('flo')} Hz", "servo": "true for a high-gain open loop (> 60 dB)"}},
             "supply_power": {"tests": ["power_area"], "idea": "static supply power vdd*|i(supply)| of one DUT copy at the common-mode input", "params": {"vcm": f"input common mode, {f('vcm')} V", "servo": "true for a high-gain open loop (> 60 dB)"}},

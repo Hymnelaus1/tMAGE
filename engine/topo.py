@@ -7,9 +7,11 @@ classify(card) -> dict or None:
   tso:   cc (Miller capacitance, F), out_src (output-stage current-source device), stage2 (second-stage gain device)
   fco:   fold [folding current-source devices, one per side]
 Slew-rate limit (textbook) used by methods.slew_limit_problems:
-  ota5t  I_tail / C_L                                  (Sedra 2.8.3, Razavi 5.3)
-  tso    min(I_tail / Cc, I_out_src / (C_L + Cc))      (Sedra 13.1.6)
-  fco    min(I_tail, I_fold) / C_L                     (Sedra 13.2.5 Eq. 13.70: the smaller of the two currents)
+  ota5t  I_tail / C_out,tot                            (Sedra 2.8.3, Razavi 5.3; Allen & Holberg 2e Eq. 5.2-36; C_out,tot measured, S0c)
+  tso    min(I_tail / Cc, I_out_src / C_out,tot)       (Sedra 13.1.6; C_out,tot includes C_L and Cc)
+  fco    min(I_tail, I_fold) / C_out,tot               (Sedra 13.2.5 Eq. 13.70: the smaller of the two currents)
+C_out,tot = HSPICE captab nodal capacitance of the follower output at mid swing (methods.cout_probe_deck / parse_cout), never C_L plus a technology constant;
+if it cannot be measured the check falls back to C_L and says so.
 """
 import sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
@@ -109,7 +111,8 @@ def classify(card):
 
 
 def slew_limit_expr(t, cl):
-    """HSPICE .meas param expression of the textbook slew limit (V/s) from measured currents i_<dev> (A); None if unknown."""
+    """HSPICE .meas param expression of the C_L-only slew limit (V/s) from measured currents i_<dev> (A); None if unknown.
+    Kept in the deck as the fallback ("C_L only (parasitics not measured)"); the check uses slew_limit_ctot when C_out,tot is measured."""
     if not t:
         return None
     if t["type"] == "tso":
@@ -135,11 +138,51 @@ def fco_edge_limits(t, cl):
     return (f"(i_{B}_r-max(0,i_{A}_r-itail_r))/{cl:g}", f"(i_{A}_f-max(0,i_{B}_f-itail_f))/{cl:g}")
 
 
+def slew_numerators(t):
+    """S0c: the current numerators of the slew limit (HSPICE .meas param expressions, A), without the capacitance. The check divides them by the
+    measured total output-node capacitance C_out,tot (slew_limit_ctot). Names: sr_i_r / sr_i_f (fco, per edge), sr_i (tso output term, fco single),
+    sr_lim_tail (tso tail term I_tail/Cc, V/s, unchanged). {} for a plain 5T / unknown topology (the check uses itail)."""
+    if not t:
+        return {}
+    if t["type"] == "tso":
+        out = {"sr_lim_tail": f"abs(itail)/{t['cc']:g}"}
+        if t.get("out_src"):
+            out["sr_i"] = f"abs(i_{t['out_src']})"
+        return out
+    if t["type"] == "fco":
+        f = t["fold"]
+        if t.get("fold_A"):
+            A, B = t["fold_A"], t["fold_B"]
+            return {"sr_i_r": f"(i_{B}_r-max(0,i_{A}_r-itail_r))", "sr_i_f": f"(i_{A}_f-max(0,i_{B}_f-itail_f))"}
+        return {"sr_i": f"min(abs(itail),min(abs(i_{f[0]}),abs(i_{f[1]})))"}
+    return {}
+
+
+def slew_limit_ctot(vals, cout):
+    """S0c: textbook slew limit (V/s) with the total output-node capacitance cout (F): Allen & Holberg 2e, Sec. 5.2 p.193, Eq. 5.2-36,
+    'Slew rate = Iss/C', C = the capacitance from the output node to ac ground (here: HSPICE captab nodal capacitance of the follower output at
+    mid swing, which already includes C_L and, for the two-stage, Cc). Returns the limit, or None when the needed currents are missing."""
+    g = vals.get
+    if g("sr_i_r") is not None and g("sr_i_f") is not None:   # fco per edge: ratio = min over the edges, limit = slewrate / ratio (as the deck's sr_lim)
+        lr, lf = g("sr_i_r") / cout, g("sr_i_f") / cout
+        if lr <= 0 or lf <= 0 or not g("sr_rise") or not g("sr_fall") or not g("slewrate"):
+            return None
+        return g("slewrate") / min(g("sr_rise") / lr, g("sr_fall") / lf)
+    if g("sr_i") is not None:                                  # tso output term (tail term Cc-only, unchanged) / fco single numerator
+        lim = g("sr_i") / cout
+        return min(lim, g("sr_lim_tail")) if g("sr_lim_tail") is not None else lim
+    if g("sr_lim_tail") is not None:
+        return g("sr_lim_tail")
+    return abs(g("itail")) / cout if g("itail") else None      # 5T: I_tail / C_out,tot
+
+
 def limit_text(t):
+    src = "Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36, SR = I/C with C the total output-node capacitance C_out,tot"
     if (t or {}).get("fold_A"):
-        return "fco per edge (I_foldB - max(0, I_foldA - I_tail))/C_L, currents of each edge's own window (Sedra 13.2.5, E17)"
-    return {"tso": "min(I_tail/Cc, I_out/(C_L+Cc)) (Sedra 13.1.6)", "fco": "min(I_tail, I_fold)/C_L (Sedra Eq. 13.70)"}.get(
-        (t or {}).get("type"), "I_tail/C_L (Sedra 2.8.3)")
+        return f"fco per edge (I_foldB - max(0, I_foldA - I_tail))/C_out,tot, currents of each edge's own window (Sedra 13.2.5, E17; {src}); deck sr_lim below is the C_L-only fallback"
+    return {"tso": f"min(I_tail/Cc, I_out/C_out,tot) (Sedra 13.1.6; {src}, C_out,tot includes C_L and Cc); deck sr_lim below is the C_L-only fallback min(I_tail/Cc, I_out/(C_L+Cc))",
+            "fco": f"min(I_tail, I_fold)/C_out,tot (Sedra Eq. 13.70; {src}); deck sr_lim below is the C_L-only fallback"}.get(
+        (t or {}).get("type"), f"I_tail/C_out,tot (Sedra 2.8.3; {src})")
 
 
 if __name__ == "__main__":

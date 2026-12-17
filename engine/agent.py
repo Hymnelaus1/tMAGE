@@ -121,6 +121,8 @@ class Agent:
             res["problems"] += self.guard_margin(wd, tid, name, p, res)   # R1 (a): |Vds|-|Vdsat| >= 50 mV for every MOS at this DC point
         if tid in ("tran_slew", "offset") and not prob["errors"]:
             res["problems"] += self.guard_margin_follower(wd, tid, name, p, res)   # W21 item 6: same guard (a) at the follower's DC point(s)
+        if tid == "tran_slew" and vals and not prob["errors"] and not failed:
+            self.measure_cout(wd, name, p, res)   # S0c: total output-node capacitance for the slew limit (Allen & Holberg 2e Eq. 5.2-36)
         if vals and not prob["errors"] and not failed:
             res["problems"] += M.validate(tid, vals, p, self.card, res["obs"])
             if tid == "ac_loop" and M._topo_type(self.card) in ("tso", "fco"):   # R1 (b): gain plateau around the planned vcm (not DA)
@@ -129,6 +131,30 @@ class Agent:
         elif not vals and not prob["errors"] and not failed:
             res["problems"].append("no measurement produced")
         return res
+
+    def measure_cout(self, wd, name, p, res):
+        """S0c: C_out,tot, the total capacitance at the follower output at mid swing (input 0.5*(vl+vh)), from HSPICE .option captab (includes C_L and every
+        device capacitance on the node, Cc for a Miller stage). Sets res["vals"]["cout_tot"] (F) and res["obs"]["cout"]. If it cannot be measured the slew
+        check falls back to C_L and the observation says "C_L only (parasitics not measured)": never silent (warning logged too)."""
+        cl, why, cout = float(p.get("cl") or 0), None, None
+        try:
+            deck = M.cout_probe_deck((wd / f"{name}.sp").read_text(), p)
+            pname = "tran_slew_op_mid"
+            (wd / f"{pname}.sp").write_text(deck)
+            sim.run_hspice(wd, f"{pname}.sp")
+            cout = M.parse_cout((wd / f"{pname}.lis").read_text(errors="replace"))
+            if cout is None:
+                why = "no captab entry for node out in the mid-swing .op listing"
+            elif cl and cout < cl * 0.999:
+                why, cout = f"captab C_out {cout:.4g} F is below C_L {cl:.4g} F", None
+        except Exception as e:
+            why, cout = f"mid-swing capacitance probe failed ({e})", None
+        if cout:
+            res["vals"]["cout_tot"] = cout
+            res["obs"]["cout"] = {"C_out_tot_F": cout, "C_L_F": cl, "C_par_F": cout - cl, "basis": "HSPICE captab nodal capacitance of out, .op at input 0.5*(vl+vh) (includes C_L, Cc)"}
+        else:
+            res["obs"]["cout"] = {"status": "C_L only (parasitics not measured)", "reason": why, "C_L_F": cl}
+            self.pl.lg.warn(f"agent tran_slew: C_out,tot not measured ({why}); slew limit uses C_L only (parasitics not measured)", stage="agent", test="tran_slew")
 
     def guard_margin(self, wd, tid, name, p, res):
         """R1 (a): saturation by margin from the deck's own .op table (Vds, Vdsat), not from the HSPICE region flag.
@@ -242,8 +268,9 @@ class Agent:
             rows, bad = [], []
             if vals.get("itail") is not None:   # E8: checked against the slew deck's own I_tail/C_L (methods.slew_limit_problems); the probe's
                 return [{"metric": "slewrate", "measured": vals["slewrate"] * 1e-6 if vals.get("slewrate") else None,   # I_tail is at another input level
-                         "predicted": vals.get("sr_limit", 0) * 1e-6, "band": "0.90-1.2 x I_tail/C_L of this deck",
-                         "ok": not any("tail-current limit" in x or "I_tail/C_L" in x for x in res["problems"])}]
+                         "predicted": vals.get("sr_limit", 0) * 1e-6,
+                         "band": "0.90-1.2 x " + ("I_tail/C_out,tot of this deck" if vals.get("cout_tot") else "I_tail/C_L of this deck (C_L only, parasitics not measured)"),
+                         "ok": not any("tail-current limit" in x or "not current-limited" in x for x in res["problems"])}]
             if self.pred and vals.get("slewrate") is not None:
                 rows = TB.compare(self.pred, {"slewrate": vals["slewrate"]})
                 bad = [f"textbook check: slew rate measured {r['measured']:.4g} V/us, Itail/Ctot from the operating point is {r['predicted']:.4g} V/us "
@@ -272,6 +299,9 @@ class Agent:
         out = {"p": dict(p, vl=0.0, vh=p["vdd"]), "vals": vals, "problems": [], "obs": {"step": "0 -> VDD, 20-80 % of the output swing, SR = min(rise, fall)"}}
         if res["vals"].get("itail") is not None:  # tail current from the in-range deck (same bias, input inside the range)
             vals["itail"] = res["vals"]["itail"]
+        if res["vals"].get("cout_tot") is not None:   # S0c: C_out,tot from the in-range deck's mid-swing point (same circuit and C_L; the rail swing midpoint differs)
+            vals["cout_tot"] = res["vals"]["cout_tot"]
+            out["obs"]["cout"] = dict(res["obs"].get("cout") or {}, note="measured at the in-range step's mid swing, reused for the rail step")
         out["problems"] += M.slew_limit_problems({k: v for k, v in vals.items() if k != "pair_steer"}, p)
         if out["problems"]:
             out["obs"]["not_slew_limited"] = True

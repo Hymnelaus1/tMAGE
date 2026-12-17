@@ -325,3 +325,9 @@ correction holds on the peak basis (average basis 0.93-0.98). Comparison: fcpm 0
 at 1 pF (parasitic not relevant). Proposal to user: limit = I/(C_L + C_out,par) with C_out,par from the .op captab at the follower point.
 Source for the correction: Allen & Holberg 2e, Sec. 5.2, p.193, Eq. 5.2-36: SR = Iss/C, where C is "the capacitance from the output node
 to ac ground" (the total node capacitance, so device parasitics are included). Local: knowledge/books_extra/allen_holberg_2e.txt line ~13243.
+
+## Order change (user, 2026-12-17 evening)
+Main path first: S0c -> S1 -> S2 -> S3a-e -> S4 -> S3f -> S5 -> S6, then the tests. S0b (stale tests) moved to the end; rail-step rewire with S3b.
+To save time S1 runs in parallel with S0c in a separate git worktree (~/tmagev3-s1, branch tech-S1 from tech-S0); the two touch different
+files (S0c: slew limit in topo/methods; S1: tech record, pipeline/autocard/cardgen/batch). Merged by the planner, then gate.sh re-run.
+Tech record format (planner decision): one JSON per technology in config/tech/<id>.json.
