@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from score_golden import parse_op  # noqa: E402  (read-only use: the .lis operating-point parser)
+import mospath  # noqa: E402  (device key of a table entry, S2)
 
 DB_BAND, REL_BAND = 1.5, 0.15
 
@@ -28,7 +29,8 @@ def has_textbook(card):
 
 
 def _copy(devs, names, prefer=("xd", "xdut", "x0", "xi0")):
-    """The device table of one DUT instance: the preferred copy name, else the first instance that holds every device."""
+    """The device table of one DUT instance: the preferred copy name, else the first instance that holds every device.
+    """
     insts = {}
     for (inst, name), d in devs.items():
         insts.setdefault(str(inst).lower(), {})[str(name).lower()] = d
@@ -47,7 +49,14 @@ def predict(card, lis_text, cl, vdd=None):
         return {}
     t = card["textbook"]
     roles = (t["pair_out"], t["load_out"], t["load_diode"], t["tail"])
-    op = _copy(parse_op(lis_text), roles)
+    mp = card.get("mos_paths")
+    if mp:   # wrapper technologies: one wrapper instance per transistor (xdut.xm2): group by DUT copy, key by the DUT-level device name
+        devs = {}
+        for copy, key, d in mospath.keyed(lis_text, mp):
+            devs[(copy, key)] = d
+    else:
+        devs = parse_op(lis_text)
+    op = _copy(devs, roles)
     if not op:
         return {}
     try:

@@ -10,7 +10,12 @@ Pipeline
      extra "auto" section)
 
 Public entry point: generate_card(netlist_path, **options) -> dict
-Nothing in this module imports other tMAGE modules (it must not disturb a running benchmark).
+Nothing in this module imports other tMAGE modules except the stdlib-only helpers tech.py (technology records), mospath.py (device paths
+from the .op table) and sim.py (no-MOSFET check); it must not disturb a running benchmark.
+Technology (S2 of docs/59): when a technology record is given (tech_rec), the netlist is taken to use THAT technology: model names are kept
+(map_model is the identity), X-wrapper transistors are found by the record's `devices` regexes, and the real element path of every
+transistor is read from the HSPICE .op table (mospath.py). The n12/p12 conversion remains only for the old SAED90 adapt path
+(record saed90, netlist in another technology).
 """
 import json
 import math
@@ -21,6 +26,8 @@ import sys
 import tempfile
 
 import tech as techmod   # standalone (stdlib only): technology records, config/tech/<id>.json
+import mospath           # standalone: element path of a DUT transistor from the .op table
+import sim as simmod     # stdlib only: the 'no MOSFET' check
 
 SAED_LIB = "/opt/synopsys/edk/SAED90nm_PDK_10222017/hspice/SAED90nm.lib"
 ENV_SH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "env.sh")
@@ -317,8 +324,19 @@ def _handle_include(nl, fn, base, depth):
 # ----------------------------------------------------------------------------------------------
 # technology detection and adaptation (SAED90 n12/p12)
 # ----------------------------------------------------------------------------------------------
-def classify_model(name):
-    """-> (tech, polarity) for a MOSFET model name. polarity 'n'/'p'/None."""
+def _own(rec):
+    """True when the record is a technology other than SAED90: its netlists are taken as they are (no n12/p12 conversion)."""
+    return bool(rec) and rec.get("id") != "saed90"
+
+
+def classify_model(name, rec=None):
+    """-> (tech, polarity) for a MOSFET model name. polarity 'n'/'p'/None.
+    With a technology record other than SAED90 the record's `devices` regexes decide (tech = record id); no guessing by name."""
+    if _own(rec):
+        role = techmod.role_of_model(rec, name or "")
+        if role:
+            return rec["id"], ("n" if role.startswith("nmos") else "p" if role.startswith("pmos") else None)
+        return None, None
     n = name.lower()
     if re.match(r"^[np]12(_[a-z]+)?$", n) or re.match(r"^[np]25(_[a-z]+)?$", n):
         return "saed90", n[0]
@@ -340,17 +358,28 @@ def classify_model(name):
     return None, None
 
 
-def map_model(name):
+def map_model(name, rec=None):
+    """SAED90 adapt path: foreign model name -> n12/p12. Identity when the netlist uses the user's own technology (record other than SAED90)."""
+    if _own(rec):
+        return name
     tech, pol = classify_model(name)
     if tech == "saed90" or pol is None:
         return name
     return "n12" if pol == "n" else "p12"
 
 
-def detect_tech(nl):
+def detect_tech(nl, rec=None):
+    """Technology of the netlist. With a record other than SAED90: the record's id when the transistor models match its `devices`
+    regexes (M elements and X wrappers), else 'unknown'. Without one (or SAED90): the old name-based detection (adapt path)."""
     techs = {}
     for s in nl.subckts.values():
         for e in s.elems:
+            if _own(rec):
+                if e.kind in "mx" and e.model and techmod.role_of_model(rec, e.model):
+                    techs[rec["id"]] = techs.get(rec["id"], 0) + 1
+                elif e.kind == "m" and e.model:
+                    techs["unknown"] = techs.get("unknown", 0) + 1
+                continue
             if e.kind == "m" and e.model:
                 t, _ = classify_model(e.model)
                 techs[t or "unknown"] = techs.get(t or "unknown", 0) + 1
@@ -359,9 +388,11 @@ def detect_tech(nl):
     return max(techs.items(), key=lambda kv: kv[1])[0]
 
 
-def emit_dut(nl, tech, global_params_ok=True):
-    """Text of a clean DUT include: .param lines + all subckts, models mapped to n12/p12."""
-    out = ["* tMAGE cardgen: extracted DUT (technology source: %s -> saed90 n12/p12)" % tech]
+def emit_dut(nl, tech, global_params_ok=True, rec=None):
+    """Text of a clean DUT include: .param lines + all subckts, models mapped to n12/p12 (SAED90 adapt path) or kept (own technology)."""
+    own = _own(rec)
+    out = ["* tMAGE cardgen: extracted DUT (technology %s, model names kept)" % rec["id"] if own else
+           "* tMAGE cardgen: extracted DUT (technology source: %s -> saed90 n12/p12)" % tech]
     for k, v in nl.params.items():
         out.append(".param %s=%s" % (k, v))
     for nm in nl.order:
@@ -372,7 +403,7 @@ def emit_dut(nl, tech, global_params_ok=True):
         out.append(head)
         for ln in sc.lines:
             toks = split_tokens(ln)
-            if toks and toks[0][0] in "mx" and len(toks) > 5:
+            if toks and toks[0][0] in "mx" and len(toks) > 5 and not own:
                 if toks[0][0] == "x" and tech == "sky130" and "sky130_fd_pr__" in ln:
                     toks[0] = toks[0][1:]
                     ln = " ".join(toks)
@@ -394,8 +425,10 @@ def _norm_node(n, keep):
     return n
 
 
-def flatten(nl, top, prefix="", nodemap=None, params=None, depth=0, warnings=None):
-    """Flatten the subckt `top` -> (mos list, passives, sources). Node names inside are mapped."""
+def flatten(nl, top, prefix="", nodemap=None, params=None, depth=0, warnings=None, rec=None):
+    """Flatten the subckt `top` -> (mos list, passives, sources). Node names inside are mapped.
+    rec: technology record. An X line whose sub-circuit is not defined in the netlist but matches the record's `devices` regexes is a
+    wrapped transistor (Mos with .wrapper True; the MOSFET inside is found later from the .op table, mospath.py)."""
     sc = nl.subckts[top]
     params = dict(params or nl.params)
     for k, v in nl.params.items():
@@ -419,9 +452,10 @@ def flatten(nl, top, prefix="", nodemap=None, params=None, depth=0, warnings=Non
             m.name = prefix + e.name
             m.d, m.g, m.s, m.b = [mapn(x) for x in e.nodes]
             m.model = e.model
-            t, pol = classify_model(e.model or "")
+            t, pol = classify_model(e.model or "", rec)
             m.tech = t
             m.typ = pol
+            m.wrapper = False
             m.w = eval_expr(e.params.get("w"), params) if "w" in e.params else None
             m.l = eval_expr(e.params.get("l"), params) if "l" in e.params else None
             m.nf = eval_expr(e.params.get("nf"), params) if "nf" in e.params else 1.0
@@ -435,6 +469,21 @@ def flatten(nl, top, prefix="", nodemap=None, params=None, depth=0, warnings=Non
         elif e.kind in "vi":
             srcs.append({"name": prefix + e.name, "kind": e.kind, "nodes": [mapn(x) for x in e.nodes],
                          "value": e.value})
+        elif e.kind == "x" and rec is not None and (e.model or "").lower() not in nl.subckts and len(e.nodes) == 4 \
+                and techmod.role_of_model(rec, e.model or ""):
+            m = Mos()
+            m.name = prefix + e.name
+            m.d, m.g, m.s, m.b = [mapn(x) for x in e.nodes]
+            m.model = e.model
+            m.tech, m.typ = classify_model(e.model, rec)
+            m.wrapper = True
+            m.w = eval_expr(e.params.get("w"), params) if "w" in e.params else None
+            m.l = eval_expr(e.params.get("l"), params) if "l" in e.params else None
+            m.nf = eval_expr(e.params.get("nf"), params) if "nf" in e.params else 1.0
+            m.m = eval_expr(e.params.get("m"), params) if "m" in e.params else 1.0
+            m.nf = m.nf or 1.0
+            m.m = m.m or 1.0
+            mos.append(m)
         elif e.kind == "x":
             sub = (e.model or "").lower()
             if sub in nl.subckts and depth < 4:
@@ -447,7 +496,7 @@ def flatten(nl, top, prefix="", nodemap=None, params=None, depth=0, warnings=Non
                 for k, v in e.params.items():
                     ev = eval_expr(v, params)
                     inner_params[k] = repr(ev) if ev is not None else v
-                m2, p2, s2, i2 = flatten(nl, sub, prefix + e.name + ".", sub_map, inner_params, depth + 1, warnings)
+                m2, p2, s2, i2 = flatten(nl, sub, prefix + e.name + ".", sub_map, inner_params, depth + 1, warnings, rec)
                 mos += m2
                 pas += p2
                 srcs += s2
@@ -461,6 +510,13 @@ def flatten(nl, top, prefix="", nodemap=None, params=None, depth=0, warnings=Non
             if warnings is not None:
                 warnings.append("element %s (type %s) is not analysed" % (e.name, e.kind))
     return mos, pas, srcs, insts
+
+
+def split_shorted(mos):
+    """(active, shorted): a transistor whose four terminals are on one node is removed by HSPICE ('Both nodes of element ... are connected
+    together', dummy/decoupling devices): it is not in the .op table, so it cannot be probed. It is counted in the netlist but not analysed."""
+    short = [m for m in mos if m.d == m.g == m.s == m.b]
+    return [m for m in mos if m not in short], short
 
 
 def pick_top(nl, wanted=None):
@@ -893,7 +949,31 @@ def run_hspice(work, tag, deck, timeout=240):
         raise SimError("HSPICE license not available (VPN?)")
     if not os.path.exists(lis):
         raise SimError("HSPICE produced no listing for " + tag)
-    return open(lis, errors="ignore").read()
+    txt = open(lis, errors="ignore").read()
+    nm = no_mosfet(txt, deck)
+    if nm:
+        raise SimError(nm)
+    return txt
+
+
+def no_mosfet(lis_text, deck, device_rx=None):
+    """Same check as sim.no_mosfet_problem (S1), here for cardgen's own runs: '# mosfets = 0' in the listing while the deck, or a file it
+    includes, has transistors -> the message (models probably not in HSPICE format); '' when fine. The deck only has an .inc line for the DUT,
+    so the included files are read too."""
+    counts = [int(x) for x in simmod._MOS_COUNT.findall(lis_text or "")]
+    if not counts or max(counts) != 0:
+        return ""
+    text = deck
+    for m in re.finditer(r"(?im)^\s*\.(?:inc|include)\s+['\"]?([^'\"\s]+)", deck):
+        try:
+            text += "\n" + open(m.group(1), errors="ignore").read()
+        except OSError:
+            pass
+    if not simmod.deck_has_transistors(text, device_rx):
+        return ""
+    return ("no MOSFET: the HSPICE output shows '# mosfets = 0' although the netlist instantiates transistors, so every result would come from "
+            "leakage paths, not from the circuit. The model files probably are not in HSPICE format (e.g. models written for ngspice/OSDI): "
+            "use an HSPICE-converted copy of the PDK and set it in the technology record (config/tech/<id>.json).")
 
 
 def parse_dc_prints(lis):
@@ -1008,12 +1088,13 @@ def fmt(v):
     return "%.6g" % v
 
 
-def probe_lines(devs):
-    """.print lines for vds (lx3), vdsat (lv10), vgs (lx2), vth (lv9), id (lx4) of each device."""
+def probe_lines(devs, paths=None):
+    """.print lines for vds (lx3), vdsat (lv10), vgs (lx2), vth (lv9), id (lx4) of each device.
+    paths: {device: path below xdut} from the .op table (mospath), e.g. xm2 -> xm2.m0; a device without an entry is a bare M (xdut.<dev>)."""
     items = []
     for d in devs:
         for fn in ("lx3", "lv10", "lx2", "lv9", "lx4"):
-            items.append("%s(xdut.%s)" % (fn, d))
+            items.append("%s(%s)" % (fn, mospath.full(paths or {}, d)))
     out = []
     for i in range(0, len(items), 8):
         out.append(".print dc " + " ".join(items[i:i + 8]))
@@ -1039,6 +1120,7 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
     """Per sweep point: list of failing devices and min margin (|Vds|-|Vdsat|, smaller is worse)."""
     res = []
     n = len(sweep)
+    fp = dict((d, mospath.full(getattr(S, "mos_paths", None) or {}, d)) for d in devs)
     for k in range(n):
         fails = []
         worst = 1e9
@@ -1046,11 +1128,11 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
         info = {}
         for d in devs:
             try:
-                vds = cols[("lx3", "xdut." + d)][k]
-                vdsat = cols[("lv10", "xdut." + d)][k]
-                vgs = cols[("lx2", "xdut." + d)][k]
-                vth = cols[("lv9", "xdut." + d)][k]
-                idd = cols[("lx4", "xdut." + d)][k]
+                vds = cols[("lx3", fp[d])][k]
+                vdsat = cols[("lv10", fp[d])][k]
+                vgs = cols[("lx2", fp[d])][k]
+                vth = cols[("lv9", fp[d])][k]
+                idd = cols[("lx4", fp[d])][k]
             except KeyError:
                 continue
             # HSPICE lx values are polarity-normalised (PMOS Vds/Vgs are reported positive)
@@ -1123,7 +1205,7 @@ def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False):
         vref = 0.5 * (S.vdd + S.vss)
     body = sweep_body(S, vref, track=track)
     lo, hi = S.vss, S.vdd
-    an = [".dc vcg_sw %s %s %s" % (fmt(lo), fmt(hi), fmt(step))] + probe_lines(devs)
+    an = [".dc vcg_sw %s %s %s" % (fmt(lo), fmt(hi), fmt(step))] + probe_lines(devs, getattr(S, "mos_paths", None))
     deck = build_deck(S, body, an, "cardgen vcm sweep " + tag)
     lis = run_hspice(S.work, tag, deck)
     sweep, cols = parse_dc_prints(lis)
@@ -1290,6 +1372,35 @@ def default_id(path, subckt):
     return _slug(stem)
 
 
+def discover_paths(S, A, mos, rec, corner, pdk, log):
+    """One .op run of the DUT (inputs at mid-supply, bias pins as they are): read the real element path of every wrapped transistor from the
+    HSPICE .op table (mospath.mos_path). Stops with ValueError when a device cannot be resolved: a wrong path would give empty prints."""
+    body = []
+    mid = 0.5 * (S.vdd + S.vss)
+    for p in S.pins:
+        if A.roles.get(p) in ("input_pos", "input_neg"):
+            body.append("vcg_in_%s %s 0 %s" % (p, p, fmt(mid)))
+    deck = build_deck(S, body, [".op"], "cardgen device paths (.op table)")
+    try:
+        lis = run_hspice(S.work, "devpaths", deck)
+    except SimError as e:
+        raise ValueError("device paths: the .op run failed: %s" % e)
+    tab = mospath.table(lis)
+    devs = [m.name for m in mos]
+    models = dict((m.name, m.model) for m in mos if getattr(m, "wrapper", False))
+    paths, errs = mospath.resolve([d for d in devs if d in models], tab, rec, models, pdk, corner)
+    bare = [m.name for m in mos if not getattr(m, "wrapper", False)]
+    if bare:
+        bp, be = mospath.resolve(bare, tab, rec, None, pdk, corner)
+        errs += be
+        paths.update(bp)
+    if errs or len(paths) != len(devs):
+        raise ValueError("device paths could not be read from the .op table (%d of %d devices): %s" % (len(paths), len(devs), " | ".join(errs[:3]) or
+                                                                                                  "devices missing in the table"))
+    log.append("device paths from the .op table: %d devices, e.g. %s -> xdut.%s" % (len(paths), devs[0], paths[devs[0]]))
+    return paths
+
+
 def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6, card_id=None,
                   work=None, out_dir=None, simulate=True, temp=None, verbose=False, user_roles=None, vbias_user=None,
                   tech_rec=None, corner="TT", pdk=None):
@@ -1314,16 +1425,27 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     nl = parse_netlist(nlpath)
     top = pick_top(nl, subckt)
     sc = nl.subckts[top]
-    tech = detect_tech(nl)
+    tech = detect_tech(nl, rec)
+    own = _own(rec)
     cid = card_id or default_id(nlpath, top)
     work = work or os.path.join(DEFAULT_WORK, cid)
     os.makedirs(work, exist_ok=True)
     warn = list(nl.warnings)
-    mos, pas, srcs, insts = flatten(nl, top, warnings=warn)
+    mos, pas, srcs, insts = flatten(nl, top, warnings=warn, rec=rec)
+    mos, shorted = split_shorted(mos)
+    if shorted:
+        warn.append("%d transistor(s) have all four terminals on one node (%s): HSPICE removes them, they are not analysed" % (
+            len(shorted), ", ".join(m.name for m in shorted[:6]) + (" ..." if len(shorted) > 6 else "")))
     if not mos:
         raise ValueError("no MOSFET found in subckt %s" % top)
     adapt = []
-    if tech == "saed90":
+    if own:
+        names = sorted(set(m.model for m in mos if m.model))
+        adapt.append("technology %s (from the technology record): model names %s kept, no conversion; W/L as in the netlist" % (
+            rec["id"], ", ".join(names) if names else "-"))
+        if tech != rec["id"]:
+            warn.append("the transistor models of the netlist do not match the record's `devices` (config/tech/%s.json): found %s" % (rec["id"], tech))
+    elif tech == "saed90":
         adapt.append("technology SAED90 (n12/p12): no adaptation needed")
     elif tech in ("gtu130", "sky130", "generic"):
         names = sorted(set(m.model for m in mos if m.model))
@@ -1355,7 +1477,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
         dut_file_rel = nlpath
     else:
         dut_inc = os.path.join(out_dir, cid + ".dut.inc")
-        open(dut_inc, "w").write(emit_dut(nl, tech))
+        open(dut_inc, "w").write(emit_dut(nl, tech, rec=rec))
         dut_file_rel = dut_inc
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     def rel(p):
@@ -1396,6 +1518,10 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
 
     mos_by_name = dict((m.name, m) for m in mos)
     devs = [m.name for m in mos]
+    S.mos_paths = {}
+    if any(getattr(m, "wrapper", False) for m in mos) and simulate:
+        # wrapped transistors (X line, MOSFET one level lower): the real element path comes from the .op table of the DUT itself
+        S.mos_paths = discover_paths(S, A, mos, rec, corner, pdk, log)
     result = dict(icmr=None, vcm=None, triode=[], polarity="not checked", fails_edges={})
     can_sweep = simulate and S.pos_pin and S.out_pin and A.vdd_pin
     ic = None
@@ -1591,7 +1717,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
         how.append("Load: 'cl %s 0 %s'." % (S.out_pin, _eng(cl)))
     how.append("Instance: 'xdut %s %s'." % (" ".join(pins), top))
     if not clean:
-        how.append("Use the extracted DUT file (SAED90 models, .param lines included).")
+        how.append("Use the extracted DUT file (%s models, .param lines included)." % (rec["id"] if own else "SAED90"))
 
     # facts (max 4)
     facts = []
@@ -1609,7 +1735,9 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     if sources_int:
         facts.append("On-chip sources inside the subckt: " +
                      ", ".join("%s (%s)" % (s["name"], s["value"]) for s in sources_int[:4]) + ".")
-    if tech not in ("saed90",):
+    if own:
+        facts.append("Source netlist uses the models of technology %s (kept as they are, W/L unchanged)." % rec["id"])
+    elif tech not in ("saed90",):
         facts.append("Source netlist is %s: models mapped to SAED90 n12/p12 and the original W/L kept, so the "
                      "sizing was designed for another technology." % tech)
     pin_order = "Pin order is %s." % " ".join(pins)
@@ -1626,6 +1754,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
         id=cid, topology="auto:" + topology, family=family, subckt=top,
         dut_file=rel(dut_file_rel), pins=pins, roles=roles, bias=bias, bias_source=bias_source,
         bias_how=" ".join(how), icmr=icmr, notes=facts, metrics={},
+        **(dict(mos_paths=dict((d, p) for d, p in S.mos_paths.items() if p != d)) if S.mos_paths else {}),
         auto=dict(
             confidence=dict(overall=overall, pins=dict((p, round(A.conf.get(p, 0.0), 2)) for p in pins)),
             evidence=dict((p, A.evidence.get(p, "")) for p in pins),
@@ -1635,6 +1764,8 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             technology=tech,
             adaptation=adapt,
             mos_count=len(mos),
+            **(dict(shorted_devices=[m.name for m in shorted]) if shorted else {}),
+            **(dict(wrapper_devices=sum(1 for m in mos if getattr(m, "wrapper", False))) if S.mos_paths else {}),
             devices=[dict(name=m.name, type=m.typ, model=m.model, w=m.w, l=m.l, nf=m.nf, m=m.m,
                           d=m.d, g=m.g, s=m.s, b=m.b) for m in mos],
             passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"]) for p in pas],

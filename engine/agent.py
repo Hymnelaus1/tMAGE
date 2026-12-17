@@ -114,7 +114,8 @@ class Agent:
             try:
                 from score_golden import parse_op
                 lis = (wd / f"{name}.lis").read_text(errors="replace")
-                res["obs"]["not_saturated"] = sorted({f"{k[1]}:{d.get('region')}" for k, d in parse_op(lis).items()
+                import mospath
+                res["obs"]["not_saturated"] = sorted({f"{mospath.dev_key(k[0], k[1], self.card.get('mos_paths'))}:{d.get('region')}" for k, d in parse_op(lis).items()
                                                      if str(k[0]).lower().endswith("xd") and str(d.get("region", "")).lower().startswith(("linear", "cutoff", "subth"))})[:6]
             except Exception:
                 pass
@@ -166,7 +167,7 @@ class Agent:
                 lis_name = f"{tid}_op"
                 (wd / f"{lis_name}.sp").write_text("\n".join(txt + [".op", ".end", ""]))
                 sim.run_hspice(wd, f"{lis_name}.sp")
-            marg = G.margins((wd / f"{lis_name}.lis").read_text(errors="replace"))
+            marg = G.margins((wd / f"{lis_name}.lis").read_text(errors="replace"), self.card.get("mos_paths"))
         except Exception as e:
             marg = {}
             self.pl.lg.warn(f"agent {tid}: saturation margin unavailable ({e})", stage="agent", test=tid)
@@ -199,7 +200,7 @@ class Agent:
                 lis_name = f"{tid}_op_{tag}"
                 (wd / f"{lis_name}.sp").write_text("\n".join(deck + [".op", ".end", ""]))
                 sim.run_hspice(wd, f"{lis_name}.sp")
-                marg = G.margins((wd / f"{lis_name}.lis").read_text(errors="replace"))
+                marg = G.margins((wd / f"{lis_name}.lis").read_text(errors="replace"), self.card.get("mos_paths"))
                 if not marg:
                     raise RuntimeError(f"no .op table at {tag}={v:g} V")
                 allm[tag] = (v, marg)
@@ -239,7 +240,7 @@ class Agent:
                 (wd / f"{name}.sp").write_text(self.pl.assemble("ac_loop", body, meas))
                 sim.run_hspice(wd, f"{name}.sp")
                 gain = sim.read_measures(wd, name).get("gain")
-                marg = G.margins((wd / f"{name}.lis").read_text(errors="replace"))
+                marg = G.margins((wd / f"{name}.lis").read_text(errors="replace"), self.card.get("mos_paths"))
                 m = G.worst(marg)[1]
             except Exception as e:
                 self.pl.lg.warn(f"agent ac_loop: vcm probe point {v} failed ({e})", stage="agent", test="ac_loop")

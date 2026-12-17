@@ -293,6 +293,13 @@ def _slew_devices_old(card):
     return {"pair": [pair[0]["name"].lower(), pair[1]["name"].lower()], "tail": tail[0]["name"].lower()}
 
 
+def _ip(card, x, dev):
+    """Element path of DUT device `dev` below the DUT instance `x` for i1(): `xdut.m2` (bare M, SAED90) or, for wrapper technologies, the path
+    the card recorded from the .op table (`xdut.xm2.m0`, mospath.py)."""
+    import mospath
+    return f"{x}.{mospath.rel(card.get('mos_paths'), dev)}"
+
+
 def _slew_meas(card, p, a, b, t_op, tag="dut"):
     """Measures of one slew deck: 20-80 % average slope on both edges, SR = min of the two, peak slope (diagnostic),
     tail current before the step, off-side current of the input pair inside each window (pair fully switched?)."""
@@ -311,23 +318,23 @@ def _slew_meas(card, p, a, b, t_op, tag="dut"):
     if sd:
         x = f"x{tag}"
         if sd.get("type") in (None, "ota5t"):   # DA: unchanged (E9 state), tail current before the step
-            m += [f".meas tran itail find par('abs(i1({x}.{sd['tail']}))') at={_g(t_op)}"]
+            m += [f".meas tran itail find par('abs(i1({_ip(card, x, sd['tail'])}))') at={_g(t_op)}"]
         else:   # tso/fco: tail current DURING slewing (average inside both windows)
-          m += [f".meas tran itail_r avg par('abs(i1({x}.{sd['tail']}))') from='t20' to='t80'",
-              f".meas tran itail_f avg par('abs(i1({x}.{sd['tail']}))') from='f80' to='f20'",
+          m += [f".meas tran itail_r avg par('abs(i1({_ip(card, x, sd['tail'])}))') from='t20' to='t80'",
+              f".meas tran itail_f avg par('abs(i1({_ip(card, x, sd['tail'])}))') from='f80' to='f20'",
               ".meas tran itail param='0.5*(itail_r+itail_f)'"]
         for k, dev in zip("ab", sd["pair"]):
-            m += [f".meas tran ioff_r{k} min par('abs(i1({x}.{dev}))') from='t20' to='t80'",
-                  f".meas tran ioff_f{k} min par('abs(i1({x}.{dev}))') from='f80' to='f20'"]
+            m += [f".meas tran ioff_r{k} min par('abs(i1({_ip(card, x, dev)}))') from='t20' to='t80'",
+                  f".meas tran ioff_f{k} min par('abs(i1({_ip(card, x, dev)}))') from='f80' to='f20'"]
         if len(sd["pair"]) == 2:
             m += [".meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'"]
         import topo as T
         for dev in ([sd["out_src"]] if sd.get("out_src") else []) + list(sd.get("fold") or []):
-            m += [f".meas tran i_{dev} avg par('abs(i1({x}.{dev}))') from='t20' to='t80'"]
+            m += [f".meas tran i_{dev} avg par('abs(i1({_ip(card, x, dev)}))') from='t20' to='t80'"]
         ed = T.fco_edge_limits(sd, float(p.get("cl") or 1e-12)) if sd.get("type") == "fco" else None
         if ed:   # E17: fold currents of each edge in its own window; ratio = min over edges of sr_edge / limit_edge
             for dev in sd["fold"]:
-                m += [f".meas tran i_{dev}_r param='i_{dev}'", f".meas tran i_{dev}_f avg par('abs(i1({x}.{dev}))') from='f80' to='f20'"]
+                m += [f".meas tran i_{dev}_r param='i_{dev}'", f".meas tran i_{dev}_f avg par('abs(i1({_ip(card, x, dev)}))') from='f80' to='f20'"]
             m += [f"* textbook slew limit, topology fco: {T.limit_text(sd)}", f".meas tran sr_lim_r param='{ed[0]}'", f".meas tran sr_lim_f param='{ed[1]}'",
                   ".meas tran sr_ratio param='min(sr_rise/sr_lim_r,sr_fall/sr_lim_f)'", ".meas tran sr_lim param='slewrate/sr_ratio'"]
         e = T.slew_limit_expr(sd, float(p.get("cl") or 1e-12)) if sd.get("type") else None

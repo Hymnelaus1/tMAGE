@@ -12,23 +12,30 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from score_golden import parse_op  # noqa: E402  (read-only use: the .lis operating-point parser)
+import mospath  # noqa: E402  (device key of a table entry, S2)
 
 MARGIN_MIN = 0.050          # V: |Vds| - |Vdsat| must be at least this for every MOS
 PLATEAU_DB = 3.0            # dB below the probe maximum
 PROBE_OFFSETS = (-0.040, -0.020, 0.0, 0.020, 0.040)   # V around the planned vcm
 
 
-def margins(lis_text):
+def margins(lis_text, mos_paths=None):
     """{device: margin_V} (worst copy of each device) from the first .op mosfet table of a .lis; {} if there is none.
+    mos_paths: the card's {device: path below the DUT} (wrapper technologies, S2): devices are then keyed by the DUT-level name
+    (`xm2` for `xdut.xm2.m0`), else by the element name as before.
     margin = sign(Vdsat)*Vds - |Vdsat|: positive when the device is in saturation, negative in triode or with reversed Vds."""
     out = {}
-    for (inst, name), d in parse_op(lis_text or "").items():
+    if mos_paths:
+        items = [((copy, key), d) for copy, key, d in mospath.keyed(lis_text, mos_paths)]
+    else:
+        items = list(parse_op(lis_text or "").items())
+    for (inst, name), d in items:
         vds, vdsat = d.get("vds"), d.get("vdsat")
         if vds is None or vdsat is None:
             continue
         s = 1.0 if vdsat >= 0 else -1.0
         m = s * vds - abs(vdsat)
-        key = str(name).lower()
+        key = str(name).lower() if mos_paths else mospath.dev_key(inst, name)
         out[key] = min(out.get(key, m), m)
     return out
 
