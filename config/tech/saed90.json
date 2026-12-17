@@ -1,0 +1,55 @@
+{
+ "id": "saed90",
+ "label": "SAED 90 nm (main target)",
+ "simulator": "hspice",
+ "vdd": 1.2,
+ "vss": 0,
+ "temp_nom": 25,
+ "pdk": "/opt/synopsys/edk/SAED90nm_PDK_10222017",
+ "lib_lines": {
+  "TT": [
+   ".lib '{pdk}/hspice/SAED90nm.lib' TT_12"
+  ],
+  "FF": [
+   ".lib '{pdk}/hspice/SAED90nm.lib' FF_12"
+  ],
+  "SS": [
+   ".lib '{pdk}/hspice/SAED90nm.lib' SS_12"
+  ],
+  "FS": [
+   ".lib '{pdk}/hspice/SAED90nm.lib' FS_12"
+  ],
+  "SF": [
+   ".lib '{pdk}/hspice/SAED90nm.lib' SF_12"
+  ]
+ },
+ "extra_libs": {
+  "TT": [],
+  "FF": [
+   ".lib '{pdk}/hspice/SAED90nm.lib' BJT_12"
+  ],
+  "SS": [
+   ".lib '{pdk}/hspice/SAED90nm.lib' BJT_12"
+  ],
+  "FS": [
+   ".lib '{pdk}/hspice/SAED90nm.lib' BJT_12"
+  ],
+  "SF": [
+   ".lib '{pdk}/hspice/SAED90nm.lib' BJT_12"
+  ]
+ },
+ "extra_libs_if": "\\b[VL]PNP\\b",
+ "devices": {
+  "nmos": "^n12$",
+  "pmos": "^p12$",
+  "nmos_lvt": "^n12_lvt$",
+  "pmos_lvt": "^p12_lvt$",
+  "nmos_hvt": "^n12_hvt$",
+  "pmos_hvt": "^p12_hvt$",
+  "pnp": "^VPNP$",
+  "pnp_lateral": "^LPNP$"
+ },
+ "device_style": "m",
+ "scale_note": "",
+ "mismatch": null
+}

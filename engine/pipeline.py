@@ -31,7 +31,9 @@ RULES = {"gain": (0, 140), "gainvv": (0, 140), "phase_margin": (0, 180), "cmrr":
          "cl_gain": (-60, 60), "cl_gain_err": (0, 30), "cl_bw": (1, 1e12), "vos": (-0.3, 0.3), "vos_max": (-0.3, 0.3),
          "vos_min": (-0.3, 0.3), "vos_drift": (0, 1e5), "tsettle": (0, 1e-3)}
 # R4 (docs/57): CMRR, PSRR and Vos of one TT deck are systematic (no mismatch) values: reported, labelled, never pass/fail.
-from provenance import TEMP_C, SYSTEMATIC_METRICS, SYSTEMATIC_LABEL  # noqa: E402
+import provenance  # noqa: E402
+from provenance import SYSTEMATIC_METRICS  # noqa: E402
+import tech as techmod  # noqa: E402
 PELGROM_FILE = Path(__file__).resolve().parent.parent / "knowledge" / "pelgrom" / "e18_estimates.json"
 DEFAULT_URL = "http://127.0.0.1:11434"
 CONTEXT_RESERVE = 300
@@ -122,6 +124,8 @@ class Pipeline:
         self.circ = self.ctx["circuit"]
         self.tech = self.ctx["technology"]
         self.corner = (self.tech.get("corners") or ["TT"])[0]
+        self.tech_rec = techmod.require(self.tech["id"])
+        provenance.set_temp(techmod.temp_nom(self.tech_rec))
         self.analyses = {a["id"]: a for a in self.ctx.get("analyses", [])}
         ver = self.ctx.get("verification") or {}
         self.n_cand = int(ver.get("n", 1))
@@ -330,17 +334,15 @@ class Pipeline:
         return data
 
     def assemble(self, test_id, tb, meas):
-        lib = self.tech["lib_lines"].get(self.corner, "")
-        if self.tech["id"] != "saed90" or not lib:
-            raise RuntimeError("v0 runs SAED90 only.")
-        path, sec = lib.rsplit(" ", 1)
         src = (self.run / "circuit.sp").read_text()
-        extra = f".lib '{path}' BJT_12\n" if self.corner.upper() != "TT" and re.search(r"\b[VL]PNP\b", src) else ""
-        extra += f".temp {TEMP_C}\n"   # R4: explicit temperature in every deck (HSPICE default is 25)
+        try:   # library lines, extra libs (e.g. SAED90 BJT_12) and the explicit nominal temperature (R4) all come from the technology record
+            header = techmod.deck_header(self.tech_rec, self.corner, src, self.tech.get("pdk") or None)
+        except techmod.TechError as e:
+            raise RuntimeError(str(e))
         dut = extract_dut(src, self.circ["subckt"])
         tb = re.sub(r"(?im)^\s*\.(end|lib|inc|include|meas|measure|temp)\b.*$", "", tb)
         from deckformat import render_deck
-        rendered = render_deck(test_id, self.corner, f".lib '{path}' {sec}\n{extra}", dut, tb, meas,
+        rendered = render_deck(test_id, self.corner, header, dut, tb, meas,
                                pin_order=self.circ.get('ports'), pin_roles=(self.card or {}).get('roles'),
                                provenance={'run': self.run.name, 'analysis': test_id,
                                            'source details': 'See candidate result.json for stimulus and measurement provenance'})
@@ -907,7 +909,7 @@ class Pipeline:
         text = circuit.read_text()
         original_dir = Path(self.job.get("circuit", {}).get("path") or "").parent
         includes = re.findall(r"(?im)^\s*\.inc(?:lude)?\s+['\"]?([^'\"\s]+)", text)
-        library = self.tech.get("lib_lines", {}).get(self.corner, "")
+        library = (techmod.lib_files(self.tech_rec, self.corner, self.tech.get("pdk") or None) or [""])[0]
         simulator = shutil.which("hspice", path=sim.hspice_env().get("PATH"))
         simulator_stat = Path(simulator).stat() if simulator else None
         self._checkpoint_inputs = {
@@ -917,7 +919,7 @@ class Pipeline:
             "technology": self.tech, "corner": self.corner, "mode": handoff.rag_cfg(self.ctx),
             "code": {p.name: file_digest(p) for p in sorted(source_dir.glob("*.py"))},
             "engine_config_sha256": file_digest(sim.ENV_SH),
-            "pdk_library_sha256": file_digest(library.rsplit(" ", 1)[0]) if library else None,
+            "pdk_library_sha256": file_digest(library) if library else None,
             "simulator": {"path": simulator, "size": simulator_stat.st_size, "mtime_ns": simulator_stat.st_mtime_ns} if simulator_stat else None,
             "llm_settings": self.ctx.get("llm"), "llm_endpoint": self.url,
             "llm_timeout": os.environ.get("TMAGE_LLM_TIMEOUT", "600"), "improved": handoff.improved(),
@@ -1094,7 +1096,7 @@ class Pipeline:
         lim = P("offset", "vos_max")
         if lim and "vos" in m:
             out.append({"name": "Input offset", "ok": True, "info": True,   # R4: a systematic offset says nothing about the random offset: informational
-                        "detail": f"|vos| = {abs(m['vos']) * 1e3:.3g} mV, {SYSTEMATIC_LABEL}; information only, not graded (limit {lim:g} mV would apply to the random offset)"})
+                        "detail": f"|vos| = {abs(m['vos']) * 1e3:.3g} mV, {provenance.SYSTEMATIC_LABEL}; information only, not graded (limit {lim:g} mV would apply to the random offset)"})
         lim = P("cl_gain", "tol_db")
         if lim and "cl_gain_err" in m:
             out.append({"name": "Closed-loop gain error", "ok": m["cl_gain_err"] <= lim, "detail": f"{m['cl_gain_err']:.3g} dB (limit {lim:g} dB)"})
@@ -1185,7 +1187,7 @@ class Pipeline:
             for k, v in sorted(win["metrics"].items()):
                 rng = RULES.get(k)
                 if k in SYSTEMATIC_METRICS:
-                    chk = f"{SYSTEMATIC_LABEL}; information only, not graded"
+                    chk = f"{provenance.SYSTEMATIC_LABEL}; information only, not graded"
                 else:
                     chk = "-" if not rng else (f"{rng[0]:g} … {rng[1]:g} " + ("✓" if rng[0] <= v <= rng[1] else "✗"))
                 L.append(f"| {k} | {v:.6g} | {chk} |")

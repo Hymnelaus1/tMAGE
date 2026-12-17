@@ -22,6 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "engine"))
 from pipeline import license_reachable  # noqa: E402
+import tech as techmod  # noqa: E402
+_SAED = techmod.require("saed90")   # golden packs are SAED90 by design (D2); PDK path and VDD come from the technology record
 
 API = os.environ.get("TMAGE_API", "http://127.0.0.1:8865")
 JETSON = "http://127.0.0.1:11434"
@@ -76,7 +78,7 @@ def make_job(topo, fname, aids, name, n):
     parsed = api("/api/parse", {"text": ad["text"], "name": fname})
     an = [x for x in cat["analyses"] if x["id"] in aids]
     job = {"name": name, "topology": topo,
-           "technology": {"id": "saed90", "simulator": "hspice", "vdd": "1.2", "pdk": "/opt/synopsys/edk/SAED90nm_PDK_10222017", "temps": "27", "corners": ["TT"]},
+           "technology": {"id": "saed90", "simulator": "hspice", "vdd": "%g" % _SAED["vdd"], "pdk": _SAED["pdk"], "temps": "27", "corners": ["TT"]},
            "circuit": {"path": str(INPUTS / fname), "name": fname, "parsed": parsed["parsed"]},
            "netlist_text": ad["text"], "netlist_original": text, "adaptation": {"tech": "saed90", "report": ad["report"]},
            "analyses": [{"id": x["id"], "label": x["label"], "spice": x["spice"], "metrics": x["metrics"],
@@ -109,7 +111,7 @@ def make_job_golden(topo, name, n):
             params["vcm"] = f"{b['vcm']:g}"
         an.append({"id": x["id"], "label": x["label"], "spice": x["spice"], "metrics": GOLDEN_ANALYSES[x["id"]], "params": params})
     job = {"name": name, "topology": topo,
-           "technology": {"id": "saed90", "simulator": "hspice", "vdd": f"{b['vdd']:g}", "pdk": "/opt/synopsys/edk/SAED90nm_PDK_10222017", "temps": "27", "corners": ["TT"]},
+           "technology": {"id": "saed90", "simulator": "hspice", "vdd": f"{b['vdd']:g}", "pdk": _SAED["pdk"], "temps": "27", "corners": ["TT"]},
            "circuit": {"path": str(dut), "name": dut.name, "parsed": parsed["parsed"]},
            "netlist_text": text, "netlist_original": text,
            "analyses": an, "golden_card": card,

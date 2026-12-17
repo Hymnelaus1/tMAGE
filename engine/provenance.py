@@ -12,6 +12,13 @@ SYSTEMATIC_METRICS = ("cmrr", "psrr", "vos")
 SYSTEMATIC_LABEL = f"systematic (no mismatch), TT, {TEMP_C} °C"
 
 
+def set_temp(temp_c):
+    """S1: the nominal temperature comes from the technology record (temp_nom); the SAED90 value 25 stays the module default."""
+    global TEMP_C, SYSTEMATIC_LABEL
+    TEMP_C = int(temp_c) if float(temp_c) == int(temp_c) else float(temp_c)
+    SYSTEMATIC_LABEL = f"systematic (no mismatch), TT, {TEMP_C} °C"
+
+
 def digest(path):
     h = hashlib.sha256()
     with Path(path).open('rb') as f:

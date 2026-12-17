@@ -1,0 +1,31 @@
+{
+ "id": "sky130",
+ "label": "SKY130 1.8 V (open PDK, HSPICE copy)",
+ "simulator": "hspice",
+ "vdd": 1.8,
+ "vss": 0,
+ "temp_nom": 25,
+ "pdk": "~/pdks/sky130/hspice_copy",
+ "lib_lines": {
+  "TT": [
+   ".option scale=1.0u",
+   ".include '{pdk}/parameters/lod.spice'",
+   ".param lv_dlc_rotweak=0",
+   ".param sky130_fd_pr__nfet_01v8__dlc_rotweak=lv_dlc_rotweak",
+   ".param sky130_fd_pr__pfet_01v8__dlc_rotweak=lv_dlc_rotweak",
+   ".include '{pdk}/nfet_01v8/sky130_fd_pr__nfet_01v8__tt.pm3.spice'",
+   ".include '{pdk}/nfet_01v8/sky130_fd_pr__nfet_01v8__mismatch.corner.spice'",
+   ".include '{pdk}/pfet_01v8/sky130_fd_pr__pfet_01v8__tt.corner.spice'",
+   ".include '{pdk}/pfet_01v8/sky130_fd_pr__pfet_01v8__mismatch.corner.spice'"
+  ]
+ },
+ "extra_libs": {},
+ "devices": {
+  "nmos": "^sky130_fd_pr__nfet_01v8$",
+  "pmos": "^sky130_fd_pr__pfet_01v8$"
+ },
+ "device_style": "x",
+ "inner_element": "^msky130_fd_pr__[np]fet_01v8$",
+ "scale_note": "HSPICE copy of the PDK (brace expressions and subckt parameter defaults converted, see validation/r6_pdk/sky130). Only the TT include is defined (minimal tt include, nfet_01v8/pfet_01v8 only). The PDK sets .option scale=1u: W and L in the netlist are in micrometers (w=1 means 1 um); a netlist in meters (w=1u) would be scaled twice.",
+ "mismatch": null
+}

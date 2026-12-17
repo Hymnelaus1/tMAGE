@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 
 import cardgen
+import tech as techmod
 import methods as M
 
 MIN_CONFIDENCE, MIN_ICMR_V = 0.65, 0.10
@@ -121,8 +122,14 @@ def _vbias_user(pin_map):
 def build(ctx, run_dir, lg, pin_map=None):
     run_dir = Path(run_dir)
     tech = ctx.get("technology") or {}
-    if tech.get("id") != "saed90":
-        raise CardError("agent mode needs a SAED90 netlist (technology '%s'); adapt the netlist first." % tech.get("id"))
+    try:
+        rec = techmod.require(tech.get("id"))
+        corner = (tech.get("corners") or ["TT"])[0]
+        if not techmod.lib_lines(rec, corner, tech.get("pdk") or None):
+            raise techmod.TechError("technology '%s' has no library line for corner '%s' (config/tech/%s.json lib_lines)" % (rec["id"], corner, rec["id"]))
+        vdd = techmod.vdd_of(rec, _num(tech.get("vdd")))
+    except techmod.TechError as e:
+        raise CardError(str(e))
     wd = run_dir / "work" / "autocard"
     wd.mkdir(parents=True, exist_ok=True)
     cl = _param(ctx, "cl")
@@ -136,7 +143,7 @@ def build(ctx, run_dir, lg, pin_map=None):
         lg.info("autocard: pin roles from the user's pin map (pin_map.json), checked in HSPICE", stage="spec")
     try:
         card = cardgen.generate_card(str(run_dir / "circuit.sp"), subckt=(ctx.get("circuit") or {}).get("subckt"), user_roles=roles,
-                                 vdd=_num(tech.get("vdd")) or 1.2, cl=cl * 1e-12 if cl else 1e-12,
+                                 vdd=vdd, tech_rec=rec, corner=corner, pdk=tech.get("pdk") or None, cl=cl * 1e-12 if cl else 1e-12,
                                      ibias=ibias * 1e-6 if ibias else None, card_id="AUTO", work=str(wd), out_dir=str(wd),
                                      vbias_user=vbias_user)
     except ValueError as e:
