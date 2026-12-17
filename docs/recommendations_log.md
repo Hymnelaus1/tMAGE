@@ -358,3 +358,10 @@ cut-off-cascode case).
 pole / A0) -> check by script in S3e; (5) two-stage negative slew: A&H Example 6.6-1 uses (I_out - I_Cc)/C_L -> S3b per-edge limit should
 follow it. Gaps (no source): 20-80 % window, min(rise,fall), 30 mV follow tol, 3.54/0.4 factors (Razavi not local), three-copy deck,
 VCM mid-range rule, 50 mV margin.
+
+## Overnight authorisation (user, 2026-12-18 night)
+User: "if everything is on the line you can keep going on for S4 S5 S6, computer will be open". Planner rules for the night:
+continue S3b -> S3c -> S3d -> S3e -> S4 -> S3f -> S5 -> S6 while gates pass. Stop and wait for the user on: a failed gate; any SAED90
+metric leaving its band or moving more than 1 % (other than the S3b per-edge slew ratios, which are approved in principle); any choice
+the user reserved (S3d margin value: keep 50 mV, measure 100 mV, report). S6: planner writes CRITERIA.md before running (tolerances vs
+published values); it is marked "written before the run, not yet reviewed by the user"; results are judged against it in the morning.
