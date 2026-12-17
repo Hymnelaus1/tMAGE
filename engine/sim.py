@@ -107,7 +107,42 @@ def read_measures(workdir, base, with_failed=False):
     return (res, failed) if with_failed else res
 
 
-def lis_problems(workdir, base):
+_MOS_COUNT = re.compile(r"#\s*mosfets\s*=\s*(\d+)", re.I)
+_MOS_SUBCKT = re.compile(r"(?i)(mos|fet|nch|pch|^[np]\d)")
+
+
+def deck_has_transistors(text, device_rx=None):
+    """True when the deck text (DUT inline, no models) instantiates transistors: an M element, or an X line whose subckt name looks like a
+    MOSFET wrapper (or matches the technology record's device regexes)."""
+    for ln in text.splitlines():
+        t = ln.split("$")[0].split()
+        if not t or ln.lstrip().startswith(("*", ".", "+")):
+            continue
+        k = t[0][0].lower()
+        if k == "m" and len(t) >= 6:
+            return True
+        if k == "x":
+            nodes = [w for w in t[1:] if "=" not in w]
+            if nodes and (_MOS_SUBCKT.search(nodes[-1]) or (device_rx and any(re.search(rx, nodes[-1], re.I) for rx in device_rx))):
+                return True
+    return False
+
+
+def no_mosfet_problem(workdir, base, lis_text, device_rx=None):
+    """S1 'no MOSFET' check: the .lis statistics say '# mosfets = 0' while the deck has transistors. Typical cause: model files written for
+    another simulator (e.g. IHP ngspice/OSDI models) that HSPICE reads without an error but turns into no device. Returns the message or ''."""
+    counts = [int(x) for x in _MOS_COUNT.findall(lis_text)]
+    if not counts or max(counts) != 0:
+        return ""
+    sp = Path(workdir) / (base + ".sp")
+    if not sp.exists() or not deck_has_transistors(sp.read_text(errors="replace"), device_rx):
+        return ""
+    return ("no MOSFET: the HSPICE output shows '# mosfets = 0' although the netlist instantiates transistors, so every result would come from "
+            "leakage paths, not from the circuit. The model files probably are not in HSPICE format (e.g. models written for ngspice/OSDI): "
+            "use an HSPICE-converted copy of the PDK and set it in the technology record (config/tech/<id>.json).")
+
+
+def lis_problems(workdir, base, device_rx=None):
     f = Path(workdir) / f"{base}.lis"
     if not f.exists():
         return {"errors": ["output (.lis) was not created"], "warnings": [], "license": ""}
@@ -121,4 +156,7 @@ def lis_problems(workdir, base):
     errs = [l.strip() for l in txt.splitlines() if "**error**" in l.lower() or "fatal" in l.lower()][:12]
     warns = [l.strip() for l in txt.splitlines() if "**warning**" in l.lower()][:8]
     lic = next((l.strip() for l in txt.splitlines() if "FLOATING license" in l), "")
+    nomos = no_mosfet_problem(workdir, base, txt, device_rx)
+    if nomos:
+        errs = errs + [nomos]
     return {"errors": failure + errs, "warnings": warns, "license": lic}

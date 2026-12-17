@@ -1,0 +1,35 @@
+{
+ "id": "ihp",
+ "label": "IHP SG13G2 1.5 V LV MOS (converted HSPICE copy)",
+ "simulator": "hspice",
+ "vdd": 1.5,
+ "vss": 0,
+ "temp_nom": 27,
+ "pdk": "~/pdks/ihp/hspice_copy",
+ "lib_lines": {
+  "TT": [
+   ".lib '{pdk}/cornerMOSlv.lib' mos_tt"
+  ],
+  "SS": [
+   ".lib '{pdk}/cornerMOSlv.lib' mos_ss"
+  ],
+  "FF": [
+   ".lib '{pdk}/cornerMOSlv.lib' mos_ff"
+  ],
+  "SF": [
+   ".lib '{pdk}/cornerMOSlv.lib' mos_sf"
+  ],
+  "FS": [
+   ".lib '{pdk}/cornerMOSlv.lib' mos_fs"
+  ]
+ },
+ "extra_libs": {},
+ "devices": {
+  "nmos": "^sg13_lv_nmos$",
+  "pmos": "^sg13_lv_pmos$"
+ },
+ "device_style": "x",
+ "inner_element": "^msg13_lv_[np]mos$",
+ "scale_note": "PSP 103.6 as HSPICE LEVEL=69. The hspice_copy is made by validation/r6_pdk/ihp/make_ihp_hspice.py from the shipped files. The shipped models (ihp/repo) are for ngspice+OSDI: HSPICE reads them without an error but creates no transistor (# mosfets = 0); tMAGE stops such a run.",
+ "mismatch": null
+}

@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from analysis_scope import atomic_json
+import tech as techmod
 
 CONFIG = Path(__file__).resolve().parent.parent / "config"
 STAGES = json.loads((CONFIG / "stages.json").read_text())
@@ -37,11 +38,11 @@ def port_hints(ports):
 
 
 def lib_line(tech: dict, corner: str):
-    if tech.get("id") == "saed90":
-        return f"{tech['pdk'].rstrip('/')}/{tech['lib_file']} {tech['lib_section'].format(corner=corner.upper())}"
-    if tech.get("inc"):
-        return tech["inc"]
-    return ""
+    """Library line(s) of a corner from the technology record (config/tech/<id>.json, else the catalog entry). `tech` may carry a `pdk` override."""
+    rec = techmod.load(tech.get("id"))
+    if rec is None:
+        return ""
+    return techmod.context_lib_line(rec, corner, tech.get("pdk") or None)
 
 
 def ground_referenced_sources(text, subckt):
@@ -67,12 +68,15 @@ def build_context(job: dict, catalog: dict) -> dict:
     an_cat = {a["id"]: a for a in catalog.get("analyses", [])}
     tech_en = {"saed90": "SAED 90 nm", "sky130": "SKY130", "gtu130": "130 nm (reference kit)"}
     jt = job["technology"]
+    rec = techmod.load(jt["id"], catalog) or {}
+    if not tech:   # technology only in config/tech/<id>.json: take the display fields from the record
+        tech = {"id": rec.get("id"), "label": rec.get("label"), "supply": {"vss": rec.get("vss")}, "devices": rec.get("devices", {}), "notes": [rec["scale_note"]] if rec.get("scale_note") else []}
     corners = jt.get("corners") or ["TT"]
     circ = job.get("circuit") or {}
     parsed = circ.get("parsed") or {}
     sub = (parsed.get("subckts") or [{}])[0]
     ports = sub.get("ports", [])
-    vdd_f = float(jt.get("vdd") or 1.2)
+    vdd_f = techmod.vdd_of(rec, jt.get("vdd"))
     gref = ground_referenced_sources(job.get("netlist_text", ""), sub.get("name"))
     supply_hint = ({"mode": "symmetric", "vpos": round(vdd_f / 2, 4), "vneg": -round(vdd_f / 2, 4), "vcm": 0.0,
                     "reason": "The subcircuit contains voltage sources referenced to ground (" + "; ".join(gref[:2]) + "): its internal bias is centred on ground, "
@@ -83,7 +87,7 @@ def build_context(job: dict, catalog: dict) -> dict:
         "technology": {"id": tech.get("id"), "label": tech_en.get(tech.get("id"), tech.get("label")), "simulator": jt.get("simulator"), "vdd": jt.get("vdd"),
                        "supply_mode": tech.get("supply", {}).get("mode"), "vss": tech.get("supply", {}).get("vss"),
                        "pdk": jt.get("pdk"), "corners": corners, "temps": jt.get("temps"),
-                       "lib_lines": {c: lib_line({**tech, "pdk": jt.get("pdk") or tech.get("pdk", "")}, c) for c in corners},
+                       "lib_lines": {c: lib_line({"id": jt["id"], "pdk": jt.get("pdk") or tech.get("pdk", "")}, c) for c in corners},
                        "devices": tech.get("devices", {}), "notes": tech.get("notes_en") or tech.get("notes", [])},
         "circuit": {"file": circ.get("name"), "netlist_file": "circuit.sp", "subckt": sub.get("name"), "ports": ports,
                     "port_hints": port_hints(ports), "params": [p["name"] for p in parsed.get("params", [])],

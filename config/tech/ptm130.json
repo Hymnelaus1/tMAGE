@@ -1,0 +1,27 @@
+{
+ "id": "ptm130",
+ "label": "PTM 130 nm (BAIcO customised cards: 1.2 V and 3.3 V)",
+ "simulator": "hspice",
+ "vdd": 3.3,
+ "vss": 0,
+ "temp_nom": 27,
+ "pdk": "~/pdks/ptm/baico_dm",
+ "lib_lines": {
+  "TT": [
+   ".include '{pdk}/ptm130/130nm_NMOS12.pm'",
+   ".include '{pdk}/ptm130/130nm_PMOS12.pm'",
+   ".include '{pdk}/ptm130/130nm_NMOS33.pm'",
+   ".include '{pdk}/ptm130/130nm_PMOS33.pm'",
+   ".include '{pdk}/libs/ptm130.spice.mdl'"
+  ]
+ },
+ "extra_libs": {},
+ "devices": {
+  "nmos": "^(nmos|nmos3v3)$",
+  "pmos": "^(pmos|pmos3v3)$"
+ },
+ "device_style": "x",
+ "inner_element": "^m1$",
+ "scale_note": "Wrapper subckts nmos/pmos (1.2 V) and nmos3v3/pmos3v3 (3.3 V) take w l fingers. Cards are the BAIcO 'customised PTM' variants (MIT), not the original ASU file. VDD default 3.3 V is the BAIcO folded-cascode circuit; for the 1.2 V devices the user gives 1.2.",
+ "mismatch": null
+}

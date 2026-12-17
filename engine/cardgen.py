@@ -20,6 +20,8 @@ import subprocess
 import sys
 import tempfile
 
+import tech as techmod   # standalone (stdlib only): technology records, config/tech/<id>.json
+
 SAED_LIB = "/opt/synopsys/edk/SAED90nm_PDK_10222017/hspice/SAED90nm.lib"
 ENV_SH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "env.sh")
 DEFAULT_WORK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "work", "cardgen")
@@ -970,8 +972,8 @@ def _dnode(pin, vss):
 
 def build_deck(S, body, analysis_lines, title="cardgen"):
     """S: Setup, body: dict with vcm (float or None for sweep), extra lines."""
-    L = ["* " + title, ".option nomod nopage post=0 measdgt=7", ".temp 25",
-         ".lib '%s' TT_12" % SAED_LIB, ".inc '%s'" % S.dut_inc]
+    L = ["* " + title, ".option nomod nopage post=0 measdgt=7", ".temp %g" % S.temp,
+         *S.lib_lines, ".inc '%s'" % S.dut_inc]
     vss_pin = S.vss_pin
     if S.vdd_pin:
         L.append("vcg_p %s 0 %s" % (_dnode(S.vdd_pin, S.vss), S.vdd))
@@ -1288,10 +1290,25 @@ def default_id(path, subckt):
     return _slug(stem)
 
 
-def generate_card(netlist, subckt=None, vdd=1.2, vss=0.0, cl=1e-12, ibias=20e-6, card_id=None,
-                  work=None, out_dir=None, simulate=True, temp=25, verbose=False, user_roles=None, vbias_user=None):
+def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6, card_id=None,
+                  work=None, out_dir=None, simulate=True, temp=None, verbose=False, user_roles=None, vbias_user=None,
+                  tech_rec=None, corner="TT", pdk=None):
     """ibias=None: search the bias current (search_ibias); a number is the user's value and is kept.
-    vbias_user: {pin or '*': volts} entered by the user; those pins are not searched."""
+    vbias_user: {pin or '*': volts} entered by the user; those pins are not searched.
+    tech_rec: technology record (engine/tech.py; default: saed90). The library lines come from it for `corner` (and `pdk` if given);
+    vdd and temp default to the record's vdd and temp_nom (no built-in 1.2 V / 25 C)."""
+    rec = tech_rec or techmod.require("saed90")
+    lib_lines = techmod.lib_lines(rec, corner, pdk)
+    if not lib_lines:
+        raise ValueError("technology '%s' has no library line for corner '%s' (config/tech/%s.json lib_lines)" % (rec.get("id"), corner, rec.get("id")))
+    try:
+        vdd = techmod.vdd_of(rec, vdd)
+    except techmod.TechError as e:
+        raise ValueError(str(e))
+    if temp is None:
+        temp = rec.get("temp_nom")
+        if temp is None:
+            raise ValueError("technology '%s' has no nominal temperature (temp_nom)" % rec.get("id"))
     log = []
     nlpath = os.path.abspath(netlist)
     nl = parse_netlist(nlpath)
@@ -1345,6 +1362,7 @@ def generate_card(netlist, subckt=None, vdd=1.2, vss=0.0, cl=1e-12, ibias=20e-6,
         return os.path.relpath(p, root) if p.startswith(root + os.sep) else p
 
     S = Setup()
+    S.lib_lines, S.temp = lib_lines, temp
     S.work = work
     S.dut_inc = dut_inc
     S.subckt = top

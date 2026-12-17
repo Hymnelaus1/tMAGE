@@ -1,0 +1,42 @@
+{
+ "id": "gf180",
+ "label": "GF180MCU 3.3 V (open PDK)",
+ "simulator": "hspice",
+ "vdd": 3.3,
+ "vss": 0,
+ "temp_nom": 25,
+ "pdk": "~/pdks/gf180/pr/models/ngspice",
+ "lib_lines": {
+  "TT": [
+   ".include '{pdk}/design.ngspice'",
+   ".lib '{pdk}/sm141064.ngspice' typical"
+  ],
+  "FF": [
+   ".include '{pdk}/design.ngspice'",
+   ".lib '{pdk}/sm141064.ngspice' ff"
+  ],
+  "SS": [
+   ".include '{pdk}/design.ngspice'",
+   ".lib '{pdk}/sm141064.ngspice' ss"
+  ],
+  "SF": [
+   ".include '{pdk}/design.ngspice'",
+   ".lib '{pdk}/sm141064.ngspice' sf"
+  ],
+  "FS": [
+   ".include '{pdk}/design.ngspice'",
+   ".lib '{pdk}/sm141064.ngspice' fs"
+  ]
+ },
+ "extra_libs": {},
+ "devices": {
+  "nmos": "^(nmos_3p3|nfet_03v3)$",
+  "pmos": "^(pmos_3p3|pfet_03v3)$",
+  "nmos_hvt": "^(nmos_6p0|nfet_06v0)$",
+  "pmos_hvt": "^(pmos_6p0|pfet_06v0)$"
+ },
+ "device_style": "x",
+ "inner_element": "^m0$",
+ "scale_note": "W and L in meters; devices are subckts nmos_3p3/pmos_3p3 (xschem/LPCAS names nfet_03v3/pfet_03v3 must be renamed); BSIM4 element m0 inside.",
+ "mismatch": null
+}
