@@ -74,7 +74,7 @@
  {
   "rule_id": 1,
   "claim": "Steepest slope of the output defines SR (supports peak dV/dt)",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 6, p.202",
   "quote": "This SR limits the steepest possible slope at the output of the opamp.",
   "verdict": "agrees"
@@ -130,7 +130,7 @@
  {
   "rule_id": 2,
   "claim": "Two-stage: internal SR (tail/Cc) vs external SR (output stage/CL); the smaller limits; must be verified",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 6, p.204",
   "quote": "Normally, it is the internal Slew Rate which establishes the limit. However, it can also be the external Slew Rate.",
   "verdict": "agrees (supports min of two terms)"
@@ -194,7 +194,7 @@
  {
   "rule_id": 3,
   "claim": "0.1 % settling of a first-order response needs ln(1000) = 6.9 time constants",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 5-6, p.163 and p.204-205",
   "quote": "For settling within 0.1%, we need to wait ln(1000) or 6.9 time constants.",
   "verdict": "agrees (N_SETTLE = ln(1/tol))"
@@ -202,7 +202,7 @@
  {
   "rule_id": 3,
   "claim": "Settling after slew: total = slew time + ~7 tau; small-signal settling comes from poles/zeros",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 6, p.205",
   "quote": "The maximum settling time is obtained by addition of the time required to slew ... to the 7 time constants",
   "verdict": "agrees (engine PW = t_slew + N_SETTLE*tau)"
@@ -290,7 +290,7 @@
  {
   "rule_id": 4,
   "claim": "PM taken at the unity-gain-feedback crossing is the worst case (beta=1)",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 5, p.158",
   "quote": "for unity-gain feedback, the frequency where we have to check the phase margin is the highest.",
   "verdict": "agrees (follower PM = open-loop PM with beta=1)"
@@ -418,7 +418,7 @@
  {
   "rule_id": 5,
   "claim": "Mismatch is the main reason for high offset, low CMRR and low PSRR",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 15, p.421",
   "quote": "Mismatch is the main reason for high offset and low CMRR",
   "verdict": "agrees (engine reports systematic CMRR/PSRR, not graded)"
@@ -434,7 +434,7 @@
  {
   "rule_id": 5,
   "claim": "Pelgrom-type law: sigma(VT) = A_VT / sqrt(W L); A_VT ~ 10 mV um in 0.5 um CMOS; pMOS ~50 % higher",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 15, p.423-424 (the name Pelgrom does not appear in the text)",
   "quote": "For a nMOST in 0.5 um CMOS, A_VT is about 10 mV um. For a MOST of 20x0.13 um the sigma VT would be about 6.2 mV.",
   "verdict": "agrees (A_VT value is an older-node figure; 90 nm value: no source in these books)"
@@ -442,7 +442,7 @@
  {
   "rule_id": 5,
   "claim": "Offset terms scale with (VGS-VT)/2; small Vov or weak inversion lowers beta-mismatch offset",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 15, p.427",
   "quote": "The offset can now be reduced by designing the transistors with small values of VGS-VT, or by pushing them into weak inversion.",
   "verdict": "informational"
@@ -474,7 +474,7 @@
  {
   "rule_id": 6,
   "claim": "Offset = differential input voltage required to make output zero",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 15, p.421-422",
   "quote": "The offset voltage v_os is now by definition the differential input voltage that is required to make the output voltage zero.",
   "verdict": "agrees"
@@ -530,7 +530,7 @@
  {
   "rule_id": 7,
   "claim": "Safety margin of a factor 3 in Vov (or 10 in current) away from velocity-saturation and the weak/strong transition",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 1, p.28",
   "quote": "we want to take a safety margin of a factor of three in VGST or ten in current.",
   "verdict": "qualifies (margin on Vov, not on Vds-Vdsat)"
@@ -594,7 +594,7 @@
  {
   "rule_id": 8,
   "claim": "ICMR is among the most important specs, and shrinks with supply",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 6, p.197",
   "quote": "one of the most important specifications is the common-mode input range",
   "verdict": "informational"
@@ -634,7 +634,7 @@
  {
   "rule_id": 9,
   "claim": "Top of the parabola reached at sqrt(2)(VGS-VT); beyond that iO = IB",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 3, p.100 and p.102",
   "quote": "For an input voltage equal to sqrt2(VGS-VT) the top of the parabola is reached.",
   "verdict": "agrees"
@@ -650,7 +650,7 @@
  {
   "rule_id": 9,
   "claim": "Weak/strong inversion transition VGS-VT = 2nkT/q",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 1, p.18-19",
   "quote": "the transition value of VGS-VT. It is simply 2nkT/q.",
   "verdict": "agrees"
@@ -658,7 +658,7 @@
  {
   "rule_id": 9,
   "claim": "Transition value is usually 70-80 mV",
-  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006; durable text copy knowledge/books_extra/sansen_ade.txt)",
   "location": "Ch 1, p.20 and p.28",
   "quote": "a quantity V_GSt or simply 2nkT/q ... usually between 70 and 80 mV.",
   "verdict": "agrees (engine floor 0.075 V)"
@@ -702,5 +702,245 @@
   "location": "Sec 5.2 design list, ~p.195",
   "quote": "Choose I_ss to satisfy the slew rate knowing C_L or the power dissipation",
   "verdict": "informational"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Slewing = large-input response is a linear ramp of constant slope, independent of input amplitude",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.9, p.391-392, Fig 9.70",
+  "quote": "with large input steps, the output displays a linear ramp having a constant slope. ... we say that the op amp experiences slewing",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Falling edge: input pair turns off the other side, C_L discharged by about I_SS (per-edge slewing, both polarities)",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.9, p.392, Fig 9.72",
+  "quote": "discharging CL by a current approximately equal to ISS",
+  "verdict": "agrees (per-edge measurement)"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Positive and negative slew rates are separate quantities (Ex 9.22 asks for both)",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.9, p.393, Ex 9.22",
+  "quote": "Calculate the positive and negative slew rates.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Boundary between slewing and linear settling is somewhat arbitrary",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.9, p.395",
+  "quote": "the distinction between slewing and linear settling is somewhat arbitrary.",
+  "verdict": "qualifies (no sharp window exists; 20-80 % peak slope is an engine convention)"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Sinusoid needs SR > V0*w0 (large-signal link)",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.9, p.393",
+  "quote": "then its slew rate must exceed V0 w0.",
+  "verdict": "informational"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Sedra 2.8.3 Slew Rate p.112 exists",
+  "source": "Sedra & Smith, Microelectronic Circuits 7e, TABLE OF CONTENTS ONLY (~/Downloads/66e85993ee7c9f555f78e8e1-sedra_toc.pdf)",
+  "location": "TOC p.112",
+  "quote": "2.8.3 Slew Rate 112",
+  "verdict": "section exists, content not verified (TOC only)"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Single-stage cascode: differential slew = I_SS / C_L",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.9, p.394, Fig 9.74",
+  "quote": "exhibits a slew rate equal to ISS/CL.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Folded cascode: C_L charged/discharged by I_SS, slew = I_SS/C_L, independent of I_P if I_P >= I_SS",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.9, p.395, Fig 9.75",
+  "quote": "the slew rate is independent of IP if IP >= ISS. In practice, we choose IP ~ ISS.",
+  "verdict": "agrees (engine per-edge I_foldB - max(0, I_foldA - I_tail) equals I_SS when I_fold >= I_tail; min(I_tail, I_fold) is the safe general form)"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Folded cascode with I_SS > I_P: M3 turns off, X falls, M1 and tail enter triode, settling slows",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.9, p.395, Fig 9.76",
+  "quote": "if ISS > IP, then during slewing, M3 turns off and VX falls to a low level",
+  "verdict": "qualifies (supports a fold-current limit and a saturation check, not a derived formula for the slope)"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Two-stage Miller, positive slew = I_SS/C_C; M5 must supply I_SS + I1",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 10.6, p.434, Fig 10.38",
+  "quote": "Thus, the positive slew rate equals ISS/CC.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Two-stage negative slew: if I1 < I_SS, M3 enters triode and slew = I_D3/C_C; asymmetric positive/negative slew",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 10.6, p.434",
+  "quote": "If I1 < ISS, then M3 enters the triode region and the slew rate is given by ID3/CC.",
+  "verdict": "qualifies (negative edge can be limited by a different current than the tail current)"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Two-stage with load C_L: slew = I_SS/C_F if Mout stays on, else (I1 - I_SS)/C_L (low value); I1 > (1+C_L/C_F) I_SS needed",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 10.6, p.435, Ex 10.8",
+  "quote": "if I1 < (1 + CL/CF)ISS, Mout turns off ... the slew rate is given by (I1 - ISS)/CL, a low value.",
+  "verdict": "qualifies (engine min(I_tail/Cc, I_out/C_out,tot) vs Razavi (I1 - I_SS)/C_L: supports the output-stage term as I_out minus the Cc-branch current)"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Closed-loop capacitor network sets effective C: SR = I_SS/[C1C2/(C1+C2)] in the Ex 9.22 feedback amp",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.9, p.393-394, Ex 9.22",
+  "quote": "The circuit displays a slew rate of ISS/[C1C2/(C1+C2)]",
+  "verdict": "agrees (supports total output-node capacitance incl. feedback network, i.e. captab C_out,tot)"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Sedra 13.1.6 Slew Rate p.1007, 13.2.5 Slew Rate p.1022, 8.5.5 The Folded Cascode p.555 exist; Eq 13.70 not checkable",
+  "source": "Sedra & Smith, Microelectronic Circuits 7e, TABLE OF CONTENTS ONLY (~/Downloads/66e85993ee7c9f555f78e8e1-sedra_toc.pdf)",
+  "location": "TOC p.1007, p.1022, p.555",
+  "quote": "13.2.5 Slew Rate 1022",
+  "verdict": "section exists, content not verified (TOC only); Eq 13.70 unverified"
+ },
+ {
+  "rule_id": 3,
+  "claim": "Settling time defined as time to reach within a stated % of the final value (0.5 % in the design example)",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 11.? design example, p.496, Fig 11.48",
+  "quote": "the settling time, ts, is defined as the time necessary for the output to reach within 0.5% of its final value.",
+  "verdict": "qualifies (tolerance is example-specific; engine uses 0.1 %)"
+ },
+ {
+  "rule_id": 3,
+  "claim": "PM 60 deg gives little ringing and fast settling; larger PM slows the response",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 10.3, p.419",
+  "quote": "PM = 60 is typically considered the optimum value.",
+  "verdict": "informational"
+ },
+ {
+  "rule_id": 4,
+  "claim": "PM = 180 deg + angle(beta H) at the gain crossover frequency",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 10.3, p.417",
+  "quote": "phase margin (PM), defined as PM = 180 + angle beta H(w = w1), where w1 is the gain crossover frequency.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 4,
+  "claim": "Worst-case stability is beta = 1 (unity-gain feedback); analyse beta H = H",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 10.1, p.412",
+  "quote": "the worst-case stability corresponds to beta = 1, i.e, unity-gain feedback.",
+  "verdict": "agrees (open-loop buffer PM = follower PM)"
+ },
+ {
+  "rule_id": 4,
+  "claim": "PM 45 deg is typically inadequate; 60 deg optimum",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 10.3, p.419 and Sec 10.4",
+  "quote": "PM = 45 is typically inadequate",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 4,
+  "claim": "Loop breaking: break at the gate of a MOSFET so loading is unchanged; arbitrary break points change the loop gain",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 8.? (loop-gain methods), p.332, Fig 8.85-8.86",
+  "quote": "it is best to break the loop at the gate of a MOSFET.",
+  "verdict": "agrees (qualitative; keeps loading, like Tian/Green); no Razavi text on holding the DC bias with an L/C break"
+ },
+ {
+  "rule_id": 5,
+  "claim": "CMRR = A_DM / A_CM-DM; CM-DM gain = change of output offset / change of input CM level",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 14.2.4, p.603-604, Eq 14.96",
+  "quote": "common-mode rejection can be viewed as the change in the output offset divided by the change in the input CM level.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 5,
+  "claim": "PSRR = gain from input to output divided by gain from supply to output",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.? (supply rejection), p.400, Eq 9.81",
+  "quote": "The power supply rejection ratio (PSRR) is defined as the gain from the input to the output divided by the gain from the supply to the output.",
+  "verdict": "agrees (PSRR = Ad - Avdd in dB)"
+ },
+ {
+  "rule_id": 5,
+  "claim": "Pelgrom law: sigma(VTH) = A_VTH / sqrt(W L) (Eq 14.68); example A_VTH = 4 mV um for 40 nm",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 14.2, p.593, Eq 14.68-14.69; Ex 14.4",
+  "quote": "VTH = AVTH / sqrt(WL)",
+  "verdict": "agrees (4 mV um is a newer-node figure than Sansen's 10 mV um; closes the A_VT-for-small-node gap partly)"
+ },
+ {
+  "rule_id": 5,
+  "claim": "Random offset polarity is unimportant; input-referred offset = output offset / Av",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 14.2, p.594",
+  "quote": "|VOS,in| = |VOS,out|/Av. As with random noise, the polarity of random offsets is unimportant.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 6,
+  "claim": "Input-referred offset = output offset / gain; defined as the input that makes Vout = 0",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 14.2, p.594-595",
+  "quote": "our objective is to find the value of VOS,in such that Vout = 0.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 7,
+  "claim": "Placing devices at the edge of the triode region is the limit; practical designs need margin for process and body effect (no value given)",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.? (op amp bias levels), p.354",
+  "quote": "In practice, some margin must be included in the value of Vb1 and Vb2 to allow for process variations.",
+  "verdict": "qualifies (supports a margin; gives no number, so 50 mV remains unsourced)"
+ },
+ {
+  "rule_id": 8,
+  "claim": "Diode-connected loads trade output swing, gain and input CM range; CM level set by headroom",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 4.? (MOS loads), p.125",
+  "quote": "creating a trade-off between the output voltage swings, the voltage gain, and the input CM range.",
+  "verdict": "informational"
+ },
+ {
+  "rule_id": 8,
+  "claim": "Minimum input CM level = VGS1 + VOD9 (headroom sum); bias chosen for maximum output swing",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 9.? (Fig 9.11 example), p.354",
+  "quote": "The minimum allowable input CM level equals VGS1 + VOD9",
+  "verdict": "agrees (ICMR from VGS + Vdsat sums)"
+ },
+ {
+  "rule_id": 9,
+  "claim": "Full switching of the pair: one transistor carries all of I_SS, the other turns off; Vin1 = sqrt(2 I_SS/(un Cox W/L))",
+  "source": "Razavi, Design of Analog CMOS Integrated Circuits 2e (knowledge/books_extra/razavi_design_2e.txt)",
+  "location": "Sec 4.2, p.108, Eq 4.14",
+  "quote": "as Vin exceeds a limit, one transistor carries the entire ISS, turning off the other.",
+  "verdict": "agrees (Eq 4.14 equals sqrt(2) x equilibrium Vov; the book gives the formula, not the words 'sqrt2 Vov')"
+ },
+ {
+  "rule_id": 9,
+  "claim": "Engine cites Razavi Fundamentals of Microelectronics Eq 10.146",
+  "source": "Razavi, Fundamentals of Microelectronics (different book; no local copy)",
+  "location": "-",
+  "quote": "not verified; the same result is Eq 4.14 in Design of Analog CMOS ICs 2e, p.108",
+  "verdict": "qualifies (citation should name the book; the local equivalent is Design 2e Eq 4.14)"
  }
 ]
