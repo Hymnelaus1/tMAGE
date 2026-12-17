@@ -21,6 +21,10 @@ import textbook as TB
 import guards as G
 
 ROUNDS = 3
+# W21 item 6: tests whose follower-deck margin problems REJECT the plan. Empty on purpose: measured and logged only (obs margin / margin_points).
+# At the follower's DC points 14 of 15 tran_slew V0 plans (5/6 tso-fco, 9/9 DA) and 3 DA offset plans fail 50 mV (validation/w21/NOTES.md): open decision,
+# the limit is not tuned. Put "offset" and/or "tran_slew" here to make the guard blocking.
+FOLLOWER_MARGIN_BLOCKS = ()
 MAX_PARSE_RETRIES = 2   # unreadable/cut replies asked again inside the same planning round, no deck is run for them
 PROBED = ("cmrr", "psrr", "ac_loop", "power_area")   # tests whose servo decision depends on the plain open-loop gain
 METRIC = {"cmrr": ["cmrr"], "psrr": ["psrr"], "tran_slew": ["slewrate"], "offset": ["vos"],
@@ -115,6 +119,8 @@ class Agent:
             except Exception:
                 pass
             res["problems"] += self.guard_margin(wd, tid, name, p, res)   # R1 (a): |Vds|-|Vdsat| >= 50 mV for every MOS at this DC point
+        if tid in ("tran_slew", "offset") and not prob["errors"]:
+            res["problems"] += self.guard_margin_follower(wd, tid, name, p, res)   # W21 item 6: same guard (a) at the follower's DC point(s)
         if vals and not prob["errors"] and not failed:
             res["problems"] += M.validate(tid, vals, p, self.card, res["obs"])
             if tid == "ac_loop" and M._topo_type(self.card) in ("tso", "fco"):   # R1 (b): gain plateau around the planned vcm (not DA)
@@ -145,6 +151,52 @@ class Agent:
         res["obs"]["margin"] = {"worst_device": dev, "worst_mV": round(m * 1e3, 1), "devices": len(marg)}
         res["obs"]["margin_all"] = {k: round(v * 1e3, 1) for k, v in sorted(marg.items())}
         return G.margin_problems(marg)
+
+    def guard_margin_follower(self, wd, tid, name, p, res):
+        """W21 item 6: guard (a) for the follower decks. The deck itself has no .op (.tran / .dc only): copies with the stimulus frozen at a DC level and
+        .op instead of the analysis are run. tran_slew: the initial input level vl, and vh when vh lies inside the card's ICMR (a step end outside the
+        input range is not a point where the pair has to be saturated). offset: the deck's own DC point (vcm). Same G.margins / G.margin_problems / MARGIN_MIN."""
+        levels = []
+        try:
+            txt = (wd / f"{name}.sp").read_text().splitlines()
+            keep = [l for l in txt if not re.match(r"\s*\.(dc|tran|meas|measure|end)\b", l, re.I)]
+            if tid == "tran_slew":
+                lo, hi = self.card.get("icmr") or (None, None)
+                levels = [("vl", p["vl"])]
+                if lo is not None and lo - 1e-9 <= p["vh"] <= hi + 1e-9:
+                    levels.append(("vh", p["vh"]))
+            else:
+                levels = [("vcm", p["vcm"])]
+            allm = {}
+            for tag, v in levels:
+                deck = [re.sub(r"^(\s*vin\s+vin\s+0\s+).*$", lambda m: f"{m.group(1)}{M._g(v)}", l, flags=re.I) if re.match(r"\s*vin\s+vin\s+0\b", l, re.I) else l for l in keep]
+                lis_name = f"{tid}_op_{tag}"
+                (wd / f"{lis_name}.sp").write_text("\n".join(deck + [".op", ".end", ""]))
+                sim.run_hspice(wd, f"{lis_name}.sp")
+                marg = G.margins((wd / f"{lis_name}.lis").read_text(errors="replace"))
+                if not marg:
+                    raise RuntimeError(f"no .op table at {tag}={v:g} V")
+                allm[tag] = (v, marg)
+        except Exception as e:
+            self.pl.lg.warn(f"agent {tid}: saturation margin unavailable ({e})", stage="agent", test=tid)
+            res["obs"]["margin"] = "unavailable (no .op table)"
+            return []
+        merged, per = {}, {}
+        for tag, (v, marg) in allm.items():
+            dev, m = G.worst(marg)
+            per[tag] = {"input_V": round(v, 4), "worst_device": dev, "worst_mV": round(m * 1e3, 1)}
+            for k, m_ in marg.items():
+                merged[k] = min(merged.get(k, m_), m_)
+        dev, m = G.worst(merged)
+        res["obs"]["margin"] = {"worst_device": dev, "worst_mV": round(m * 1e3, 1), "devices": len(merged)}
+        res["obs"]["margin_points"] = per
+        res["obs"]["margin_all"] = {k: round(v * 1e3, 1) for k, v in sorted(merged.items())}
+        probs = G.margin_problems(merged)
+        if probs and tid not in FOLLOWER_MARGIN_BLOCKS:
+            self.pl.lg.warn(f"agent {tid}: margin guard (not blocking) " + "; ".join(probs[:2]), stage="agent", test=tid)
+            res["obs"]["margin_not_blocking"] = probs
+            return []
+        return probs
 
     def guard_plateau(self, wd, p, res):
         """R1 (b): 5-point vcm probe (planned vcm +-20, +-40 mV, clipped to the saturated tracking range); the planned point is the test itself."""

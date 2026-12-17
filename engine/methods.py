@@ -562,7 +562,16 @@ def describe(card):
         hs = ("minimum half-step h=%.3f V around vcm=%.3f" % (sb["h"], sb["vcm"])) if sb["h"] is not None else ("minimum step reaches %.3f..%.3f V" % (sb["vl_s"], sb["vh_s"]))
         out["methods"]["slew_follower"]["params"]["vl"] = f"low level, allowed {rl[0][0]:g}..{rl[0][1]:g} V"
         out["methods"]["slew_follower"]["params"]["vh"] = f"high level, allowed {rl[1][0]:g}..{rl[1][1]:g} V"
-        out["methods"]["slew_follower"]["step_rule"] = f"{hs}, so vl<={rl[0][1]:g} and vh>={rl[1][0]:g} (as far as ICMR/rails allow); source: {sb['src']}"
+        sn = {"vcm_V": sb["vcm"], "suggested_vl_V": sb["vl_s"], "suggested_vh_V": sb["vh_s"], "step_V": round(sb["vh_s"] - sb["vl_s"], 3),
+              "vl_allowed_V": [rl[0][0], rl[0][1]], "vh_allowed_V": [rl[1][0], rl[1][1]]}   # all computed here by the script (W21 item 5c)
+        if sb["vov"] is not None:
+            sn.update(Vov_in_V=round(sb["vov"], 4), floor_V=VOV_FLOOR, k=SLEW_K, h_V=round(sb["h"], 4))
+        elif sb["h"] is not None:
+            sn.update(h_V=round(sb["h"], 4))
+        else:
+            sn.update(h_below_vcm_V=sb["h_lo"], h_above_vcm_V=sb["h_hi"])
+        out["methods"]["slew_follower"]["script_numbers"] = sn
+        out["methods"]["slew_follower"]["step_rule"] = f"{hs}, so vl<={rl[0][1]:g} and vh>={rl[1][0]:g} (as far as ICMR/rails allow); source: {sb['src']}; the numbers are computed by the script (script_numbers): do not recompute them, choose vl and vh inside the allowed ranges"
     return out
 
 

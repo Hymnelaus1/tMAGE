@@ -288,3 +288,24 @@ R6: user has no more circuits -> search the internet for open circuits (repos/bo
 Hold-out circuits run in their OWN PDK (user supplies netlist + PDK/tech file), not ported to SAED90: tMAGE's goal is technology-
 independent testbenches, and porting would alter the human design. My earlier "re-size to SAED90" proposal was wrong for this goal.
 Next: feasibility of open PDK models in HSPICE (SKY130, GF180, IHP SG13G2) and an audit of SAED90 assumptions in the engine (W24).
+
+## W21 item 6 finding — saturation margin at follower DC points rejects good plans
+50 mV margin at the slew-step ends (probe .op at vl/vh) fails 14/15 V0/DA plans; at the offset follower point 3 DA fail (DA90_small -34.7 mV).
+Cause: the slew step deliberately drives the output to the swing edges (large-signal), so devices sit in triode there by design; the follower
+point Vout=Vin differs from the open-loop point. **My item-6 criterion (margin at step ends) was wrong for a large-signal test.** Guard left
+measure-only (non-blocking). User decides: measure-only / offset-only / drop / other criterion (e.g. mid-step point).
+Item 7 provisional: fallback never used in 45 reg3x runs; last use 2026-12-13 before the output-following window -> dead in practice.
+
+## W24 done — open PDKs in HSPICE + engine tech audit (validation/r6_pdk/README.md)
+HSPICE: GF180 works as shipped; SKY130 works after 2 scripted syntax edits on a copy; IHP SG13G2 works via native PSP (LEVEL=69) after
+2 edits (as shipped it silently creates 0 MOSFETs!); PTM130 site unreachable, BAIcO-distributed cards used. LPCAS GF180 .op matches its
+README (Idd 18.77 vs 18.75 uA). **The engine is NOT technology-independent yet:** saed90-only checks (pipeline.py:333, autocard.py:124),
+SAED90 lib/corner hard-coded, foreign models mapped to n12/p12, bare M elements assumed (X-wrapped PDK devices break .op parsing/guards),
+absolute volt/time constants tuned for 1.2 V. Proposed: a tech record (lib per corner, device regex, X/M style, temp_nom, sat_margin, avt,
+bias grid) + a ".lis has >= 1 MOSFET" check.
+
+## W21 done (validation/w21/) — committed
+5c PASS (script_numbers in the tso/fco slew prompt). Item 6: follower margin guard implemented measure-only (FOLLOWER_MARGIN_BLOCKS = ());
+blocking would reject 14/15 good slew plans + 3 DA offset plans -> user decision open (options measure-only / offset-only / drop / mid-step).
+Item 7: rail-step fallback dead in the current flow (0 uses in 60 recent runs; works when forced: 156/75.6/36.2/99.1 V/us) -> proposal (b)
+rewire the trigger as a safety net; user decides. DA 80 files identical vs v4.0; 15x1 run metrics identical to reg3x.
