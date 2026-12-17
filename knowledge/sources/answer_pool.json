@@ -1,0 +1,706 @@
+[
+ {
+  "rule_id": 1,
+  "claim": "SR = max output-voltage rate, positive or negative (per-edge)",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 5.2, p.193, Eq 5.2-36",
+  "quote": "Slew rate (SR) is defined as the maximum output-voltage rate, either positive or negative.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 1,
+  "claim": "SR is a large-signal, current-limited effect; feedback does not change it during slewing",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 9.6.1, ~p.682, Eq 9.127",
+  "quote": "the slew rate of the amplifier is the same whether feedback is applied or not.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 1,
+  "claim": "SR is measured in a unity-gain follower with the load connected; unity gain is the worst case",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.317, Fig 6.6-14",
+  "quote": "The output loading of the op amp should be present during the settling-time and slew-rate measurements.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Unity-gain configuration is the worst case for SR and stability",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.317",
+  "quote": "The unity-gain configuration places the severest requirements on stability and slew rate",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Datasheet SR is specified at gain 1",
+  "source": "TI SLOA035D Amplifiers and Bits (docs/ti_sloa035_opamp_selection)",
+  "location": "Sec 5, pdf p.9",
+  "quote": "The slew rate specified for an operational amplifier is the maximum SR it will pass and is generally specified with a gain of 1.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Step must be large enough to slew; small step (<0.5 V) gives linear response only",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.317",
+  "quote": "If the input step is sufficiently small (<0.5 V), the output should not slew and the transient response will be a linear response.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 1,
+  "claim": "SR and settling should be measured separately (different step sizes)",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.317",
+  "quote": "For best accuracy, the slew rate and settling time should be measured separately.",
+  "verdict": "qualifies (engine measures SR and tracking on one pulse; settling not graded there)"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Full slew needs an input error larger than a few Vov; MOS input needs 1-3 V error in op-amp examples",
+  "source": "TI SLOA011B Karki, Understanding Op Amp Specifications (validation/sources/docs/ti_sloa011_understanding_opamp_params)",
+  "location": "Sec 5.13, p.17",
+  "quote": "This can be as high as 1 V to 3 V for a JFET or MOSFET input.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Slope measured during the rise or fall of the output; per-edge slopes differ (positive vs negative SR)",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.317; example p.~322",
+  "quote": "slew rate is determined from the slope of the output waveform during the rise or fall of the output.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Steepest slope of the output defines SR (supports peak dV/dt)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 6, p.202",
+  "quote": "This SR limits the steepest possible slope at the output of the opamp.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Formal SR definition is an AVERAGE rate over the step (not a peak derivative)",
+  "source": "TI SLOA011B Karki, Understanding Op Amp Specifications (validation/sources/docs/ti_sloa011_understanding_opamp_params)",
+  "location": "Terminology table, pdf p.23",
+  "quote": "The average time rate of change of the closed-loop amplifier output voltage for a step-signal input.",
+  "verdict": "qualifies (engine uses peak dV/dt inside a 20-80 % window; no book defines this window)"
+ },
+ {
+  "rule_id": 1,
+  "claim": "Rise time is defined 10 %-90 % (a different quantity from SR)",
+  "source": "TI SLOA011B Karki, Understanding Op Amp Specifications (validation/sources/docs/ti_sloa011_understanding_opamp_params)",
+  "location": "Terminology table, pdf p.23",
+  "quote": "The time required for an output voltage step to change from 10% to 90% of its final value.",
+  "verdict": "qualifies (engine window is 20-80 %)"
+ },
+ {
+  "rule_id": 2,
+  "claim": "5T / single-stage diff pair: SR = I_ss / C, C = total capacitance at the output node",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 5.2, p.193, Eq 5.2-36",
+  "quote": "where C is the total capacitance connected to the output node.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Diff pair SR = Iss/CL, when one input device turns off all of Iss charges C_L",
+  "source": "Baker, CMOS Circuit Design, Layout and Simulation 3e (~/Downloads PDF)",
+  "location": "Sec 22.1.6, p.727, Eq 22.34",
+  "quote": "when either M1 or M2 turns off, the total current available to charge a load capacitance is Iss.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Two-stage Miller: SR = I5/Cc (first-stage tail current into Cc)",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.3, p.270, Eq 6.3-1",
+  "quote": "Slew rate SR = I5/Cc (equation only; text quote page not verified)",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Two-stage Miller: SR = 2 I1 / C (tail current over compensation cap)",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 9.6.1, ~p.682, Eq 9.127",
+  "quote": "Eq 9.127: dVo/dt = 2I1/C (text; I_tail = 2 I1)",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Two-stage: internal SR (tail/Cc) vs external SR (output stage/CL); the smaller limits; must be verified",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 6, p.204",
+  "quote": "Normally, it is the internal Slew Rate which establishes the limit. However, it can also be the external Slew Rate.",
+  "verdict": "agrees (supports min of two terms)"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Negative slew of a two-stage can be load-limited: output-stage current minus the current taken by Cc",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6 Ex 6.6-1, ~p.322 (page not verified)",
+  "quote": "the current remaining to discharge the load capacitor is 95 uA minus 20 uA or 70 uA.",
+  "verdict": "qualifies (engine uses I_out/C_out,tot with Cc inside C_out,tot; the KCL form is I_out - I_Cc over C_L)"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Telescopic cascode: SR+ = I_tail/C_L and SR- = -I_tail/C_L (KCL example)",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 9.6.4, Ex, ~p.687-688, Eq 9.143",
+  "quote": "Hence, the negative slew rate is the opposite of the value in (9.143)",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Single-stage telescopic AND folded cascode: max output current equals the tail current",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 9.6.4, ~p.687",
+  "quote": "The maximum output current is equal to the tail current in these op amps.",
+  "verdict": "qualifies (engine uses min(I_tail, I_fold) and per-edge fold balance; Gray gives tail only, which is the same when fold >= tail)"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Folded cascode per-edge limit I_foldB - max(0, I_foldA - I_tail)  (engine cites Sedra 13.2.5)",
+  "source": "Sedra, Microelectronic Circuits (not available locally)",
+  "location": "not verified",
+  "quote": "no source found locally",
+  "verdict": "no source found"
+ },
+ {
+  "rule_id": 2,
+  "claim": "Total output-node capacitance with feedback broken (loop open during slewing) = C_L + all loading",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 9.6.4, ~p.688, Eq 9.144",
+  "quote": "With the feedback loop broken, the total capacitance seen from the output to ground is",
+  "verdict": "agrees (supports C_out,tot from captab rather than C_L alone)"
+ },
+ {
+  "rule_id": 3,
+  "claim": "Settling time = time to stay within a tolerance of the final value for a step",
+  "source": "TI SLOA011B Karki, Understanding Op Amp Specifications (validation/sources/docs/ti_sloa011_understanding_opamp_params)",
+  "location": "Sec 5.17, p.21",
+  "quote": "time required for the output voltage to settle to within a specified percentage of the final value given a step input.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 3,
+  "claim": "Tolerance 'a few tenths of a percent' for sampled-data circuits",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.1, p.248-249, Fig 6.1-7",
+  "quote": "settled to within a few tenths of a percent of its final value",
+  "verdict": "agrees (SETTLE_TOL=0.1 %)"
+ },
+ {
+  "rule_id": 3,
+  "claim": "0.1 % settling of a first-order response needs ln(1000) = 6.9 time constants",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 5-6, p.163 and p.204-205",
+  "quote": "For settling within 0.1%, we need to wait ln(1000) or 6.9 time constants.",
+  "verdict": "agrees (N_SETTLE = ln(1/tol))"
+ },
+ {
+  "rule_id": 3,
+  "claim": "Settling after slew: total = slew time + ~7 tau; small-signal settling comes from poles/zeros",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 6, p.205",
+  "quote": "The maximum settling time is obtained by addition of the time required to slew ... to the 7 time constants",
+  "verdict": "agrees (engine PW = t_slew + N_SETTLE*tau)"
+ },
+ {
+  "rule_id": 3,
+  "claim": "Settling is small-signal, SR is large-signal; do not confuse them",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.1, ~p.248",
+  "quote": "This is not to be confused with slew rate, which is a large-signal phenomenon.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 3,
+  "claim": "Settling time is determined by SPICE simulation, closed-loop, with the real load",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 6.1, p.416",
+  "quote": "The settling time is usually determined by SPICE simulations.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 3,
+  "claim": "Settling of the op-amp: finite-bandwidth part is first-order exponential 1/(beta*GBW)",
+  "source": "Baker, CMOS Circuit Design, Layout and Simulation 3e (~/Downloads PDF)",
+  "location": "Sec 25.3, p.852",
+  "quote": "Op-Amp Settling Time ... limitations due to op-amp finite bandwidth (Eq 25.30-25.32)",
+  "verdict": "agrees (tau = 1/(2 pi UGF) for beta=1)"
+ },
+ {
+  "rule_id": 3,
+  "claim": "Small-step (<0.5 V) unity-gain step gives settling; links to PM (Appendix C)",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.317",
+  "quote": "The settling time can easily be measured.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 3,
+  "claim": "Output tracking within 30 mV of both levels (engine check)",
+  "source": "-",
+  "location": "-",
+  "quote": "no source found",
+  "verdict": "no source found"
+ },
+ {
+  "rule_id": 4,
+  "claim": "Open-loop measurement with the DC point held: large RC/L-C feedback gives total dc feedback, open at ac",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.311, Fig 6.6-2",
+  "quote": "the op amp has total dc feedback, which stabilizes the bias.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 4,
+  "claim": "Servo corner must lie about A0 times below the dominant pole; true open loop only above that frequency",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.311",
+  "quote": "The true open-loop frequency characteristics will not be observed until the frequency is approximately A_v(0) times 1/RC.",
+  "verdict": "qualifies (engine L=1 GH, C=1 GF, valid from 0.1 Hz: check corner <= f_dominant/A0 in script)"
+ },
+ {
+  "rule_id": 4,
+  "claim": "SPICE loop-gain test: large L keeps dc loop closed; at ac C shorts, L opens; Aol = N2/N1",
+  "source": "TI Green, Op Amp Stability Part 2 (docs/ti_green_opamp_stability_spice)",
+  "location": "pdf p.1 and p.3 (Fig 2.0, 2.3)",
+  "quote": "LT provides a closed-loop circuit for dc since every ac SPICE analysis requires a dc SPICE analysis.",
+  "verdict": "agrees (engine uses L=1GH, C=1GF as Green)"
+ },
+ {
+  "rule_id": 4,
+  "claim": "Open-loop circuit with the anticipated load connected gives meaningful PM/UGF",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.311",
+  "quote": "The designer should connect the anticipated loading at the output in order to get meaningful results.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 4,
+  "claim": "Open-loop tests characterize gain, dominant pole, UGF and phase margin",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.311",
+  "quote": "characterize the open-loop transfer curve, the open-loop output-swing limits, the phase margin, the dominant pole, the unity-gain bandwidth",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 4,
+  "claim": "PM taken at the unity-gain-feedback crossing is the worst case (beta=1)",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 5, p.158",
+  "quote": "for unity-gain feedback, the frequency where we have to check the phase margin is the highest.",
+  "verdict": "agrees (follower PM = open-loop PM with beta=1)"
+ },
+ {
+  "rule_id": 4,
+  "claim": "Null double injection (Middlebrook) measures loop gain without disturbing dc bias",
+  "source": "Tian et al, IEEE Circuits & Devices Jan 2001 (docs/tian_cd2001_small_signal_stability)",
+  "location": "pdf p.3-5",
+  "quote": "null double injection is numerically stable even when return ratio T approaches zero.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 4,
+  "claim": "Single injection can be inaccurate; break point must keep dc bias",
+  "source": "Tian et al, IEEE Circuits & Devices Jan 2001 (docs/tian_cd2001_small_signal_stability)",
+  "location": "pdf p.3-4 (README); exact sentence not re-verified",
+  "quote": "the dc bias of the original circuit is not disturbed",
+  "verdict": "agrees (qualitative)"
+ },
+ {
+  "rule_id": 4,
+  "claim": "Phase margin targets: 45 deg lower limit, 60 deg more common",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 9.3, ~p.630",
+  "quote": "A typical lower allowable limit for the phase margin in practice is 45 deg, with a value of 60 deg being more common.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 4,
+  "claim": "PM 45 acceptable, 60 more stable with room for process variation",
+  "source": "TI SBOA626 (docs/ti_sboa626_stability)",
+  "location": "pdf p.17 (printed page not verified)",
+  "quote": "a phase margin of 45 deg is acceptable, but 60 deg is more stable",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 4,
+  "claim": "PM from loop gain at 0 dB crossing: PM = 180 deg + phase",
+  "source": "TI SBOA626 (docs/ti_sboa626_stability)",
+  "location": "pdf p.14",
+  "quote": "if the phase shift relative to DC is 170 deg when AOL x beta = 0 dB, then the phase margin is 10 deg.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 4,
+  "claim": "Monte Carlo shows a nominal 45 deg PM can fall far lower",
+  "source": "TI SLYT858 (docs/ti_slyt858_stability)",
+  "location": "pdf p.1-2",
+  "quote": "Different rules of thumb recommend 30, 45 or even 60 degrees of phase margin",
+  "verdict": "informational"
+ },
+ {
+  "rule_id": 4,
+  "claim": "AC sweep range: Green example 10 Hz to 10 MHz, 100 points; UGF must lie inside the sweep",
+  "source": "TI Green, Op Amp Stability Part 2 (docs/ti_green_opamp_stability_spice)",
+  "location": "pdf p.3",
+  "quote": "ac analysis is set up to run from 10 Hz to 10 MHz with 100 points of data",
+  "verdict": "qualifies (only an example, no rule 'one decade above UGF_pred')"
+ },
+ {
+  "rule_id": 5,
+  "claim": "CMRR = A_dm / A_cm (dB: difference of the two gains)",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, ~p.313",
+  "quote": "The CMRR in dB could be found by subtracting the common-mode voltage gain in dB from the differential-mode voltage gain in dB.",
+  "verdict": "agrees (CMRR = Ad - Acm)"
+ },
+ {
+  "rule_id": 5,
+  "claim": "CMRR defined as ratio of differential to common-mode amplification; data sheet = dVcm/dVos, DC",
+  "source": "TI SLOA011B Karki, Understanding Op Amp Specifications (validation/sources/docs/ti_sloa011_understanding_opamp_params)",
+  "location": "Sec 5.10, p.16",
+  "quote": "CMRR is defined as the ratio of the differential voltage amplification to the common-mode voltage amplification, ADIF/ACOM.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 5,
+  "claim": "CMRR seen as the change of Vos per unit change of common-mode input",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 6.2.5, ~p.421, Eq 6.46-6.47",
+  "quote": "finite CMRR causing a change in the input offset voltage whenever the common-mode input voltage is changed.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 5,
+  "claim": "PSRR: supply-to-output gain; kSVR = dVcc/dVos; one supply at a time (PSRR+ and PSRR- separate)",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.314, Eq 6.6-4",
+  "quote": "The above formula can be applied in the same manner to find the negative power-supply rejection ratio.",
+  "verdict": "qualifies (engine measures PSRR+ only)"
+ },
+ {
+  "rule_id": 5,
+  "claim": "PSRR of ac supply source in series with VDD, op amp in unity-gain config, ac sweep",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.314-315, Fig 6.6-9",
+  "quote": "A small sinusoidal voltage is inserted in series with VDD (VSS) to measure PSRR+ (PSRR-).",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 5,
+  "claim": "Supply rejection definition, data sheet kSVR is a DC parameter like CMRR",
+  "source": "TI SLOA011B Karki, Understanding Op Amp Specifications (validation/sources/docs/ti_sloa011_understanding_opamp_params)",
+  "location": "Sec 5.11, p.16",
+  "quote": "kSVR, as published in the data sheet, is a DC parameter like CMRR",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 5,
+  "claim": "Gray PSRR: block diagram with A+ and A- supply gains, PSRR+ and PSRR-",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 6.2.6, ~p.422-423, Eq 6.49",
+  "quote": "A+ and A- are the small-signal gains from the positive and negative power supplies to the output",
+  "verdict": "agrees (PSRR+ only in engine)"
+ },
+ {
+  "rule_id": 5,
+  "claim": "Offset = systematic (design, with identical devices) + random (mismatch)",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 6.3.5, ~p.428",
+  "quote": "The former results from the design of the circuit and is present even when all the matched devices in the circuit are identical.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 5,
+  "claim": "Mismatch is the main reason for high offset, low CMRR and low PSRR",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 15, p.421",
+  "quote": "Mismatch is the main reason for high offset and low CMRR",
+  "verdict": "agrees (engine reports systematic CMRR/PSRR, not graded)"
+ },
+ {
+  "rule_id": 5,
+  "claim": "Simulators cannot predict device mismatch, so Vos of a nominal netlist is only systematic",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.312",
+  "quote": "Interestingly enough, Vos cannot be simulated, The reason is that the input-offset voltage is ... due to device and component mismatches.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 5,
+  "claim": "Pelgrom-type law: sigma(VT) = A_VT / sqrt(W L); A_VT ~ 10 mV um in 0.5 um CMOS; pMOS ~50 % higher",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 15, p.423-424 (the name Pelgrom does not appear in the text)",
+  "quote": "For a nMOST in 0.5 um CMOS, A_VT is about 10 mV um. For a MOST of 20x0.13 um the sigma VT would be about 6.2 mV.",
+  "verdict": "agrees (A_VT value is an older-node figure; 90 nm value: no source in these books)"
+ },
+ {
+  "rule_id": 5,
+  "claim": "Offset terms scale with (VGS-VT)/2; small Vov or weak inversion lowers beta-mismatch offset",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 15, p.427",
+  "quote": "The offset can now be reduced by designing the transistors with small values of VGS-VT, or by pushing them into weak inversion.",
+  "verdict": "informational"
+ },
+ {
+  "rule_id": 5,
+  "claim": "Source-coupled pair input offset and mismatch analysis",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 3.5.6.6-3.5.6.7, ~p.236-237",
+  "quote": "The mismatch between any two nominally matched circuit parameters is usually small",
+  "verdict": "informational"
+ },
+ {
+  "rule_id": 5,
+  "claim": "Three-copy test deck (D, C, S copies at one DC point) as a method",
+  "source": "-",
+  "location": "-",
+  "quote": "no source found (equivalent in principle to Allen Fig 6.6-7 CM-source approach)",
+  "verdict": "no source found"
+ },
+ {
+  "rule_id": 6,
+  "claim": "Offset = dc input voltage that makes the output zero / specified level",
+  "source": "TI SLOA011B Karki, Understanding Op Amp Specifications (validation/sources/docs/ti_sloa011_understanding_opamp_params)",
+  "location": "Sec 5.2, p.10",
+  "quote": "the DC voltage that must be applied between the input terminals to force the quiescent DC output voltage to zero",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 6,
+  "claim": "Offset = differential input voltage required to make output zero",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 15, p.421-422",
+  "quote": "The offset voltage v_os is now by definition the differential input voltage that is required to make the output voltage zero.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 6,
+  "claim": "Measure Vos with the unity-gain configuration; refer output error to input by dividing by gain",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 6.3.5, ~p.430, Eq 6.68",
+  "quote": "To refer the systematic offset voltage to the op-amp input, this difference should be divided by the op-amp gain.",
+  "verdict": "agrees (follower gain = 1)"
+ },
+ {
+  "rule_id": 6,
+  "claim": "DC input-offset measurement circuit (Fig 6.6-4); amplify small offsets with a divider",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.311",
+  "quote": "The dc input-offset voltage can be measured using the circuit of Fig. 6.6-4.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 6,
+  "claim": "Open-loop transfer curve shows Vos (sweep vin through the transition)",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.318, Fig 6.6-15",
+  "quote": "From this data, the value of Vos ... can be determined.",
+  "verdict": "informational"
+ },
+ {
+  "rule_id": 7,
+  "claim": "Gain insensitive to small shifts of the operating point: |Vds| should exceed overdrive by at least 100 mV",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Ch 6 Problems, p.483 (design exercise)",
+  "quote": "magnitude of the drain-source voltage for each transistor operating in the active region exceeds the magnitude of its overdrive by at least 100 mV.",
+  "verdict": "qualifies (engine MARGIN_MIN = 50 mV; only textbook number found is 100 mV)"
+ },
+ {
+  "rule_id": 7,
+  "claim": "Saturation limit: Vdsat is the minimum Vds to stay in saturation (= overdrive for square law)",
+  "source": "Sabry, Omran, Dessouky, Microelectronics Journal 75 (2018) 87-96 (~/Downloads/Systematic_design_and_optimization_of_op.pdf)",
+  "location": "Sec 3 near Eq 8 (page not verified)",
+  "quote": "Vdsat is the minimum drain-source voltage required to keep the transistor in saturation",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 7,
+  "claim": "Keep margin from the edge of saturation for the tail source",
+  "source": "Sabry, Omran, Dessouky, Microelectronics Journal 75 (2018) 87-96 (~/Downloads/Systematic_design_and_optimization_of_op.pdf)",
+  "location": "Sec 4 (page not verified)",
+  "quote": "To keep some margin from operating the tail current source at the edge of saturation",
+  "verdict": "agrees (qualitative, no value)"
+ },
+ {
+  "rule_id": 7,
+  "claim": "Safety margin of a factor 3 in Vov (or 10 in current) away from velocity-saturation and the weak/strong transition",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 1, p.28",
+  "quote": "we want to take a safety margin of a factor of three in VGST or ten in current.",
+  "verdict": "qualifies (margin on Vov, not on Vds-Vdsat)"
+ },
+ {
+  "rule_id": 7,
+  "claim": "ICMR is limited where a transistor is no longer saturated; worst path sets the limit",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 5.2, p.187, Eq 5.2-15",
+  "quote": "until one of the transistors in the differential amplifier is no longer saturated.",
+  "verdict": "agrees (devices at the swing edge are marginal)"
+ },
+ {
+  "rule_id": 7,
+  "claim": "Fraction-of-Vdsat margin; any 50 mV rule",
+  "source": "-",
+  "location": "-",
+  "quote": "no source found",
+  "verdict": "no source found"
+ },
+ {
+  "rule_id": 8,
+  "claim": "ICMR from the unity-gain follower DC sweep; linear unity-slope part = input CM range",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.315, Fig 6.6-10",
+  "quote": "The unity-gain configuration is useful for measuring or simulating the input CMR.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 8,
+  "claim": "ICMR upper/lower limits: Vic(max)=VDD-VSG3+VT1, Vic(min)=VSS+Vds5(sat)+Vgs1",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 5.2, p.187, Eq 5.2-15, 5.2-17",
+  "quote": "Vic(min) = Vss + Vds5(sat) + Vgs1 (Eq 5.2-17)",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 8,
+  "claim": "Typical ICMR is 1-2 V inside the rails",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.1, ~p.248",
+  "quote": "Typically, this range is 1-2 V less than VDD and 1-2 V more than VSS.",
+  "verdict": "informational (for 1.2 V supply this is not applicable)"
+ },
+ {
+  "rule_id": 8,
+  "claim": "Output swing: use a gain configuration with realistic load current; linear part = swing",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.315, Fig 6.6-11",
+  "quote": "The amount of current flowing in RL will have a strong influence on the output-voltage swing",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 8,
+  "claim": "Maximum output swing is defined with a stated load; depends on load",
+  "source": "TI SLOA011B Karki, Understanding Op Amp Specifications (validation/sources/docs/ti_sloa011_understanding_opamp_params)",
+  "location": "Sec 5.6, p.14",
+  "quote": "VOM depends on the output load.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 8,
+  "claim": "ICMR is among the most important specs, and shrinks with supply",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 6, p.197",
+  "quote": "one of the most important specifications is the common-mode input range",
+  "verdict": "informational"
+ },
+ {
+  "rule_id": 8,
+  "claim": "Open-loop output CM is about half the supply range",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.315",
+  "quote": "Typically, the open-loop, output CMR is about half the power-supply range.",
+  "verdict": "informational"
+ },
+ {
+  "rule_id": 8,
+  "claim": "TI: input stage stops working above VCC-0.9 V (bipolar example); VICR is range of guaranteed operation",
+  "source": "TI SLOA011B Karki, Understanding Op Amp Specifications (validation/sources/docs/ti_sloa011_understanding_opamp_params)",
+  "location": "Sec 5.4, p.11",
+  "quote": "The common mode input voltage range, VICR, specifies the range over which normal operation is guaranteed.",
+  "verdict": "informational"
+ },
+ {
+  "rule_id": 8,
+  "claim": "Choosing VCM mid-range / inside the saturated tracking range (engine vcm_track_range, 5-point gain plateau probe)",
+  "source": "-",
+  "location": "-",
+  "quote": "no source found (design choice)",
+  "verdict": "no source found"
+ },
+ {
+  "rule_id": 9,
+  "claim": "MOS diff pair is fully switched for |Vid| >= sqrt(2) Vov (|I1| ~ 2I1 branch current)",
+  "source": "Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt)",
+  "location": "Sec 9.6.1, ~p.682",
+  "quote": "For a MOS differential pair ... if |Vid| > sqrt2 |VOV|. (OCR of the radical is garbled; page not verified)",
+  "verdict": "agrees (equivalent to Razavi 10.146)"
+ },
+ {
+  "rule_id": 9,
+  "claim": "Top of the parabola reached at sqrt(2)(VGS-VT); beyond that iO = IB",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 3, p.100 and p.102",
+  "quote": "For an input voltage equal to sqrt2(VGS-VT) the top of the parabola is reached.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 9,
+  "claim": "Razavi Eq 10.146 (cited by engine)",
+  "source": "Razavi, Fundamentals of Microelectronics (no local copy)",
+  "location": "-",
+  "quote": "not verified, no local copy",
+  "verdict": "no source found locally (Gray/Sansen cover same result)"
+ },
+ {
+  "rule_id": 9,
+  "claim": "Weak/strong inversion transition VGS-VT = 2nkT/q",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 1, p.18-19",
+  "quote": "the transition value of VGS-VT. It is simply 2nkT/q.",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 9,
+  "claim": "Transition value is usually 70-80 mV",
+  "source": "Sansen, Analog Design Essentials (Springer 2006)",
+  "location": "Ch 1, p.20 and p.28",
+  "quote": "a quantity V_GSt or simply 2nkT/q ... usually between 70 and 80 mV.",
+  "verdict": "agrees (engine floor 0.075 V)"
+ },
+ {
+  "rule_id": 9,
+  "claim": "Step factor 3.54 = sqrt2/0.4 from a 20-80 % window",
+  "source": "-",
+  "location": "-",
+  "quote": "no source found (derived by the engine)",
+  "verdict": "no source found"
+ },
+ {
+  "rule_id": 9,
+  "claim": "gm/ID = q/(n k T) in weak inversion (plausibility check in timescale.py)",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 3.5, Eq 3.5-5, p.97-99 (cited by engine; not re-read here)",
+  "quote": "page not verified",
+  "verdict": "not verified"
+ },
+ {
+  "rule_id": 10,
+  "claim": "Supply current = quiescent draw with no load; power = VDD x current",
+  "source": "TI SLOA011B Karki, Understanding Op Amp Specifications (validation/sources/docs/ti_sloa011_understanding_opamp_params)",
+  "location": "Sec 5.12, p.17",
+  "quote": "Supply current, IDD, is the quiescent current draw of the op amp(s) with no load.",
+  "verdict": "qualifies (engine includes bias-source currents and measures at the planned vcm)"
+ },
+ {
+  "rule_id": 10,
+  "claim": "Power dissipation is read from the dc op/output file of the simulated amplifier",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 6.6, p.319, Ex 6.6-1",
+  "quote": "power dissipation is 0.806 mW (determined from the output file)",
+  "verdict": "agrees"
+ },
+ {
+  "rule_id": 10,
+  "claim": "Power for slew/dissipation trade: larger tail current for SR costs power",
+  "source": "Allen & Holberg, CMOS Analog Circuit Design 2e (knowledge/books_extra/allen_holberg_2e.txt)",
+  "location": "Sec 5.2 design list, ~p.195",
+  "quote": "Choose I_ss to satisfy the slew rate knowing C_L or the power dissipation",
+  "verdict": "informational"
+ }
+]
