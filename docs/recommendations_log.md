@@ -349,3 +349,4 @@ wrong for this circuit (predicts 0.129). Proposal for S3b: report SR per edge, e
 Fig. 6.6-14: "slew rate is determined from the slope of the output waveform during the rise or fall"), and bound each edge's limit by
 the DC current of the output-branch device that must carry it (KCL; Sedra Eq. 13.70 "smaller of the currents"; no direct page for the
 cut-off-cascode case).
+- S3a accepted by user 2026-12-17 (8 SAED90 deck changes approved; sources A&H Sec. 6.1 p.248, Sec. 6.6 p.317). S3b approved with per-edge slew report + per-edge limit (A&H Example 6.6-1 p.319-321, Sec. 6.6 p.317, Sec. 5.2 p.193).
