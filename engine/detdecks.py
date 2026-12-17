@@ -118,14 +118,25 @@ def build_ac_rej(card, subckt, s):
             L += ["vip_d inp_d cm_d dc 0 ac 0.5 0", "vin_d inn_d cm_d dc 0 ac 0.5 180"]
         nodes = dict(vss, vdd=f"vdd_{tag}", vinn=inn, vinp=inp, vout=f"out_{tag}")
         L += [_inst(card, subckt, f"x{tag}", nodes), f"cl_{tag} out_{tag} 0 {_g(s['cl'])}"]
-    L += [".op", ".ac dec 20 1 1g"]
+    if s.get("ts"):
+        import timescale as TS
+        fstop = TS.ac_stop(s["ts"], 1e9)
+        L += [".op", ".ac dec 20 1 %s" % ("1g" if fstop == 1e9 else _g(fstop))]
+    else:
+        L += [".op", ".ac dec 20 1 1g"]
     meas = [f".meas ac ad_db find vdb(out_d) at={FLO:g}", f".meas ac acm_db find vdb(out_c) at={FLO:g}",
             f".meas ac avdd_db find vdb(out_s) at={FLO:g}", ".meas ac cmrr param='ad_db-acm_db'", ".meas ac psrr param='ad_db-avdd_db'"]
     return "\n".join(L), "\n".join(meas)
 
 
 def slew_times(s):
+    """S3a hook: slot s["ts"] (timescale.predict result, optional; the pipeline does not set it yet) derives td/te/pw/step from the circuit; without it the old constants."""
     td, te, pw = 5e-9, 50e-12, 20e-9
+    if s.get("ts"):
+        import timescale as TS
+        td, te, pw, tstop, step, _ = TS.slew_times(s["ts"], abs(s["vh"] - s["vl"]), pw, {"td": td, "te": te, "pw": pw, "step": 5e-12})
+        s["_step"] = step
+        return td, te, pw, tstop
     return td, te, pw, 2 * td + 2 * pw
 
 
@@ -138,7 +149,7 @@ def build_slew(card, subckt, s):
          f"vdd vdd 0 {_g(s['vdd'])}", "vss vss 0 0", f"vbias vbias 0 {_g(s['vbias'])}",
          f"vin vin 0 pulse {_g(vl)} {_g(vh)} {_g(td)} {_g(te)} {_g(te)} {_g(pw)} {_g(2 * pw + 2 * td)}",
          _inst(card, subckt, "xdut", nodes), f"cl out 0 {_g(s['cl'])}",
-         f"cder out dsn {SENS_C:g}", "vder dsn 0 0", f".tran 5p {_g(tstop)}"]
+         f"cder out dsn {SENS_C:g}", "vder dsn 0 0", f".tran {'5p' if s.get('_step', 5e-12) == 5e-12 else _g(s['_step'])} {_g(tstop)}"]
     sc = f"i(vder)/{SENS_C:g}"
     meas = [f".meas tran slewrate max par('{sc}') from={_g(td)} to={_g(td + pw)}",
             f".meas tran slewrate_fall min par('{sc}') from={_g(td + pw)} to={_g(tstop)}",

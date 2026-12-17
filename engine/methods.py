@@ -10,6 +10,8 @@ Roles used from the card: input_pos, input_neg, output, supply_pos, supply_neg (
 """
 import re
 
+import timescale as TS   # S3a: time/frequency scales from the circuit's own numbers (B10)
+
 REQUIRED = ("input_pos", "input_neg", "output", "supply_pos", "supply_neg")
 BIAS_ROLES = ("bias_voltage", "bias_current")
 METHODS = {"cmrr": "ac_rejection", "psrr": "ac_rejection", "tran_slew": "slew_follower", "offset": "offset_follower",
@@ -19,6 +21,7 @@ TD, TE, PW = 5e-9, 50e-12, 20e-9
 PW_SLEW = 100e-9
 # fco slew step (folded cascode): input range plus this much on each side, clipped to the rails. Value is EMPIRICAL (E14), not from a textbook.
 SLEW_EXT = 0.20
+OLD_RAIL = {"td": 20e-9, "te": 50e-12, "pw": 200e-9, "tstop": 400e-9, "step": 20e-12}   # rail-step fallback deck constants (S3a: derived when circuit data exist)
 TE_SLEW = 10e-12        # slew input edge: far shorter than the output transition, the input never limits the slope
 SLEW_MIN_STEP = 0.2     # V
 TSO_SLEW_HALF = 0.25    # fallback only (card without vov_in): two-stage half-step vcm +- this (V), logged when used
@@ -37,6 +40,12 @@ HIGH_GAIN_DB = 60.0      # above this the open-loop operating point needs a DC s
 
 def _g(x):
     return f"{x:.6g}"
+
+
+def _fstop(ts, old, old_text):
+    """Upper frequency of an .ac sweep: the old literal when the circuit gives nothing or the value is unchanged, else the derived one (S3a, timescale.ac_stop)."""
+    f = TS.ac_stop(ts, old)
+    return old_text if f == old else _g(f)
 
 
 def pins_by_role(card):
@@ -235,24 +244,24 @@ def _ac_copy(d, tag, ac_p, ac_n, vdd_ac):
     d.instance(tag, {"input_pos": f"inp_{tag}", "input_neg": f"inn_{tag}", "output": out, "supply_pos": f"vdd_{tag}", "supply_neg": "vss"}, out)
 
 
-def build_probe(card, subckt, p):
+def build_probe(card, subckt, p, ts=None):
     """Plain (no servo) copy D only: DC output and open-loop gain. Used as an observation, not as a result."""
     q = dict(p, servo=False)
     d = _Deck(card, subckt, q)
     d.common()
     _ac_copy(d, "d", (0.5, 0), (0.5, 180), False)
-    d.lines += [".op", f".ac dec 5 {_g(min(q['flo'], 1.0))} 1g"]
+    d.lines += [".op", f".ac dec 5 {_g(min(q['flo'], 1.0))} {_fstop(ts, 1e9, '1g')}"]
     return "\n".join(d.lines), f".meas ac ad_plain find vdb(out_d) at={_g(q['flo'])}"
 
 
-def build_ac_rejection(card, subckt, p):
+def build_ac_rejection(card, subckt, p, ts=None):
     d = _Deck(card, subckt, p)
     d.lines.append("* tMAGE ac_rejection (method card): D differential, C common mode, S supply; same DC point in all copies")
     d.common()
     _ac_copy(d, "d", (0.5, 0), (0.5, 180), False)
     _ac_copy(d, "c", (1, 0), (1, 0), False)
     _ac_copy(d, "s", None, None, True)
-    d.lines += [".op", f".ac dec 20 {_g(min(p['flo'], 1.0))} 1g"]
+    d.lines += [".op", f".ac dec 20 {_g(min(p['flo'], 1.0))} {_fstop(ts, 1e9, '1g')}"]
     f = _g(p["flo"])
     meas = [f".meas ac ad_db find vdb(out_d) at={f}", f".meas ac acm_db find vdb(out_c) at={f}",
             f".meas ac avdd_db find vdb(out_s) at={f}", ".meas ac cmrr param='ad_db-acm_db'", ".meas ac psrr param='ad_db-avdd_db'"]
@@ -354,20 +363,21 @@ def _follower(d, vin_src):
     d.instance("dut", {"input_pos": "vin", "input_neg": "out", "output": "out", "supply_pos": "vdd", "supply_neg": "vss"}, "out")
 
 
-def build_slew_follower(card, subckt, p):
+def build_slew_follower(card, subckt, p, ts=None):
     d = _Deck(card, subckt, p)
     d.lines.append("* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, slope = deriv of v(out) (gear)")
     d.common()
     d.lines.append(f"vdd vdd 0 {_g(p['vdd'])}")
     PW = PW_SLEW if _topo_type(card) in ("tso", "fco") else globals()["PW"]   # DA unchanged; long enough for a slow two-stage output (0.5 V at 10 V/us = 50 ns); the peak slope does not depend on it
-    tstop = 2 * TD + 2 * PW
-    _follower(d, f"vin vin 0 pulse {_g(p['vl'])} {_g(p['vh'])} {_g(TD)} {_g(TE_SLEW)} {_g(TE_SLEW)} {_g(PW)} {_g(tstop)}")
-    d.lines += [".option method=gear", f".tran 1p {_g(tstop)}"]   # gear: no trapezoidal ringing in the derivative (E21/E22)
+    # S3a: with circuit data (ts, from the follower .op probe) PW/TD/TE/step come from dv and the predicted SR/UGF (timescale.py); without, the old constants
+    TD_, TE_, PW, tstop, step, _d = TS.slew_times(ts, abs(p["vh"] - p["vl"]), PW, {"td": TD, "te": TE_SLEW, "pw": PW, "step": 1e-12})
+    _follower(d, f"vin vin 0 pulse {_g(p['vl'])} {_g(p['vh'])} {_g(TD_)} {_g(TE_)} {_g(TE_)} {_g(PW)} {_g(tstop)}")
+    d.lines += [".option method=gear", f".tran {'1p' if step == 1e-12 else _g(step)} {_g(tstop)}"]   # gear: no trapezoidal ringing in the derivative (E21/E22)
     # the input steps across the whole input range (pair strongly overdriven, tail stays saturated); the output may stop at the
     # edge of its own range, so the window is 20-80 % of the OUTPUT swing actually reached (vout_lo..vout_hi of this deck), docs/47
-    meas = [f".meas tran vout_hi find v(out) at={_g(TD + PW - 1e-9)}", f".meas tran vout_lo find v(out) at={_g(tstop - 1e-9)}",
+    meas = [f".meas tran vout_hi find v(out) at={_g(TD_ + PW - 1e-9)}", f".meas tran vout_lo find v(out) at={_g(tstop - 1e-9)}",
             ".meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'", ".meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'"]
-    meas += _slew_meas(card, p, "lv20", "lv80", TD - 1e-9)
+    meas += _slew_meas(card, p, "lv20", "lv80", TD_ - min(1e-9, TD_ / 2))   # sample just before the edge (1 ns; half the delay when the derived delay is shorter)
     return "\n".join(d.lines), "\n".join(meas)
 
 
@@ -398,20 +408,28 @@ def parse_cout(lis_text, node="out"):
     return float(m.group(1)) * (_SI[m.group(2).lower()] if m.group(2) else 1.0)
 
 
-def build_slew_rail(card, subckt, p, levels=None):
+def build_slew_rail(card, subckt, p, levels=None, ts=None):
     """Fallback for a follower step that cannot be measured inside the input range: rail-to-rail overdrive 0 -> VDD.
     First deck (levels=None): the output swing. Second deck: average slope between 40 % and 60 % of that swing, both edges."""
     d = _Deck(card, subckt, p)
     d.lines.append("* tMAGE slew_follower, rail-step fallback: unity-gain follower, PULSE 0 -> VDD, slope in the middle of the output swing")
     d.common()
     d.lines.append(f"vdd vdd 0 {_g(p['vdd'])}")
-    _follower(d, f"vin vin 0 pulse 0 {_g(p['vdd'])} 20n 50p 50p 200n 400n")
-    d.lines += [".option method=gear", ".tran 20p 400n"]
+    ro = OLD_RAIL
+    td, te, pw, tstop, step, _d = TS.slew_times(ts, float(p["vdd"]), ro["pw"], ro)
+    if (td, te, pw, tstop, step) == (ro["td"], ro["te"], ro["pw"], ro["tstop"], ro["step"]):   # unchanged: the old literals (byte-identical decks)
+        _follower(d, f"vin vin 0 pulse 0 {_g(p['vdd'])} 20n 50p 50p 200n 400n")
+        d.lines += [".option method=gear", ".tran 20p 400n"]
+        w_hi, w_lo, t_op = "from=20n to=220n", "from=1n to=19n", 19e-9
+    else:   # S3a: the rail step (dv = VDD - VSS) on the derived time scale; measuring windows follow td/pw (old: 20n..220n and 1n..19n)
+        _follower(d, f"vin vin 0 pulse 0 {_g(p['vdd'])} {_g(td)} {_g(te)} {_g(te)} {_g(pw)} {_g(tstop)}")
+        d.lines += [".option method=gear", f".tran {_g(step)} {_g(tstop)}"]
+        w_hi, w_lo, t_op = f"from={_g(td)} to={_g(td + pw)}", f"from={_g(td / 20)} to={_g(td - td / 20)}", td - td / 20
     if levels is None:
-        meas = [".meas tran vout_hi max v(out) from=20n to=220n", ".meas tran vout_lo min v(out) from=1n to=19n"]
+        meas = [f".meas tran vout_hi max v(out) {w_hi}", f".meas tran vout_lo min v(out) {w_lo}"]
     else:  # same definition as the in-range step: 20-80 % of the output swing, both edges, SR = min
         a, b = (levels[0] + f * (levels[1] - levels[0]) for f in (0.2, 0.8))
-        meas = [x for x in _slew_meas(card, p, _g(a), _g(b), 19e-9) if "itail" not in x and "ioff" not in x and "pair_steer" not in x]
+        meas = [x for x in _slew_meas(card, p, _g(a), _g(b), t_op) if "itail" not in x and "ioff" not in x and "pair_steer" not in x]
     return "\n".join(d.lines), "\n".join(meas)
 
 
@@ -426,13 +444,13 @@ def build_offset_follower(card, subckt, p):
     return "\n".join(d.lines), "\n".join(meas)
 
 
-def build_ac_response(card, subckt, p):
+def build_ac_response(card, subckt, p, ts=None):
     """Open-loop differential response of one DUT copy: DC gain, -3 dB bandwidth, unity-gain frequency, phase margin."""
     d = _Deck(card, subckt, p)
     d.lines.append("* tMAGE ac_response (method card): one DUT copy, differential AC drive 1 V, optional DC servo")
     d.common()
     _ac_copy(d, "d", (0.5, 0), (0.5, 180), False)
-    d.lines += [".op", f".ac dec 20 {_g(min(p['flo'], 1.0))} 10g"]
+    d.lines += [".op", f".ac dec 20 {_g(min(p['flo'], 1.0))} {_fstop(ts, 10e9, '10g')}"]
     f = _g(p["flo"])
     meas = [f".meas ac gain find vdb(out_d) at={f}", ".meas ac bw when vdb(out_d)='gain-3.0103' fall=1",
             ".meas ac ugf when vdb(out_d)=0 fall=1", ".meas ac ph find vp(out_d) when vdb(out_d)=0 fall=1",
@@ -452,10 +470,13 @@ def build_supply_power(card, subckt, p):
     return "\n".join(d.lines), "\n".join(meas)
 
 
-def build(test_id, card, subckt, params):
+def build(test_id, card, subckt, params, ts=None):
+    """ts: circuit time/frequency scales (timescale.predict, from a follower .op probe), or None = the old constants (no circuit data)."""
     p = resolve(test_id, params, card)
     m = METHODS[test_id]
     fn = {"ac_response": build_ac_response, "supply_power": build_supply_power, "ac_rejection": build_ac_rejection, "slew_follower": build_slew_follower, "offset_follower": build_offset_follower}[m]
+    if m in ("ac_response", "ac_rejection", "slew_follower"):
+        return fn(card, subckt, p, ts), p
     return fn(card, subckt, p), p
 
 

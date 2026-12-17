@@ -18,6 +18,7 @@ import methods as M
 import plan_schema
 import sim
 import textbook as TB
+import timescale as TS
 import guards as G
 
 ROUNDS = 3
@@ -84,6 +85,33 @@ class Agent:
         self.card = pl.card
         self.subckt = pl.circ["subckt"]
         self.pred = {}           # textbook prediction from the plain (no servo) operating point, reused for the slew-rate check
+        self._ts = {}            # S3a: circuit time/frequency scales per input level (timescale.predict), see scales()
+
+    def scales(self, wd, vm):
+        """S3a (B10): circuit numbers for the time scales of the method decks: one .op of the follower with the input frozen at vm (the S0c C_out,tot probe deck),
+        read with timescale.predict (SR_pred, UGF_pred, C_out,tot). None if it cannot be measured: then the old constants are used and a warning is logged (never silent)."""
+        key = round(float(vm), 4)
+        if key in self._ts:
+            return self._ts[key]
+        pl, ts = self.pl, None
+        try:
+            (body, meas), p0 = M.build("tran_slew", self.card, self.subckt, {"vl": vm, "vh": vm})
+            name = "timescale_op"
+            (wd / f"{name}.sp").write_text(M.cout_probe_deck(pl.assemble("tran_slew", body, meas), p0))
+            r = sim.run_hspice(wd, f"{name}.sp")
+            if "Unable to checkout" in r["stdout"]:
+                raise RuntimeError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
+            got = TS.predict(self.card, (wd / f"{name}.lis").read_text(errors="replace"), float(p0["cl"]))
+            if got.get("why"):
+                pl.lg.warn(f"agent time scales: not derived ({got['why']}); the old constants are used", stage="agent")
+            else:
+                ts = got
+        except RuntimeError:
+            raise
+        except Exception as e:
+            pl.lg.warn(f"agent time scales: probe failed ({e}); the old constants are used", stage="agent")
+        self._ts[key] = ts
+        return ts
 
     # ---- one test, one parameter set -> deck, HSPICE, validators, observations
     def evaluate(self, wd, tid, params):
@@ -91,8 +119,12 @@ class Agent:
         if tid == "tran_slew" and not self.pred and TB.has_textbook(self.card):
             self.probe(wd, "cmrr", M.resolve("cmrr", {}, self.card))
         errs = M.check_params(tid, params, self.card)
-        (body, meas), p = M.build(tid, self.card, self.subckt, params)
+        p0 = M.resolve(tid, params, self.card)
+        ts = self.scales(wd, 0.5 * (p0["vl"] + p0["vh"]) if tid == "tran_slew" else p0["vcm"]) if tid in ("tran_slew", "ac_loop", "cmrr", "psrr") else None
+        (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts)
         res = {"p": p, "vals": {}, "problems": list(errs), "obs": {}}
+        if ts:
+            res["obs"]["timescale"] = {k: ts[k] for k in ("sr", "ugf", "c_out", "i_tail", "gm_in")} | {"variant": TS.VARIANT}
         name = f"{tid}_agent"
         (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
         r = sim.run_hspice(wd, f"{name}.sp")
@@ -101,6 +133,19 @@ class Agent:
         if "Unable to checkout" in r["stdout"]:
             raise RuntimeError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
         vals, failed = sim.read_measures(wd, name, with_failed=True)
+        for _pass in range(2):   # S3a: pulse shorter than dv/SR_measured + settling -> the measured slope replaces the predicted SR, deck rebuilt (at most twice)
+            if not (tid == "tran_slew" and ts and vals and not failed and not prob["errors"] and TS.too_short(ts, vals, abs(p["vh"] - p["vl"]), TS.pulse_pw(body))):
+                break
+            ts = TS.with_measured_sr(ts, vals)
+            (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts)
+            res["p"] = p
+            res["obs"].setdefault("timescale_passes", []).append({"sr_V_per_s": ts["sr"], "pw_s": TS.pulse_pw(body)})
+            (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
+            r = sim.run_hspice(wd, f"{name}.sp")
+            prob = sim.lis_problems(wd, name)
+            vals, failed = sim.read_measures(wd, name, with_failed=True)
+        if tid == "tran_slew" and ts and vals and not failed and TS.too_short(ts, vals, abs(p["vh"] - p["vl"]), TS.pulse_pw(body)):
+            res["problems"].append("pulse width %.3g s is still shorter than the measured slew time plus settling: the edge may not be complete" % TS.pulse_pw(body))
         res["vals"] = vals
         if prob["errors"]:
             res["problems"].append("HSPICE error: " + " | ".join(prob["errors"][:2]))
@@ -236,7 +281,7 @@ class Agent:
             name = f"ac_loop_vcm{k}"
             gain, m = None, None
             try:
-                (body, meas), q = M.build("ac_loop", self.card, self.subckt, {"vcm": v, "flo": p["flo"], "servo": p["servo"]})
+                (body, meas), q = M.build("ac_loop", self.card, self.subckt, {"vcm": v, "flo": p["flo"], "servo": p["servo"]}, ts=self.scales(wd, v))
                 (wd / f"{name}.sp").write_text(self.pl.assemble("ac_loop", body, meas))
                 sim.run_hspice(wd, f"{name}.sp")
                 gain = sim.read_measures(wd, name).get("gain")
@@ -285,7 +330,7 @@ class Agent:
         """Fixed fallback (not chosen by the model, not chosen by closeness to the textbook): used only when the in-range step gives no valid slew rate."""
         pl, p, levels, vals = self.pl, res["p"], None, {}
         for name in ("tran_slew_rail_swing", "tran_slew_rail"):
-            body, meas = M.build_slew_rail(self.card, self.subckt, p, levels)
+            body, meas = M.build_slew_rail(self.card, self.subckt, p, levels, ts=self.scales(wd, 0.5 * (p["vl"] + p["vh"])))
             (wd / f"{name}.sp").write_text(pl.assemble("tran_slew", body, meas))
             sim.run_hspice(wd, f"{name}.sp")
             got = sim.read_measures(wd, name)
@@ -315,7 +360,7 @@ class Agent:
     def probe(self, wd, tid, p):
         """Plain (no servo) copy D: open-loop gain and DC output, the observation behind the servo decision."""
         pl, name = self.pl, f"{tid}_probe"
-        body, meas = M.build_probe(self.card, self.subckt, p)
+        body, meas = M.build_probe(self.card, self.subckt, p, ts=self.scales(wd, p["vcm"]))
         (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
         sim.run_hspice(wd, f"{name}.sp")
         vals = sim.read_measures(wd, name)

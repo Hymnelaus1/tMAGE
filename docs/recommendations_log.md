@@ -338,3 +338,14 @@ terminals on one node (accounted 20+13=33; listed in auto.shorted_devices); G3 V
 the worker's own 1e-6 tolerance (written too tight; Vdsat/Vth/gm/Id within 1e-6). Planner judges both as definitional, not engine
 faults, and accepts S2; reported to the user. Open for S3: LPCAS 4 bias-chain devices in triode (-250..-144 mV) -> S3d rule for which
 devices the saturation criterion applies to; kburp guards raise MosPathError (two-level hierarchy) -> S3.
+
+## S3a done (uncommitted, awaiting user decision) + LPCAS slow fall explained (validation/lpcas_fall/)
+S3a: G1-G4 pass; LPCAS UGF 382.3 kHz (pub. 381), gain 78.6 dB (79.8), PM 89.3 (89.3). Variant B still changes 8 SAED90 decks in
+the engine path (4 DA slew pulse widths where 20 ns did not settle, SR change <= 0.2 %; 4 cmrr/psrr/probe .ac upper limit 1->10 GHz).
+Planner recommends accepting (option a). LPCAS fall 0.0243 V/us is REAL circuit behaviour: during the fall the PMOS output cascode XM5
+cuts off, the folding node collapses, only the 1x sink XM2/XM4 (1.217 uA) discharges 50 pF (KCL closes). Rise 0.18-0.21 V/us; README's
+0.26 V/us / 5.24 us is consistent with the rising edge (edge not stated -> inferred). The engine's fco fall limit assumes sink >= tail;
+wrong for this circuit (predicts 0.129). Proposal for S3b: report SR per edge, each against its own limit (A&H 2e Sec. 6.6 p.317,
+Fig. 6.6-14: "slew rate is determined from the slope of the output waveform during the rise or fall"), and bound each edge's limit by
+the DC current of the output-branch device that must carry it (KCL; Sedra Eq. 13.70 "smaller of the currents"; no direct page for the
+cut-off-cascode case).
