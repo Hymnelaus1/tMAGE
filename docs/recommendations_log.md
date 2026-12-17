@@ -276,3 +276,10 @@ so DA numbers stay identical. My R4 text (27) was wrong.
 Spread 0 everywhere; DA identical except slew method + `.temp 25`; guards 0 false positives; 13/15 inside slew band; fcpml_90 0.842 and
 da5_pmos_ref 0.896 tran_slew fail in all 3 repeats (6/45 runs not clean). Provenance: 0 agent_plan — the model copied every suggestion.
 Morning report: docs/55.
+
+## User decisions on docs/55 open items (2026-12-17 morning)
+1 -> (a): user analyses fcpml_90 limit in Custom Compiler. 2 -> da5_pmos_ref 0.896 accepted as within error (0.004); nothing changed there.
+3 -> gather analytical knowledge (Sansen and similar books) for the vcm choice so it can be an LLM decision (RAG). 4 -> no action.
+5 -> (c): show script-computed h / numbers in the first prompt. 6 -> add margin guard to tran_slew and offset decks. 7 -> measure whether the
+rail-step fallback is needed before deciding. Commit v4 before these changes: branch v4, commit e2944b7, tag v4.0 (local, not pushed).
+R6: user has no more circuits -> search the internet for open circuits (repos/books) for a hold-out set.
