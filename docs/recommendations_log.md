@@ -283,3 +283,8 @@ Morning report: docs/55.
 5 -> (c): show script-computed h / numbers in the first prompt. 6 -> add margin guard to tran_slew and offset decks. 7 -> measure whether the
 rail-step fallback is needed before deciding. Commit v4 before these changes: branch v4, commit e2944b7, tag v4.0 (local, not pushed).
 R6: user has no more circuits -> search the internet for open circuits (repos/books) for a hold-out set.
+
+## R6 decision (user, 2026-12-17)
+Hold-out circuits run in their OWN PDK (user supplies netlist + PDK/tech file), not ported to SAED90: tMAGE's goal is technology-
+independent testbenches, and porting would alter the human design. My earlier "re-size to SAED90" proposal was wrong for this goal.
+Next: feasibility of open PDK models in HSPICE (SKY130, GF180, IHP SG13G2) and an audit of SAED90 assumptions in the engine (W24).
