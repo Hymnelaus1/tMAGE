@@ -1,0 +1,176 @@
+[
+ {
+  "id": "L01",
+  "title": "Slew ratio below band, rising towards 1 when C_L grows",
+  "applies_to": [
+   "all"
+  ],
+  "trigger": "the slew ratio is less than 0.9 at C_L = 1 pF, and gets closer to 1 when C_L is raised.",
+  "meaning": "the limit divided by C_L only. The output node also carries device capacitance. On fcpml_90 that was 0.19 pF: the drain of a 99 µm wide m16 plus the gate of the input device, which follows the output in a follower.",
+  "action": "use the limit I / C_out,tot, with C_out,tot from HSPICE `.option captab` at the follower's mid-step `.op`. The engine does this since S0c (`methods.cout_probe_deck`, `topo.slew_limit_ctot`).",
+  "source": "Allen & Holberg 2e, Sec. 5.2, p.193, Eq. 5.2-36: \"Slew rate = Iss/C\", where C is the capacitance from the output node to ac ground. Razavi, Design 2e, Example 9.22. Measurement: `validation/fcpml_slew`.",
+  "breaks_when": "C_out is strongly voltage dependent; on fcpml it is 0.18 pF at the 20 % point and 0.63 pF at the 80 % point, when a device enters triode. A peak slope matches the mid-swing capacitance; an average slope sees more capacitance."
+ },
+ {
+  "id": "L02",
+  "title": "One edge much slower than the other",
+  "applies_to": [
+   "fco",
+   "tso"
+  ],
+  "trigger": "sr_fall is 5–10 times smaller than sr_rise, or the reverse, and the ratio is low on that edge only. The slow edge is the same for every step size and step centre, and it scales with the bias current.",
+  "meaning": "this is real circuit behaviour. It is not a measurement error and not a bad step. On LPCAS (GF180), the PMOS output cascode cuts off during the fall. Only a small sink of 1.2 µA discharges the 50 pF load, which gives 0.024 V/µs. KCL at the output closes.",
+  "action": "Report SR per edge (S3b). Compare each edge with its own limit: the current the output branch can actually deliver on that edge, divided by C_out,tot. Do not \"fix\" it by changing the step. Published SR figures are often the rising edge only; check which edge a reference means.",
+  "source": "Allen & Holberg 2e, Example 6.6-1, p.319–321: positive SR 10 V/µs, negative −6.7 V/µs, \"limited current available to discharge the 10 pF load\", (95 − 20) µA. Razavi, Design 2e, Sec. 10.6, p.434, Example 10.8. Measurement: `validation/lpcas_fall`.",
+  "breaks_when": "the output branch currents are not readable, e.g. in an unresolved hierarchy (MosPathError). Then report the edges and say the limit is unknown."
+ },
+ {
+  "id": "L03",
+  "title": "pair_steer high on one edge only",
+  "applies_to": [
+   "fco"
+  ],
+  "trigger": "pair_steer is above 0.2 on the slow edge.",
+  "meaning": "this can be a consequence of an internal node collapsing, not a cause of the slow edge. On LPCAS the source node of the pair is held low.",
+  "action": "read the device currents during that edge before blaming the step.",
+  "source": "measurement, `validation/lpcas_fall`."
+ },
+ {
+  "id": "L04",
+  "title": "Saturation margin negative at the slew-step ends",
+  "applies_to": [
+   "all"
+  ],
+  "trigger": "devices at |Vds| − |Vdsat| < 0 at the follower's step levels.",
+  "meaning": "this is expected. A slew step drives the output to its swing edges on purpose (large signal).",
+  "action": "The follower margin is measure-only (user decision, docs/58 item 6). Apply the 50 mV guard only to the small-signal tests: ac_loop, cmrr, psrr and power.",
+  "source": "W21 measurement: blocking would reject 14 of 15 good plans. Razavi p.354: \"some margin must be included\", with no number. Gray 4e p.483 uses 100 mV. The 50 mV value has no source; it is decided in S3d."
+ },
+ {
+  "id": "L05",
+  "title": "Bias-chain devices in triode at the DC point",
+  "applies_to": [
+   "fco",
+   "low-power designs"
+  ],
+  "trigger": "a few small devices in the bias generator show large negative margins. On LPCAS these are xm15, xm17, xm19 and xm20, at −250 to −144 mV. Every other metric matches the published values.",
+  "meaning": "this can be the design's own choice, e.g. self-biased low-voltage cascode bias. A margin rule meant for signal-path devices does not fit them.",
+  "action": "decide which devices the saturation criterion applies to (S3d). Do not reject the circuit on bias-chain devices alone.",
+  "source": "S2 and S3a measurements on LPCAS."
+ },
+ {
+  "id": "L06",
+  "title": "The time constants come from the circuit, not from 90 nm habits",
+  "applies_to": [
+   "all"
+  ],
+  "trigger": "a new technology or a slow circuit, e.g. LPCAS at 0.26 V/µs with 50 pF; the output does not move within the pulse; or the engine reports \"pulse shorter than slew + settling\".",
+  "meaning": "the fixed SAED90 pulse of 20–100 ns is far too short.",
+  "action": "`timescale.py` derives PW = t_slew + ln(1000)·τ, with t_slew = dv / (0.9·SR_pred) and τ = 1/(2π·UGF_pred). If the measured SR is slower than predicted, pass 2 rebuilds the deck.",
+  "source": "Allen & Holberg 2e, Sec. 6.1, p.248, Fig. 6.1-7: settle \"to within a few tenths of a percent\". Allen & Holberg 2e, Sec. 6.6, p.317, Fig. 6.6-14.",
+  "breaks_when": "the slope shrinks near the end of the edge, so the first-window slope overestimates the rest; the probe is implausible (gm/ID > q/kT); then the old constants are used."
+ },
+ {
+  "id": "L07",
+  "title": "The step must fit both the input range and the output range in a follower",
+  "applies_to": [
+   "all"
+  ],
+  "trigger": "the planned step goes beyond the output swing. On LPCAS the step was 0.67–3.3 V while the output swing is 0.42–3.21 V.",
+  "meaning": "in a unity follower, input = output, so the step must lie inside BOTH the ICMR and the output range.",
+  "action": "use the S3b step window from the card's ICMR and output range. Two-stage: h = 3.54·max(Vov_in, 0.075 V), clipped to the window.",
+  "source": "Razavi, Design 2e, Eq. 4.14, p.108: full switching at √2 times the equilibrium overdrive. Allen & Holberg 2e, p.316–317: a step that is too small does not slew. The factors 0.4 and 3.54 have no source."
+ },
+ {
+  "id": "L08",
+  "title": "vcm choice changes the gain by 2 dB",
+  "applies_to": [
+   "tso",
+   "fco"
+  ],
+  "trigger": "the gain depends on vcm, and the plateau probe shows the best saturated vcm is elsewhere.",
+  "meaning": "no fixed fraction of the input range works for every circuit. Measured references sat at 0.46–0.62 of the range (E14); FCO90 was off by +1.87 dB and fcpml by +2.37 dB.",
+  "action": "This is a real LLM decision area. Use the plateau probe (`guards.probe_points`): the script computes the points, the LLM picks among saturated ones and explains why.",
+  "source": "E14; the rules collected in `validation/r6_research/README.md`."
+ },
+ {
+  "id": "L09",
+  "title": "HSPICE silently creates 0 MOSFETs",
+  "applies_to": [
+   "all",
+   "new PDKs"
+  ],
+  "trigger": "the `.lis` shows `# mosfets = 0` although the netlist has transistors; Idd is around 0; the results look like leakage.",
+  "meaning": "the PDK models are not in HSPICE format, e.g. ngspice/OSDI models (IHP as shipped).",
+  "action": "the engine stops with the \"no MOSFET\" error. Use the HSPICE-converted copy named in `config/tech/<id>.json`.",
+  "source": "W24 and S1 measurement."
+ },
+ {
+  "id": "L10",
+  "title": "Fewer devices in the .op table than in the netlist",
+  "applies_to": [
+   "all"
+  ],
+  "trigger": "the transistor count in the `.op` table is less than in the netlist.",
+  "meaning": "HSPICE drops dummy devices whose four terminals sit on one node. On LPCAS that is 13 of 33.",
+  "action": "count them as accounted (`auto.shorted_devices`). This is not an error.",
+  "source": "S2 measurement."
+ },
+ {
+  "id": "L11",
+  "title": "Devices wrapped in subcircuits",
+  "applies_to": [
+   "GF180",
+   "SKY130",
+   "IHP"
+  ],
+  "trigger": "the device path is not `xdut.m2` but `xdut.xm2.m0`; HSPICE cuts long names in the table.",
+  "meaning": "the PDK wraps each transistor in a subcircuit.",
+  "action": "`mospath.resolve` finds the real path from the `.op` table plus the tech record's `inner_element`. Never match table rows by netlist order: the table order differs from the netlist order.",
+  "source": "S2."
+ },
+ {
+  "id": "L12",
+  "title": "Compare like with like when judging a change",
+  "applies_to": [
+   "all"
+  ],
+  "trigger": "a before/after table shows big changes on circuits that pass in the real runs.",
+  "meaning": "the table was built with default parameters, not the parameters actually executed. In S0c this showed DAX90 at 0.449 while its real run gave 1.054.",
+  "action": "Rebuild comparisons from the executed run's own params (`validation/tech/S0c/run_slew.py --runs`). Check that the old values reproduce the stored ones before reading the new ones.",
+  "source": "S0c review."
+ },
+ {
+  "id": "L13",
+  "title": "Offline deck identity is not the whole truth",
+  "applies_to": [
+   "all"
+  ],
+  "trigger": "`gate.sh` says 0 differences, but the engine with HSPICE probe data builds different decks.",
+  "meaning": "builders that depend on measured circuit data (time scales, C_out) emit the old constants when there is no data.",
+  "action": "for data-dependent changes, also check the engine path with probes on all 15 circuits.",
+  "source": "S3a."
+ },
+ {
+  "id": "L14",
+  "title": "The model copies script suggestions",
+  "applies_to": [
+   "all"
+  ],
+  "trigger": "the provenance shows copied_suggestion or agent_plan equal to the suggestion on every test.",
+  "meaning": "the LLM made no independent decision in any run so far, so majority voting would only count copies.",
+  "action": "Give the LLM real decisions: vcm among plateau points (L08), which edge or limit applies (L02), and whether a rule's assumptions hold (L04, L05). The script still computes every number.",
+  "source": "docs/55, 56, 58 provenance counts."
+ },
+ {
+  "id": "L15",
+  "title": "A measurement artefact can look like a circuit property",
+  "applies_to": [
+   "all"
+  ],
+  "trigger": "a slope that is too high by 15–31 % against an independent reference.",
+  "meaning": "a 1 fF current sensor under trapezoidal integration inflated the derivative (E21/E22).",
+  "action": "measure deriv(v(out)) with `.option method=gear`, and compare against an independent reference before trusting a new method.",
+  "source": "W15; slew now within 2.2 % of the reference on 15 circuits."
+ }
+]
