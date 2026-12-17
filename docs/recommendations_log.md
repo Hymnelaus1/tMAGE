@@ -350,3 +350,11 @@ Fig. 6.6-14: "slew rate is determined from the slope of the output waveform duri
 the DC current of the output-branch device that must carry it (KCL; Sedra Eq. 13.70 "smaller of the currents"; no direct page for the
 cut-off-cascode case).
 - S3a accepted by user 2026-12-17 (8 SAED90 deck changes approved; sources A&H Sec. 6.1 p.248, Sec. 6.6 p.317). S3b approved with per-edge slew report + per-edge limit (A&H Example 6.6-1 p.319-321, Sec. 6.6 p.317, Sec. 5.2 p.193).
+
+## Answer pool (knowledge/sources/answer_pool.md, 2026-12-18)
+88 rows over 10 rules; no outright contradictions. Qualifications to act on: (1) saturation margin 50 mV has no source; Gray 4e p.483 uses
+100 mV -> S3d decides; (2) engine SR = peak dV/dt in 20-80 %, TI defines SR as average rate -> keep both values reported (sr_avg exists);
+(3) PSRR only PSRR+, A&H p.314 measures PSRR+ and PSRR- separately -> add PSRR- later; (4) servo corner vs A&H p.311 (RC corner ~ dominant
+pole / A0) -> check by script in S3e; (5) two-stage negative slew: A&H Example 6.6-1 uses (I_out - I_Cc)/C_L -> S3b per-edge limit should
+follow it. Gaps (no source): 20-80 % window, min(rise,fall), 30 mV follow tol, 3.54/0.4 factors (Razavi not local), three-copy deck,
+VCM mid-range rule, 50 mV margin.
