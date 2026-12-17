@@ -365,3 +365,8 @@ continue S3b -> S3c -> S3d -> S3e -> S4 -> S3f -> S5 -> S6 while gates pass. Sto
 metric leaving its band or moving more than 1 % (other than the S3b per-edge slew ratios, which are approved in principle); any choice
 the user reserved (S3d margin value: keep 50 mV, measure 100 mV, report). S6: planner writes CRITERIA.md before running (tolerances vs
 published values); it is marked "written before the run, not yet reviewed by the user"; results are judged against it in the morning.
+
+## 4060 Ollama back (2026-12-18 night)
+http://127.0.0.1:11434 answers (127.0.0.1 on the 4060 itself). Models: qwen3:8b, qwen3:4b(-instruct), qwen2.5:7b/14b-instruct, phi4:14b,
+ministral-3:14b, llama3.1:8b, command-r7b, qwen2.5:3b, qwen2.5vl:7b, bge-m3 (embeddings), qwen2.5-7b-nsga:fine-tuned. User: may be used
+for tests. Plan: S6 runs on the 4060 (faster), Jetson as second endpoint; voting can mix models (e.g. qwen3:8b, qwen2.5:14b, phi4:14b).
