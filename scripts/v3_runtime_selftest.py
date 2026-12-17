@@ -47,7 +47,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_source_categories(self):
         tests = {s: {'source': s} for s in ['model', 'agent_plan', 'draft_stimulus', 'agent_default_rail', 'unknown']}
-        self.assertEqual(provenance.source_counts(tests), dict(model_written=1, agent_plan=1, recovered=2, unknown=1))
+        self.assertEqual(provenance.source_counts(tests), dict(model_written=1, copied_suggestion=0, agent_plan=1, recovered=2, unknown=1))
 
     def test_resume_preserves_stage_and_result(self):
         with tempfile.TemporaryDirectory() as temp:

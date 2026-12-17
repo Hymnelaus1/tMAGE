@@ -6,6 +6,10 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# R4 (docs/57): systematic CMRR / PSRR / Vos are measured and shown but not graded
+TEMP_C = 25   # R4: explicit; 25 = HSPICE default, golden decks and card "temp: 25" (planner correction 2026-12-17: 27 shifted DA numbers)
+SYSTEMATIC_METRICS = ("cmrr", "psrr", "vos")
+SYSTEMATIC_LABEL = f"systematic (no mismatch), TT, {TEMP_C} °C"
 
 
 def digest(path):
@@ -57,15 +61,84 @@ def run_manifest(run):
     return manifest
 
 
-def source_counts(tests):
-    counts = {'model_written': 0, 'agent_plan': 0, 'recovered': 0, 'unknown': 0}
+COPY_TOL = 0.01   # R3: a given parameter counts as copied when it is within 1 % of the suggestion shown to the model
+
+
+def _same(a, b):
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool) and a == b
+    try:
+        a, b = float(a), float(b)
+    except (TypeError, ValueError):
+        return a == b
+    return abs(a - b) <= COPY_TOL * max(abs(a), abs(b)) + 1e-12
+
+
+def is_copy(params, suggested, history=None):
+    """True when every parameter the plan gave equals the suggestion (numbers within 1 %, booleans equal).
+    Exception: a servo flip that the script itself demanded in an earlier round ('use servo=...') is script feedback, not a model decision."""
+    forced = any('use servo=' in str(p) for h in (history or []) for p in h.get('problems', []))
+    for k, v in (params or {}).items():
+        if k not in suggested:
+            return False
+        if k == 'servo' and forced:
+            continue
+        if not _same(v, suggested[k]):
+            return False
+    return True
+
+
+def plan_class(test, suggested):
+    """'copied_suggestion' | 'agent_plan' (the model deviated) for a test whose source is agent_plan; None otherwise."""
+    if test.get('source') != 'agent_plan':
+        return None
+    params = (test.get('plan') or {}).get('params')
+    if params is None or not suggested:
+        return 'agent_plan'   # no evidence of a copy: keep the old class
+    return 'copied_suggestion' if is_copy(params, suggested, test.get('history')) else 'agent_plan'
+
+
+def _find(obj, key):
+    if isinstance(obj, dict):
+        if key in obj and isinstance(obj[key], dict):
+            return obj[key]
+        for v in obj.values():
+            r = _find(v, key)
+            if r:
+                return r
+    return None
+
+
+def logged_suggestion(run, candidate):
+    """The suggestion block the model was shown (first agent_plan call of the candidate); falls back to methods.suggestions(card)."""
+    run = Path(run)
+    for f in sorted((run / 'logs' / 'llm').glob('*agent_plan_c%s_r1_a*.json' % candidate)):
+        try:
+            for m in json.loads(f.read_text()).get('messages', []):
+                if m.get('role') == 'user':
+                    r = _find(json.loads(m['content']), 'suggested')
+                    if r:
+                        return r
+        except (ValueError, KeyError, OSError):
+            continue
+    try:
+        import sys
+        sys.path.insert(0, str(ROOT / 'engine'))
+        import methods
+        return methods.suggestions(json.loads((run / 'card.json').read_text()))
+    except Exception:
+        return None
+
+
+def source_counts(tests, suggested=None):
+    counts = {'model_written': 0, 'copied_suggestion': 0, 'agent_plan': 0, 'recovered': 0, 'unknown': 0}
     for test in tests.values():
         source = test.get('source')
         key = 'unknown'
         if source == 'model' and not test.get('fallback'):
             key = 'model_written'
         elif source == 'agent_plan':
-            key = 'agent_plan'
+            key = plan_class(test, suggested)
         elif test.get('fallback') or str(source).startswith(('draft', 'agent_default', 'skeleton')):
             key = 'recovered'
         counts[key] += 1
@@ -74,20 +147,24 @@ def source_counts(tests):
 
 def analysis_summary(run, candidates):
     run = Path(run)
-    rows = []
+    rows, suggestions = [], {}
     for candidate in candidates:
         wd = run / 'work' / ('cand' + str(candidate['candidate']))
+        suggestions[candidate['candidate']] = (logged_suggestion(run, candidate['candidate'])
+                                               if any(t.get('source') == 'agent_plan' for t in candidate.get('tests', {}).values()) else None)
         for tid, test in candidate.get('tests', {}).items():
             artifacts = [str(p.relative_to(run)) for p in sorted(wd.glob(tid + '*'))
                          if p.is_file() and p.suffix in ('.sp', '.lis', '.ma0', '.mt0', '.ms0', '.json')]
             source = test.get('source', 'unknown')
-            rows.append({'candidate': candidate['candidate'], 'test_id': tid, 'source': source,
+            sugg = suggestions[candidate['candidate']]
+            rows.append({'candidate': candidate['candidate'], 'test_id': tid, 'source': source, 'provenance': plan_class(test, sugg) or source,
                          'status': 'failed' if test.get('errors') else ('measured' if test.get('measures') else 'missing'),
                          'errors': test.get('errors', []), 'warnings': test.get('warnings', []),
                          'recovery_reasons': test.get('recovery_reasons', []),
                          'stimulus_source': test.get('stimulus_source'), 'measurement_source': test.get('measurement_source'),
                          'attempts': test.get('rounds', test.get('attempts')), 'ms': test.get('ms'),
-                         'measures': test.get('measures', {}), 'artifacts': artifacts})
+                         'measures': test.get('measures', {}), 'artifacts': artifacts,
+                         'informational_metrics': {k: SYSTEMATIC_LABEL + '; not graded' for k in SYSTEMATIC_METRICS if k in test.get('measures', {})} or None})
         for aid, analysis in candidate.get('analyses', {}).items():
             if not any(tid in candidate.get('tests', {}) for tid in analysis.get('test_ids', [])):
                 rows.append({'candidate': candidate['candidate'], 'test_id': aid, 'source': 'none', 'status': 'failed',
@@ -95,7 +172,7 @@ def analysis_summary(run, candidates):
                              'attempts': analysis.get('attempts'), 'failure_code': analysis.get('failure_code'),
                              'artifacts': [str(p.relative_to(run)) for p in (run / 'stages' / ('cand' + str(candidate['candidate'])) / aid).glob('*.json')]})
     out = {'schema_version': 1, 'analyses': rows,
-           'candidates': [{'candidate': c['candidate'], 'sources': source_counts(c.get('tests', {})),
+           'candidates': [{'candidate': c['candidate'], 'sources': source_counts(c.get('tests', {}), suggestions.get(c['candidate'])),
                            'rules_passed': c.get('rules_passed', False)} for c in candidates]}
     atomic_json(run / 'diagnostics.json', out)
     return out

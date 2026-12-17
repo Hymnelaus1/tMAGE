@@ -18,6 +18,7 @@ import methods as M
 import plan_schema
 import sim
 import textbook as TB
+import guards as G
 
 ROUNDS = 3
 MAX_PARSE_RETRIES = 2   # unreadable/cut replies asked again inside the same planning round, no deck is run for them
@@ -53,10 +54,16 @@ def observation(tid, plan, res):
     for k in ("ad_plain", "dc_out_plain"):
         if res["obs"].get(k) is not None:
             o[k] = _round(res["obs"][k])
+    if res.get("feedback"):
+        o["feedback"] = res["feedback"]
     if res["obs"].get("textbook") not in (None, [], "not applicable"):
         o["textbook"] = res["obs"]["textbook"]
     if res["obs"].get("not_saturated"):
         o["devices_not_saturated"] = res["obs"]["not_saturated"]
+    if isinstance(res["obs"].get("margin"), dict):
+        o["worst_saturation_margin"] = res["obs"]["margin"]
+    if res["obs"].get("vcm_probe"):
+        o["vcm_probe"] = res["obs"]["vcm_probe"]
     return o
 
 
@@ -107,12 +114,62 @@ class Agent:
                                                      if str(k[0]).lower().endswith("xd") and str(d.get("region", "")).lower().startswith(("linear", "cutoff", "subth"))})[:6]
             except Exception:
                 pass
+            res["problems"] += self.guard_margin(wd, tid, name, p, res)   # R1 (a): |Vds|-|Vdsat| >= 50 mV for every MOS at this DC point
         if vals and not prob["errors"] and not failed:
             res["problems"] += M.validate(tid, vals, p, self.card, res["obs"])
+            if tid == "ac_loop" and M._topo_type(self.card) in ("tso", "fco"):   # R1 (b): gain plateau around the planned vcm (not DA)
+                res["problems"] += self.guard_plateau(wd, p, res)
             res["obs"]["textbook"] = self.textbook(wd, name, tid, vals, p, res)
         elif not vals and not prob["errors"] and not failed:
             res["problems"].append("no measurement produced")
         return res
+
+    def guard_margin(self, wd, tid, name, p, res):
+        """R1 (a): saturation by margin from the deck's own .op table (Vds, Vdsat), not from the HSPICE region flag.
+        power_area has no .op in its deck (.dc only): the same deck with the sweep replaced by .op at the planned vcm is run for it."""
+        try:
+            lis_name = name
+            if tid == "power_area":
+                txt = [l for l in (wd / f"{name}.sp").read_text().splitlines() if not re.match(r"\s*\.(dc|meas|measure|end)\b", l, re.I)]
+                lis_name = f"{tid}_op"
+                (wd / f"{lis_name}.sp").write_text("\n".join(txt + [".op", ".end", ""]))
+                sim.run_hspice(wd, f"{lis_name}.sp")
+            marg = G.margins((wd / f"{lis_name}.lis").read_text(errors="replace"))
+        except Exception as e:
+            marg = {}
+            self.pl.lg.warn(f"agent {tid}: saturation margin unavailable ({e})", stage="agent", test=tid)
+        if not marg:
+            res["obs"]["margin"] = "unavailable (no .op table)"
+            return []
+        dev, m = G.worst(marg)
+        res["obs"]["margin"] = {"worst_device": dev, "worst_mV": round(m * 1e3, 1), "devices": len(marg)}
+        res["obs"]["margin_all"] = {k: round(v * 1e3, 1) for k, v in sorted(marg.items())}
+        return G.margin_problems(marg)
+
+    def guard_plateau(self, wd, p, res):
+        """R1 (b): 5-point vcm probe (planned vcm +-20, +-40 mV, clipped to the saturated tracking range); the planned point is the test itself."""
+        probe, plan_v = [], round(p["vcm"], 4)
+        for k, v in enumerate(G.probe_points(p["vcm"], self.card)):
+            if v == plan_v:
+                m = (res["obs"].get("margin") or {}).get("worst_mV") if isinstance(res["obs"].get("margin"), dict) else None
+                probe.append({"vcm": v, "gain": res["vals"].get("gain"), "margin_mV": m, "saturated": m is not None and m >= G.MARGIN_MIN * 1e3, "planned": True})
+                continue
+            name = f"ac_loop_vcm{k}"
+            gain, m = None, None
+            try:
+                (body, meas), q = M.build("ac_loop", self.card, self.subckt, {"vcm": v, "flo": p["flo"], "servo": p["servo"]})
+                (wd / f"{name}.sp").write_text(self.pl.assemble("ac_loop", body, meas))
+                sim.run_hspice(wd, f"{name}.sp")
+                gain = sim.read_measures(wd, name).get("gain")
+                marg = G.margins((wd / f"{name}.lis").read_text(errors="replace"))
+                m = G.worst(marg)[1]
+            except Exception as e:
+                self.pl.lg.warn(f"agent ac_loop: vcm probe point {v} failed ({e})", stage="agent", test="ac_loop")
+            probe.append({"vcm": v, "gain": gain, "margin_mV": None if m is None else round(m * 1e3, 1), "saturated": m is not None and m >= G.MARGIN_MIN, "planned": False})
+        probe = [dict(x, gain=_round(x["gain"])) for x in probe]
+        res["obs"]["vcm_probe"] = probe
+        prob, best = G.plateau_problem(probe, p["vcm"])
+        return [prob] if prob else []
 
     def textbook(self, wd, name, tid, vals, p, res):
         """First-order textbook estimate from this deck's own .op (slew: from the plain-copy probe); a disagreement is a problem for the model."""
@@ -133,7 +190,7 @@ class Agent:
             rows, bad = [], []
             if vals.get("itail") is not None:   # E8: checked against the slew deck's own I_tail/C_L (methods.slew_limit_problems); the probe's
                 return [{"metric": "slewrate", "measured": vals["slewrate"] * 1e-6 if vals.get("slewrate") else None,   # I_tail is at another input level
-                         "predicted": vals.get("sr_limit", 0) * 1e-6, "band": "0.85-1.2 x I_tail/C_L of this deck",
+                         "predicted": vals.get("sr_limit", 0) * 1e-6, "band": "0.90-1.2 x I_tail/C_L of this deck",
                          "ok": not any("tail-current limit" in x or "I_tail/C_L" in x for x in res["problems"])}]
             if self.pred and vals.get("slewrate") is not None:
                 rows = TB.compare(self.pred, {"slewrate": vals["slewrate"]})
@@ -269,6 +326,11 @@ class Agent:
                 R = results[tid]
                 R["rounds"] = rnd
                 R["plan"] = {"method": method, "params": params, "why": str(pj.get("why", ""))[:160]}
+                fb = M.why_number_check(self.card, R["plan"]["why"]) if tid == "tran_slew" else None   # layer 3 (tso/fco): non-blocking feedback
+                if fb:
+                    pl.lg.warn(f"agent {tid} round {rnd}: layer-3 feedback: {fb}", stage="agent", test=tid)
+                    R.setdefault("feedback", []).append({"round": rnd, "text": fb})
+                    res["feedback"] = fb
                 R["history"].append({"round": rnd, "params": params, "problems": res["problems"]})
                 R["final"] = res
                 if not res["problems"]:

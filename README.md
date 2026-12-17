@@ -6,7 +6,13 @@ See [the V3 implementation and verification notes](docs/44_TmageV3_Implementatio
 
 # tMAGE: testbench Multi-Agent Generation Engine
 
-GTU ELM491 graduation project. Given an analog circuit netlist, a topology and a set of analyses, small local LLM agents write HSPICE testbenches. The system simulates them, **verifies the results by majority voting plus sanity rules** and writes a report. Sizing and optimisation are out of scope.
+GTU ELM491 graduation project. Given an analog op-amp netlist, tMAGE builds a circuit card (pin roles, topology, input range, bias point) and **script-built, physics-checked HSPICE measurement decks** (gain/BW/PM, CMRR, PSRR, slew rate, offset, power). An LLM planning layer chooses a few numeric parameters per test, and that layer is **measured, not assumed to help**. Sizing and optimisation are out of scope.
+
+**What is and is not claimed (docs/56 independent review, 2026-12-17):**
+
+* Defensible: (1) a script pipeline that derives the card from a netlist and generates self-checking decks, validated on 15 circuits against hand-made decks (DA 162/162, TSO/FCO slew and gain rules, docs/46-49); (2) a measured negative result: small local models (4-8 B, Phase 0, docs/51) add nothing when the script's suggestion is shown (0 independent decisions in 174 values, docs/52) and choose non-physical operating points when it is hidden (for example qwen3:8b vcm 0.84 V on a folded cascode: gain 49 dB against about 63 dB).
+* Not claimed: that LLM agents generate the testbenches better than the script, or that **majority voting verifies results**. Voting is implemented (earlier benchmark, docs/23) but not shown to add anything beyond the script's validators; same-model candidates at T = 0.2 are identical. The DA "162/162" is the score of the script's suggestions.
+* The validators are not yet a sufficient safety net for LLM freedom (a 15 dB error passes every runtime check, docs/56 C2). Open gaps are in the table below.
 
 Students: Orhan Haluk Tascioglu, Nisa Bekci. Advisor: Prof. Dr. Engin Afacan.
 
@@ -27,14 +33,14 @@ Work in progress, **results are preliminary**. The model benchmark (9 models x 3
 
 ```
 job.json -> context.json -> spec -> scenario -> [DUT precheck]
-         -> N candidates { stimulus -> measure -> HSPICE } -> verify (rules + vote) -> report
+         -> N candidates { stimulus -> measure -> HSPICE } -> verify (rules; vote available) -> report
 ```
 
 Design rules that came out of testing small models:
 
 * Everything deterministic is done by **script** (spec, scenario, testbench and `.meas` drafts); the LLM only refines.
 * The model gets a **verified draft** plus matching real examples from the kit (RAG) and a short English prompt with a list of known errors and fixes.
-* Wrong outputs are caught by **sanity ranges** and by **voting across candidates**; a failing test falls back to the script draft and is flagged (the report shows the model's own contribution).
+* Wrong outputs are meant to be caught by **runtime checks** (sanity ranges, saturation, slew-vs-I/C band). These checks are known to be incomplete (docs/56 C2, gap R1); voting across candidates is available but unproven. A failing test falls back to the script draft and is flagged (the report shows the model's own contribution).
 * Everything is English (prompts, context, logs, reports, documents) except the UI texts, code comments and `config/` labels, which are being translated.
 
 ## Plan at a glance
@@ -47,7 +53,7 @@ Design rules that came out of testing small models:
 | ✅ | HSPICE with the university license through a split-tunnel VPN |
 | ✅ | Netlist adaptation to SAED 90 nm |
 | ✅ | Script-first pipeline: spec, scenario, testbench and `.meas` drafts, RAG, JSON schema, English prompts |
-| ✅ | Majority voting with sanity rules, batch runner, full logging |
+| ✅ | Candidate voting code, sanity rules, batch runner, full logging (voting is implemented but **not shown to verify anything**, see Open gaps) |
 | ✅ | End-to-end runs on DA, FCO and TSO |
 | ✅ | Model benchmark on the Jetson (9 models, 3 circuits, 3 runs each) |
 | ✅ | Verilog-A toolchain works (smoke test) |
@@ -65,6 +71,22 @@ Design rules that came out of testing small models:
 | ❌ | Per-agent model defaults in the UI, VPN on/off button |
 | ❌ | SKY130 / ngspice fallback plan |
 | ❌ | Final report and presentation |
+
+## Open gaps (docs/56 review, plan in docs/57)
+
+Status 2026-12-17. Provenance and the topology label (R3) are fixed in this change; the rest is open.
+
+| Id | Gap | Status |
+|---|---|---|
+| R1 | LLM operating-point errors (15 dB) pass the runtime checks; need saturation-by-margin and a gain-plateau check | open (W17) |
+| R2 | Slew validation used the same 1 fF cap sensor as the engine (not independent); runtime band 0.85 vs the 0.90 rule | open (analysis W18, then engine) |
+| R3 | Copied suggestions counted as "Agent plan"; report said "Topology: DA" for TSO/FCO; README/ROADMAP claimed voting verifies; docs/47-48 said "independent" | fixed: provenance class `copied_suggestion`, topology label from the card, this README, errata in docs/47-48 |
+| R4 | CMRR/Vos/PSRR are systematic only (no mismatch) and graded like real specs; 25 vs 27 degC | open (W17) |
+| R5 | Per-edge FCO slew limit (E17) | open (W15) |
+| R6 | No hold-out set: TSO/FCO rules were fitted on 6 circuits; one corner only | open (needs at least 4 human-made circuits) |
+| R7 | Overnight regression (docs/54) | open |
+
+Textbook check exists for the single-stage DA only; for TSO/FCO it is "no formula" in the report.
 
 ## Architecture
 
@@ -127,6 +149,7 @@ Earlier prompt sets are kept as files in `config/prompt_versions/` (`v1_old`, `v
 
 ## Known issues
 
+* Voting is not a verifier: same-model candidates are identical at T = 0.2 and models that deviate from the script err in the same direction (docs/56).
 * Models of different families rarely agree on small circuits without script drafts; see the benchmark report.
 * Sizes come from 130 nm kit netlists, so results validate the flow, not a real 90 nm design.
 * `gpt-oss:20b` crashes Ollama on the 8 GB Jetson.
@@ -137,7 +160,9 @@ Earlier prompt sets are kept as files in `config/prompt_versions/` (`v1_old`, `v
 
 `docs/` also opens as an Obsidian vault (Obsidian > *Open folder as vault* > `docs/`).
 
-Latest state (2026-12-02): `docs/39_Deterministic_Decks_and_Prompt_Runs_2026-12-02.md` (why CMRR/PSRR/slew decks are now written by the script, the method, results of 12 LLM runs on two hosts) and `docs/38_Weekly_Breakage_Log_2026-12-02.md` (what was broken).
+Latest state (2026-12-17): `docs/56_Independent_Review_2026-12-17.md` (what the evidence supports), `docs/57_Plan_Review_Fixes_2026-12-17.md` (fix plan R1-R7), `docs/recommendations_log.md` (E-items), `docs/52_Handoff_2026-12-16.md`, `docs/53_Sansen_Review_2026-12-16.md`.
+
+Earlier state (2026-12-02): `docs/39_Deterministic_Decks_and_Prompt_Runs_2026-12-02.md` (why CMRR/PSRR/slew decks are now written by the script, the method, results of 12 LLM runs on two hosts) and `docs/38_Weekly_Breakage_Log_2026-12-02.md` (what was broken).
 
 Start with `docs/17_Handoff_for_new_chat.md` (project state, access, lessons) and `docs/18_Change_Log_Benchmark.md` (chronological change log).
 

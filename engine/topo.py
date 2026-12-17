@@ -88,14 +88,21 @@ def classify(card):
             r.update(type="tso", cc=cc, stage2=st2[0]["name"], out_src=src[0]["name"] if src else None)
             return r
     # folded cascode: each pair drain is also the drain of an opposite-type rail current source and the source of a cascode
-    fold = []
+    fold, byd = [], {}
     for n in pd:
         src = [d for d in devs if d["d"] == n and d["s"] in rails and d["type"] != pair[0]["type"]]
         casc = [d for d in devs if d["s"] == n and d["type"] != pair[0]["type"]]
         if src and casc:
             fold.append(src[0]["name"])
+            byd[n] = src[0]["name"]
     if len(fold) == 2:
         r.update(type="fco", fold=sorted(fold))
+        # E17: A = fold source on the drain of the device whose gate is the positive input (on during the rising edge), B = on the other drain
+        posdev = [d for d in pair if d["g"] in roles.get("input_pos", [])]
+        if len(posdev) == 1 and posdev[0]["d"] in byd:
+            a = posdev[0]["d"]
+            b = [n for n in byd if n != a][0]
+            r.update(fold_A=byd[a], fold_B=byd[b])
         return r
     r["type"] = "ota5t"
     return r
@@ -112,11 +119,25 @@ def slew_limit_expr(t, cl):
         return e
     if t["type"] == "fco":
         f = t["fold"]
+        if t.get("fold_A"):   # per edge (E17): own-window currents; see fco_edge_limits
+            return None
         return f"min(abs(itail),min(abs(i_{f[0]}),abs(i_{f[1]})))/{cl:g}"
     return f"abs(itail)/{cl:g}"
 
 
+def fco_edge_limits(t, cl):
+    """E17 per-edge fco limit (HSPICE param expressions, V/s), or None. Rise: the vinp device takes the tail current; fold A (on its drain)
+    gives it first, the rest must come from B-side, so the output charges with I_foldB - max(0, I_foldA - I_tail) (Sedra 13.2.5 current balance).
+    Fall mirrors it. Every current is the average inside THAT edge's own 20-80 % window (i_<dev>_r / _f, itail_r / _f)."""
+    if not t or t.get("type") != "fco" or not t.get("fold_A"):
+        return None
+    A, B = t["fold_A"], t["fold_B"]
+    return (f"(i_{B}_r-max(0,i_{A}_r-itail_r))/{cl:g}", f"(i_{A}_f-max(0,i_{B}_f-itail_f))/{cl:g}")
+
+
 def limit_text(t):
+    if (t or {}).get("fold_A"):
+        return "fco per edge (I_foldB - max(0, I_foldA - I_tail))/C_L, currents of each edge's own window (Sedra 13.2.5, E17)"
     return {"tso": "min(I_tail/Cc, I_out/(C_L+Cc)) (Sedra 13.1.6)", "fco": "min(I_tail, I_fold)/C_L (Sedra Eq. 13.70)"}.get(
         (t or {}).get("type"), "I_tail/C_L (Sedra 2.8.3)")
 

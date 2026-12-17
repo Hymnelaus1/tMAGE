@@ -30,6 +30,9 @@ RULES = {"gain": (0, 140), "gainvv": (0, 140), "phase_margin": (0, 180), "cmrr":
          "zpower": (1e-12, 1), "ugf": (1, 1e12), "power": (1e-9, 1), "bw": (1, 1e12), "gbw": (1, 1e12), "bw_3db": (1, 1e12), "ppm": (0, 1e4), "slewrate": (0, 1e12),
          "cl_gain": (-60, 60), "cl_gain_err": (0, 30), "cl_bw": (1, 1e12), "vos": (-0.3, 0.3), "vos_max": (-0.3, 0.3),
          "vos_min": (-0.3, 0.3), "vos_drift": (0, 1e5), "tsettle": (0, 1e-3)}
+# R4 (docs/57): CMRR, PSRR and Vos of one TT deck are systematic (no mismatch) values: reported, labelled, never pass/fail.
+from provenance import TEMP_C, SYSTEMATIC_METRICS, SYSTEMATIC_LABEL  # noqa: E402
+PELGROM_FILE = Path(__file__).resolve().parent.parent / "knowledge" / "pelgrom" / "e18_estimates.json"
 DEFAULT_URL = "http://127.0.0.1:11434"
 CONTEXT_RESERVE = 300
 FEEDBACK_LIMIT = 1200
@@ -333,8 +336,9 @@ class Pipeline:
         path, sec = lib.rsplit(" ", 1)
         src = (self.run / "circuit.sp").read_text()
         extra = f".lib '{path}' BJT_12\n" if self.corner.upper() != "TT" and re.search(r"\b[VL]PNP\b", src) else ""
+        extra += f".temp {TEMP_C}\n"   # R4: explicit temperature in every deck (HSPICE default is 25)
         dut = extract_dut(src, self.circ["subckt"])
-        tb = re.sub(r"(?im)^\s*\.(end|lib|inc|include|meas|measure)\b.*$", "", tb)
+        tb = re.sub(r"(?im)^\s*\.(end|lib|inc|include|meas|measure|temp)\b.*$", "", tb)
         from deckformat import render_deck
         rendered = render_deck(test_id, self.corner, f".lib '{path}' {sec}\n{extra}", dut, tb, meas,
                                pin_order=self.circ.get('ports'), pin_roles=(self.card or {}).get('roles'),
@@ -720,6 +724,8 @@ class Pipeline:
         bad = []
         for k, v in metrics.items():
             lo_hi = RULES.get(k)
+            if k in SYSTEMATIC_METRICS:   # R4: informational (shown in the report with its label), not a pass/fail rule
+                continue
             if lo_hi and not (lo_hi[0] <= v <= lo_hi[1]):
                 bad.append(f"{k}={v:g} is outside the plausible range {lo_hi}")
         if not metrics:
@@ -1087,7 +1093,8 @@ class Pipeline:
         P = lambda aid, k: _fnum((self.analyses.get(aid) or {}).get("params", {}).get(k))
         lim = P("offset", "vos_max")
         if lim and "vos" in m:
-            out.append({"name": "Input offset", "ok": abs(m["vos"]) <= lim * 1e-3, "detail": f"|vos| = {abs(m['vos']) * 1e3:.3g} mV (limit {lim:g} mV)"})
+            out.append({"name": "Input offset", "ok": True, "info": True,   # R4: a systematic offset says nothing about the random offset: informational
+                        "detail": f"|vos| = {abs(m['vos']) * 1e3:.3g} mV, {SYSTEMATIC_LABEL}; information only, not graded (limit {lim:g} mV would apply to the random offset)"})
         lim = P("cl_gain", "tol_db")
         if lim and "cl_gain_err" in m:
             out.append({"name": "Closed-loop gain error", "ok": m["cl_gain_err"] <= lim, "detail": f"{m['cl_gain_err']:.3g} dB (limit {lim:g} dB)"})
@@ -1119,12 +1126,42 @@ class Pipeline:
         self.lg.info(f"verify: winner={winner}, clusters={data['clusters']}, flags={flags}")
         return data
 
+    def topology_label(self, key="label"):
+        """R3: report/log label. A card recognised as two-stage or folded cascode shows that topology, not the job's catalogue entry
+        ("DA" from the matrix harness). DA runs and runs without a card are unchanged. Used for the report and the log only, never for decks or prompts."""
+        base = self.ctx['topology'].get(key if key == "label" else "id")
+        card = self.card or {}
+        names = {"tso": ("TSO", "Two-stage Miller OTA (TSO)"), "fco": ("FCO", "Folded-cascode OTA (FCO)")}
+        try:
+            import topo as T
+            ty = (T.classify(card) or {}).get("type") if card else None
+        except Exception:
+            ty = None
+        if ty in names:
+            return names[ty][1] if key == "label" else names[ty][0]
+        return base
+
+    def pelgrom_lines(self, metrics):
+        """R4: random-mismatch estimate (E18, Pelgrom) as information for the circuits that have one; [] otherwise."""
+        try:
+            est = json.loads(PELGROM_FILE.read_text())
+            e = est["circuits"].get(Path(str(self.circ.get("file") or "")).stem)
+        except (OSError, ValueError, KeyError):
+            return []
+        if not e or not any(k in metrics for k in SYSTEMATIC_METRICS):
+            return []
+        return ["## Random mismatch estimate (information only)", "",
+                f"The CMRR, PSRR and Vos values above are labelled systematic: they contain no device mismatch. Pelgrom estimate for this circuit "
+                f"({e['n']} Monte Carlo samples): sigma(Vos) = {e['sigma_vos_mV']:.2f} mV, CMRR median {e['cmrr_median_db']:.1f} dB "
+                f"(5-95 %: {e['cmrr_p5_db']:.1f} … {e['cmrr_p95_db']:.1f} dB), against the systematic {e['cmrr_systematic_db']:.1f} dB.",
+                f"Assumption: {est['assumption']}.", ""]
+
     def stage_report(self, ver, cands):
         from provenance import analysis_summary
         summary = analysis_summary(self.run, cands)
         win = next((c for c in cands if c["candidate"] == ver["winner"]), None)
         L = [f"# tMAGE report: {self.job.get('name')}", "",
-             f"- Topology: {self.ctx['topology'].get('label')}", f"- Technology: {self.tech.get('label')} · corner {self.corner} · {self.tech.get('simulator')}",
+             f"- Topology: {self.topology_label()}", f"- Technology: {self.tech.get('label')} · corner {self.corner} · {self.tech.get('simulator')}",
              f"- Circuit: {self.circ.get('file')} · subckt `{self.circ.get('subckt')}`", f"- Candidates: {len(cands)}, winner: {ver['winner']}"]
         bsrc = (self.card or {}).get("bias_source") or {}
         if bsrc:  # where the operating point came from: the user's value or the card's HSPICE search
@@ -1137,18 +1174,23 @@ class Pipeline:
                 return "%g V" % v if isinstance(v, (int, float)) else "?"
             L.append("- Bias: " + ", ".join(f"{p} = {_bv(p)} ({'user value' if src == 'user' else 'found by the card search'})" for p, src in bsrc.items()))
         L.append("")
-        L += ["## Analysis sources", "", "| Candidate | Model-written | Agent plan | Recovered | Unknown |", "|---|---|---|---|---|"]
+        L += ["## Analysis sources", "", "| Candidate | Model-written | Copied suggestion | Agent plan (model deviated) | Recovered | Unknown |", "|---|---|---|---|---|---|"]
         for entry in summary['candidates']:
             counts = entry['sources']
-            L.append(f"| {entry['candidate']} | {counts['model_written']} | {counts['agent_plan']} | {counts['recovered']} | {counts['unknown']} |")
-        L += ["", "Per-analysis findings and file paths are recorded in diagnostics.json. Exact prompts and responses are in logs/llm.", ""]
+            L.append(f"| {entry['candidate']} | {counts['model_written']} | {counts['copied_suggestion']} | {counts['agent_plan']} | {counts['recovered']} | {counts['unknown']} |")
+        L += ["", "Copied suggestion = every parameter the model gave equals the script's suggestion (1 %, booleans equal; a servo flip the script's own check demanded is not a decision). Only the Agent plan column holds model decisions.",
+              "", "Per-analysis findings and file paths are recorded in diagnostics.json. Exact prompts and responses are in logs/llm.", ""]
         if win:
             L += ["## Measurements", "", "| Measurement | Value | Sanity range |", "|---|---|---|"]
             for k, v in sorted(win["metrics"].items()):
                 rng = RULES.get(k)
-                chk = "-" if not rng else (f"{rng[0]:g} … {rng[1]:g} " + ("✓" if rng[0] <= v <= rng[1] else "✗"))
+                if k in SYSTEMATIC_METRICS:
+                    chk = f"{SYSTEMATIC_LABEL}; information only, not graded"
+                else:
+                    chk = "-" if not rng else (f"{rng[0]:g} … {rng[1]:g} " + ("✓" if rng[0] <= v <= rng[1] else "✗"))
                 L.append(f"| {k} | {v:.6g} | {chk} |")
             L.append("")
+            L += self.pelgrom_lines(win["metrics"])
         if win and any(str(x.get("source", "")).startswith("agent") for x in win["tests"].values()):
             L += ["## Agent decisions and textbook check", "", "| Test | Source | Rounds | Textbook (first order, from the deck's .op) | Open findings |", "|---|---|---|---|---|"]
             for t, x in win["tests"].items():
@@ -1156,7 +1198,8 @@ class Pipeline:
                     continue
                 tbk = x.get("textbook")
                 txt = "; ".join(f"{r['metric']} {r['measured']:.4g} vs {r['predicted']:.4g} {'ok' if r['ok'] else 'OUT'}" for r in tbk) if isinstance(tbk, list) and tbk else "no formula"
-                L.append(f"| {t} | {x.get('source')} | {x.get('rounds')} | {txt} | {'; '.join(x.get('errors') or [])[:160] or '-'} |")
+                prov = next((r.get("provenance") for r in summary["analyses"] if r["candidate"] == win["candidate"] and r["test_id"] == t), None) or x.get("source")
+                L.append(f"| {t} | {prov} | {x.get('rounds')} | {txt} | {'; '.join(x.get('errors') or [])[:160] or '-'} |")
             L.append("")
             dflt = [t for t, x in win["tests"].items() if str(x.get("source", "")).startswith("agent_default")]
             if any(x.get("source") == "agent_default_rail" for x in win["tests"].values()):
@@ -1169,7 +1212,7 @@ class Pipeline:
         if ver["flags"]:
             L += ["## Warnings", ""] + [f"- {f}" for f in ver["flags"]] + [""]
         if ver.get("spec"):
-            L += ["## Specification check", ""] + [f"- {'✓' if x['ok'] else '✗'} {x['name']}: {x['detail']}" for x in ver["spec"]] + [""]
+            L += ["## Specification check", ""] + [f"- {'ℹ' if x.get('info') else '✓' if x['ok'] else '✗'} {x['name']}: {x['detail']}" for x in ver["spec"]] + [""]
         if win and win["stimulus"]["testbenches"]:
             n_tb = len(win["stimulus"]["testbenches"])
             fs, fm = win.get("filled", {}).get("stimulus", []), win.get("filled", {}).get("measure", [])
@@ -1190,7 +1233,7 @@ class Pipeline:
     def go(self):
         t0 = time.time()
         self.lg.status("running", started=time.strftime("%Y-%m-%d %H:%M:%S"), stage="spec", pid=os.getpid())
-        self.lg.info(f"Run started: {self.job.get('name')} · {self.ctx['topology'].get('id')} · {self.tech.get('id')} · corner {self.corner} · N={self.n_cand}")
+        self.lg.info(f"Run started: {self.job.get('name')} · {self.topology_label('id')} · {self.tech.get('id')} · corner {self.corner} · N={self.n_cand}")
         try:
             if not license_reachable():
                 raise LicenseError(f"Pre-run license check failed: {license_spec()} unreachable. Bring the VPN up and restart.")

@@ -158,6 +158,8 @@ def render(card, subckt, lib, dut, params=None, title="all", *, per_analysis=Non
     body = [*sections["common"], "", "* AC copies: D differential, C common mode, S supply", *sections["tb1"],
             "", "* Slew follower", *sections["tb2"], "", "* Offset follower", *sections["tb3"], "", *sections["analyses"]]
     measurements = [line for head, lines in sections["meas"] for line in (f"* {head}", *lines, "")]
+    from provenance import TEMP_C
+    lib = (lib.rstrip("\n") + "\n" if lib else "") + f".temp {TEMP_C}\n"   # R4: explicit temperature in every deck
     deck = render_deck("combined", None, lib, dut, "\n".join(body), "\n".join(measurements),
                        title=f"combined testbench: {title}", pin_order=card["pins"], pin_roles=card["roles"],
                        provenance={"stimulus": "method builders", "measurements": "method builders",

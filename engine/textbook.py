@@ -80,7 +80,7 @@ def predict(card, lis_text, cl, vdd=None):
 CHECKS = {"gain": ("ad_db", 1.0, "db"), "bw": ("bw_hz", 1.0, "rel"), "ugf": ("ugf_hz", 1.0, "rel"), "phase_margin": ("pm_deg", 1.0, "deg"),
           "ad_db": ("ad_db", 1.0, "db"), "cmrr": ("cmrr_db", 1.0, "db"), "psrr": ("psrr_db", 1.0, "db"),
           "slewrate": ("sr_vus", 1e-6, "slew"), "power": ("power_w", 1.0, "rel")}
-SLEW_BAND = (0.85, 1.2)  # 20-80 % slew vs I_tail/C_tot: same bound as methods.SR_BOUND (docs/47)
+SLEW_BAND = (0.90, 1.2)  # 20-80 % slew vs I_tail/C_tot: same bound as methods.SR_BOUND (docs/47)
 
 
 def compare(pred, vals):

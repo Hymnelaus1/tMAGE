@@ -184,7 +184,7 @@ def write_summary(out, results, skipped, manifest):
     for t, reps in results.items():
         for r in reps:
             for x in r["spec"]:
-                L.append(f"- {t}/{r['rep']}: {'✓' if x['ok'] else '✗'} {x['name']}: {x['detail']}")
+                L.append(f"- {t}/{r['rep']}: {'ℹ' if x.get('info') else '✓' if x['ok'] else '✗'} {x['name']}: {x['detail']}")
     if skipped:
         L += ["", "## Skipped topologies", ""] + [f"- **{k}**: {v}" for k, v in skipped.items()]
     (out / "SUMMARY.md").write_text("\n".join(L))

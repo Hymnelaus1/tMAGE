@@ -263,8 +263,8 @@ class Replay:
             (_, follower), p = methods.build("tran_slew", c, c["subckt"], {})
             same(c["icmr"][0] <= p["vl"] < p["vh"] <= c["icmr"][1], True)
             _, rail = methods.build_slew_rail(c, c["subckt"], p, (0.3, 0.8))
-            check("slewrate_fall" in follower and "slewrate_fall" in rail, "rising/falling measurements incomplete")
-            check("/(rb-ra)" in rail and "i(vder)/1e-15" in follower, "comparison lost its measurement definitions")
+            check("sr_rise" in follower and "sr_fall" in follower and "sr_fall" in rail, "rising/falling measurements incomplete")
+            check("/(t80-t20)" in rail and "deriv('v(out)')" in follower, "comparison lost its measurement definitions")
         return "All four DA cards build in-range and rail decks with separate rising/falling definitions."
 
     def slope_definition(self):
@@ -299,7 +299,7 @@ class Replay:
         ref = self.fixture("truncated_all_draft", "work/cand0/result.json")
         result = object_at(ref)
         counts = provenance.source_counts(result["tests"])
-        same(counts, {"model_written": 0, "agent_plan": 0, "recovered": 6, "unknown": 0})
+        same(counts, {"model_written": 0, "copied_suggestion": 0, "agent_plan": 0, "recovered": 6, "unknown": 0})
         check("E_JSON_CUT" in self.fixture("truncated_all_draft", "logs/run.log").read_text(), "initiating failure missing")
         return "The historical all-draft run has zero model-written passes and six recovered tests; its initiating E_JSON_CUT remains linked."
 

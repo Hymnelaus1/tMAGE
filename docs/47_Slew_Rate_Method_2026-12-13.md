@@ -51,3 +51,14 @@ Slew source: agent_plan in round 1, except DA90_small (agent_default, see E8). 4
 | E7 | edge parameters accepted; reappeared for CMRR/PSRR/offset (DAP90 vcm 0.03 -> vos 25.8 mV; da5_nmos_ref PSRR vcm 1.18 -> 14.7 dB) | the new slew text "use the whole input range" was applied to every test by qwen3:4b-instruct (fixed: wording scoped to slew); DAP90 r2 still chose edges after the fix | **A: vcm margin 10 % from ICMR edges, flo <= BW/10, cl fixed by the card**; B: V2 devcheck; C: both |
 | - | da5_pmos_ref ratio 0.899 (just below 0.90) | PMOS input, step 0.37 V; peak still rising at the window end | accept (inside 0.85 band) or widen the input overdrive |
 | - | `validation/manual_tb/results.json` (old 9-metric references) still at DAI90 20 uA and the old slew definitions; `compare.py` marks slew/DAI90 wrong | reference file not regenerated | regenerate at the card bias of each run |
+
+## Errata 2026-12-17
+
+Appended after the independent review (docs/56); the text above is left as written.
+
+1. **"Independent decks, engine not used" is wrong for slew.** `validation/manual_tb/slew_ratio_check.py` and `slew_compare.py` use the same 1 fF capacitor-current sensor (cder/vder) as the engine (methods.py slew deck). E21 later showed that this sensor inflates the peak slope under trap integration (+4-15 % on TSO, +61 % on fcpml). The "max difference 0.67 %" is agreement of two decks that share one artefact, not an independent validation. A sensor-free reference (dV/dt of v(out), gear and trap) is the task of R2 (validation/recs/e22/).
+2. **The ratio was also the selection criterion.** The slew definition and step rules (20-80 % average rejected at ratio < 0.9; E13-E16 step rules) were chosen because the SR / (I_tail/C) ratio fell in the band on the same circuits. The ratio is a consistency check, not validation of the result.
+3. **Band.** The runtime gate is 0.85-1.2 (methods.py SR_BOUND, textbook.py SLEW_BAND); the user rule and every acceptance criterion here is >= 0.90. TSO90 (0.876) passed at runtime inside the looser band. Alignment to 0.90 is planned together with the R2 method change.
+4. All circuits and rules are TT, one temperature; TSO/FCO rules were fitted on 6 circuits (no hold-out, docs/56 I1).
+
+Links: docs/53 (Sansen review), docs/56 (independent review C1, C3, I5), docs/57 (fix plan, rows R2 and R3), docs/recommendations_log.md (E17, E21).

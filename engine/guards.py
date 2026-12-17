@@ -1,0 +1,81 @@
+"""R1 guards (docs/57): plan validators that do not trust the HSPICE 'region' flag and do not trust a single operating point.
+
+(a) saturation by margin: every MOS of the DUT needs |Vds| - |Vdsat| >= MARGIN_MIN (50 mV) at the test's DC operating point.
+    Vds and Vdsat are read from the .op table of the deck itself (lx3 / lv10 of the element template), not from the region text.
+(b) gain plateau (ac_loop on tso/fco only): the open-loop gain at the planned vcm is compared with a 5-point probe vcm +- 20, +- 40 mV
+    (script-computed, clipped to the card's saturated tracking range auto.vcm_track_range); the plan is rejected when its gain is more
+    than PLATEAU_DB below the best probe point whose devices are all saturated by the margin of (a).
+Pure functions here; engine/agent.py runs the probe decks and calls them.
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+from score_golden import parse_op  # noqa: E402  (read-only use: the .lis operating-point parser)
+
+MARGIN_MIN = 0.050          # V: |Vds| - |Vdsat| must be at least this for every MOS
+PLATEAU_DB = 3.0            # dB below the probe maximum
+PROBE_OFFSETS = (-0.040, -0.020, 0.0, 0.020, 0.040)   # V around the planned vcm
+
+
+def margins(lis_text):
+    """{device: margin_V} (worst copy of each device) from the first .op mosfet table of a .lis; {} if there is none.
+    margin = sign(Vdsat)*Vds - |Vdsat|: positive when the device is in saturation, negative in triode or with reversed Vds."""
+    out = {}
+    for (inst, name), d in parse_op(lis_text or "").items():
+        vds, vdsat = d.get("vds"), d.get("vdsat")
+        if vds is None or vdsat is None:
+            continue
+        s = 1.0 if vdsat >= 0 else -1.0
+        m = s * vds - abs(vdsat)
+        key = str(name).lower()
+        out[key] = min(out.get(key, m), m)
+    return out
+
+
+def margin_problems(marg):
+    """One problem string per device below the margin, worst first (at most 4 are listed, the rest is counted)."""
+    bad = sorted((m, n) for n, m in marg.items() if m < MARGIN_MIN)
+    msgs = [f"device {n} margin {m * 1e3:.0f} mV < {MARGIN_MIN * 1e3:.0f} mV (|Vds|-|Vdsat| at this DC point; the device is not safely saturated)"
+            for m, n in bad[:4]]
+    if len(bad) > 4:
+        msgs.append(f"{len(bad) - 4} more devices below the {MARGIN_MIN * 1e3:.0f} mV margin")
+    return msgs
+
+
+def worst(marg):
+    """(device, margin_V) of the smallest margin, or (None, None)."""
+    if not marg:
+        return None, None
+    m, n = min((m, n) for n, m in marg.items())
+    return n, m
+
+
+def probe_points(vcm, card):
+    """The vcm values of the 5-point probe: planned vcm + offsets, each clipped to the card's saturated tracking range
+    (auto.vcm_track_range, else the input range), duplicates removed. The planned value itself is never clipped."""
+    lo, hi = (card.get("auto") or {}).get("vcm_track_range") or card.get("icmr") or (None, None)
+    pts = []
+    for o in PROBE_OFFSETS:
+        v = vcm + o
+        if o != 0.0 and lo is not None and hi is not None:
+            v = min(max(v, lo), hi)
+        v = round(v, 4)
+        if v not in pts:
+            pts.append(v)
+    return pts
+
+
+def plateau_problem(probe, vcm_plan):
+    """probe = [{vcm, gain, margin_mV, saturated}] (the planned point included). Returns (problem or None, best point or None)."""
+    sat = [p for p in probe if p.get("saturated") and p.get("gain") is not None]
+    me = next((p for p in probe if abs(p["vcm"] - round(vcm_plan, 4)) < 1e-9), None)
+    if not sat or me is None or me.get("gain") is None:
+        return None, None
+    best = max(sat, key=lambda p: p["gain"])
+    d = best["gain"] - me["gain"]
+    if d > PLATEAU_DB:
+        return (f"gain plateau check: the planned vcm {vcm_plan:.3f} V gives {me['gain']:.1f} dB, {d:.1f} dB below the best saturated probe point "
+                f"({best['gain']:.1f} dB at vcm {best['vcm']:.3f} V; limit {PLATEAU_DB:g} dB); probe " +
+                ", ".join(f"{p['vcm']:.3f} V: {p['gain']:.1f} dB" + ("" if p.get("saturated") else " (not saturated)") for p in probe if p.get("gain") is not None)), best
+    return None, best

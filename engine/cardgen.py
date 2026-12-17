@@ -1383,6 +1383,7 @@ def generate_card(netlist, subckt=None, vdd=1.2, vss=0.0, cl=1e-12, ibias=20e-6,
     ic = None
     res_fine = None
     vcm_track = None
+    vov_in = None
     track_note = None
     if can_sweep:
         try:
@@ -1472,6 +1473,17 @@ def generate_card(netlist, subckt=None, vdd=1.2, vss=0.0, cl=1e-12, ibias=20e-6,
             vcm = vcm_track["vcm"]
             kt = min(range(len(vcm_track_res)), key=lambda q: abs(vcm_track_res[q]["v"] - vcm))
             triode = list(vcm_track_res[kt]["fails"])
+            # slew step rule (E16): overdrive of the input pair at the card vcm, from the same tracking sweep point (tso/fco only)
+            if A.pair:
+                _inf = vcm_track_res[kt]["info"]
+                _vd = {}
+                for _m in A.pair:
+                    _i = _inf.get(_m.name)
+                    if _i:
+                        _vd[_m.name] = dict(vgs=_i["vgs"], vth=_i["vth"], vov=abs(_i["vgs"]) - abs(_i["vth"]), vdsat=abs(_i["vdsat"]))
+                if len(_vd) == 2:
+                    vov_in = dict(vov_in=sum(d["vov"] for d in _vd.values()) / 2, vdsat_in=sum(d["vdsat"] for d in _vd.values()) / 2,
+                                  vov_in_vcm=vcm_track_res[kt]["v"], vov_in_devices=_vd)
             notes.append("VCM %.2f V comes from the sweep with the output held at the input voltage (output at "
                          "VCM, as in the open-loop tests): all MOSFETs saturated for VCM %.2f-%.2f V, VCM is the "
                          "middle of that range." % (vcm, vcm_track["lo"], vcm_track["hi"]))
@@ -1614,6 +1626,7 @@ def generate_card(netlist, subckt=None, vdd=1.2, vss=0.0, cl=1e-12, ibias=20e-6,
                                 a_db_deg=list(result["polarity"]["A"]), b_db_deg=list(result["polarity"]["B"]))),
             devices_never_saturated=result.get("never", []),
             **(dict(vcm_track_range=[vcm_track["lo"], vcm_track["hi"]]) if vcm_track is not None else {}),
+            **(vov_in or {}),
             sweep=dict(output_held_at=(getattr(S, "vref", None) or 0.5 * (vdd + vss)), step_v=0.01,
                        criterion="all MOSFETs: sign(Vds)*Vds >= |Vdsat| and Vgs above Vth - 0.1 V"),
             warnings=warn, log=log),
