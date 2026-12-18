@@ -47,6 +47,7 @@ def listing():
             if "id" not in s:
                 continue
             a = ASSETS / s["id"]
+            _refresh_testbenches(s["id"], a)
             s["assets"] = {"circuit": (a / "circuit.svg").exists(),
                            "testbenches": sorted(p.name[len("testbench_"):-4] for p in a.glob("testbench_*.svg")) if a.exists() else []}
             sv = SAVED / s["id"]
@@ -88,6 +89,25 @@ def build_job(sid, llm_url, model, srv=None):
     if s.get("force_card") and s.get("forced_card"):   # system-test workaround: card approved by hand (see the scenario's forced_note)
         job["golden_card"] = json.loads(_path(s["forced_card"]).read_text())
     return job
+
+
+_EXNAME = {"da90_golden": "DA90_golden", "tso90": "TSO90", "fco90": "FCO90", "jku5t_ihp": "JKU5T_IHP", "baico_fc_ptm130": "BAICO_FC_PTM130",
+           "kburp_sky130": "KBURP_FC_SKY130", "lpcas_gf180": "LPCAS_FC_GF180"}
+
+
+def _refresh_testbenches(sid, a):
+    """Draw the testbench SVGs from the newest finished demo run when it is newer than the drawings (scripts/schematic, stdlib, ~1 s)."""
+    import subprocess, sys as _sys
+    runs = [r for r in sorted((ASSETS.parent).glob(f"*_demo_{sid}"), reverse=True) if list((r / "work/cand0").glob("*_agent.sp"))]
+    if not runs or sid not in _EXNAME:
+        return
+    newest = max(f.stat().st_mtime for f in (runs[0] / "work/cand0").glob("*_agent.sp"))
+    old = [f.stat().st_mtime for f in a.glob("testbench_*.svg")] if a.exists() else []
+    if old and min(old) >= newest:
+        return
+    mk = ASSETS.parents[1] / "scripts/schematic/make_all.py"
+    subprocess.run([_sys.executable, "-I", str(mk), _EXNAME[sid]], capture_output=True, timeout=60)
+
 
 
 def asset(sid, name):

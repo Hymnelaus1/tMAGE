@@ -82,6 +82,25 @@ def testbenches(name, e):
         print(name, t, "undrawn:", und, c.warnings())
 
 
+SCEN = {"DA90_golden": "da90_golden", "TSO90": "tso90", "FCO90": "fco90", "JKU5T_IHP": "jku5t_ihp", "BAICO_FC_PTM130": "baico_fc_ptm130",
+        "KBURP_FC_SKY130": "kburp_sky130", "LPCAS_FC_GF180": "lpcas_gf180"}
+
+
+def latest_run(name):
+    """Newest demo-page run of this example that has testbench decks (best for the drawing: the real deck values)."""
+    sid = SCEN.get(name)
+    if not sid: return None
+    cands = sorted((ROOT / "runs").glob(f"*_demo_{sid}"), reverse=True)
+    for r in cands:
+        if list((r / "work/cand0").glob("*_agent.sp")): return r
+    return None
+
+
+for _n, _e in EX.items():
+    _r = latest_run(_n)
+    if _r: _e["run"] = _r
+
+
 if __name__ == "__main__":
     sel = sys.argv[1:] or list(EX)
     for n in sel:
