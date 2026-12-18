@@ -422,3 +422,4 @@ Planner rules for this run:
   held at mid-supply; user VCM accepted with provenance "user". Effects measured A alone, then A+B; foreign circuits without the forced card.
 - 50 mV stays active, 100 mV (Gray 4e p.483) also computed; the choice remains the user's.
 - Worker in its own worktree (~/tmagev3-s3d, branch s3d). Demo server 8870 stopped (user: demo done).
+- 2026-12-18 14:45 user: pause the tests; PDK independence is enough for now. S3d-a worker told: skip gate.sh, the SAED90 table, the selftests and the HSPICE test layer; keep the layer-1 tests and the 4 foreign circuits (the goal). SAED90 regression for this step is unverified until the tests resume.

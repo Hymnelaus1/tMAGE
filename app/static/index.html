@@ -119,6 +119,8 @@
   <h2><span class="n">02</span><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/></svg>Topoloji</h2>
   <p class="sub">Testbench bu topolojiye göre kurulacak. Dosyadan tahmin varsa işaretlenir.</p>
   <div class="topos" id="topos"></div>
+  <div id="dutBox" style="display:none"></div>
+  <div id="wrapBox" class="adapt" style="display:none"></div>
   <div id="pinBox" style="display:none">
     <p class="sub" style="margin-top:14px">Pin eşleme: soldaki şemadaki standart adların karşısına kendi netlist'inizdeki port adını seçin. Boş bırakırsanız roller netlist'ten tahmin edilir.</p>
     <div class="row" style="align-items:flex-start">
@@ -132,9 +134,11 @@
 
 <section class="card">
   <h2><span class="n">03</span><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12.5l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>Teknoloji ve simülatör</h2>
-  <p class="sub">Ana hedef SAED 90 nm. Kitteki 130 nm kıyas için duruyor.</p>
+  <p class="sub">Teknoloji (PDK) kullanıcı seçimidir; varsayılan yoktur ve araç netlistten tahmin etmez.</p>
+  <div id="techInfo" class="hint"></div>
+  <div id="techWarn"></div>
   <div class="row">
-    <label class="f">Teknoloji<select id="tech"></select></label>
+    <label class="f">Teknoloji (zorunlu)<select id="tech"></select></label>
     <label class="f">Simülatör<select id="sim"></select></label>
     <label class="f">Besleme VDD (V)<input type="text" id="vdd"></label>
   </div>
@@ -206,7 +210,7 @@ window.onerror = (m, src, l) => { const c = document.getElementById("chipSrv"); 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let C = null;                      // katalog
-let S = {name:'', circuit:null, topology:null, tech:'saed90', sim:'hspice', vdd:'1.2', pdk:'', temps:'-40, 27, 125',
+let S = {name:'', circuit:null, topology:null, tech:'', sim:'hspice', vdd:'1.2', pdk:'', temps:'-40, 27, 125',
          corners:['TT'], analyses:{}, llm:{backend:'ollama', url:'', models:[], same:true, sameModel:'', agents:{}}};
 let guess = null, saveTimer = null;
 
@@ -241,8 +245,15 @@ async function pickFile(path) {
   const d = await api('/api/file?path=' + encodeURIComponent(path));
   if (d.error) { alert(d.error); return; }
   setCircuit({path:d.path, name:d.name, text:d.text, parsed:d.parsed, tech:d.tech, srcTech:d.tech}, d.guess);
+  checkTech();
   if (!$('name').value) { $('name').value = d.name.replace(/\.[^.]+$/, ''); S.name = $('name').value; }
   fbLoad(fbCur);
+}
+function showTechWarn(t) { $('techWarn').innerHTML = t ? '<div class="warn">⚠ ' + esc(t) + '</div>' : ''; }
+async function checkTech() {      // the server compares the user's technology with the netlist's model/.lib evidence (tech_warning)
+  const c = S.circuit; if (!c || !S.tech) { showTechWarn(''); return; }
+  const d = await api('/api/parse', {method:'POST', body:JSON.stringify({text:c.text, name:c.name || '', tech:S.tech})});
+  showTechWarn(d.error || d.tech_warning);
 }
 function setCircuit(c, g) {
   S.circuit = c; guess = g || null;
@@ -257,6 +268,7 @@ function renderCircuit() {
   const add = t => { const s = document.createElement('span'); s.className = 'tag'; s.textContent = t; tags.appendChild(s); };
   add(c.name || 'yapıştırılan'); add(p.lines + ' satır');
   p.subckts.forEach(s => add('subckt ' + s.name + ' (' + s.ports.length + ' port)'));
+  if (p.flat) add('düz netlist (subckt yok)');
   if (p.params.length) add(p.params.length + ' .param');
   if (p.includes.length) add(p.includes.length + ' .inc/.lib');
   if (p.analyses.length) add('mevcut: ' + p.analyses.join(' '));
@@ -267,7 +279,7 @@ function techLabel(id) { return (C.technologies.find(t => t.id === id) || {label
 function renderAdapt() {
   const c = S.circuit, box = $('adaptBox'); box.style.display = 'none'; box.className = 'adapt'; box.textContent = '';
   if (!c) return;
-  const needs = c.srcTech && c.srcTech !== S.tech && !(c.adapted && c.adapted.tech === S.tech);
+  const needs = S.tech && c.srcTech && c.srcTech !== S.tech && !(c.adapted && c.adapted.tech === S.tech);
   if (!needs && !(c.adapted && c.adapted.tech === S.tech)) return;
   box.style.display = '';
   if (needs) {
@@ -284,7 +296,8 @@ function renderAdapt() {
   }
 }
 async function doAdapt() {
-  const c = S.circuit; const base = c.adapted ? c.orig : c.text;
+  const c = S.circuit; if (c.wrap) { alert('Önce teknolojiye uyarlayın, sonra subckt olarak sarın (sarılı netlist uyarlanmaz).'); return; }
+  const base = c.adapted ? c.orig : c.text;
   const d = await api('/api/adapt', {method:'POST', body:JSON.stringify({text:base, tech:S.tech, pdk:S.pdk, corner:S.corners[0] || 'TT'})});
   if (!d.ok) { alert(d.error); return; }
   c.orig = base; c.origParsed = c.origParsed || c.parsed;
@@ -295,8 +308,9 @@ $('tabFile').onclick = () => { $('paneFile').style.display = ''; $('panePaste').
 $('tabPaste').onclick = () => { $('paneFile').style.display = 'none'; $('panePaste').style.display = ''; $('tabPaste').classList.add('on'); $('tabFile').classList.remove('on'); };
 $('pasteGo').onclick = async () => {
   const text = $('paste').value; if (!text.trim()) return;
-  const d = await api('/api/parse', {method:'POST', body:JSON.stringify({text, name:$('name').value})});
-  setCircuit({path:'', name:'(yapıştırılan)', text, parsed:d.parsed, tech:d.tech, srcTech:d.tech}, d.guess);
+  const d = await api('/api/parse', {method:'POST', body:JSON.stringify({text, name:$('name').value, tech:S.tech})});
+  if (d.error) { alert(d.error); return; }
+  setCircuit({path:'', name:'(yapıştırılan)', text, parsed:d.parsed, tech:d.tech, srcTech:d.tech}, d.guess); showTechWarn(d.tech_warning);
 };
 $('fbGo').onclick = () => fbLoad($('fbPath').value);
 $('fbPath').onkeydown = e => { if (e.key === 'Enter') fbLoad($('fbPath').value); };
@@ -324,8 +338,17 @@ function selectTopo(id, quiet) {
 }
 
 /* ---------- Pin eşleme ---------- */
-const PIN_DEFS = [['vinp','non-inverting giriş',true], ['vinn','inverting giriş',true], ['vout','çıkış',true], ['vdd','pozitif besleme',true],
-                  ['vss','negatif besleme / toprak',true], ['vbias','voltage bias (varsa)',false], ['vbias2','2. voltage bias (varsa)',false], ['vbias3','3. voltage bias (varsa)',false], ['ibias','current bias (varsa)',false]];
+const PIN_FIXED = [['vinp','non-inverting giriş',true], ['vinn','inverting giriş',true], ['vout','çıkış',true], ['vdd','pozitif besleme',true],
+                   ['vss','negatif besleme / toprak',true]];
+/* bias pin anahtarları: vbias, vbias2, vbias3, vbias4, ... (gerilim; değer anahtarı vbiasN_v) ve ibias, ibias2, ... (akım; ibiasN_ua). En az 4 gerilim yuvası. */
+const biasKey = (kind, i) => kind + (i > 1 ? i : '');
+const biasVal = (kind, i) => biasKey(kind, i) + (kind === 'vbias' ? '_v' : '_ua');
+function pinDefs() {
+  const d = PIN_FIXED.slice(), nv = Math.max(4, S.nVb || 4), ni = Math.max(1, S.nIb || 1);
+  for (let i = 1; i <= nv; i++) d.push([biasKey('vbias', i), (i > 1 ? i + '. ' : '') + 'voltage bias (varsa)', false]);
+  for (let i = 1; i <= ni; i++) d.push([biasKey('ibias', i), (i > 1 ? i + '. ' : '') + 'current bias (varsa)', false]);
+  return d;
+}
 const SCHEM = {
   DA: `  VDD (vdd) ──┬─────────┬──
               M5 ◄──────  M4        current mirror
@@ -354,36 +377,64 @@ const SCHEM = {
   VSS (vss) ────┴────────────────────────────┴──
   bias dahili ise vbias/ibias boş kalır`};
 const pinFamily = id => !id ? null : id.startsWith('DA') ? 'DA' : id.startsWith('TSO') ? 'TSO' : id.startsWith('FCO') ? 'FCO' : null;
-function pinPorts() { const s = S.circuit && S.circuit.parsed && S.circuit.parsed.subckts; return s && s.length ? s[0].ports : []; }
+function dutList() { return (S.circuit && S.circuit.parsed && S.circuit.parsed.subckts) || []; }
+function dutSel() { const l = dutList(); if (l.length === 1) S.dut = l[0].name; else if (!l.some(x => x.name === S.dut)) S.dut = ''; return l.find(x => x.name === S.dut) || null; }
+function pinPorts() {
+  const c = S.circuit; if (!c || !c.parsed) return [];
+  if (c.parsed.flat) return c.parsed.nets || [];          // flat netlist: roles are picked from the top-level nets, then wrapped
+  const d = dutSel(); return d ? d.ports : [];            // no DUT chosen -> no ports (nothing is guessed)
+}
 function pinMap() {
-  const fam = pinFamily(S.topology); if (!fam) return null;
+  const fam = pinFamily(S.topology), d = dutSel(); if (!S.circuit) return null;
+  const subckt = S.circuit.wrap ? S.circuit.wrap.name : (d ? d.name : '');
+  if (!subckt) return null;
   const ports = pinPorts(), pins = {};
-  for (const [k] of PIN_DEFS) { const v = (S.pins || {})[k]; if (v && ports.includes(v)) pins[k] = v; }
-  if (!Object.keys(pins).length) return null;
-  const m = {topology:S.topology, subckt:S.circuit.parsed.subckts[0].name, pins}, b = {};
-  const iv = parseFloat((S.biasVals || {}).ibias_ua), vv = parseFloat((S.biasVals || {}).vbias_v);
-  for (const n of ['2', '3']) { const x = parseFloat((S.biasVals || {})['vbias' + n + '_v']); if (pins['vbias' + n] && x > 0) b['vbias' + n + '_v'] = x; }
-  if (pins.ibias && iv > 0) b.ibias_ua = iv;          // empty -> the card searches the bias current
-  if (pins.vbias && vv > 0) b.vbias_v = vv;           // empty -> the card searches the bias voltage
+  if (fam) for (const [k] of pinDefs()) { const v = (S.pins || {})[k]; if (v && ports.includes(v)) pins[k] = v; }
+  if (!Object.keys(pins).length) return {subckt};          // only the DUT is known
+  const m = {topology:S.topology, subckt, pins}, b = {}, bv = S.biasVals || {};
+  for (const [k] of pinDefs()) {
+    if (!pins[k] || !/^(vbias|ibias)\d*$/.test(k)) continue;
+    const kind = k.startsWith('v') ? 'vbias' : 'ibias', i = parseInt(k.slice(kind.length) || '1', 10), x = parseFloat(bv[biasVal(kind, i)]);
+    if (x > 0) b[biasVal(kind, i)] = x;                    // empty -> the card searches the bias
+  }
   if (Object.keys(b).length) m.bias = b;
+  const vc = parseFloat(S.vcm); if (S.vcm !== '' && S.vcm != null && !isNaN(vc)) m.vcm_v = vc;   // user VCM (provenance "user")
   return m;
 }
 function pinProblems() {
-  const m = pinMap(); if (!m) return [];
-  const w = [], vals = Object.values(m.pins), ports = pinPorts();
-  PIN_DEFS.filter(d => d[2] && !m.pins[d[0]]).forEach(d => w.push('Pin eşleme: ' + d[0] + ' boş.'));
+  const w = [], l = dutList();
+  if (S.circuit && S.circuit.parsed && S.circuit.parsed.flat && !S.circuit.wrap) w.push('Düz (flat) netlist: "Subckt olarak sar" ile port netlerini seçin.');
+  else if (l.length && !dutSel()) w.push('DUT subckt seçilmedi.');
+  const m = pinMap(); if (!m || !m.pins) return w;
+  const vals = Object.values(m.pins), ports = pinPorts();
+  PIN_FIXED.filter(d => d[2] && !m.pins[d[0]]).forEach(d => w.push('Pin eşleme: ' + d[0] + ' boş.'));
   vals.filter((v, i) => vals.indexOf(v) !== i).forEach(v => w.push('Pin eşleme: ' + v + ' iki kez seçildi.'));
   ports.filter(p => !vals.includes(p)).forEach(p => w.push('Pin eşleme: ' + p + ' portunun rolü yok.'));
   return w;
 }
+function renderDut() {
+  const box = $('dutBox'), l = dutList(); box.textContent = '';
+  if (!S.circuit || !l.length) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  const d = dutSel(), lab = document.createElement('label'); lab.className = 'f'; lab.style.cssText = 'display:flex;gap:8px;align-items:center;margin:8px 0';
+  const t = document.createElement('span'); t.style.minWidth = '230px'; t.innerHTML = '<b>DUT subckt</b> test edilecek alt devre *';
+  const sel = document.createElement('select'); sel.id = 'pinDut';
+  if (l.length > 1) sel.add(new Option('— seçin —', ''));
+  l.forEach(x => sel.add(new Option(x.name + ' (' + x.ports.length + ' port)', x.name)));
+  sel.value = d ? d.name : '';
+  sel.onchange = () => { S.dut = sel.value; S.pins = {}; renderPins(); persist(); };
+  lab.append(t, sel); box.appendChild(lab);
+  if (l.length === 1) { const h = document.createElement('div'); h.className = 'hint'; h.textContent = 'Tek subckt var, önceden seçildi.'; box.appendChild(h); }
+}
 function renderPins() {
+  renderDut(); renderWrap();
   const fam = pinFamily(S.topology), ports = pinPorts();
   $('pinBox').style.display = fam ? '' : 'none'; if (!fam) return;
   S.pins = S.pins || {};
   $('pinSchem').textContent = SCHEM[fam];
   const box = $('pinRows'); box.textContent = '';
-  if (!ports.length) box.innerHTML = '<div class="hint">Önce .subckt içeren netlist yükleyin.</div>';
-  else for (const [k, label, req] of PIN_DEFS) {
+  if (!ports.length) box.innerHTML = '<div class="hint">' + (S.circuit && S.circuit.parsed && S.circuit.parsed.flat ? 'Düz netlist: üst düzey netler listelenir.' : 'Önce DUT subckt seçin (netlist .subckt içermeli).') + '</div>';
+  else for (const [k, label, req] of pinDefs()) {
     const l = document.createElement('label'); l.className = 'f'; l.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
     const t = document.createElement('span'); t.style.minWidth = '230px'; t.innerHTML = '<b>' + k + '</b> ' + esc(label) + (req ? ' *' : '');
     const sel = document.createElement('select'); sel.add(new Option('— seçin —', ''));
@@ -393,28 +444,76 @@ function renderPins() {
     l.append(t, sel); box.appendChild(l);
   }
   S.biasVals = S.biasVals || {};
-  for (const [pin, key, unit, hint] of [['ibias', 'ibias_ua', 'µA', 'bias akımı'], ['vbias', 'vbias_v', 'V', 'bias gerilimi'], ['vbias2', 'vbias2_v', 'V', '2. bias gerilimi'], ['vbias3', 'vbias3_v', 'V', '3. bias gerilimi']]) {
-    if (!ports.includes(S.pins[pin])) continue;
+  for (const [pin] of pinDefs()) {
+    const mm = /^(vbias|ibias)(\d*)$/.exec(pin); if (!mm || !ports.includes(S.pins[pin])) continue;
+    const kind = mm[1], i = parseInt(mm[2] || '1', 10), key = biasVal(kind, i), unit = kind === 'vbias' ? 'V' : 'µA';
     const l = document.createElement('label'); l.className = 'f'; l.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
-    const t = document.createElement('span'); t.style.minWidth = '230px'; t.innerHTML = '<b>' + pin + ' değeri</b> ' + hint + ' (' + unit + ')';
+    const t = document.createElement('span'); t.style.minWidth = '230px'; t.innerHTML = '<b>' + pin + ' değeri</b> (' + unit + ')';
     const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.min = '0'; inp.placeholder = 'boş = otomatik arama';
     inp.value = S.biasVals[key] || '';
     inp.onchange = () => { S.biasVals[key] = inp.value; persist(); };
     l.append(t, inp); box.appendChild(l);
   }
+  const add = document.createElement('div'); add.className = 'btns'; add.style.margin = '6px 0';
+  const bv = document.createElement('button'); bv.className = 'nofl'; bv.textContent = '+ bias gerilimi pini';
+  bv.onclick = () => { S.nVb = Math.max(4, S.nVb || 4) + 1; renderPins(); persist(); };
+  const bi = document.createElement('button'); bi.className = 'nofl'; bi.textContent = '+ bias akımı pini';
+  bi.onclick = () => { S.nIb = Math.max(1, S.nIb || 1) + 1; renderPins(); persist(); };
+  add.append(bv, bi); box.appendChild(add);
+  const lv = document.createElement('label'); lv.className = 'f'; lv.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
+  const tv = document.createElement('span'); tv.style.minWidth = '230px'; tv.innerHTML = '<b>VCM</b> giriş ortak modu (V, isteğe bağlı)';
+  const iv = document.createElement('input'); iv.type = 'number'; iv.step = 'any'; iv.id = 'vcmIn'; iv.placeholder = 'boş = kart aralığından';
+  iv.value = S.vcm || ''; iv.onchange = () => { S.vcm = iv.value; renderPins(); persist(); };
+  lv.append(tv, iv); box.appendChild(lv);
   const w = pinProblems();
   $('pinWarn').innerHTML = w.length ? w.map(x => '<div class="warn">• ' + esc(x) + '</div>').join('') : (pinMap() ? '<div class="okmsg">Eşleme tam.</div>' : '');
 }
+/* düz netlist: port netlerini seç, sarmalayıcı subckt'ı sunucu üretir (özgün metin değişmez) */
+function renderWrap() {
+  const box = $('wrapBox'), c = S.circuit; box.textContent = '';
+  if (!c || !c.parsed || !(c.parsed.flat || c.wrap)) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  if (c.wrap) {
+    box.innerHTML = '<b>Subckt olarak sarıldı: ' + esc(c.wrap.name) + '</b> (' + esc(c.wrap.ports.join(' ')) + ')' +
+      (c.wrap.dropped.length ? '<div class="hint">Atılan satırlar (analiz / port netindeki kaynak): ' + esc(c.wrap.dropped.join(' | ')) + '</div>' : '') +
+      '<div class="btns"><button id="wrapRev">Orijinale dön</button></div>';
+    $('wrapRev').onclick = () => { c.text = c.wrapOrig; c.parsed = c.wrapOrigParsed; c.wrap = null; S.pins = {}; renderCircuit(); renderTopos(); persist(); };
+    return;
+  }
+  box.innerHTML = '<b>Netlistte .subckt yok (düz netlist).</b><div class="hint">Port olacak netleri seçin (pin panelinde seçtikleriniz önceden işaretlenir) ve alt devre adını yazın.</div>';
+  const sel = new Set(Object.values(S.pins || {})), lst = document.createElement('div'); lst.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:6px 0';
+  (c.parsed.nets || []).forEach(n => {
+    const l = document.createElement('label'); l.className = 'ck'; const i = document.createElement('input'); i.type = 'checkbox'; i.value = n; i.checked = sel.has(n);
+    l.append(i, n); lst.appendChild(l);
+  });
+  const nm = document.createElement('input'); nm.id = 'wrapName'; nm.placeholder = 'subckt adı'; nm.style.marginRight = '8px';
+  const go = document.createElement('button'); go.className = 'primary'; go.textContent = 'Subckt olarak sar';
+  go.onclick = async () => {
+    const ports = [...lst.querySelectorAll('input:checked')].map(i => i.value);
+    const d = await api('/api/wrap', {method:'POST', body:JSON.stringify({text:c.text, name:nm.value, ports})});
+    if (!d.ok) { alert(d.error); return; }
+    const pr = await api('/api/parse', {method:'POST', body:JSON.stringify({text:d.text, tech:S.tech})});
+    c.wrapOrig = c.text; c.wrapOrigParsed = c.parsed; c.text = d.text; c.parsed = pr.parsed;
+    c.wrap = {name:d.subckt, ports:d.ports, dropped:d.dropped}; S.dut = d.subckt;
+    renderCircuit(); renderTopos(); persist();
+  };
+  box.append(lst, nm, go);
+}
 $('pinSave').onclick = () => {
-  const m = pinMap(); if (!m) { alert('Henüz pin seçilmedi.'); return; }
+  const m = pinMap(); if (!m) { alert('Henüz DUT/pin seçilmedi.'); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(m, null, 1)], {type:'application/json'}));
   a.download = 'pin_map_' + m.subckt + '.json'; a.click();
 };
 
 /* ---------- Teknoloji ---------- */
-function techObj() { return C.technologies.find(t => t.id === S.tech) || C.technologies[0]; }
+function techObj() { return C.technologies.find(t => t.id === S.tech) || null; }
 function renderTech(reset) {
   const t = techObj();
+  if (!t) {   // no technology picked: nothing is filled in
+    $('tech').value = ''; $('vdd').value = ''; $('pdk').value = ''; $('temps').value = ''; $('sim').textContent = ''; $('corners').textContent = '';
+    $('techInfo').textContent = 'Teknoloji seçilmedi.'; return;
+  }
+  $('techInfo').innerHTML = '<b>VDD ' + esc(t.vdd) + ' V</b> · köşeler: ' + esc(t.corners.join(', ')) + (t.model_note ? ' · model notu: ' + esc(t.model_note) : '');
   if (reset) {
     S.vdd = String(t.vdd); S.pdk = t.pdk; S.temps = t.temp.join(', ');
     S.sim = t.simulators[0]; S.corners = [t.corners[0]];
@@ -431,10 +530,10 @@ function renderTech(reset) {
   });
 }
 function applyTechParams() {
-  const pd = techObj().param_defaults || {};
+  const pd = (techObj() || {}).param_defaults || {};
   for (const [key, val] of Object.entries(pd)) { const [id, k] = key.split('.'); if (S.analyses[id]) S.analyses[id].p[k] = String(val); }
 }
-$('tech').onchange = e => { S.tech = e.target.value; renderTech(true); applyTechParams(); renderAnalyses(); renderAdapt(); persist(); };
+$('tech').onchange = e => { S.tech = e.target.value; renderTech(true); applyTechParams(); renderAnalyses(); renderAdapt(); checkTech(); renderSummary(); persist(); };
 $('sim').onchange = e => { S.sim = e.target.value; persist(); };
 ['vdd', 'pdk', 'temps'].forEach(k => $(k).oninput = e => { S[k] = e.target.value; persist(); });
 
@@ -545,6 +644,7 @@ function problems() {
   const w = [], L = S.llm;
   if (!S.circuit) w.push('Devre seçilmedi.');
   if (!S.topology) w.push('Topoloji seçilmedi.');
+  if (!techObj()) w.push('Teknoloji (PDK) seçilmedi.');
   w.push(...pinProblems());
   if (!Object.values(S.analyses).some(a => a.on)) w.push('En az bir analiz seç.');
   if (!S.corners.length) w.push('En az bir köşe seç.');
@@ -557,7 +657,7 @@ function renderSummary() {
   const on = C.analyses.filter(a => (S.analyses[a.id] || {}).on).map(a => a.label);
   const t = C.topologies.find(x => x.id === S.topology), L = S.llm;
   const rows = [['Proje', S.name || '—'], ['Devre', S.circuit ? S.circuit.name : '—'], ['Topoloji', t ? t.label : '—'],
-    ['Teknoloji', techObj().label + ' · ' + S.sim + ' · ' + S.vdd + ' V'], ['Köşeler', S.corners.join(', ') || '—'],
+    ['Teknoloji', techObj() ? techObj().label + ' · ' + S.sim + ' · ' + S.vdd + ' V' : '— seçilmedi —'], ['Köşeler', S.corners.join(', ') || '—'],
     ['Analizler', on.length ? on.join(', ') : '—'], ['LLM', (C.backends.find(b => b.id === L.backend) || {}).label + (L.same && L.sameModel ? ' · ' + L.sameModel : '')]];
   if (parseInt(S.nCand || '1', 10) > 1) rows.push(['Oylama', S.nCand + ' aday: ' + (L.voters || []).join(', ')]);
   $('sum').innerHTML = rows.map(r => '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>').join('');
@@ -571,12 +671,14 @@ $('save').onclick = async () => {
   const L = S.llm;
   const job = {name:S.name || 'devre', topology:S.topology, technology:{id:S.tech, simulator:S.sim, vdd:S.vdd, pdk:S.pdk, temps:S.temps, corners:S.corners},
     circuit:S.circuit ? {path:S.circuit.path, name:S.circuit.name, parsed:S.circuit.parsed} : null,
-    netlist_text:S.circuit ? S.circuit.text : '', netlist_original:S.circuit && S.circuit.orig ? S.circuit.orig : '',
+    netlist_text:S.circuit ? S.circuit.text : '', netlist_original:S.circuit && S.circuit.wrap ? S.circuit.wrapOrig : (S.circuit && S.circuit.orig ? S.circuit.orig : ''),
     adaptation:S.circuit && S.circuit.adapted ? S.circuit.adapted : null,
     analyses:C.analyses.filter(a => (S.analyses[a.id] || {}).on).map(a => ({id:a.id, label:a.label, spice:a.spice, metrics:a.metrics, params:S.analyses[a.id].p})),
     verification:{method:'voting', n:parseInt(S.nCand || '1', 10), tolerance_pct:parseFloat(S.tolPct || '5')},
     llm:{backend:L.backend, url:L.url, voters:(parseInt(S.nCand || '1', 10) > 1 ? (L.voters || []) : []), agents:Object.fromEntries(C.agents.map(a => [a.id, L.same ? L.sameModel : (L.agents[a.id] || '')]))}};
   if (pinMap()) job.pin_map = pinMap();
+  if (S.circuit && S.circuit.wrap) job.wrap = {name:S.circuit.wrap.name, ports:S.circuit.wrap.ports, source:S.circuit.wrapOrig};
+  if (S.vcm !== '' && S.vcm != null && !isNaN(parseFloat(S.vcm))) job.vcm_v = parseFloat(S.vcm);   // user VCM (provenance "user")
   if ($('agentMode').checked) job.rag = {prompt:'v4', rag:'cards', loo:true, drafts:false, num_ctx:8192, detdecks:'agent'};
   const d = await api('/api/jobs', {method:'POST', body:JSON.stringify(job)});
   msg.className = d.ok ? 'okmsg' : 'warn'; msg.textContent = d.ok ? 'Kaydedildi: ' + d.dir + ' · aşamalar: ' + d.stages.map(x => x.label).join(' → ') : 'Hata: ' + d.error;
@@ -702,14 +804,16 @@ resumeButton.after(cancelButton);
   try { C = await api('/api/config'); $('chipSrv').className = 'chip ok'; $('chipSrv').textContent = 'sunucu çalışıyor'; }
   catch (e) { $('chipSrv').className = 'chip bad'; $('chipSrv').textContent = 'sunucu yok'; return; }
   const saved = await api('/api/state');
-  if (saved && saved.tech) S = Object.assign(S, saved, {llm:Object.assign(S.llm, saved.llm || {})});
+  if (saved && saved.tech !== undefined) S = Object.assign(S, saved, {llm:Object.assign(S.llm, saved.llm || {})});
+  if (!C.technologies.some(t => t.id === S.tech)) S.tech = '';   // an old state naming a removed record picks nothing
   if (!S.llm.url) S.llm.url = C.env.ollama_url;
   if (!S.llm.models.length && C.env.ollama_models.length) S.llm.models = C.env.ollama_models.map(n => ({name:n}));
   if (!S.llm.sameModel && C.env.ollama_model) S.llm.sameModel = C.env.ollama_model;
-  C.technologies.forEach(t => $('tech').add(new Option(t.label, t.id)));
+  $('tech').add(new Option('— teknoloji seçin —', ''));
+  C.technologies.forEach(t => $('tech').add(new Option(t.label + ' · ' + t.vdd + ' V', t.id)));
   C.backends.forEach(b => $('backend').add(new Option(b.label, b.id)));
   $('name').value = S.name;
-  if (!S.pdk) { renderTech(true); } else renderTech(false);
+  if (!S.pdk && S.tech) { renderTech(true); } else renderTech(false);
   renderTopos(); renderCircuit();
   if (Object.keys(S.analyses).length) renderAnalyses(); else if (S.topology) applyDefaults(); else renderAnalyses();
   $('nCand').value = S.nCand || '1'; $('tolPct').value = S.tolPct || '5';
