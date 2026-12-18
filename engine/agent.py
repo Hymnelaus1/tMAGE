@@ -59,6 +59,8 @@ def observation(tid, plan, res):
     for k in ("ad_plain", "dc_out_plain"):
         if res["obs"].get(k) is not None:
             o[k] = _round(res["obs"][k])
+    if tid == "power_area" and res["vals"].get("vout_dc") is not None:   # operating point the power was measured at, shown next to the verdict
+        o["vout_dc"] = _round(res["vals"]["vout_dc"])
     if res.get("feedback"):
         o["feedback"] = res["feedback"]
     if res["obs"].get("textbook") not in (None, [], "not applicable"):

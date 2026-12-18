@@ -604,6 +604,19 @@ def rail_fraction(dc_out, card):
     return (dc_out - vss) / (vdd - vss) if vdd > vss else 0.5
 
 
+def servo_gain_problems(p, obs):
+    """The gain/servo verdict of the LLM path (ac_loop, power_area): plain open-loop gain (obs["ad_plain"], from the plain copy D probe) above HIGH_GAIN_DB needs
+    servo=true, at or below it servo=false. Threshold and rule: empirical (HIGH_GAIN_DB, observed on 5T, two-stage and folded-cascode OTAs); no book page is behind the 60 dB number. Script-computed; the model only chooses servo. Without the probe no verdict is given."""
+    ad, bad = (obs or {}).get("ad_plain"), []
+    if ad is None:
+        return bad
+    if not p.get("servo") and ad > HIGH_GAIN_DB:
+        bad.append(f"the plain open-loop gain is {ad:.0f} dB (> {HIGH_GAIN_DB} dB): use servo=true")
+    if p.get("servo") and ad <= HIGH_GAIN_DB:
+        bad.append(f"the plain open-loop gain is only {ad:.0f} dB: servo=false")
+    return bad
+
+
 def validate(test_id, vals, p, card, obs=None):
     """Physical checks on the measured values; the strings are fed back to the model."""
     bad = []
@@ -647,11 +660,7 @@ def validate(test_id, vals, p, card, obs=None):
             bad.append("the -3 dB bandwidth must be below the unity-gain frequency")
         if not 0 < pm < 180:
             bad.append(f"phase margin {pm:g} deg outside 0..180 (phase wrapped or wrong polarity)")
-        o = obs or {}
-        if o.get("ad_plain") is not None and not p.get("servo") and o["ad_plain"] > HIGH_GAIN_DB:
-            bad.append(f"the plain open-loop gain is {o['ad_plain']:.0f} dB (> {HIGH_GAIN_DB} dB): use servo=true")
-        if o.get("ad_plain") is not None and p.get("servo") and o["ad_plain"] <= HIGH_GAIN_DB:
-            bad.append(f"the plain open-loop gain is only {o['ad_plain']:.0f} dB: servo=false")
+        bad += servo_gain_problems(p, obs)
     elif test_id == "power_area":
         pw, vo = vals.get("power"), vals.get("vout_dc")
         if pw is None or vo is None:
@@ -660,6 +669,7 @@ def validate(test_id, vals, p, card, obs=None):
             bad.append(f"power {pw:g} W outside 1e-7..1e-1")
         if not 0.1 <= rail_fraction(vo, card) <= 0.9:
             bad.append(f"the DC output sits at {vo:.3g} V at a supply rail: the operating point is not valid" + ("; use servo=true" if not p.get("servo") else ""))
+        bad += servo_gain_problems(p, obs)   # same gain/servo verdict as ac_loop: power is measured at the DC output point the servo sets
     elif test_id == "offset":
         vos, vo = vals.get("vos"), vals.get("vout_dc")
         if vos is None or vo is None:
