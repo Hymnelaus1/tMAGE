@@ -56,6 +56,7 @@ def classify(card):
     ins = set(roles.get("input_pos", []) + roles.get("input_neg", []))
     rails = set(roles.get("supply_pos", []) + roles.get("supply_neg", []) + ["0", "gnd"])
     out = (roles.get("output") or [None])[0]
+    spos = set(roles.get("supply_pos", []))
     pair = [d for d in devs if d["g"] in ins and d["s"] not in rails]
     if len(pair) != 2 or pair[0]["s"] != pair[1]["s"]:
         return None
@@ -88,6 +89,8 @@ def classify(card):
             if not cc:
                 continue
             r.update(type="tso", cc=cc, stage2=st2[0]["name"], out_src=src[0]["name"] if src else None)
+            if src:   # S3b: the current source carries the edge it drives (source on the positive rail: it charges = rise, else it discharges = fall)
+                r["out_src_edge"] = "rise" if src[0]["s"] in spos else "fall"
             return r
     # folded cascode: each pair drain is also the drain of an opposite-type rail current source and the source of a cascode
     fold, byd = [], {}
@@ -99,6 +102,8 @@ def classify(card):
             byd[n] = src[0]["name"]
     if len(fold) == 2:
         r.update(type="fco", fold=sorted(fold))
+        r.update(_out_carriers(devs, out, pair))
+        r.update(_series_sources(devs, r, rails, set(roles.get("bias_voltage", []) + roles.get("bias_current", []))))
         # E17: A = fold source on the drain of the device whose gate is the positive input (on during the rising edge), B = on the other drain
         posdev = [d for d in pair if d["g"] in roles.get("input_pos", [])]
         if len(posdev) == 1 and posdev[0]["d"] in byd:
@@ -107,7 +112,43 @@ def classify(card):
             r.update(fold_A=byd[a], fold_B=byd[b])
         return r
     r["type"] = "ota5t"
+    r.update(_out_carriers(devs, out, pair))
     return r
+
+
+def _series_sources(devs, r, rails, bias_pins):
+    """S3b: for each edge the device in series below/above the carrier (its drain on the carrier's source node, its own source on a rail, the carrier excluded).
+    If its gate is a bias pin of the circuit (card role bias_voltage / bias_current) its current is fixed by the bias, so it is the capacity of that edge when the
+    opposite branch cuts off (LPCAS fall: sink XM4, gate on the bias pin, 1x the mirrored reference, while the tail is 10x). A gate on an internal node (mirror
+    diode, steered fold) gives no fixed capacity: src_fixed_<edge> False and the edge is limited by the fold balance only. Returns src_rise/src_fall names
+    (or None) and src_fixed_rise/src_fixed_fall."""
+    out = {}
+    byname = {d["name"]: d for d in devs}
+    for e in ("rise", "fall"):
+        c = byname.get(r.get("carrier_" + e) or "")
+        ser = [d for d in devs if c and d["d"] == c["s"] and d["s"] in rails and d["name"] != c["name"]]
+        d0 = ser[0] if len(ser) == 1 else None
+        out["src_" + e] = d0["name"] if d0 else None
+        out["src_fixed_" + e] = bool(d0 and d0["g"] in bias_pins)
+    return out
+
+
+def _out_carriers(devs, out, pair):
+    """S3b: the output-node devices that carry each edge's current (structure only, no names): the device whose drain is the output and whose type is
+    OPPOSITE to the input pair brings charge from the positive rail side when the opposite branch cuts off (rise); one of the pair's own type takes it to
+    the negative rail side (fall). For a PMOS pair the roles swap. For a 5T the fall carrier is the pair device on the output node and the rise carrier
+    the mirror output device. Ambiguous (not exactly one device per edge) -> the edge has no carrier (None) and the limit is not bounded by it."""
+    if not out or not pair:
+        return {}
+    pt = pair[0]["type"]
+    pdrain = [d for d in devs if d["d"] == out and d["name"] not in (pair[0]["name"], pair[1]["name"]) and d["type"] != pt]
+    same = [d for d in devs if d["d"] == out and d["type"] == pt]
+    opp_edge = "rise" if "p" not in str(pt).lower()[:1] else "fall"   # NMOS pair: opposite type (PMOS) carries the rise
+    car = {"rise": None, "fall": None}
+    car[opp_edge] = pdrain[0]["name"] if len(pdrain) == 1 else None
+    same_edge = "fall" if opp_edge == "rise" else "rise"
+    car[same_edge] = same[0]["name"] if len(same) == 1 else None
+    return {"carrier_rise": car["rise"], "carrier_fall": car["fall"]}
 
 
 def slew_limit_expr(t, cl):
@@ -176,10 +217,72 @@ def slew_limit_ctot(vals, cout):
     return abs(g("itail")) / cout if g("itail") else None      # 5T: I_tail / C_out,tot
 
 
+def slew_edges(t, vals, cout):
+    """S3b: per-edge slew limit (V/s) and ratio, each edge against its own limit, or None when the needed numbers are missing.
+    Source: Allen & Holberg 2e Sec. 6.6 p.317 (slew rate = slope of the output waveform during the rise or fall) and Example 6.6-1 p.319-321 (the negative
+    slew is limited by the current LEFT to discharge C_L: 95 uA output-stage current minus the 20 uA taken by Cc = 70 uA, 'positive slew: M6 can provide whatever
+    current is needed'); KCL at the output node. Per topology (t = classify(card)), vals from the deck and the mid-swing .op probe (agent.measure_cout):
+      ota5t  rise: mirror output device (drain on the output, opposite type to the pair) delivers the mirrored tail current, fall: the pair device on the
+             output takes the whole tail current: both edges I_tail/C_out,tot (Sedra 2.8.3, Allen 2e Eq. 5.2-36, Gray 4e Sec. 9.6.4 p.687 'maximum output current
+             equals the tail current'); the carriers are fed by the tail, so their DC current (I_tail/2) is not a bound.
+      tso    the edge driven by the output current source (out_src_edge: source on the positive rail = rise): min(I_tail/Cc, I_out/C_out,tot) with I_out = DC
+             current of that source; the other edge is driven by the second-stage device (it can supply whatever current is needed, A&H 2e Example 6.6-1) and is
+             limited by I_tail/Cc (A&H 2e Sec. 6.3 p.270 Eq. 6.3-1; Gray 4e Eq. 9.127 / 9.133). Razavi, Design of Analog CMOS ICs 2e Sec. 10.6 p.434, Example 10.8
+             p.435: the edge is limited by I_D3/C_C when I1 < I_SS and by (I1 - I_SS)/C_L when the output device turns off; A&H Example 6.6-1: (95 - 20) uA / C_L.
+             Equivalence of this form: the current through Cc is Cc*SR, so SR = (I_out - Cc*SR)/C_L solves to SR = I_out/(C_L + Cc); C_out,tot from captab already
+             holds C_L + Cc (+ parasitics), hence I_out/C_out,tot is the same quantity with Cc inside the capacitance instead of subtracted from the current.
+      fco    normal case (fold currents >= tail): max output current = I_tail (Gray 4e Sec. 9.6.4 ~p.687; Razavi 2e p.395 Fig. 9.75: SR = I_SS/C_L when
+             I_P >= I_SS; Sedra Eq. 13.70 'smaller of the currents'), expressed per
+             edge by the fold balance (E17, sr_i_r / sr_i_f). Carriers: the output-node cascode of the edge (rise: opposite type to the pair, fall: pair type; the
+             other branch cuts off). Bound added: when the series device of that carrier has its gate on a bias pin (current fixed by the bias, topo _series_sources),
+             the carrier cannot deliver more than that DC current: limit_edge = min(E17 current, I_series DC)/C_out,tot. EXTENSION, no textbook formula: when
+             I_SS > I_P Razavi 2e p.395 says M3 turns off and V_X falls, but gives no slope; the per-edge KCL limit (A&H 2e Example 6.6-1 method) is tMAGE's own."""
+    g = vals.get
+    if not cout or not g("sr_rise") or not g("sr_fall"):
+        return None
+    ty = (t or {}).get("type") or "ota5t"
+    car = {"rise": g("car_i_rise"), "fall": g("car_i_fall")}
+    lim, binds, carrier = {}, {}, {"rise": (t or {}).get("carrier_rise"), "fall": (t or {}).get("carrier_fall")}
+    if ty == "tso":
+        tail = g("sr_lim_tail")
+        if tail is None:
+            return None
+        lim, binds = {"rise": tail, "fall": tail}, {"rise": "I_tail/Cc", "fall": "I_tail/Cc"}
+        e = (t or {}).get("out_src_edge")
+        i_out = car.get(e) if e else None
+        if e and i_out is None and g("sr_i") is not None:
+            i_out = g("sr_i")
+        if e and i_out:
+            carrier[e] = (t or {}).get("out_src")
+            if i_out / cout < tail:
+                lim[e], binds[e] = i_out / cout, "I_out_src/C_out,tot"
+    elif ty == "fco":
+        if g("sr_i_r") is not None and g("sr_i_f") is not None:
+            num = {"rise": g("sr_i_r"), "fall": g("sr_i_f")}
+        elif g("sr_i") is not None:
+            num = {"rise": g("sr_i"), "fall": g("sr_i")}
+        else:
+            return None
+        for e in ("rise", "fall"):
+            lim[e], binds[e] = num[e] / cout, "fold balance (E17)"
+            if car[e] is not None and car[e] / cout < lim[e]:
+                lim[e], binds[e] = car[e] / cout, "bias-fixed series source DC current/C_out,tot"
+    else:
+        if not g("itail"):
+            return None
+        lim = {"rise": abs(g("itail")) / cout, "fall": abs(g("itail")) / cout}
+        binds = {"rise": "I_tail/C_out,tot", "fall": "I_tail/C_out,tot"}
+    if any(v is None or v <= 0 for v in lim.values()):
+        return None
+    out = {e: {"sr": g("sr_" + e), "limit": lim[e], "ratio": g("sr_" + e) / lim[e], "binds": binds[e], "carrier": carrier[e], "sr_avg": g("sr_avg" if e == "rise" else "sr_avg_f")}
+           for e in ("rise", "fall")}
+    return out
+
+
 def limit_text(t):
     src = "Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36, SR = I/C with C the total output-node capacitance C_out,tot"
     if (t or {}).get("fold_A"):
-        return f"fco per edge (I_foldB - max(0, I_foldA - I_tail))/C_out,tot, currents of each edge's own window (Sedra 13.2.5, E17; {src}); deck sr_lim below is the C_L-only fallback"
+        return f"fco per edge (I_foldB - max(0, I_foldA - I_tail))/C_out,tot, currents of each edge's own window (Sedra 13.2.5, E17; {src}; per edge also bounded by the output carrier DC current, slew_edges); deck sr_lim below is the C_L-only fallback"
     return {"tso": f"min(I_tail/Cc, I_out/C_out,tot) (Sedra 13.1.6; {src}, C_out,tot includes C_L and Cc); deck sr_lim below is the C_L-only fallback min(I_tail/Cc, I_out/(C_L+Cc))",
             "fco": f"min(I_tail, I_fold)/C_out,tot (Sedra Eq. 13.70; {src}); deck sr_lim below is the C_L-only fallback"}.get(
         (t or {}).get("type"), f"I_tail/C_out,tot (Sedra 2.8.3; {src})")

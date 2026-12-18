@@ -19,15 +19,21 @@ METHODS = {"cmrr": "ac_rejection", "psrr": "ac_rejection", "tran_slew": "slew_fo
 SERVO_LC = "1g"          # large DC servo: L = C = 1 G, AC measurements start at 0.1 Hz or above
 TD, TE, PW = 5e-9, 50e-12, 20e-9
 PW_SLEW = 100e-9
-# fco slew step (folded cascode): input range plus this much on each side, clipped to the rails. Value is EMPIRICAL (E14), not from a textbook.
-SLEW_EXT = 0.20
+# S3b (audit B1): no absolute volts. A follower's input equals its output, so the step must lie inside BOTH the input range (ICMR) and the output range
+# (Allen & Holberg 2e Sec. 6.6 p.316-317: "If the input step is sufficiently small (<0.5 V), the output should not slew"; the step has to be large enough
+# to slew and small enough to be followed). The output range is measured per card (Agent.measure_out_range, card["out_range"]); only when it is not
+# available the old rules are used, written as fractions of VDD (0.20 V, 0.2 V and 0.25 V at VDD = 1.2 V; empirical E14/E16, no source).
+SLEW_EXT_FRAC = 1.0 / 6.0      # fallback fco step: ICMR +- this*VDD clipped to the rails
+SLEW_MIN_FRAC = 1.0 / 6.0      # smallest slew step, fraction of VDD (no source)
+TSO_HALF_FRAC = 5.0 / 24.0     # fallback tso half-step when the card has no vov_in, fraction of VDD (no source)
+OUT_TOL_FRAC = 0.005           # follower output range: |(vout-vin) - (vout-vin at vcm)| <= this*VDD (no source; S3c turns the follow tolerance into a fraction of the step)
+OUT_SWEEP_N = 200              # points of the follower DC sweep over the rails (no source)
 OLD_RAIL = {"td": 20e-9, "te": 50e-12, "pw": 200e-9, "tstop": 400e-9, "step": 20e-12}   # rail-step fallback deck constants (S3a: derived when circuit data exist)
 TE_SLEW = 10e-12        # slew input edge: far shorter than the output transition, the input never limits the slope
-SLEW_MIN_STEP = 0.2     # V
-TSO_SLEW_HALF = 0.25    # fallback only (card without vov_in): two-stage half-step vcm +- this (V), logged when used
 # tso slew step (E16): half-step h = SLEW_K * max(Vov_in, VOV_FLOOR), step vcm +- h clipped to the ICMR edges and the rails.
-# SLEW_K = sqrt(2)/0.4 = 3.54: a MOS pair is fully switched at sqrt(2)*Vov (Razavi, Fundamentals of Microelectronics, Ch.10 eq. 10.146;
-#   Sansen, Analog Design Essentials, Ch.3 p.102-103); the 0.4 is the 20-80 % window of the output swing in which the slope is measured.
+# SLEW_K = sqrt(2)/0.4 = 3.54: a MOS pair is fully switched at sqrt(2)*Vov (Razavi, Design of Analog CMOS ICs 2e, Eq. 4.14, p.108: full switching at sqrt(2) times the
+#   equilibrium overdrive, local text knowledge/books_extra/razavi_design_2e.txt; Sansen, Analog Design Essentials, Ch.3 p.102-103). The factor 0.4 (the 20-80 % window
+#   of the output swing in which the slope is measured) and the product 3.54 = sqrt(2)/0.4 are marked "no source".
 # VOV_FLOOR = 2nkT/q ~ 70-80 mV: below it the pair is in weak/moderate inversion and Vov is not the switching scale
 #   (Sansen, Analog Design Essentials, Ch.1 p.19). Vov_in = mean(Vgs-|Vth|) of the input pair at the card vcm (card auto.vov_in).
 VOV_FLOOR = 0.075
@@ -85,34 +91,60 @@ def _bias_v(card, pin):
 _LOGGED = set()
 
 
+def _vdd(card):
+    return float((card.get("bias") or {}).get("vdd", 1.2))
+
+
+def min_step(card_or_vdd):
+    """Smallest slew step (V): SLEW_MIN_FRAC * VDD (was 0.2 V; identical at VDD 1.2 V)."""
+    v = _vdd(card_or_vdd) if isinstance(card_or_vdd, dict) else float(card_or_vdd)
+    return round(SLEW_MIN_FRAC * v, 6)
+
+
+def out_range(card):
+    """[lo, hi] V of the follower's own output range (tracking range of the unity-gain follower) from card["out_range"], or None (not measured)."""
+    r = card.get("out_range")
+    return [float(r[0]), float(r[1])] if r and len(r) == 2 else None
+
+
 def slew_bounds(card):
     """tso/fco only (None otherwise): the script-computed slew step and the allowed bounds for vl/vh (E16/E17 rule).
-    tso: h = SLEW_K*max(vov_in, VOV_FLOOR), step vcm +- h clipped to the ICMR edges and the rails; fco: ICMR +- SLEW_EXT clipped to the rails.
-    The step must be at least this big (vl <= vl_s, vh >= vh_s), at most the ICMR/rails (tso) or the rails (fco)."""
+    The step lies inside the window W = ICMR ^ output range ^ rails (S3b; a follower has input = output). tso: h = SLEW_K*max(vov_in, VOV_FLOOR), step vcm +- h
+    clipped to W (must reach at least vl_s / vh_s); fco with a measured output range: the step is W itself, any vl/vh inside W with a step >= min_step is
+    allowed (mode "window"); without an output range: the old rule ICMR +- SLEW_EXT_FRAC*VDD clipped to the rails (mode "reach", warning logged)."""
     ty = _topo_type(card)
     if ty not in ("tso", "fco"):
         return None
     b, (lo, hi) = card.get("bias") or {}, card.get("icmr") or [0.0, 0.0]
     vdd, vss = float(b.get("vdd", 1.2)), float(b.get("vss", 0.0))
     vcm = float(b.get("vcm", (lo + hi) / 2))
-    out = {"type": ty, "vcm": vcm}
+    orng = out_range(card)
+    if orng is not None:   # window: ICMR ^ output range ^ rails
+        lo, hi = max(lo, orng[0]), min(hi, orng[1])
+    out = {"type": ty, "vcm": vcm, "out_range": orng, "mode": "reach"}
     if ty == "tso":
         vov = (card.get("auto") or {}).get("vov_in")
         if vov is None:
-            h = TSO_SLEW_HALF
+            h = round(TSO_HALF_FRAC * vdd, 6)
             if card.get("id") not in _LOGGED:
                 _LOGGED.add(card.get("id"))
                 import logging
                 logging.getLogger("tmage").warning("slew step: card %s has no auto.vov_in, fallback half-step %.2f V", card.get("id"), h)
-            out.update(vov=None, h=h, src="fallback TSO_SLEW_HALF (no vov_in on the card)")
+            out.update(vov=None, h=h, src="fallback half-step %.4g*VDD (no vov_in on the card)" % TSO_HALF_FRAC)
         else:
             h = SLEW_K * max(float(vov), VOV_FLOOR)
-            out.update(vov=float(vov), h=h, src="Razavi Ch.10 eq.10.146 with Sansen Ch.1 p.19 / Ch.3 p.102-103: h = 3.54*max(Vov_in, 0.075 V)")
+            out.update(vov=float(vov), h=h, src="Razavi Design of Analog CMOS ICs 2e Eq.4.14 p.108 with Sansen Ch.1 p.19 / Ch.3 p.102-103: h = 3.54*max(Vov_in, 0.075 V) (0.4 window and 3.54: no source)"
+                       + (", clipped to the window ICMR ^ output range" if orng else ""))
         e_lo, e_hi = max(vss, lo), min(vdd, hi)
         out.update(vl_s=round(max(e_lo, vcm - h), 3), vh_s=round(min(e_hi, vcm + h), 3), vl_min=round(e_lo, 3), vh_max=round(e_hi, 3))
+    elif orng is not None:
+        e_lo, e_hi = max(vss, lo), min(vdd, hi)
+        out.update(vov=None, h=None, mode="window", src="window ICMR ^ output range ^ rails (follower: input = output), A&H 2e Sec. 6.6 p.316-317",
+                   vl_s=round(e_lo, 3), vh_s=round(e_hi, 3), vl_min=round(e_lo, 3), vh_max=round(e_hi, 3))
     else:
-        out.update(vov=None, h=None, src="input range +- %.2f V (empirical, E14)" % SLEW_EXT,
-                   vl_s=round(max(vss, lo - SLEW_EXT), 3), vh_s=round(min(vdd, hi + SLEW_EXT), 3), vl_min=round(vss, 3), vh_max=round(vdd, 3))
+        ext = SLEW_EXT_FRAC * vdd
+        out.update(vov=None, h=None, src="input range +- %.3g V = %.3g*VDD (fallback: output range not measured; empirical E14)" % (ext, SLEW_EXT_FRAC),
+                   vl_s=round(max(vss, lo - ext), 3), vh_s=round(min(vdd, hi + ext), 3), vl_min=round(vss, 3), vh_max=round(vdd, 3))
     out["h_lo"], out["h_hi"] = round(vcm - out["vl_s"], 3), round(out["vh_s"] - vcm, 3)
     return out
 
@@ -127,7 +159,7 @@ def suggestions(card):
     # 0.1 V past each edge of the input range (clipped to the rails): a narrow range (0.17 V) cannot overdrive the pair
     # (off-side keeps 10 %); the window follows the output, the tail current is read during slewing (docs/49)
     sb = slew_bounds(card)
-    ext = SLEW_EXT if _topo_type(card) == "fco" else 0.0   # DA (ota5t): unchanged rule, step = input range
+    ext = SLEW_EXT_FRAC * vdd if _topo_type(card) == "fco" else 0.0   # DA (ota5t): unchanged rule, step = input range
     vl, vh = round(max(float(b.get("vss", 0.0)), lo - ext), 3), round(min(vdd, hi + ext), 3)
     if sb is not None:   # tso/fco: the script-computed step (slew_bounds), DA is untouched
         vl, vh = sb["vl_s"], sb["vh_s"]
@@ -145,7 +177,10 @@ def ranges(card):
     cl = float((card.get("bias") or {}).get("cl", 1e-12))
     r = {"vcm": (round(lo + m, 3), round(hi - m, 3)), "cl": (cl, cl), "flo": (0.1, FLO_MAX), "vl": (0.0, vdd), "vh": (0.0, vdd)}
     sb = slew_bounds(card)
-    if sb is not None:   # tso/fco: vl at most vcm - h_min, vh at least vcm + h_min (step at least the computed bound), inside ICMR/rails
+    if sb is not None and sb["mode"] == "window":   # fco, output range known: any step inside the window that is at least min_step
+        ms = min_step(card)
+        r["vl"], r["vh"] = (sb["vl_min"], round(sb["vh_max"] - ms, 4)), (round(sb["vl_min"] + ms, 4), sb["vh_max"])
+    elif sb is not None:   # tso/fco: vl at most vcm - h_min, vh at least vcm + h_min (step at least the computed bound), inside ICMR/rails
         r["vl"], r["vh"] = (sb["vl_min"], round(sb["vl_s"] + 1e-3, 4)), (round(sb["vh_s"] - 1e-3, 4), sb["vh_max"])
     return r
 
@@ -168,13 +203,17 @@ def check_params(test_id, params, card):
                 sb = slew_bounds(card)
                 hh = ("half-step h = %.3f V (Vov_in %.3f V, floor %.3f V)" % (sb["h"], sb["vov"], VOV_FLOOR)) if sb["vov"] is not None else \
                     ("half-step %.3f V" % (sb["h"] if sb["h"] is not None else max(sb["h_lo"], sb["h_hi"])))
-                errs.append(f"{k}={v:g} outside the allowed {lo:g}..{hi:g} V: the step must reach at least vl={sb['vl_s']:g} and vh={sb['vh_s']:g} "
-                            f"(vcm {sb['vcm']:g} V, {hh}) and stay inside {sb['vl_min']:g}..{sb['vh_max']:g} V")
+                if sb["mode"] == "window":
+                    errs.append(f"{k}={v:g} outside the allowed {lo:g}..{hi:g} V: a follower's input equals its output, so both levels must lie inside "
+                                f"{sb['vl_min']:g}..{sb['vh_max']:g} V (input range ^ measured output range) and differ by at least {min_step(card):g} V")
+                else:
+                    errs.append(f"{k}={v:g} outside the allowed {lo:g}..{hi:g} V: the step must reach at least vl={sb['vl_s']:g} and vh={sb['vh_s']:g} "
+                                f"(vcm {sb['vcm']:g} V, {hh}) and stay inside {sb['vl_min']:g}..{sb['vh_max']:g} V")
             elif not lo <= v <= hi:
                 errs.append(f"{k}={v:g} outside {lo:g}..{hi:g} (derived from the card)")
     if test_id == "tran_slew" and "vl" in p and "vh" in p and not errs:
-        if float(p["vh"]) - float(p["vl"]) < SLEW_MIN_STEP:
-            errs.append(f"vh - vl must be at least {SLEW_MIN_STEP:g} V so that the input pair switches fully (slew-limited step)")
+        if float(p["vh"]) - float(p["vl"]) < min_step(card) - 1e-9:
+            errs.append(f"vh - vl must be at least {min_step(card):g} V so that the input pair switches fully (slew-limited step)")
     return errs
 
 
@@ -320,8 +359,10 @@ def _slew_meas(card, p, a, b, t_op, tag="dut"):
          ".meas tran sr_fall_n min deriv('v(out)') from='f80' to='f20'",
          ".meas tran sr_fall param='abs(sr_fall_n)'",
          ".meas tran slewrate param='min(sr_rise,sr_fall)'",
-         "* 20-80 % average slope (datasheet style): second value, lower when part of the window is linear settling",
+         "* 20-80 % average slope (datasheet style, TI definition: average rate over the step), rising edge (sr_avg) and falling edge (sr_avg_f): lower than the peak when part of the window is linear settling",
          f".meas tran sr_avg param='(({b})-({a}))/(t80-t20)'",
+         f".meas tran sr_avg_f param='(({b})-({a}))/(f20-f80)'",
+         "* slewrate = min(sr_rise, sr_fall), kept for backward compatibility; the per-edge values are checked against their own limits (S3b)",
          f".meas tran isupply find par('abs(i(vdd))') at={_g(t_op)}"]
     sd = slew_devices(card)
     if sd:
@@ -406,6 +447,75 @@ def parse_cout(lis_text, node="out"):
     if not m:
         return None
     return float(m.group(1)) * (_SI[m.group(2).lower()] if m.group(2) else 1.0)
+
+
+def follower_range_deck(deck_text, vss, vdd):
+    """S3b: the assembled follower deck with the stimulus replaced by a DC sweep of the input over the rails (OUT_SWEEP_N points) and `.print dc v(out)`.
+    Gives the follower's tracking range (parse_follower_range), i.e. the output range for a step in which input = output."""
+    keep = [l for l in deck_text.splitlines() if not re.match(r"\s*\.(dc|tran|meas|measure|end|op|option\s+captab)\b", l, re.I)]
+    deck = [re.sub(r"^(\s*vin\s+vin\s+0\s+).*$", lambda m: f"{m.group(1)}{_g(vss)}", l, flags=re.I) if re.match(r"\s*vin\s+vin\s+0\b", l, re.I) else l for l in keep]
+    return "\n".join(deck + [f".dc vin {_g(vss)} {_g(vdd)} {_g((vdd - vss) / OUT_SWEEP_N)}", ".print dc v(out)", ".end", ""])
+
+
+def parse_follower_range(lis_text, vcm, tol):
+    """S3b: (lo, hi) of the input levels at which the follower tracks, from the `.print dc v(out)` table of follower_range_deck: contiguous run of sweep points
+    with |(vout - vin) - e_ref| <= tol around the point nearest to vcm (e_ref = vout - vin there, the follower's own offset), else the longest run. None when
+    the table is missing or no point qualifies."""
+    L = lis_text.splitlines()
+    k = next((i for i, l in enumerate(L) if l.strip().startswith("volt") and "voltage" in l), None)
+    if k is None:
+        return None
+    rows = []
+    for l in L[k + 2:]:
+        t = l.split()
+        if len(t) != 2:
+            break
+        try:
+            rows.append((_num_si(t[0]), _num_si(t[1])))
+        except ValueError:
+            break
+    if len(rows) < 3:
+        return None
+    i0 = min(range(len(rows)), key=lambda i: abs(rows[i][0] - vcm))
+    ref = rows[i0][1] - rows[i0][0]
+    ok = [abs((o - v) - ref) <= tol for v, o in rows]
+    runs, s0 = [], None
+    for i, x in enumerate(ok + [False]):
+        if x and s0 is None:
+            s0 = i
+        elif not x and s0 is not None:
+            runs.append((s0, i - 1))
+            s0 = None
+    if not runs:
+        return None
+    run = next((r for r in runs if r[0] <= i0 <= r[1]), None) or max(runs, key=lambda r: r[1] - r[0])
+    return rows[run[0]][0], rows[run[1]][0]
+
+
+def _num_si(x):
+    m = re.match(r"^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(meg|[afpnumkxgt])?$", x.strip().lower())
+    if not m:
+        raise ValueError(x)
+    return float(m.group(1)) * (_SI[m.group(2)] if m.group(2) else 1.0)
+
+
+def carrier_currents(card, sd, lis_text):
+    """S3b: DC drain currents (A, absolute) that fix the capacity of each edge: fco: the series source of the edge's carrier when its gate is on a bias pin
+    (topo.classify src_rise / src_fall, src_fixed_*), None otherwise; tso: the output current source on its own edge from the .op MOSFET table of the mid-swing follower probe. {"rise": I or None, "fall": I or None}."""
+    out = {"rise": None, "fall": None}
+    if not sd:
+        return out
+    devs = TS.op_devices(card, lis_text)
+    names = {e: (sd.get("src_" + e) if sd.get("src_fixed_" + e) else None) for e in ("rise", "fall")}   # fco: bias-fixed series source of the edge
+    if sd.get("type") == "tso":
+        names = {"rise": None, "fall": None}
+        if sd.get("out_src") and sd.get("out_src_edge"):
+            names[sd["out_src_edge"]] = sd["out_src"]
+    for e, n in names.items():
+        d = devs.get(str(n).lower()) if n else None
+        if d is not None and d.get("id") is not None:
+            out[e] = abs(float(d["id"]))
+    return out
 
 
 def build_slew_rail(card, subckt, p, levels=None, ts=None):
@@ -553,25 +663,48 @@ def validate(test_id, vals, p, card, obs=None):
         sr, hi, lo = (vals.get(k) for k in ("slewrate", "vout_hi", "vout_lo"))
         if None in (sr, hi, lo):
             return ["measurement missing: slewrate (20-80 % on both edges) / vout_hi / vout_lo"]
-        if not 1e5 <= sr <= 1e10:
-            bad.append(f"slewrate {sr:g} V/s outside 1e5..1e10")
-        if hi - lo < SLEW_MIN_STEP:
-            bad.append(f"the output swing {lo:.3g}..{hi:.3g} V is below {SLEW_MIN_STEP:g} V for a {p['vl']:.3g}..{p['vh']:.3g} V input step: "
+        if not sr > 0:   # S3b: the absolute 1e5..1e10 V/s band is gone (LPCAS fall is 2.4e4 V/s); spikes and non-slewing are caught by the per-edge ratio to the current limit
+            bad.append(f"slewrate {sr:g} V/s outside the plausible range (> 0 V/s)")
+        if hi - lo < min_step(card) - 1e-9:
+            bad.append(f"the output swing {lo:.3g}..{hi:.3g} V is below {min_step(card):g} V for a {p['vl']:.3g}..{p['vh']:.3g} V input step: "
                        f"use the whole input range so the output can slew")
-        bad += slew_limit_problems(vals, p)
+        import topo as _T
+        bad += slew_limit_problems(vals, p, _T.classify(card), obs)
     return bad
 
 
-def slew_limit_problems(vals, p):
-    """Physical check of a slew value (no golden): ratio to the current limit I_tail / C_out,tot (Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36: SR = I/C,
-    C = capacitance from the output node to ac ground; C_out,tot measured by the agent at mid swing, vals["cout_tot"], includes C_L) and full switching
-    of the input pair. Without vals["cout_tot"] the deck's C_L-only limit is used and the messages say so ("C_L only (parasitics not measured)")."""
+def slew_limit_problems(vals, p, t=None, obs=None):
+    """Physical check of a slew value (no golden). S3b: each edge against ITS OWN limit (Allen & Holberg 2e Sec. 6.6 p.317: slew rate = slope of the output
+    waveform during the rise or fall; Example 6.6-1 p.319-321: the negative slew is limited by the current left to discharge C_L), limits from topo.slew_edges
+    (I/C_out,tot, Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36; C_out,tot measured by the agent at mid swing, vals["cout_tot"], includes C_L). `slewrate` = min of
+    the two edges is kept for backward compatibility. Also full switching of the input pair. Without vals["cout_tot"] (or without both edge values) the old single
+    check against the deck's C_L-only limit is used and the messages say so ("C_L only (parasitics not measured)").
+    t = topo.classify(card) (carriers). obs (optional dict) receives obs["slew_edges"]."""
     bad, sr, it, steer = [], vals.get("slewrate"), vals.get("itail"), vals.get("pair_steer")
     cl = float(p.get("cl") or 0)
     cout = vals.get("cout_tot")
-    if sr and (vals.get("sr_lim") or (it and cl)):
+    import topo as T
+    edges = T.slew_edges(t, vals, cout) if (sr and cout) else None
+    if edges:
+        qs = []
+        for e in ("rise", "fall"):
+            d = edges[e]
+            q = d["ratio"]
+            qs.append(q)
+            what = f"{d['binds']}" + (f" (carrier {d['carrier']})" if d.get("carrier") else "")
+            if q > SR_BOUND[1]:
+                bad.append(f"{e} slew rate {d['sr']:.3g} V/s is {q:.2f}x the tail-current limit {what} = {d['limit']:.3g} V/s: faster than physically possible (spike or wrong node)")
+            elif q < SR_BOUND[0]:
+                bad.append(f"{e} slew rate {d['sr']:.3g} V/s is only {q:.2f}x {what} = {d['limit']:.3g} V/s: the step is not current-limited (make the step larger)")
+        vals["sr_limit_rise"], vals["sr_limit_fall"] = edges["rise"]["limit"], edges["fall"]["limit"]
+        vals["sr_ratio_rise"], vals["sr_ratio_fall"] = qs
+        vals["sr_limit"] = sr / min(qs)   # limit of the binding edge expressed against slewrate = min(rise, fall) (old meaning)
+        vals["sr_limit_cl"] = vals.get("sr_lim") or vals["sr_limit"]
+        if obs is not None:
+            obs["slew_edges"] = {e: {k: (float("%.6g" % v) if isinstance(v, float) else v) for k, v in edges[e].items()} for e in edges}
+            obs["slewrate_label"] = "slewrate = min(sr_rise, sr_fall) (backward compatible); per-edge values in slew_edges"
+    elif sr and (vals.get("sr_lim") or (it and cl)):
         lim_cl = vals.get("sr_lim") or it / cl   # topology-aware C_L-only limit from the deck (topo.py), else I_tail/C_L
-        import topo as T
         lim = T.slew_limit_ctot(vals, cout) if cout else None
         if lim:
             what = "I_tail/C_out,tot"
@@ -587,6 +720,18 @@ def slew_limit_problems(vals, p):
     if steer is not None and steer > STEER_MAX:
         bad.append(f"the input pair is not fully switched during the transition (off-side device keeps {steer:.0%} of I_tail): not slew-limited, make the step larger")
     return bad
+
+
+# S3b (user decision item 7): the rail-step fallback is a safety net. It runs when the in-range step fails one of the checks below (follow: the output does
+# not reach the 20/80 % levels or the swing is too small; steer: the pair is not fully switched; limit: slew rate against the per-edge current limit; a spike or a
+# step outside the allowed window), not only when there is no slew rate at all.
+RAIL_TRIGGERS = ("measurement missing", "failed .meas", "edge spike", "tail-current limit", "not current-limited", "not fully switched", "output swing",
+                 "outside the plausible range", "the follower output only reached", "outside the allowed", "vh - vl must", "textbook check: slew")
+
+
+def rail_trigger_problems(problems):
+    """The problems of an in-range slew result that make the rail-step fallback run (empty list: no fallback)."""
+    return [x for x in (problems or []) if any(k in x for k in RAIL_TRIGGERS)]
 
 
 def why_number_check(card, why, tol=0.05):
@@ -642,6 +787,9 @@ def describe(card):
             sn.update(h_below_vcm_V=sb["h_lo"], h_above_vcm_V=sb["h_hi"])
         out["methods"]["slew_follower"]["script_numbers"] = sn
         out["methods"]["slew_follower"]["step_rule"] = f"{hs}, so vl<={rl[0][1]:g} and vh>={rl[1][0]:g} (as far as ICMR/rails allow); source: {sb['src']}; the numbers are computed by the script (script_numbers): do not recompute them, choose vl and vh inside the allowed ranges"
+        if sb["mode"] == "window":
+            out["methods"]["slew_follower"]["step_rule"] = (f"a follower's input equals its output: both levels must lie inside {sb['vl_min']:g}..{sb['vh_max']:g} V (input range ^ measured output range) "
+                f"and differ by at least {min_step(card):g} V; suggested = the whole window; source: {sb['src']}; the numbers are computed by the script (script_numbers): do not recompute them")
     return out
 
 

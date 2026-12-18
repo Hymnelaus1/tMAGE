@@ -44,6 +44,23 @@ def _dev(devs, name):
     return devs.get(str(name).lower()) if name else None
 
 
+def op_devices(card, lis_text):
+    """{device: .op row} of the DUT instance `xdut` from an HSPICE .op listing (S2 mospath for wrapper technologies, bare M elements otherwise)."""
+    import mospath
+    from score_golden import parse_op
+    mp = card.get("mos_paths")
+    devs = {}
+    if mp:
+        for copy, key, d in mospath.keyed(lis_text, mp):
+            if copy == "xdut":
+                devs[key] = d
+    else:
+        for (inst, name), d in parse_op(lis_text).items():
+            if str(inst).lower() == "xdut":
+                devs[str(name).lower()] = d
+    return devs
+
+
 def predict(card, lis_text, cl):
     """Circuit numbers from the .op listing of the follower probe deck (methods.cout_probe_deck). Returns a dict (SI) or None with `why`.
     keys: sr (V/s), ugf (Hz), c_out (F), c_src, i_tail (A), gm_in (S), type, sr_src, ugf_src."""
@@ -54,16 +71,7 @@ def predict(card, lis_text, cl):
         sd = M.slew_devices(card)
         if not sd or not sd.get("tail"):
             return {"why": "no input pair / tail device found in the card"}
-        mp = card.get("mos_paths")
-        devs = {}
-        if mp:
-            for copy, key, d in mospath.keyed(lis_text, mp):
-                if copy == "xdut":
-                    devs[key] = d
-        else:
-            for (inst, name), d in parse_op(lis_text).items():
-                if str(inst).lower() == "xdut":
-                    devs[str(name).lower()] = d
+        devs = op_devices(card, lis_text)
         tail = _dev(devs, sd["tail"])
         pair = [_dev(devs, x) for x in sd.get("pair") or []]
         if not tail or not pair or None in pair:
@@ -91,7 +99,11 @@ def predict(card, lis_text, cl):
             cdom, usrc = cc, "gm_in/(2 pi Cc) (Allen 2e Eq. 6.3-4)"
         elif ty == "fco":
             cur = [itail] + [abs(d["id"]) for d in (_dev(devs, x) for x in sd.get("fold") or []) if d]
-            sr, ssrc = min(cur) / cout, "min(I_tail, I_fold)/C_out,tot (Sedra Eq. 13.70, Allen 2e Eq. 5.2-36)"
+            for e in ("rise", "fall"):   # S3b: an edge whose carrier has a bias-fixed series source cannot exceed that DC current (topo._series_sources)
+                d = _dev(devs, sd.get("src_" + e)) if sd.get("src_fixed_" + e) else None
+                if d:
+                    cur.append(abs(d["id"]))
+            sr, ssrc = min(cur) / cout, "min(I_tail, I_fold, bias-fixed edge source)/C_out,tot (Sedra Eq. 13.70, Allen 2e Eq. 5.2-36; S3b)"
             cdom, usrc = cout, "gm_in/(2 pi C_out,tot) (Allen 2e Eq. 7.2-1)"
         else:
             sr, ssrc = itail / cout, "I_tail/C_out,tot (Allen 2e Eq. 5.2-36)"

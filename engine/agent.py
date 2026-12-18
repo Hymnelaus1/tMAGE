@@ -118,6 +118,8 @@ class Agent:
         pl = self.pl
         if tid == "tran_slew" and not self.pred and TB.has_textbook(self.card):
             self.probe(wd, "cmrr", M.resolve("cmrr", {}, self.card))
+        if tid == "tran_slew":
+            self.measure_out_range(wd)   # S3b: the follower's output range bounds the step (card["out_range"])
         errs = M.check_params(tid, params, self.card)
         p0 = M.resolve(tid, params, self.card)
         ts = self.scales(wd, 0.5 * (p0["vl"] + p0["vh"]) if tid == "tran_slew" else p0["vcm"]) if tid in ("tran_slew", "ac_loop", "cmrr", "psrr") else None
@@ -178,6 +180,43 @@ class Agent:
             res["problems"].append("no measurement produced")
         return res
 
+    def measure_out_range(self, wd):
+        """S3b (audit B1): the follower's own output range, from one DC sweep of the unity-gain follower over the rails (methods.follower_range_deck): the input levels at
+        which |(vout - vin) - offset at vcm| <= OUT_TOL_FRAC*VDD. The slew step must lie inside both the input range and this range (a follower has input = output; on LPCAS
+        the old step 0.67..3.3 V was outside the 0.42..3.21 V output range). Stored on the card as card["out_range"] (V) with card["out_range_basis"]; tso/fco only (the
+        DA rule is unchanged). If it cannot be measured, card["out_range_status"] says why, a warning is logged and slew_bounds uses the fractions-of-VDD fallback."""
+        card = self.card
+        if "out_range" in card or card.get("out_range_status") or M._topo_type(card) not in ("tso", "fco"):
+            return
+        why, rng = None, None
+        try:
+            b = card.get("bias") or {}
+            vdd, vss = float(b.get("vdd", 1.2)), float(b.get("vss", 0.0))
+            vcm = float(b.get("vcm", 0.5 * (vdd + vss)))
+            (body, meas), p0 = M.build("tran_slew", card, self.subckt, {"vl": vcm, "vh": vcm})
+            name = "out_range_sweep"
+            (wd / f"{name}.sp").write_text(M.follower_range_deck(self.pl.assemble("tran_slew", body, meas), vss, vdd))
+            r = sim.run_hspice(wd, f"{name}.sp")
+            if "Unable to checkout" in r["stdout"]:
+                raise RuntimeError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
+            rng = M.parse_follower_range((wd / f"{name}.lis").read_text(errors="replace"), vcm, M.OUT_TOL_FRAC * vdd)
+            if rng is None:
+                why = "no tracking range in the follower DC sweep"
+            elif rng[1] - rng[0] < M.min_step(vdd):
+                why, rng = f"tracking range {rng[0]:.3g}..{rng[1]:.3g} V is narrower than the smallest step {M.min_step(vdd):g} V", None
+        except RuntimeError:
+            raise
+        except Exception as e:
+            why = f"follower DC sweep failed ({e})"
+        if rng:
+            card["out_range"] = [round(rng[0], 4), round(rng[1], 4)]
+            card["out_range_basis"] = (f"follower DC sweep over the rails, {M.OUT_SWEEP_N} points, |(vout-vin) - offset at vcm| <= {M.OUT_TOL_FRAC:g}*VDD = "
+                                       f"{M.OUT_TOL_FRAC * vdd:.3g} V (engine, Agent.measure_out_range)")
+            self.pl.lg.info(f"agent tran_slew: follower output range {card['out_range'][0]}..{card['out_range'][1]} V", stage="agent", test="tran_slew")
+        else:
+            card["out_range_status"] = f"not measured: {why}"
+            self.pl.lg.warn(f"agent tran_slew: follower output range not measured ({why}); step uses the fractions-of-VDD fallback", stage="agent", test="tran_slew")
+
     def measure_cout(self, wd, name, p, res):
         """S0c: C_out,tot, the total capacitance at the follower output at mid swing (input 0.5*(vl+vh)), from HSPICE .option captab (includes C_L and every
         device capacitance on the node, Cc for a Miller stage). Sets res["vals"]["cout_tot"] (F) and res["obs"]["cout"]. If it cannot be measured the slew
@@ -188,7 +227,16 @@ class Agent:
             pname = "tran_slew_op_mid"
             (wd / f"{pname}.sp").write_text(deck)
             sim.run_hspice(wd, f"{pname}.sp")
-            cout = M.parse_cout((wd / f"{pname}.lis").read_text(errors="replace"))
+            lis_mid = (wd / f"{pname}.lis").read_text(errors="replace")
+            cout = M.parse_cout(lis_mid)
+            try:   # S3b: DC current of the output-node carrier of each edge from the same .op (topo carriers; per-edge limit bound)
+                import topo as T
+                car = M.carrier_currents(self.card, T.classify(self.card), lis_mid)
+                for e in ("rise", "fall"):
+                    if car[e] is not None:
+                        res["vals"]["car_i_" + e] = car[e]
+            except Exception as e:
+                self.pl.lg.warn(f"agent tran_slew: carrier currents not read ({e}); per-edge limit without the carrier bound", stage="agent", test="tran_slew")
             if cout is None:
                 why = "no captab entry for node out in the mid-swing .op listing"
             elif cl and cout < cl * 0.999:
@@ -348,7 +396,11 @@ class Agent:
         if res["vals"].get("cout_tot") is not None:   # S0c: C_out,tot from the in-range deck's mid-swing point (same circuit and C_L; the rail swing midpoint differs)
             vals["cout_tot"] = res["vals"]["cout_tot"]
             out["obs"]["cout"] = dict(res["obs"].get("cout") or {}, note="measured at the in-range step's mid swing, reused for the rail step")
-        out["problems"] += M.slew_limit_problems({k: v for k, v in vals.items() if k != "pair_steer"}, p)
+        for k in ("car_i_rise", "car_i_fall"):
+            if res["vals"].get(k) is not None:
+                vals[k] = res["vals"][k]
+        import topo as T
+        out["problems"] += M.slew_limit_problems({k: v for k, v in vals.items() if k != "pair_steer"}, p, T.classify(self.card), out["obs"])
         if out["problems"]:
             out["obs"]["not_slew_limited"] = True
         if self.pred:
@@ -370,6 +422,44 @@ class Agent:
             self.pred = TB.predict(self.card, lis, p["cl"], p["vdd"])
         return {"ad_plain": vals.get("ad_plain"), "dc_out_plain": nodes.get("out_d")}
 
+    def slew_default(self, wd, params):
+        """Script default for tran_slew (no model): evaluate the suggested step, clip it to the output swing that was just observed when a .meas is missing, and
+        run the rail-step fallback as a SAFETY NET (S3b, user decision item 7): it runs when the in-range step fails its follow / steer / limit checks
+        (methods.rail_trigger_problems), and the result carries the reason. Returns (result, source)."""
+        pl, tid = self.pl, "tran_slew"
+        res = self.evaluate(wd, tid, params)
+        for _ in range(2):  # clip the step to the output swing that was just observed
+            hi, lo = res["vals"].get("vout_hi"), res["vals"].get("vout_lo")
+            txt = " ".join(res["problems"])
+            if not res["problems"] or hi is None or lo is None or "measurement missing" not in txt:
+                break
+            vh = round(min(res["p"]["vh"], hi - 0.03), 3)
+            vl = round(max(res["p"]["vl"], lo + 0.03), 3)
+            if vh - vl < M.min_step(self.card):
+                break
+            params = {"vh": vh, "vl": vl}
+            pl.lg.info(f"agent tran_slew default: step clipped to the measured output swing {vl}..{vh} V", stage="agent", test=tid)
+            res = self.evaluate(wd, tid, params)
+        why = M.rail_trigger_problems(res["problems"]) + ([] if res["vals"].get("slewrate") else ["no slew rate measured"])
+        if not why:
+            return res, "agent_default"
+        rail = self.rail_slew(wd, res)
+        if not rail:
+            res["obs"]["rail_fallback"] = {"tried": True, "result": "no valid rail-step value", "reason": why}
+            return res, "agent_default"
+        if len(rail["problems"]) >= len(res["problems"]) and res["vals"].get("slewrate"):   # the net is not better than the in-range step: keep the in-range result and say so
+            res["obs"]["rail_fallback"] = {"tried": True, "result": "rail step is not better (%d vs %d problems), in-range result kept" % (len(rail["problems"]), len(res["problems"])), "reason": why}
+            return res, "agent_default"
+        rail["obs"]["rail_fallback"] = {"tried": True, "reason": why,
+                                        "text": "in-range step %.4g..%.4g V failed its checks (%s); rail-step fallback used" % (res["p"]["vl"], res["p"]["vh"], "; ".join(w[:90] for w in why[:3]))}
+        pl.lg.info("agent tran_slew: " + rail["obs"]["rail_fallback"]["text"], stage="agent", test=tid)
+        return rail, "agent_default_rail"
+
+    @staticmethod
+    def rail_needed(res):
+        """True when the in-range slew result would make the safety-net rail step run (same rule as slew_default)."""
+        return bool(M.rail_trigger_problems(res["problems"]) or not res["vals"].get("slewrate"))
+
     # ---- the loop
     def run(self, ci, wd, test_ids, model):
         pl = self.pl
@@ -378,6 +468,8 @@ class Agent:
             pl.lg.warn(f"agent: methods not applicable ({why})")
             return None
         tests = [{"id": t, "metrics": METRIC[t], "method": M.METHODS[t]} for t in test_ids]
+        if "tran_slew" in test_ids:
+            self.measure_out_range(wd)   # S3b: the step window depends on it, and the model prompt shows the window
         msgs = first_messages(self.card, tests)
         results = {t: {"rounds": 0, "plan": None, "final": None, "history": [], "parse_errors": 0} for t in test_ids}
         pending, reply, parse_errors = list(test_ids), "", 0
@@ -483,26 +575,11 @@ class Agent:
                 if tid in PROBED:
                     ad = self.probe(wd, tid, M.resolve(tid, {}, self.card)).get("ad_plain")
                     params["servo"] = bool(ad is not None and ad > M.HIGH_GAIN_DB)
-                res = self.evaluate(wd, tid, params)
-                for _ in range(2):  # script default for the slew step: clip the step to the output swing that was just observed
-                    hi, lo = res["vals"].get("vout_hi"), res["vals"].get("vout_lo")
-                    txt = " ".join(res["problems"])
-                    if tid != "tran_slew" or not res["problems"] or hi is None or lo is None or "measurement missing" not in txt:
-                        break
-                    vh = round(min(res["p"]["vh"], hi - 0.03), 3)
-                    vl = round(max(res["p"]["vl"], lo + 0.03), 3)
-                    if vh - vl < M.SLEW_MIN_STEP:
-                        break
-                    params = {"vh": vh, "vl": vl}
-                    pl.lg.info(f"agent tran_slew default: step clipped to the measured output swing {vl}..{vh} V", stage="agent", test=tid)
-                    res = self.evaluate(wd, tid, params)
-                R["final"], R["source"] = res, "agent_default"
-                # physical trigger only: no slew rate at all, or the validator rejected it as an edge spike
-                if tid == "tran_slew" and (not res["vals"].get("slewrate") or any("edge spike" in x for x in res["problems"])):
-                    rail = self.rail_slew(wd, res)
-                    if rail:
-                        pl.lg.info("agent tran_slew: no valid slew rate inside the input range; rail-step fallback used", stage="agent", test=tid)
-                        R["final"], R["source"] = rail, "agent_default_rail"
+                if tid == "tran_slew":
+                    res, source = self.slew_default(wd, params)
+                else:
+                    res, source = self.evaluate(wd, tid, params), "agent_default"
+                R["final"], R["source"] = res, source
             else:
                 R["source"] = "agent_plan"
             out[tid] = R

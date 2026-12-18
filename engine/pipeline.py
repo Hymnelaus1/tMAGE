@@ -1205,7 +1205,7 @@ class Pipeline:
             L.append("")
             dflt = [t for t, x in win["tests"].items() if str(x.get("source", "")).startswith("agent_default")]
             if any(x.get("source") == "agent_default_rail" for x in win["tests"].values()):
-                L += ["Slew rate by the **rail-step fallback**: no valid value inside the input range (missing or rejected as an edge spike), so the script stepped 0 to VDD and took the average slope between 40 % and 60 % of the output swing.", ""]
+                L += ["Slew rate by the **rail-step fallback**: the in-range step failed its follow / steer / limit checks (see the run log for the reason), so the script stepped 0 to VDD and took the average slope between 40 % and 60 % of the output swing.", ""]
             if dflt:
                 L += ["**Not decided by the model** (script defaults used; the model was unreachable or its plans never passed): " + ", ".join(dflt), ""]
             if (self.card or {}).get("agent"):
