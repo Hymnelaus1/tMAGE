@@ -12,6 +12,10 @@ classify(devs, roles, pair=None) -> {device: {"class": "signal" | "bias" | "dumm
          Allen & Holberg 2e printed p.133 Fig. 4.3-7/4.3-8; page to be checked for the exact statement).
 Devices are never removed from the netlist; only the checks use this."""
 
+# One margin for the card VCM search (cardgen) and the guards (guards.py imports these): the same numbers everywhere.
+MARGIN_ACTIVE = 0.050   # V: |Vds| - |Vdsat| every signal-path device needs (blocks). No book source / empirical.
+MARGIN_WARN = 0.100     # V: warning level, Gray, Hurst, Lewis, Meyer 4e printed p.483 (100 mV). Never blocks.
+
 RAIL_NAMES = {"0", "gnd", "gnd!"}
 
 
