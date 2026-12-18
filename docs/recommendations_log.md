@@ -427,3 +427,4 @@ Planner rules for this run:
   SAED90 guarded by gate identity only (VCM/ICMR/roles identical); metrics not re-measured (tests paused by the user). Reverse-mode device rule added (empirical 90 %).
   Waiting for the user: 50 vs 100 mV; LPCAS card-search vs guard margin mismatch; slew step (root cause 3); JKU UGF/PM/slew.
 - 2026-12-18 16:10 user OK ('tamamdir'): S3d-b = (1) card VCM search uses the same active margin as the guard (50 mV), best-effort with an open question if none; (2) 50 mV active, 100 mV (Gray 4e p.483) as WARN only; (3) then the slew rule for carrier-limited edges (LPCAS). JKU diagnosis after that.
+- 2026-12-18 S3d-b merged (tag tech-S3db): one 50 mV margin for card+guard, 100 mV WARN (Gray p.483), per-edge slew rule. LPCAS tran_slew now measured; LPCAS ac/cmrr/psrr/power still fail (xm3/xm4 max 31 mV at any VCM). Waiting for the user: LPCAS margin option a/b/c.
