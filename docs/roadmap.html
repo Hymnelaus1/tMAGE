@@ -23,12 +23,18 @@
   .bg { margin-top: 6px; font-size: 14px; color: #44506a; border-left: 0; padding: 6px 10px; background: #f4f6fa; border-radius: 6px; }
   .bg b { color: #12355b; }
   .legend span { margin-right: 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 8px 0; }
+  th, td { border: 1px solid #e3e7ee; padding: 4px 6px; text-align: right; }
+  th { background: #eef2f8; text-align: center; }
+  td:first-child, td:nth-child(2) { text-align: left; }
+  td.ok { background: #e6f5ea; } td.bad { background: #f9dede; }
+  .finding { margin: 6px 0; padding: 8px 12px; border-radius: 6px; background: #f4f6fa; font-size: 14px; }
   .foot { margin-top: 36px; font-size: 13px; color: #5b6475; }
 </style>
 </head>
 <body>
 <h1>tMAGE roadmap: tech independence</h1>
-<div class="sub">Plan: docs/59. Decisions: docs/recommendations_log.md. Last update: 2026-12-18, 09:40.
+<div class="sub">Plan: docs/59. Decisions: docs/recommendations_log.md. Last update: 2026-12-18, 10:00.
 A box is ticked only when the step is finished <i>and</i> its gates passed.</div>
 <div class="legend">
   <span class="tag t-done">done</span><span class="tag t-run">running</span>
@@ -158,6 +164,51 @@ A box is ticked only when the step is finished <i>and</i> its gates passed.</div
   <span class="name">Majority voting</span><span class="tag t-todo">to do · end of week goal</span>
   <div class="idea">Only after the LLM shows real decisions. Mix models (qwen3:8b, qwen2.5:14b, phi4:14b on the 4060) so they don't share the same mistake.</div>
   <div class="bg"><b>Background:</b> user goal; needs the 4060 to be on.</div>
+</div></div>
+
+<h2>Test results</h2>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">Test suite (tests/run_all.sh) at tech-S3c0</span><span class="tag t-done">0 FAIL</span>
+  <div class="idea">Fast layer: 308 cases, 307 pass, 1 known failure (the gate false difference when run on a copy). HSPICE layer: 10/10 pass.</div>
+  <div class="finding"><b>Bugs found by the tests (all fixed in S3c part 0):</b><br>
+  1. engine/tech.py load(): a name like "../catalog" loaded the wrong file as a technology record.<br>
+  2. engine/timescale.py derived(): a negative SR or UGF gave a negative pulse width.<br>
+  3. engine/timescale.py ac_stop(): a negative UGF crashed instead of using the old limit.<br>
+  The 36 failures after the merge were all changes S3b had documented: no hidden S3b bug.</div>
+  <div class="finding"><b>Old self-tests:</b> 8 pass, 3 still fail as before S3a (v3_deck_selftest, v3_regression slew_invalid, da_lab_wave_selftest), item 8.</div>
+</div></div>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">SAED90 regression, Jetson, qwen3:8b, engine tech-S3b (2026-12-18 08:41)</span><span class="tag t-done">15/15 ran, 90/90 measured</span>
+  <table>
+  <tr><th>circuit</th><th>type</th><th>tests</th><th>gain dB</th><th>UGF MHz</th><th>PM °</th><th>SR rise / fall V/µs</th><th>SR / limit rise / fall</th><th>Vos mV</th><th>power µW</th><th>warn+err</th><th>LLM own</th></tr>
+<tr><td>DA90_golden</td><td>DA</td><td class="ok">6/6</td><td>36.5</td><td>148.8</td><td>86.6</td><td>157.7 / 153.3</td><td class="ok">1.071 / 1.041</td><td>-3.98</td><td>195.5</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>DA90_half</td><td>DA</td><td class="ok">6/6</td><td>40.7</td><td>36.1</td><td>86.4</td><td>37.2 / 36.3</td><td class="ok">1.069 / 1.044</td><td>-2.79</td><td>45.7</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>DA90_small</td><td>DA</td><td class="ok">6/6</td><td>27.0</td><td>91.3</td><td>90.7</td><td>127.3 / 141.1</td><td class="ok">1.068 / 1.184</td><td>-16.99</td><td>193.4</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>DAX90</td><td>DA</td><td class="ok">6/6</td><td>36.5</td><td>112.0</td><td>87.7</td><td>119.4 / 117.0</td><td class="ok">1.092 / 1.070</td><td>-3.98</td><td>146.5</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>DAP90</td><td>DA</td><td class="ok">6/6</td><td>35.9</td><td>23.9</td><td>90.1</td><td>25.2 / 26.1</td><td class="ok">0.975 / 1.008</td><td>0.82</td><td>30.9</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>DAI90</td><td>DA</td><td class="ok">6/6</td><td>36.6</td><td>146.1</td><td>86.7</td><td>154.1 / 148.5</td><td class="ok">1.088 / 1.048</td><td>-3.83</td><td>285.7</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>TSO90</td><td>TSO</td><td class="ok">6/6</td><td>84.2</td><td>41.5</td><td>82.9</td><td>36.0 / 40.8</td><td class="ok">0.944 / 1.025</td><td>0.02</td><td>168.7</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>FCO90</td><td>FCO</td><td class="ok">6/6</td><td>63.9</td><td>115.8</td><td>80.2</td><td>100.8 / 98.2</td><td class="ok">1.037 / 1.018</td><td>-0.12</td><td>338.5</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>tso1_90</td><td>TSO</td><td class="ok">6/6</td><td>86.3</td><td>23.6</td><td>73.7</td><td>15.8 / 18.0</td><td class="ok">0.930 / 1.039</td><td>0.01</td><td>84.0</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>tso2_90</td><td>TSO</td><td class="ok">6/6</td><td>84.1</td><td>23.4</td><td>69.2</td><td>17.1 / 17.8</td><td class="ok">0.960 / 0.998</td><td>0.01</td><td>107.6</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>fcpm_90</td><td>FCO</td><td class="ok">6/6</td><td>74.7</td><td>43.7</td><td>79.5</td><td>36.2 / 32.9</td><td class="ok">0.979 / 0.915</td><td>-0.04</td><td>196.3</td><td class="ok">0</td><td>3/6</td></tr>
+<tr><td>fcpml_90</td><td>FCO</td><td class="ok">6/6</td><td>84.2</td><td>38.2</td><td>56.8</td><td>25.7 / 24.9</td><td class="ok">0.985 / 0.984</td><td>-0.01</td><td>151.6</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>da5_nmos_ref</td><td>DA</td><td class="ok">6/6</td><td>38.2</td><td>108.7</td><td>87.3</td><td>98.2 / 95.2</td><td class="ok">1.117 / 1.082</td><td>-2.42</td><td>179.0</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>da5_pmos_ref</td><td>DA</td><td class="ok">6/6</td><td>32.9</td><td>52.4</td><td>90.2</td><td>72.0 / 73.7</td><td class="ok">0.917 / 0.939</td><td>3.23</td><td>143.0</td><td class="ok">0</td><td>0/6</td></tr>
+<tr><td>da5_nmos_res</td><td>DA</td><td class="ok">6/6</td><td>39.9</td><td>102.2</td><td>80.5</td><td>96.3 / 94.4</td><td class="ok">0.976 / 0.956</td><td>-3.33</td><td>199.0</td><td class="ok">0</td><td>0/6</td></tr>
+  </table>
+  <div class="idea">Green slew ratio = inside the 0.90–1.20 band (limit I/C_out,tot; Allen &amp; Holberg 2e, Sec. 5.2, p.193, Eq. 5.2-36). "LLM own" = tests where the LLM's plan differs from the script suggestion.</div>
+  <div class="finding"><b>Correctness:</b> all 30 slew ratios are in band (lowest fcpm_90 fall 0.915, highest DA90_small fall 1.184). No warning or error on any test.</div>
+  <div class="finding"><b>Finding, LLM:</b> 87 of 90 test plans copied the script suggestion. Only fcpm_90 (cmrr, psrr, power) had the LLM's own plan. This is the reason for the LLM decision field below.</div>
+  <div class="finding"><b>Check, not a bug yet:</b> on the 5T DA circuits with a PMOS mirror, PSRR+ ≈ differential gain (supply gain ≈ 0 dB), and on the PMOS-input da5_pmos_ref it is 75 dB. This fits a mirror load that follows its supply rail; the book page is to be checked before we call it correct.</div>
+  <div class="finding"><b>Pending:</b> value-by-value comparison with yesterday's full test (validation/full_1217) comes from the system test, part A.</div>
+</div></div>
+
+<div class="step run"><input type="checkbox" disabled><div>
+  <span class="name">Full system test: 6 foreign circuits in their own PDKs</span><span class="tag t-run">running</span>
+  <div class="idea">Failure table and circuit × test matrix will be added here when validation/system_1218/REPORT.md is ready.</div>
 </div></div>
 
 <h2>3. Tests and housekeeping</h2>
