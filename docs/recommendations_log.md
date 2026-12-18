@@ -415,3 +415,10 @@ Planner rules for this run:
 - Same rule family as pins: pins, DUT subckt and PDK come from the user.
 - S3-fix worker told: detect_tech never selects; missing tech id -> stop; tests for both.
 - 2026-12-18 11:25 user: when S3-fix ends, rerun the system tests (SAED90 regression + foreign circuits end to end, compare with system_1218) before S3c part 1.
+
+## 2026-12-18 14:40: S3d-a started (user: plan with Opus, do with Sonnet)
+- Scope: (A) saturation margin check on signal-path devices only; dummies and bias chain stay in the simulation but are reported separately
+  (never deleted from the netlist); pin-role confidence separated from bias saturation. (B) VCM search with the DC servo instead of the output
+  held at mid-supply; user VCM accepted with provenance "user". Effects measured A alone, then A+B; foreign circuits without the forced card.
+- 50 mV stays active, 100 mV (Gray 4e p.483) also computed; the choice remains the user's.
+- Worker in its own worktree (~/tmagev3-s3d, branch s3d). Demo server 8870 stopped (user: demo done).
