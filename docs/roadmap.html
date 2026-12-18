@@ -34,7 +34,7 @@
 </head>
 <body>
 <h1>tMAGE roadmap: tech independence</h1>
-<div class="sub">Plan: docs/59. Decisions: docs/recommendations_log.md. Last update: 2026-12-18, 11:15.
+<div class="sub">Plan: docs/59. Decisions: docs/recommendations_log.md. Last update: 2026-12-18, 12:40.
 A box is ticked only when the step is finished <i>and</i> its gates passed.</div>
 <div class="legend">
   <span class="tag t-done">done</span><span class="tag t-run">running</span>
@@ -91,6 +91,21 @@ A box is ticked only when the step is finished <i>and</i> its gates passed.</div
   <span class="name">Full system test (end to end)</span><span class="tag t-done">done · results in "Test results"</span>
   <div class="idea">Improvements paused. 15 SAED90 circuits plus 6 foreign circuits (PTM130 ×2, SKY130, GF180, IHP ×2) through the whole user path. Only find and record failures. This also checks the S3c fixes.</div>
   <div class="bg"><b>Background:</b> user decision 2026-12-18. Report: validation/system_1218/REPORT.md.</div>
+</div></div>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">S3-fix: bugs from the system test</span><span class="tag t-done">done · tech-S3fix</span>
+  <div class="idea">F24 time scales now derived on the DA-lab cards; N1 IHP/PSP margins read from one .op block (JKU PMOS −1048 → +405 mV; cmrr, psrr, power now measured);
+  N2 clear error instead of a crash; PDK must be given by the user (detection is a hint only); DUT taken from the pin map; HSPICE error shown first; collector reads per-edge slew.
+  Tests 345 + 11 HSPICE, 0 FAIL. SAED90: 12 circuits identical, DA90_half slew +0.22 %.</div>
+  <div class="bg"><b>Background:</b> software bugs, no textbook needed. Report: validation/tech/S3fix/REPORT.md.
+  Still open: JKU tran_slew/ac_loop, kburp multi-finger pair (F21), nested wrappers (F13), UI does not send the PDK yet (S5).</div>
+</div></div>
+
+<div class="step run"><input type="checkbox" disabled><div>
+  <span class="name">System test rerun on tech-S3fix</span><span class="tag t-run">running</span>
+  <div class="idea">Same circuits and inputs as the first system test; before/after table goes into "Test results".</div>
+  <div class="bg"><b>Background:</b> your request "when fix ends do the tests again".</div>
 </div></div>
 
 <div class="step"><input type="checkbox" disabled><div>
