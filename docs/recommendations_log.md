@@ -423,3 +423,6 @@ Planner rules for this run:
 - 50 mV stays active, 100 mV (Gray 4e p.483) also computed; the choice remains the user's.
 - Worker in its own worktree (~/tmagev3-s3d, branch s3d). Demo server 8870 stopped (user: demo done).
 - 2026-12-18 14:45 user: pause the tests; PDK independence is enough for now. S3d-a worker told: skip gate.sh, the SAED90 table, the selftests and the HSPICE test layer; keep the layer-1 tests and the 4 foreign circuits (the goal). SAED90 regression for this step is unverified until the tests resume.
+- 2026-12-18 16:00: S3d-a merged (tag tech-S3da). Without a forced card: kburp 6/6, BAIcO 6/6, LPCAS card accepted (5 tests fail: signal xm3/xm4 at 30 mV), JKU unchanged.
+  SAED90 guarded by gate identity only (VCM/ICMR/roles identical); metrics not re-measured (tests paused by the user). Reverse-mode device rule added (empirical 90 %).
+  Waiting for the user: 50 vs 100 mV; LPCAS card-search vs guard margin mismatch; slew step (root cause 3); JKU UGF/PM/slew.

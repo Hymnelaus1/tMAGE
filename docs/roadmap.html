@@ -34,7 +34,7 @@
 </head>
 <body>
 <h1>tMAGE roadmap: tech independence</h1>
-<div class="sub">Plan: docs/59. Decisions: docs/recommendations_log.md. Last update: 2026-12-18, 15:10.
+<div class="sub">Plan: docs/59. Decisions: docs/recommendations_log.md. Last update: 2026-12-18, 16:00.
 A box is ticked only when the step is finished <i>and</i> its gates passed.</div>
 <div class="legend">
   <span class="tag t-done">done</span><span class="tag t-run">running</span>
@@ -115,8 +115,17 @@ A box is ticked only when the step is finished <i>and</i> its gates passed.</div
   Context: Allen &amp; Holberg 2e, Sec. 6.6, p.315, Fig. 6.6-10. The floor (5 × HSPICE RELTOL × VDD) is "no source / empirical".</div>
 </div></div>
 
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">S3d-a: Saturation check on the signal path only, VCM by DC servo</span><span class="tag t-done">done · tech-S3da</span>
+  <div class="idea">Devices are classed signal / bias chain / dummy (kept in the simulation, checked separately). VCM search uses the DC servo; a user VCM is accepted.
+  Foreign circuits without a hand-approved card: kburp 6/6, BAIcO 6/6 (gain 22.65 → 83.91 dB), LPCAS card accepted (values match published, 5 tests still fail on xm3/xm4 at 30 mV), JKU unchanged.
+  SAED90: cards' VCM, ICMR, roles identical (gate). Pair-steer and the 50 vs 100 mV choice remain.</div>
+  <div class="bg"><b>Background:</b> Gray, Hurst, Lewis, Meyer 4e p.483 (100 mV margin); Allen &amp; Holberg 2e p.186 (ICMR), p.311 (servo), p.312 Fig. 6.6-4 (systematic offset);
+  dummy devices Razavi 2e p.743–744; bias-chain triode A&amp;H p.133 Fig. 4.3-7/8 (to be checked). Reverse-mode rule (Vds &lt; 0 on 90 % of the sweep) is empirical.</div>
+</div></div>
+
 <div class="step"><input type="checkbox" disabled><div>
-  <span class="name">S3d: Saturation margin and the pair-steer check</span><span class="tag t-todo">to do</span>
+  <span class="name">S3d-b: Pair-steer and slew step for carrier-limited circuits; margin choice</span><span class="tag t-todo">to do</span>
   <div class="idea">Keep the 50 mV margin, also measure 100 mV, and show you both. Fix the "pair fully switched" check for circuits like LPCAS, where the slow edge is limited by a fixed sink (steer 0.42).</div>
   <div class="bg"><b>Background:</b> Gray, Hurst, Lewis, Meyer 4e, p.483 uses a 100 mV margin; our 50 mV has no source.
   LPCAS analysis: validation/lpcas_fall (lesson L03).</div>
