@@ -63,6 +63,9 @@ def ground_referenced_sources(text, subckt):
 
 
 def build_context(job: dict, catalog: dict) -> dict:
+    if not (job.get("technology") or {}).get("id"):   # S3fix: no silent default technology
+        raise techmod.TechError("No technology (PDK) was given. Problem: the technology id comes from the user, the tool never chooses it. "
+                                "Cause: the job carries no technology id. What to do: select the technology and repeat.")
     tech = next((t for t in catalog["technologies"] if t["id"] == job["technology"]["id"]), {})
     topo = next((t for t in catalog["topologies"] if t["id"] == job.get("topology")), {})
     an_cat = {a["id"]: a for a in catalog.get("analyses", [])}
@@ -74,7 +77,14 @@ def build_context(job: dict, catalog: dict) -> dict:
     corners = jt.get("corners") or ["TT"]
     circ = job.get("circuit") or {}
     parsed = circ.get("parsed") or {}
-    sub = (parsed.get("subckts") or [{}])[0]
+    subs = parsed.get("subckts") or [{}]
+    want = ((job.get("pin_map") or {}).get("subckt") or "").strip()   # N6b (S3fix): the user's pin map names the DUT; the first sub-circuit is only the default
+    if want:
+        sub = next((x for x in subs if str(x.get("name", "")).lower() == want.lower()), None)
+        if sub is None:
+            raise ValueError("pin map: sub-circuit '%s' is not in the netlist (found: %s)" % (want, ", ".join(str(x.get("name")) for x in subs if x.get("name")) or "none"))
+    else:
+        sub = subs[0]
     ports = sub.get("ports", [])
     vdd_f = techmod.vdd_of(rec, jt.get("vdd"))
     gref = ground_referenced_sources(job.get("netlist_text", ""), sub.get("name"))

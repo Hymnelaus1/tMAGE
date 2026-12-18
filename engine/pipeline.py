@@ -687,7 +687,8 @@ class Pipeline:
             elif probs:
                 self.lg.warn(f"{tid}: {R['source']} result kept with open findings: " + " | ".join(probs[:2]), test=tid, source=R["source"])
             tests[tid] = {"measures": vals, "errors": probs, "fallback": False, "source": R["source"], "plan": R["plan"], "rounds": R["rounds"],
-                          "history": R["history"], "textbook": fin["obs"].get("textbook")}
+                          "history": R["history"], "textbook": fin["obs"].get("textbook"),
+                          "warnings": [fin["obs"]["scale_warning"]] if fin["obs"].get("scale_warning") else []}
 
     def run_det_test(self, ci, wd, tid, model_text, mode, metrics, issues, tests):
         """cmrr / psrr / tran_slew from the script skeleton (engine/detdecks.py); the model only supplies range-checked slots."""
@@ -1206,6 +1207,9 @@ class Pipeline:
             dflt = [t for t, x in win["tests"].items() if str(x.get("source", "")).startswith("agent_default")]
             if any(x.get("source") == "agent_default_rail" for x in win["tests"].values()):
                 L += ["Slew rate by the **rail-step fallback**: the in-range step failed its follow / steer / limit checks (see the run log for the reason), so the script stepped 0 to VDD and took the average slope between 40 % and 60 % of the output swing.", ""]
+            tsw = [(t, w) for t, x in win["tests"].items() for w in (x.get("warnings") or []) if "time scales" in w]
+            if tsw:
+                L += ["## Time scales not derived", ""] + [f"- {t}: {w}" for t, w in tsw] + [""]
             if dflt:
                 L += ["**Not decided by the model** (script defaults used; the model was unreachable or its plans never passed): " + ", ".join(dflt), ""]
             if (self.card or {}).get("agent"):

@@ -179,15 +179,66 @@ def load_catalog():
     return json.loads((CONFIG / "catalog.json").read_text())
 
 
+def _model_evidence(text: str):
+    """(model names used by M/X elements and .model cards, lines of .lib/.inc/.include) of a SPICE text, comments and continuation joined.
+    N6a (S3fix): only these count as evidence of a technology; a word such as `name=p12` in an xschem .sch is not a model card."""
+    models, libs = set(), []
+    lines = []
+    for raw in text.splitlines():
+        if raw.startswith("+") and lines:
+            lines[-1] += " " + raw[1:].strip()
+        else:
+            lines.append(raw.strip())
+    for ln in lines:
+        if not ln or ln[0] in "*$;":
+            continue
+        t = ln.split("$")[0].split()
+        if not t:
+            continue
+        h = t[0].lower()
+        if h in (".model", ".lib", ".inc", ".include"):
+            if h == ".model" and len(t) > 1:
+                models.add(t[1].lower())
+            else:
+                libs.append(ln.lower())
+        elif h[0] in "mx" and re.match(r"^[mx][\w.$#]*$", h):
+            pos = [x for x in t[1:] if "=" not in x]
+            if h[0] == "m" and len(pos) >= 5:
+                models.add(pos[4].lower())
+            elif h[0] == "x" and pos:
+                models.add(pos[-1].lower())
+    return models, libs
+
+
+NO_TECH_MSG = ("No technology (PDK) was given. Problem: the technology id comes from the user, the tool never chooses it from the netlist. "
+               "Cause: the request carries no technology id. What to do: select the technology in the technology list (or put its id in the job) and repeat.")
+
+
 def detect_tech(text: str):
-    low = text.lower()
-    if "sky130_fd_pr__" in low:
+    """Evidence of the technology a netlist was written for (model-card / .lib evidence), else None. It is a hint for a consistency check
+    (tech_check) and for the adaptation helper; it never selects the technology of a run (the user gives it)."""
+    models, libs = _model_evidence(text)
+    lib = " ".join(libs)
+    if any(m.startswith("sky130_fd_pr__") for m in models) or "sky130_fd_pr__" in lib:
         return "sky130"
-    if re.search(r"\b(nfet|pfet)\b", low) or "130nm" in low:
+    if models & {"nfet", "pfet"} or "130nm" in lib:
         return "gtu130"
-    if re.search(r"\b(n12|p12|n12_lvt|p12_lvt|n12_hvt|p12_hvt)\b", low) or "saed90" in low:
+    if models & {"n12", "p12", "n12_lvt", "p12_lvt", "n12_hvt", "p12_hvt"} or "saed90" in lib:
         return "saed90"
     return None
+
+
+def tech_check(text: str, tech_id):
+    """{"ok", "error", "warning"}: the user's technology id against the netlist's model/.lib evidence. No id -> error (NO_TECH_MSG), no fallback;
+    evidence that names another technology -> warning text (the run is not stopped, the user decides); no evidence or the same id -> no warning."""
+    if not tech_id or not str(tech_id).strip():
+        return {"ok": False, "error": NO_TECH_MSG, "warning": None}
+    found = detect_tech(text)
+    if found and found != tech_id:
+        return {"ok": True, "error": None,
+                "warning": f"The netlist's model names / .lib lines look like technology '{found}', but technology '{tech_id}' was selected. "
+                           f"The selected technology is used; check that the netlist belongs to it."}
+    return {"ok": True, "error": None, "warning": None}
 
 
 def adapt_netlist(text: str, dst_id: str, pdk: str = "", corner: str = "TT"):
@@ -491,10 +542,16 @@ class H(BaseHTTPRequestHandler):
                 self._json({"ok": True, "file": f.name})
             elif u.path == "/api/parse":
                 text = body.get("text", "")
-                self._json({"parsed": parse_netlist(text), "tech": detect_tech(text),
-                            "guess": guess_topology(text, body.get("name", ""))})
+                out = {"parsed": parse_netlist(text), "tech": detect_tech(text),
+                       "guess": guess_topology(text, body.get("name", ""))}
+                if body.get("tech"):   # N6a: the user's id against the evidence; no id given here is not an error (parse only)
+                    out["tech_warning"] = tech_check(text, body["tech"])["warning"]
+                self._json(out)
             elif u.path == "/api/adapt":
-                r = adapt_netlist(body.get("text", ""), body.get("tech", "saed90"), body.get("pdk", ""), body.get("corner", "TT"))
+                chk = tech_check(body.get("text", ""), body.get("tech"))   # S3fix: no silent saed90 target
+                if not chk["ok"]:
+                    return self._json({"ok": False, "error": chk["error"]})
+                r = adapt_netlist(body.get("text", ""), body["tech"], body.get("pdk", ""), body.get("corner", "TT"))
                 r["parsed"] = parse_netlist(r["text"]) if r.get("ok") else None
                 self._json(r)
             elif u.path == "/api/state":

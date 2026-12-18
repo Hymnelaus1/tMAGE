@@ -10,6 +10,7 @@ from pathlib import Path
 from common import ROOT, need_hspice, TestCase
 
 import cardgen
+import guards
 import methods as M
 import mospath
 import sim
@@ -282,6 +283,30 @@ class FollowerRangeSweep(TestCase):
         self.assertGreater(rng[1] - rng[0], M.min_step(vdd))
         self.assertGreaterEqual(rng[0], vss - 1e-9)
         self.assertLessEqual(rng[1], vdd + 1e-9)
+
+
+@need_hspice
+class IhpPmosMargin(TestCase):
+    """S3fix N1: IHP (PSP) prints a second .op block with positive PMOS vds; the guard margin of a saturated PMOS must be positive."""
+
+    DUT = "* tb\n.subckt cs in out vdd vss\nXp out in vdd vdd sg13_lv_pmos w=2u l=0.5u\nRl out vss 20k\n.ends cs\n"
+    TB = "Vdd vdd 0 1.5\nVin in 0 0.8\nX1 in out vdd 0 cs\n.op\n"
+
+    def test_pmos_margin_positive_and_vds_negative(self):
+        rec = tech.require("ihp")
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "op.sp").write_text(header_deck(rec, self.DUT, self.TB))
+            r, lis = run(td, "op.sp")
+        if "PSP official" not in lis:
+            self.skipTest("this model prints no second PSP block")
+        d = [v for k, v in mospath.table_items(lis)] if hasattr(mospath, "table_items") else [r_["params"] for r_ in mospath.rows(lis)]
+        self.assertEqual(len(d), 1)
+        self.assertLess(d[0]["vds"], 0)                    # block 1, signed
+        self.assertLess(d[0]["vdsat"], 0)
+        m = guards.margins(lis, {"xp": "xp.msg13_lv_pmos"})
+        self.assertTrue(m, "no margin read")
+        self.assertGreater(min(m.values()), -0.1)           # with vds of block 2 it was about -(|vds|+|vdsat|), below -0.3 V
+        self.assertEqual(min(m.values()), min(abs(d[0]["vds"]) - abs(d[0]["vdsat"]), 1e9))
 
 
 if __name__ == "__main__":

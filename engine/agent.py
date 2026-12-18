@@ -85,6 +85,7 @@ class Agent:
         self.card = pl.card
         self.subckt = pl.circ["subckt"]
         self.pred = {}           # textbook prediction from the plain (no servo) operating point, reused for the slew-rate check
+        self._ts_why = {}        # S3fix: why a level has no derived time scales (shown in the report, not only in the log)
         self._ts = {}            # S3a: circuit time/frequency scales per input level (timescale.predict), see scales()
 
     def scales(self, wd, vm):
@@ -104,12 +105,14 @@ class Agent:
             got = TS.predict(self.card, (wd / f"{name}.lis").read_text(errors="replace"), float(p0["cl"]))
             if got.get("why"):
                 pl.lg.warn(f"agent time scales: not derived ({got['why']}); the old constants are used", stage="agent")
+                self._ts_why[key] = f"time scales not derived ({got['why']}); the old pulse/edge/AC constants were used"
             else:
                 ts = got
         except RuntimeError:
             raise
         except Exception as e:
             pl.lg.warn(f"agent time scales: probe failed ({e}); the old constants are used", stage="agent")
+            self._ts_why[key] = f"time scales not derived (probe failed: {e}); the old pulse/edge/AC constants were used"
         self._ts[key] = ts
         return ts
 
@@ -125,6 +128,10 @@ class Agent:
         ts = self.scales(wd, 0.5 * (p0["vl"] + p0["vh"]) if tid == "tran_slew" else p0["vcm"]) if tid in ("tran_slew", "ac_loop", "cmrr", "psrr") else None
         (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts)
         res = {"p": p, "vals": {}, "problems": list(errs), "obs": {}}
+        if not ts and tid in ("tran_slew", "ac_loop", "cmrr", "psrr"):   # S3fix: the fallback is part of the result, not only of the log
+            lvl = round(float(0.5 * (p0["vl"] + p0["vh"]) if tid == "tran_slew" else p0["vcm"]), 4)
+            if self._ts_why.get(lvl):
+                res["obs"]["scale_warning"] = self._ts_why[lvl]
         if ts:
             res["obs"]["timescale"] = {k: ts[k] for k in ("sr", "ugf", "c_out", "i_tail", "gm_in")} | {"variant": TS.VARIANT}
         name = f"{tid}_agent"

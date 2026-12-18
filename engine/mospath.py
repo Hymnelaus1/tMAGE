@@ -43,7 +43,8 @@ def rows(lis_text):
     while i < len(lines) and "**** mosfets" not in lines[i]:
         i += 1
     i += 1
-    insts, cur = [], []
+    insts, cur, seen = [], [], set()
+    skip = False
     while i < len(lines):
         st = lines[i].strip()
         i += 1
@@ -55,6 +56,17 @@ def rows(lis_text):
         if not m:
             continue
         label, rest = m.group(1), m.group(2).split()
+        # N1 (S3fix): same rule as score_golden.parse_op: block 1 of every column group only (PSP prints a second block after each group with its own vds/vth/gm)
+        if label == "subckt":
+            skip = False
+        if st.lower().startswith("psp official") or (label not in ("subckt", "element") and label in seen):
+            skip = True   # second block of the same column group: ignored up to the next `subckt` row (the next column group of the first table)
+        if skip:
+            continue
+        if label in ("subckt", "element"):
+            seen = set()
+        else:
+            seen.add(label)
         if label == "subckt":
             insts, cur = rest, []
         elif label == "element":

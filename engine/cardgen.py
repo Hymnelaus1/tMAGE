@@ -1395,6 +1395,10 @@ def discover_paths(S, A, mos, rec, corner, pdk, log):
         errs += be
         paths.update(bp)
     if errs or len(paths) != len(devs):
+        # N6c (S3fix): the simulator's own error (for example 'Definition of model/subckt "nfet_03v3" is not found') is the cause; show it before the table message
+        hs = [l.strip() for l in lis.splitlines() if "**error**" in l.lower()][:2]
+        if hs:
+            errs = ["HSPICE error in the .op run: " + " ; ".join(hs) + " (HSPICE could not elaborate the DUT, so the .op table cannot be read; fix this first)"] + errs
         raise ValueError("device paths could not be read from the .op table (%d of %d devices): %s" % (len(paths), len(devs), " | ".join(errs[:3]) or
                                                                                                   "devices missing in the table"))
     log.append("device paths from the .op table: %d devices, e.g. %s -> xdut.%s" % (len(paths), devs[0], paths[devs[0]]))
@@ -1503,7 +1507,16 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     # bias_current pins: direction from the diode device type
     for p in S.pins:
         if A.roles.get(p) == "bias_current":
-            dev = [m for m in mos if m.g == p and m.d == p][0]
+            diodes = [m for m in mos if m.g == p and m.d == p]
+            if not diodes:   # N2 (S3fix): raised as ValueError, autocard.generate turns it into a CardError (user-facing text)
+                touch = sorted(m.name for m in mos if p in (m.g, m.d, m.s))
+                raise ValueError(
+                    "Problem: pin '%s' is marked bias_current, but no MOSFET inside the circuit has its gate and drain on that pin (no diode-connected "
+                    "device sets the current direction). | Cause: the card search drives a bias current only into the gate/drain node of a diode-connected "
+                    "transistor; here the pin reaches only %s (for example the source of a diode, fed by a current source outside the circuit), and a "
+                    "source-side current pin is not supported. | What to do: (a) put the current source inside the circuit and remove the pin, or (b) mark the "
+                    "pin as a bias voltage (bias_voltage) and give its value in the pin panel." % (p, ", ".join(touch) or "no MOSFET terminal"))
+            dev = diodes[0]
             S.ibias[p] = ("sink" if dev.typ == "p" else "source", ibias if ibias else 20e-6)
     bias_source = {}
     for p in S.ibias:

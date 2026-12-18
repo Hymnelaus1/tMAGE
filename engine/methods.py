@@ -328,7 +328,14 @@ def _slew_devices_old(card):
     devs = (card.get("auto") or {}).get("devices") or []
     t = card.get("textbook") or {}
     if not devs:  # hand-written cards (Golden90) have no device list: tail from the textbook roles, no pair-steering check
-        return {"pair": [], "tail": t["tail"].lower()} if t.get("tail") else None
+        if not t.get("tail"):
+            return None
+        # F24 (S3fix): a hand-written card has no device list, but the input pair is still the pair of the card's own netlist (dut_file) with the
+        # card's roles (topo.classify parses it, as for the other cards). Used only when its tail is the textbook tail; else no pair (as before).
+        import topo as T
+        c = T.classify(card)
+        pair = list(c["pair"]) if c and c.get("tail") == t["tail"].lower() else []
+        return {"pair": pair, "tail": t["tail"].lower()}
     r = {role: [p.lower() for p, x in card["roles"].items() if x == role] for role in ("input_pos", "input_neg", "supply_pos", "supply_neg")}
     ins = set(r["input_pos"] + r["input_neg"])
     rails = set(r["supply_pos"] + r["supply_neg"] + ["0"])

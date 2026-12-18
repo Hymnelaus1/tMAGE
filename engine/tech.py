@@ -52,6 +52,9 @@ def load(tid, catalog=None):
 
 
 def require(tid, catalog=None):
+    if not tid:   # S3fix: the technology is given by the user; there is no default (DEFAULT_ID is not used)
+        raise TechError("No technology (PDK) was given. Problem: the technology id comes from the user, the tool never chooses it. "
+                        "Cause: the job carries no technology id. What to do: select the technology and repeat.")
     rec = load(tid, catalog)
     if rec is None:
         raise TechError(f"technology '{tid}' has no record (config/tech/{tid}.json) and no catalog entry")

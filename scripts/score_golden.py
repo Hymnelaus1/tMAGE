@@ -52,7 +52,8 @@ def parse_op(lis_text):
     while i < len(lines) and "**** mosfets" not in lines[i]:
         i += 1
     i += 1
-    insts, names, cur = [], [], []
+    insts, names, cur, seen = [], [], [], set()
+    skip = False
     while i < len(lines):
         ln = lines[i]
         i += 1
@@ -65,6 +66,19 @@ def parse_op(lis_text):
         if not m:
             continue
         label, rest = m.group(1), m.group(2).split()
+        # N1 (S3fix): the first table only. A model that prints a second block after it (PSP: "PSP official released Operation Point Output
+        # Information" with its own vds/vth/gm rows, PMOS vds with the opposite sign) must not overwrite block 1: a label repeated inside one
+        # column group, or the "PSP official" header, starts a second block that is skipped up to the next `subckt` row (the next column group).
+        if label == "subckt":
+            skip = False
+        if st.lower().startswith("psp official") or (label not in ("subckt", "element") and label in seen):
+            skip = True   # second block of the same column group: ignored up to the next `subckt` row (the next column group of the first table)
+        if skip:
+            continue
+        if label in ("subckt", "element"):
+            seen = set()
+        else:
+            seen.add(label)
         if label == "subckt":
             insts, names, cur = rest, [], []
         elif label == "element":
