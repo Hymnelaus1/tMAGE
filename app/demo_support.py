@@ -51,8 +51,8 @@ def listing():
                            "testbenches": sorted(p.name[len("testbench_"):-4] for p in a.glob("testbench_*.svg")) if a.exists() else []}
             sv = SAVED / s["id"]
             s["has_saved"] = (sv / "report.md").exists()
-            s.pop("netlist_file", None); s.pop("forced_card", None)
             s["forced"] = bool(s.get("force_card") and s.get("forced_card"))
+            s.pop("netlist_file", None); s.pop("forced_card", None)
             out.append(s)
     return sorted(out, key=lambda x: x.get("order", 99))
 
