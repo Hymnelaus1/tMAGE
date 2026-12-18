@@ -426,3 +426,4 @@ Planner rules for this run:
 - 2026-12-18 16:00: S3d-a merged (tag tech-S3da). Without a forced card: kburp 6/6, BAIcO 6/6, LPCAS card accepted (5 tests fail: signal xm3/xm4 at 30 mV), JKU unchanged.
   SAED90 guarded by gate identity only (VCM/ICMR/roles identical); metrics not re-measured (tests paused by the user). Reverse-mode device rule added (empirical 90 %).
   Waiting for the user: 50 vs 100 mV; LPCAS card-search vs guard margin mismatch; slew step (root cause 3); JKU UGF/PM/slew.
+- 2026-12-18 16:10 user OK ('tamamdir'): S3d-b = (1) card VCM search uses the same active margin as the guard (50 mV), best-effort with an open question if none; (2) 50 mV active, 100 mV (Gray 4e p.483) as WARN only; (3) then the slew rule for carrier-limited edges (LPCAS). JKU diagnosis after that.
