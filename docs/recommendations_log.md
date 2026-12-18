@@ -386,3 +386,14 @@ for tests. Plan: S6 runs on the 4060 (faster), Jetson as second endpoint; voting
 - After the system test: LLM decision field (docs/62, to be written): script menu -> LLM picks and cites a lesson/source id -> script checks.
 - docs/roadmap.html: step list with ticked boxes (ticked only after gates pass and the tag exists) and the textbook background under each idea.
   The planner updates it after each step.
+
+## 2026-12-18 10:20: user go-ahead S3c -> S5
+User: if the system tests are OK, continue per plan S3c part 1 -> S3d -> S3e -> S4 -> S3f -> S5, with small tests at each step to validate the change.
+Planner rules for this run:
+- "Tests OK" = SAED90 part A has no unexplained difference, tests/run_all.sh at 0 FAIL, and gate.sh shows only the 75 known S3b slew-deck diffs.
+  Foreign-circuit failures (part B) are expected before S4/S5; they are recorded, not blockers, unless one shows an SAED90-path bug.
+- Each step: CRITERIA.md first; small targeted tests added to tests/ for every changed function (layer 1, plus a layer 2 HSPICE case when cheap);
+  tests/run_all.sh --hspice at 0 FAIL; gate.sh; 15-row SAED90 table; commit + tag; roadmap box ticked with its source.
+- Stop and wait for the user: failed gate; SAED90 metric out of band or moved > 1 %; S3d margin choice (keep 50 mV, measure 100 mV, report);
+  pins are never guessed (S5: pin map UI or JSON only).
+- Gate baseline refresh: still waiting for the user.
