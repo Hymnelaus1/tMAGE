@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tMAGE roadmap: tech independence</title>
+<style>
+  body { font-family: Calibri, Arial, sans-serif; max-width: 920px; margin: 32px auto; padding: 0 20px; color: #1d2433; background: #fff; }
+  h1 { font-size: 28px; margin-bottom: 4px; }
+  .sub { color: #5b6475; margin-bottom: 24px; }
+  h2 { font-size: 19px; margin-top: 32px; color: #12355b; }
+  .step { display: flex; gap: 12px; padding: 12px 14px; border: 1px solid #e3e7ee; border-radius: 8px; margin: 10px 0; }
+  .step.done { background: #f3faf5; }
+  .step.run { background: #fff8e8; }
+  .step.wait { background: #fdf0f0; }
+  input[type=checkbox] { width: 20px; height: 20px; margin-top: 2px; accent-color: #1f8a4c; flex: none; }
+  .name { font-weight: bold; }
+  .tag { font-size: 12px; padding: 1px 8px; border-radius: 10px; margin-left: 6px; vertical-align: 2px; }
+  .t-done { background: #d6f0de; color: #17663a; }
+  .t-run { background: #fbe7b5; color: #7a5300; }
+  .t-wait { background: #f6d2d2; color: #8a1f1f; }
+  .t-todo { background: #e8ebf1; color: #4a5263; }
+  .idea { margin-top: 4px; }
+  .bg { margin-top: 6px; font-size: 14px; color: #44506a; border-left: 0; padding: 6px 10px; background: #f4f6fa; border-radius: 6px; }
+  .bg b { color: #12355b; }
+  .legend span { margin-right: 14px; }
+  .foot { margin-top: 36px; font-size: 13px; color: #5b6475; }
+</style>
+</head>
+<body>
+<h1>tMAGE roadmap: tech independence</h1>
+<div class="sub">Plan: docs/59. Decisions: docs/recommendations_log.md. Last update: 2026-12-18, 09:40.
+A box is ticked only when the step is finished <i>and</i> its gates passed.</div>
+<div class="legend">
+  <span class="tag t-done">done</span><span class="tag t-run">running</span>
+  <span class="tag t-wait">waiting for your decision</span><span class="tag t-todo">to do</span>
+</div>
+
+<h2>1. Engine steps (docs/59)</h2>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">S0: Baseline</span><span class="tag t-done">done · tech-S0</span>
+  <div class="idea">Freeze every SAED90 deck and card (339 files) so later steps can prove they changed nothing by accident.</div>
+  <div class="bg"><b>Background:</b> working rule (docs/59). No textbook needed.</div>
+</div></div>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">S0c: Output capacitance in the slew limit</span><span class="tag t-done">done · tech-S0c</span>
+  <div class="idea">Slew limit = I / C_out,total, with C_out read from HSPICE captab instead of C_L only. fcpml_90 went 0.842 → 1.006; all 15 SAED90 circuits in band.</div>
+  <div class="bg"><b>Background:</b> Allen &amp; Holberg 2e, Sec. 5.2, p.193, Eq. 5.2-36 (SR = I / C at the output node).</div>
+</div></div>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">S1: Technology records</span><span class="tag t-done">done · tech-S1</span>
+  <div class="idea">One record per PDK in config/tech/ (SAED90, GF180, SKY130, IHP, PTM130): model lines, VDD, corners, temperature. No silent 1.2 V. Clear error when a model file has no MOSFETs.</div>
+  <div class="bg"><b>Background:</b> engineering rule, no textbook. Values from each PDK's own documentation.</div>
+</div></div>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">S2: Device paths</span><span class="tag t-done">done · tech-S2</span>
+  <div class="idea">Find each transistor in the HSPICE .op table even when the PDK wraps it in a subcircuit (X…m0). An ambiguous name raises an error and never returns wrong data.</div>
+  <div class="bg"><b>Background:</b> HSPICE output format (tool behaviour), no textbook.</div>
+</div></div>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">S3a: Time scales from the circuit</span><span class="tag t-done">done · tech-S3a</span>
+  <div class="idea">Pulse width, edge time and AC range are derived from the predicted slew rate and UGF instead of SAED90 constants. A second pass rebuilds the deck if the measured SR is slower. LPCAS now gets a 49 µs pulse.</div>
+  <div class="bg"><b>Background:</b> Allen &amp; Holberg 2e, Sec. 6.6, p.316–317 (slew measured with a step large enough to slew, in unity gain).</div>
+</div></div>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">S3b: Slew step window and per-edge slew</span><span class="tag t-done">done · tech-S3b</span>
+  <div class="idea">The step stays inside the input range and the follower output range. Rise and fall each get their own limit. Rail step is a safety net only. LPCAS: rise 1.047, fall 1.008 of the limit.</div>
+  <div class="bg"><b>Background:</b> Allen &amp; Holberg 2e, Sec. 6.6, p.316–317 and Example 6.6-1, p.319–321;
+  Razavi, Design of Analog CMOS ICs 2e, Sec. 10.6, p.434, Example 10.8, and folded cascode p.395, Fig. 9.75;
+  two-stage step size: Razavi 2e, Eq. 4.14, p.108. The 0.4 window factor is labelled "no source".</div>
+</div></div>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">S3c part 0: Bug fixes and test update</span><span class="tag t-done">done · tech-S3c0</span>
+  <div class="idea">3 bugs found by the new tests are fixed (tech id path check, negative SR/UGF). Test suite: 308 cases, 0 FAIL; HSPICE layer 10/10.</div>
+  <div class="bg"><b>Background:</b> software fixes, no textbook needed.</div>
+</div></div>
+
+<div class="step run"><input type="checkbox" disabled><div>
+  <span class="name">Full system test (end to end)</span><span class="tag t-run">running</span>
+  <div class="idea">Improvements paused. 15 SAED90 circuits plus 6 foreign circuits (PTM130 ×2, SKY130, GF180, IHP ×2) through the whole user path. Only find and record failures. This also checks the S3c fixes.</div>
+  <div class="bg"><b>Background:</b> user decision 2026-12-18. Report: validation/system_1218/REPORT.md.</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">S3c part 1: Follower tolerance</span><span class="tag t-todo">to do</span>
+  <div class="idea">Replace the unused FOLLOW_TOL (0.03) and the 0.5 %·VDD output-range tolerance with a rule from the measured gain: max(floor, step / (1 + A_OL)).</div>
+  <div class="bg"><b>Background:</b> Razavi, Design of Analog CMOS ICs 2e, Sec. 8.1.1, p.276, Eq. 8.5–8.6 (closed-loop gain error 1/(1+A·β)).
+  Context: Allen &amp; Holberg 2e, Sec. 6.6, p.315, Fig. 6.6-10. The floor (5 × HSPICE RELTOL × VDD) is "no source / empirical".</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">S3d: Saturation margin and the pair-steer check</span><span class="tag t-todo">to do</span>
+  <div class="idea">Keep the 50 mV margin, also measure 100 mV, and show you both. Fix the "pair fully switched" check for circuits like LPCAS, where the slow edge is limited by a fixed sink (steer 0.42).</div>
+  <div class="bg"><b>Background:</b> Gray, Hurst, Lewis, Meyer 4e, p.483 uses a 100 mV margin; our 50 mV has no source.
+  LPCAS analysis: validation/lpcas_fall (lesson L03).</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">S3e: Frequency limits, default decks, servo corner</span><span class="tag t-todo">to do</span>
+  <div class="idea">Remove the remaining SAED90 constants (flo, FLO_MAX, detdecks defaults). Check the 1 GH / 1 GF servo corner. Add the missing itail measure to the rail deck.</div>
+  <div class="bg"><b>Background:</b> Allen &amp; Holberg 2e, p.311 (DC servo for open-loop gain measurement).</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">S4: Device characterisation</span><span class="tag t-todo">to do</span>
+  <div class="idea">Measure each PDK's devices (gm/ID, Vth, mismatch A_VT) once, so later steps can predict instead of assume.</div>
+  <div class="bg"><b>Background:</b> to be sourced from the lab books before the step starts (mismatch model; check Razavi 2e and Sansen in books_extra).</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">S3f: Bias search</span><span class="tag t-todo">to do · needs S4</span>
+  <div class="idea">When the user gives no bias value, the script searches for one that puts every device in saturation.</div>
+  <div class="bg"><b>Background:</b> to be sourced when S4 is done.</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">S5: Pin mapping and technology list in the UI</span><span class="tag t-todo">to do</span>
+  <div class="idea"><b>Rule (your decision, 2026-12-18):</b> the user defines the pins in the pin map UI. If not, the user must give a JSON file that matches the pins.
+  Neither the script nor the LLM guesses pin roles. A missing or incomplete map stops the run with a clear message.</div>
+  <div class="bg"><b>Background:</b> your decision; a wrong pin guess silently makes every later measurement wrong, so it is not left to a guess.</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">S6: Hold-out runs in their own PDKs</span><span class="tag t-todo">to do</span>
+  <div class="idea">LPCAS, kburp, BAIcO with qwen3:8b ×3 against published numbers. Acceptance criteria written and approved before the run.</div>
+  <div class="bg"><b>Background:</b> docs/59, S6. Published values come from each circuit's own paper or README.</div>
+</div></div>
+
+<h2>2. LLM decision field (after the system test)</h2>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">Turn failures into lessons (L16+)</span><span class="tag t-todo">to do</span>
+  <div class="idea">Every failure from the system test becomes a lesson with trigger, action, source and "breaks when", like L01–L15.</div>
+  <div class="bg"><b>Background:</b> knowledge/llm_memory/lessons.json; the user direction "feed the LLM our past improvements, bugs and pitfalls".</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">Design: docs/62 LLM decision field</span><span class="tag t-todo">to do</span>
+  <div class="idea">The script gives a menu (options or a range plus the measured evidence); the LLM picks and cites a lesson or source id; the script checks the pick.
+  Only relevant lessons are sent. An unknown id or a number outside the list rejects the answer and the script default is used. "I don't know, ask the user" is a valid answer.
+  Candidate decision points: topology when the card generator is unsure, bias when none is given, slew step inside the window, what a failed check means and which fallback to use. <b>Not pins</b> (see S5).</div>
+  <div class="bg"><b>Background:</b> rules "no LLM math" and "script re-checks LLM numbers" (memory); answer pool (118 source rows) and lessons L01–L15.</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">Measure: with lessons vs without</span><span class="tag t-todo">to do</span>
+  <div class="idea">On SAED90, where the right answer is known, count correct decisions with and without lessons, and how often the LLM decides instead of copying the suggestion.</div>
+  <div class="bg"><b>Background:</b> provenance counts already logged (agent_plan / copied_suggestion / script_default).</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">Majority voting</span><span class="tag t-todo">to do · end of week goal</span>
+  <div class="idea">Only after the LLM shows real decisions. Mix models (qwen3:8b, qwen2.5:14b, phi4:14b on the 4060) so they don't share the same mistake.</div>
+  <div class="bg"><b>Background:</b> user goal; needs the 4060 to be on.</div>
+</div></div>
+
+<h2>3. Tests and housekeeping</h2>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">Edge-case test suite</span><span class="tag t-done">done · merged</span>
+  <div class="idea">tests/run_all.sh: fast layer 308 cases in under 1 s, HSPICE layer 10 cases. Every later gate runs it.</div>
+  <div class="bg"><b>Background:</b> your request "make every test for new methods or the edges".</div>
+</div></div>
+
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">Jetson regression on S3b</span><span class="tag t-done">done · 1 repeat</span>
+  <div class="idea">15 circuits × 6 tests with qwen3:8b: 15/15 OK. Cut to 1 repeat by your decision.</div>
+  <div class="bg"><b>Background:</b> validation/day_1218.</div>
+</div></div>
+
+<div class="step wait"><input type="checkbox" disabled><div>
+  <span class="name">Refresh the gate baseline to S3b</span><span class="tag t-wait">waiting for your decision</span>
+  <div class="idea">gate.sh shows the same 75 approved slew-deck differences every run. Recommendation: refresh the baseline and keep the old one as a copy.</div>
+  <div class="bg"><b>Background:</b> same as the rebaseline after S0c.</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">Update the 3 stale self-tests (item 8)</span><span class="tag t-todo">to do · end of queue</span>
+  <div class="idea">v3_deck_selftest, v3_regression (slew_invalid), da_lab_wave_selftest fail since before S3a.</div>
+  <div class="bg"><b>Background:</b> your decision on item 8.</div>
+</div></div>
+
+<div class="step"><input type="checkbox" disabled><div>
+  <span class="name">PSRR− (negative supply rejection)</span><span class="tag t-todo">to do · later</span>
+  <div class="idea">Only PSRR+ is measured today.</div>
+  <div class="bg"><b>Background:</b> Allen &amp; Holberg 2e, p.314.</div>
+</div></div>
+
+<div class="foot">Kept by the planner. A box is ticked only after the step's gates pass and the commit is tagged. Nothing here is pushed to GitHub.</div>
+</body>
+</html>

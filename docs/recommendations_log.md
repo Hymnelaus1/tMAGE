@@ -379,3 +379,10 @@ for tests. Plan: S6 runs on the 4060 (faster), Jetson as second endpoint; voting
 - After the merge 36 cases fail because they were written against tech-S3a; the S3c worker checks each against S3b/REPORT.md and updates them.
 - Night 02:00-07:00 window lost (all workers stopped on the usage limit at ~00:50). Day run: Jetson regression x3 on frozen tech-S3b
   (validation/day_1218). 4060 is off today; the model comparison waits for it.
+
+## 2026-12-18 09:40: pin mapping rule, roadmap page
+- User decision: pins are never guessed. The user defines them in the pin map UI, or gives a JSON that matches the pins; otherwise the run
+  stops with a clear message. Pin mapping is NOT an LLM decision point.
+- After the system test: LLM decision field (docs/62, to be written): script menu -> LLM picks and cites a lesson/source id -> script checks.
+- docs/roadmap.html: step list with ticked boxes (ticked only after gates pass and the tag exists) and the textbook background under each idea.
+  The planner updates it after each step.
