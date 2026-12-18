@@ -34,7 +34,7 @@
 </head>
 <body>
 <h1>tMAGE roadmap: tech independence</h1>
-<div class="sub">Plan: docs/59. Decisions: docs/recommendations_log.md. Last update: 2026-12-18, 10:00.
+<div class="sub">Plan: docs/59. Decisions: docs/recommendations_log.md. Last update: 2026-12-18, 11:15.
 A box is ticked only when the step is finished <i>and</i> its gates passed.</div>
 <div class="legend">
   <span class="tag t-done">done</span><span class="tag t-run">running</span>
@@ -87,8 +87,8 @@ A box is ticked only when the step is finished <i>and</i> its gates passed.</div
   <div class="bg"><b>Background:</b> software fixes, no textbook needed.</div>
 </div></div>
 
-<div class="step run"><input type="checkbox" disabled><div>
-  <span class="name">Full system test (end to end)</span><span class="tag t-run">running</span>
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">Full system test (end to end)</span><span class="tag t-done">done · results in "Test results"</span>
   <div class="idea">Improvements paused. 15 SAED90 circuits plus 6 foreign circuits (PTM130 ×2, SKY130, GF180, IHP ×2) through the whole user path. Only find and record failures. This also checks the S3c fixes.</div>
   <div class="bg"><b>Background:</b> user decision 2026-12-18. Report: validation/system_1218/REPORT.md.</div>
 </div></div>
@@ -206,9 +206,28 @@ A box is ticked only when the step is finished <i>and</i> its gates passed.</div
   <div class="finding"><b>Pending:</b> value-by-value comparison with yesterday's full test (validation/full_1217) comes from the system test, part A.</div>
 </div></div>
 
-<div class="step run"><input type="checkbox" disabled><div>
-  <span class="name">Full system test: 6 foreign circuits in their own PDKs</span><span class="tag t-run">running</span>
-  <div class="idea">Failure table and circuit × test matrix will be added here when validation/system_1218/REPORT.md is ready.</div>
+<div class="step wait"><input type="checkbox" disabled><div>
+  <span class="name">Full system test, engine tech-S3c0 (2026-12-18, 10:00–11:05)</span><span class="tag t-wait">done · 1 SAED90-path bug → your decision</span>
+  <div class="idea"><b>SAED90:</b> 15/15 circuits, 90/90 tests measured; gain, UGF, PM, BW, CMRR, PSRR, Vos and power identical to the 2026-12-17 full test. Test suite 308 cases 0 FAIL, HSPICE 10/10. Gate: only the 75 known S3b slew-deck differences.</div>
+  <table>
+  <tr><th>circuit (PDK)</th><th>ac_loop</th><th>cmrr</th><th>psrr</th><th>tran_slew</th><th>offset</th><th>power_area</th><th>stops at</th></tr>
+  <tr><td>15 SAED90 circuits</td><td class="ok">OK</td><td class="ok">OK</td><td class="ok">OK</td><td class="ok">OK</td><td class="ok">OK</td><td class="ok">OK</td><td>–</td></tr>
+  <tr><td>LPCAS (GF180)</td><td class="bad">FAIL</td><td class="bad">FAIL</td><td class="bad">FAIL</td><td class="bad">FAIL</td><td>WARN</td><td class="bad">FAIL</td><td>card refused; with card forced: saturation guard</td></tr>
+  <tr><td>BAIcO folded cascode (PTM130)</td><td class="bad">FAIL</td><td class="bad">FAIL</td><td class="bad">FAIL</td><td class="bad">FAIL</td><td>WARN</td><td class="bad">FAIL</td><td>cardgen crash; card picks VCM 2.32 V instead of 1.65 V</td></tr>
+  <tr><td>kburp folded cascode (SKY130)</td><td>WARN</td><td>WARN</td><td>WARN</td><td>WARN</td><td>WARN</td><td>WARN</td><td>card refused (70 dummies counted); forced: all 6 measured</td></tr>
+  <tr><td>JKU 5T DA (IHP)</td><td class="bad">FAIL</td><td class="bad">FAIL</td><td class="bad">FAIL</td><td class="bad">FAIL</td><td>WARN</td><td class="bad">FAIL</td><td>PMOS margin read with wrong sign</td></tr>
+  <tr><td>JKU improved (IHP)</td><td colspan="6">NOT RUN</td><td>only a schematic file, no netlist</td></tr>
+  <tr><td>BAIcO SSV OTA (PTM130)</td><td colspan="6">NOT RUN</td><td>fully differential + CMFB, out of scope</td></tr>
+  </table>
+  <div class="finding"><b>Correctness where it measured:</b> LPCAS gain 0.985, UGF 1.003, PM 1.000, PSRR 0.988, power 0.924 of the published values; kburp gain 1.012. The engine's numbers are right; the path to them breaks.</div>
+  <div class="finding"><b>Bugs found (not plan gaps):</b><br>
+  N1 IHP: the guard reads Vds and Vdsat from two different .op tables, so every PMOS looks −1 V out of saturation (true +405 mV). Causes the JKU failures.<br>
+  N2 cardgen crashes with a raw "list index out of range" when the bias-current pin is a diode's source (BAIcO).<br>
+  F24 <b>SAED90 path</b>: time scales are not derived on DA90_golden, DA90_half, DA90_small (pair/tail rows missing in the .op lookup), so S3a silently does nothing there. Results unchanged, only a WARN.<br>
+  N6 smaller: false tech detection on schematic files, first subcircuit always taken as the DUT, a misleading HSPICE error text, an old collector reading legacy slew keys.</div>
+  <div class="finding"><b>Plan gaps (go to their steps):</b> card refusal on dummy/bias devices and the saturation margin → S3d; VCM choice → S3f/S5; PDKs missing from the UI → S5.</div>
+  <div class="finding"><b>LLM:</b> no LLM decision changed any result on the foreign circuits; with and without the LLM the values are identical (lesson L14).</div>
+  <div class="bg"><b>Background:</b> validation/system_1218/REPORT.md (failures F1–F25, new items N1–N6 with Problem / Cause / options).</div>
 </div></div>
 
 <h2>3. Tests and housekeeping</h2>
