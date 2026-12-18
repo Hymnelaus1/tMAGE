@@ -34,7 +34,7 @@
 </head>
 <body>
 <h1>tMAGE roadmap: tech independence</h1>
-<div class="sub">Plan: docs/59. Decisions: docs/recommendations_log.md. Last update: 2026-12-18, 12:40.
+<div class="sub">Plan: docs/59. Decisions: docs/recommendations_log.md. Last update: 2026-12-18, 13:40.
 A box is ticked only when the step is finished <i>and</i> its gates passed.</div>
 <div class="legend">
   <span class="tag t-done">done</span><span class="tag t-run">running</span>
@@ -159,14 +159,14 @@ A box is ticked only when the step is finished <i>and</i> its gates passed.</div
 
 <h2>2. LLM decision field (after the system test)</h2>
 
-<div class="step"><input type="checkbox" disabled><div>
-  <span class="name">Turn failures into lessons (L16+)</span><span class="tag t-todo">to do</span>
+<div class="step done"><input type="checkbox" checked disabled><div>
+  <span class="name">Turn failures into lessons (L16+)</span><span class="tag t-done">done · L16–L33</span>
   <div class="idea">Every failure from the system test becomes a lesson with trigger, action, source and "breaks when", like L01–L15.</div>
   <div class="bg"><b>Background:</b> knowledge/llm_memory/lessons.json; the user direction "feed the LLM our past improvements, bugs and pitfalls".</div>
 </div></div>
 
-<div class="step"><input type="checkbox" disabled><div>
-  <span class="name">Design: docs/62 LLM decision field</span><span class="tag t-todo">to do</span>
+<div class="step wait"><input type="checkbox" disabled><div>
+  <span class="name">Design: docs/62 LLM decision field</span><span class="tag t-wait">written · 7 questions for you</span>
   <div class="idea">The script gives a menu (options or a range plus the measured evidence); the LLM picks and cites a lesson or source id; the script checks the pick.
   Only relevant lessons are sent. An unknown id or a number outside the list rejects the answer and the script default is used. "I don't know, ask the user" is a valid answer.
   Analysis task: the tech brief of the user's PDK (see S5). Candidate decision points: topology when the card generator is unsure, bias when none is given, slew step inside the window, what a failed check means and which fallback to use. <b>Not pins</b> (see S5).</div>
