@@ -55,3 +55,8 @@ validation/**/e13w/
 validation/**/exp/
 validation/r6_research/candidates/
 validation/sources/docs/
+
+# also match these paths when they are symlinks in a worktree (a trailing slash only matches a real directory)
+knowledge/manual
+knowledge/golden90/books
+knowledge/books_extra
