@@ -396,6 +396,56 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+            elif u.path == "/demo":   # demo page (additive; linked from nowhere else)
+                data = (STATIC / "demo.html").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            elif u.path.startswith("/api/demo/"):
+                if str(Path(__file__).resolve().parent) not in sys.path:   # python -I drops the script dir
+                    sys.path.insert(0, str(Path(__file__).resolve().parent))
+                import demo_support
+                sid = q.get("id", [""])[0]
+                if u.path == "/api/demo/scenarios":
+                    self._json({"scenarios": demo_support.listing()})
+                elif u.path == "/api/demo/job":     # job body the page posts to /api/jobs
+                    env = read_env_file()
+                    llm = re.sub(r"/v1/?$", "", env.get("OLLAMA_URL", "http://127.0.0.1:11434/v1"))
+                    self._json({"job": demo_support.build_job(sid, q.get("llm", [llm])[0], q.get("model", ["qwen3:8b"])[0], srv=sys.modules[__name__])})
+                elif u.path == "/api/demo/asset":
+                    f = demo_support.asset(sid, q.get("name", ["circuit"])[0])
+                    if not f:
+                        return self._json({"error": "no schematic"}, 404)
+                    data = f.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/svg+xml")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                elif u.path == "/api/demo/report":     # report.md of a live run as plain text
+                    f = RUNS / Path(q.get("dir", [""])[0]).name / "report.md"
+                    if not f.is_file():
+                        return self._json({"error": "no report"}, 404)
+                    data = f.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                elif u.path == "/api/demo/saved":
+                    s = demo_support.saved(sid)
+                    if s and q.get("file", [""])[0] == "report":   # plain-text report.md link
+                        data = s["report"].encode()
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/plain; charset=utf-8")
+                        self.send_header("Content-Length", str(len(data)))
+                        self.end_headers()
+                        return self.wfile.write(data)
+                    self._json(s if s else {"error": "no saved result"}, 200 if s else 404)
+                else:
+                    self._json({"error": "not found"}, 404)
             elif u.path == "/api/config":
                 cat = load_catalog()
                 env = read_env_file()

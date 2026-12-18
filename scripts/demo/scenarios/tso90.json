@@ -1,0 +1,27 @@
+{
+ "id": "tso90",
+ "order": 2,
+ "pdk_label": "SAED90",
+ "title": "İki katlı Miller OTA (TSO)",
+ "tech": "saed90",
+ "topo": "TSO90",
+ "subckt": "tso",
+ "netlist_file": "knowledge/golden90/03_TSO/dut.inc",
+ "pins": {
+  "vinp": "vinp",
+  "vinn": "vinn",
+  "vout": "vout",
+  "vdd": "vdd",
+  "vss": "vss",
+  "ibias": "ibias"
+ },
+ "bias": {
+  "ibias_ua": 20.0
+ },
+ "vdd": "1.2",
+ "cl_pf": 1.0,
+ "pdk": "",
+ "talking_point_tr": "Aynı akış iki katlı opamp için: kompanzasyon ve faz payı otomatik ölçülür.",
+ "status": "denenmedi",
+ "status_reason_tr": "Bu sahne için bu oturumda deneme koşusu yapılmadı; sistem testinde (Part A) 6/6 ölçüldü."
+}

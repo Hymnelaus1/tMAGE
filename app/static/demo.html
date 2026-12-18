@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tMAGE gösterim</title>
+<style>
+:root{--bg:#0f1720;--card:#18232f;--line:#2a3a4a;--tx:#e8eef4;--mu:#93a4b5;--ok:#2fb36d;--wa:#e0a525;--gr:#7b8794;--ac:#3b9cff;--bad:#e05252}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{padding:14px 24px;border-bottom:1px solid var(--line);display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
+header h1{margin:0;font-size:24px}header span{color:var(--mu);font-size:14px}
+main{padding:18px 24px;max-width:1500px;margin:auto}
+h2.pdk{margin:22px 0 8px;font-size:15px;color:var(--mu);font-weight:600;letter-spacing:.04em;display:flex;align-items:center;gap:10px}
+.badge{display:inline-block;padding:3px 12px;border-radius:12px;color:#fff;font-weight:700;font-size:14px;letter-spacing:.03em}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.sc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;position:relative}
+.sc.sel{border-color:var(--ac);box-shadow:0 0 0 2px #3b9cff55}
+.sc h3{margin:0;font-size:19px}
+.sc .tp{color:var(--mu);font-size:14px}
+.chip{display:inline-block;padding:2px 10px;border-radius:10px;font-size:13px;font-weight:700;color:#10171e}
+.chip.hazir{background:var(--ok)}.chip.kismen{background:var(--wa)}.chip.gosterim{background:#a9b4c0}.chip.denenmedi{background:#c9d1d9}.chip.kayitli{background:#8fb8ff}
+.why{font-size:13px;color:#cfd8e1}
+.forced{font-size:13px;color:var(--wa);border:1px dashed var(--wa);border-radius:6px;padding:4px 8px}
+.pins{font:12px ui-monospace,Consolas,monospace;color:var(--mu)}
+.btns{display:flex;gap:8px;margin-top:4px}
+button{font:inherit;border:0;border-radius:8px;cursor:pointer;color:#fff}
+button.big{flex:1;background:var(--ac);font-size:20px;font-weight:700;padding:14px 10px}
+button.big:hover{background:#2f86e0}
+button.sm{background:#2f4257;padding:14px 12px;font-size:14px}
+button.sm:hover{background:#3b536c}
+button:disabled{opacity:.4;cursor:not-allowed}
+#detail{margin-top:26px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;display:none}
+#detail h2{margin:0 0 4px}
+.banner{padding:6px 12px;border-radius:6px;margin:6px 0;font-weight:600}
+.banner.live{background:#173b27;color:#8be0b0}.banner.sav{background:#2a3550;color:#a9c5ff}.banner.err{background:#47201f;color:#ffaaa5}
+.cols{display:grid;grid-template-columns:minmax(300px,1fr) minmax(300px,1.4fr);gap:18px;margin-top:10px}
+@media(max-width:1000px){.cols{grid-template-columns:1fr}}
+.box{background:#121c26;border:1px solid var(--line);border-radius:8px;padding:10px;min-height:120px}
+.box h4{margin:0 0 8px;color:var(--mu);font-size:13px;letter-spacing:.05em;text-transform:uppercase}
+.svgbox{background:#fff;border-radius:6px;padding:4px;text-align:center}
+.svgbox img{max-width:100%;max-height:420px}
+.ph{color:var(--mu);text-align:center;padding:36px 8px;border:1px dashed var(--line);border-radius:6px}
+ol.st{list-style:none;margin:0;padding:0}
+ol.st li{display:flex;gap:8px;padding:4px 0;border-bottom:1px solid #1f2d3a;align-items:baseline}
+ol.st .d{width:20px;text-align:center}
+ol.st .n{flex:1}ol.st .t{font:13px ui-monospace,monospace;color:var(--mu);min-width:60px;text-align:right}
+.s-done .d{color:var(--ok)}.s-run .d{color:var(--ac)}.s-run .n{font-weight:700}.s-fail .d{color:var(--bad)}.s-wait{color:var(--mu)}
+.s-run .d{animation:bl 1s infinite}@keyframes bl{50%{opacity:.2}}
+table{border-collapse:collapse;width:100%}
+td,th{padding:5px 8px;border-bottom:1px solid #22313f;text-align:left}th{color:var(--mu);font-size:13px}
+td.v{font:16px ui-monospace,monospace;text-align:right}
+td.f{color:var(--bad)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tab{background:#2a3b4d;padding:4px 12px;border-radius:14px;font-size:14px;cursor:pointer}.tab.on{background:var(--ac)}.tab.na{opacity:.5}
+a{color:#7cc0ff}
+.log{font:12px ui-monospace,monospace;color:var(--mu);max-height:150px;overflow:auto;white-space:pre-wrap}
+.note{font-size:13px;color:var(--mu);margin-top:6px}
+</style>
+</head>
+<body>
+<header><h1>tMAGE gösterim</h1><span>Kullanıcı pinleri, DUT'u ve teknolojiyi verir; sayıları betik ölçer, LLM yalnızca betiğin sunduğu aralıkta seçer.</span><span id="srv"></span></header>
+<main>
+<div id="groups">Yükleniyor…</div>
+<section id="detail">
+  <h2 id="dt"></h2><div id="dsub" class="note"></div><div id="banner"></div>
+  <div class="cols">
+    <div class="box"><h4>Devre şeması</h4><div id="circ"></div></div>
+    <div class="box"><h4>Aşamalar ve süreler</h4><ol class="st" id="stages"></ol><div class="note" id="tot"></div></div>
+  </div>
+  <div class="box" style="margin-top:14px"><h4>Test düzenekleri (testbench)</h4><div class="tabs" id="tbtabs"></div><div id="tbview"></div></div>
+  <div class="box" style="margin-top:14px"><h4>Sonuç tablosu</h4><div id="res" class="note">Koşu bitince burada görünür.</div></div>
+  <div class="box" style="margin-top:14px"><h4>Koşu günlüğü (son satırlar)</h4><div class="log" id="log"></div></div>
+</section>
+</main>
+<script>
+const BADGE={"SAED90":"#1f7ae0","SKY130":"#a05bd0","IHP SG13G2":"#d0742b","GF180MCU":"#1d9a8a","PTM130":"#b0455f"};
+const ST={hazir:"hazır",kismen:"kısmen",gosterim:"gösterim amaçlı",kayitli:"kayıtlı sonuç",denenmedi:"denenmedi"};
+const TESTS=[["ac_loop","AC / kazanç"],["cmrr","CMRR"],["psrr","PSRR"],["tran_slew","Eğim (SR)"],["offset","Ofset"],["power_area","Güç"]];
+const TN=Object.fromEntries(TESTS);
+let SC=[],cur=null,busy=false,timer=null,runDir=null,seen=0,logAll=[],saved=false;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+async function J(u,b){const r=await fetch(u,b===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});return r.json();}
+
+async function load(){
+  const d=await J("/api/demo/scenarios");SC=d.scenarios;
+  const by={};SC.forEach(s=>(by[s.pdk_label]=by[s.pdk_label]||[]).push(s));
+  let h="";
+  for(const p in by){
+    h+=`<h2 class="pdk"><span class="badge" style="background:${BADGE[p]||"#555"}">${esc(p)}</span></h2><div class="grid">`;
+    by[p].forEach(s=>{
+      const stt=s.status||"gosterim",e=s.expected||{};
+      const pins=Object.entries(s.pins).map(([k,v])=>k+"="+v).join("  ")+(Object.keys(s.bias||{}).length?"  | "+Object.entries(s.bias).map(([k,v])=>k+"="+v).join(" "):"");
+      const live=s.mode!=="saved_only";
+      h+=`<div class="sc" id="c_${s.id}"><div><span class="chip ${stt}">${ST[stt]||stt}</span></div>
+      <h3>${esc(s.title)}</h3>
+      ${s.status_reason_tr?`<div class="why">${esc(s.status_reason_tr)}</div>`:""}
+      <div class="tp">${esc(s.talking_point_tr||"")}</div>
+      ${s.forced?`<div class="forced">kart elle onaylandı: otomatik kart kontrolü bu devreyi reddediyor, sistem testindeki gibi kart kullanıcı onayıyla zorlanır.</div>`:""}
+      ${e.seconds?`<div class="note">Prova: ${Math.round(e.seconds)} s${e.summary&&e.summary.gain_db!=null?`, kazanç ${e.summary.gain_db} dB`:""}${e.summary?`, ${e.summary.measured}/${e.summary.n_tests} test ölçüldü`:""}</div>`:""}
+      <div class="pins">DUT ${esc(s.subckt)} · teknoloji ${esc(s.tech)} · VDD ${s.vdd} V · CL ${s.cl_pf} pF<br>pinler: ${esc(pins)}</div>
+      <div class="btns"><button class="big" ${live?"":"disabled"} onclick="run('${s.id}')">${live?"Çalıştır":"Canlı koşu yok"}</button>
+      <button class="sm" ${s.has_saved?"":"hidden"} onclick="showSaved('${s.id}')">kayıtlı sonucu göster</button></div></div>`;
+    });
+    h+="</div>";
+  }
+  $("groups").innerHTML=h;
+  try{const st=await J("/api/state");}catch(e){}
+  $("srv").textContent="sunucu: "+location.host;
+}
+function sel(id){cur=SC.find(s=>s.id===id);document.querySelectorAll(".sc").forEach(e=>e.classList.toggle("sel",e.id==="c_"+id));
+  $("detail").style.display="block";$("dt").textContent=cur.title+" ("+cur.pdk_label+")";
+  $("dsub").textContent="DUT "+cur.subckt+" · "+cur.tech+" · "+(cur.talking_point_tr||"");
+  $("res").innerHTML="Koşu bitince burada görünür.";$("stages").innerHTML="";$("tot").textContent="";$("log").textContent="";
+  $("banner").innerHTML="";drawCirc();drawTb();$("detail").scrollIntoView({behavior:"smooth"});}
+function img(id,name,label){return `<div class="svgbox"><img src="/api/demo/asset?id=${id}&name=${name}" alt="${label}" onerror="this.parentNode.outerHTML='<div class=ph>şema hazırlanıyor</div>'"></div>`;}
+function drawCirc(){$("circ").innerHTML=cur.assets.circuit?img(cur.id,"circuit","devre"):'<div class="ph">şema hazırlanıyor</div>';}
+let tbSel=null;
+function drawTb(){
+  const have=new Set(cur.assets.testbenches||[]);
+  $("tbtabs").innerHTML=TESTS.map(([k,n])=>`<span class="tab ${have.has(k)?"":"na"} ${tbSel===k?"on":""}" onclick="tbSel='${k}';drawTb()">${n}</span>`).join("");
+  if(!tbSel){$("tbview").innerHTML='<div class="note">Bir test seçin.</div>';return;}
+  $("tbview").innerHTML=have.has(tbSel)?img(cur.id,"testbench_"+tbSel,tbSel):'<div class="ph">şema hazırlanıyor</div>';
+}
+/* ---- stages from the log ---- */
+const T=l=>{const m=l.match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/);return m?Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6])/1000:null;};
+function stagesFrom(lines,final){
+  const ev=[["Devre ve pin haritası alındı",null],["Kart çıkarma (HSPICE ile pin rolleri)",/spec \(card\)|autocard.*(rejected|reddedil)/],["Test senaryosu (betik)",/scenario \(script\)/],
+    ["LLM planı",/LLM reply: agent_plan|agent_plan.*(failed|error)/i],...TESTS.map(([k,n])=>["Test: "+n,new RegExp("agent "+k+" round \\d+: (ok)\\s*$")]),
+    ["Doğrulama",/verify:/],["Rapor yazıldı",/report written/]];
+  const ts=lines.map(T).filter(x=>x!=null);const t0=ts.length?ts[0]:null;let prev=t0;const out=[];let runningSet=false;
+  ev.forEach(([n,re],i)=>{
+    if(!re){out.push({n,st:"done",t:0});return;}
+    let hit=null;for(const l of lines){if(re.test(l)){hit=l;break;}}
+    if(hit){const t=T(hit);let st=/\[ERROR\]/.test(hit)?"fail":"done";out.push({n,st,t:t!=null&&prev!=null?Math.max(0,t-prev):null});if(t!=null)prev=t;}
+    else if(!runningSet&&!final){out.push({n,st:"run",t:null});runningSet=true;}else out.push({n,st:"wait",t:null});
+  });
+  return out;
+}
+function drawStages(lines,final,diag){
+  const s=stagesFrom(lines,final);
+  if(diag&&diag.analyses){diag.analyses.forEach(a=>{const x=s.find(r=>r.n==="Test: "+TN[a.test_id]);if(x){x.st=a.status==="measured"?"done":"fail";x.extra=a.status!=="measured"?a.status:"";}});}
+  $("stages").innerHTML=s.map(r=>`<li class="s-${r.st}"><span class="d">${r.st==="done"?"✓":r.st==="fail"?"✗":r.st==="run"?"●":"○"}</span><span class="n">${esc(r.n)}${r.extra?` <small>(${esc(r.extra)})</small>`:""}</span><span class="t">${r.t==null?"":r.t+" s"}</span></li>`).join("");
+  $("log").textContent=lines.filter(l=>/INFO|WARN|ERROR/.test(l)).slice(-12).map(l=>l.slice(20,210)).join("\n");$("log").scrollTop=1e6;
+}
+/* ---- results ---- */
+function results(diag,runRef,reportUrl,secs){
+  const m={},st={};(diag.analyses||[]).forEach(a=>{m[a.test_id]=a.measures||{};st[a.test_id]=a});
+  const g=(t,k)=>(m[t]||{})[k],f=(v,sc,d)=>v==null?"yok":(v*sc).toFixed(d);
+  const ts=m.tran_slew||{};
+  const R=[["Kazanç","dB",f(g("ac_loop","gain"),1,2),"ac_loop"],["UGF","MHz",f(g("ac_loop","ugf"),1e-6,2),"ac_loop"],["Faz payı","derece",f(g("ac_loop","phase_margin"),1,1),"ac_loop"],
+   ["CMRR","dB",f(g("cmrr","cmrr"),1,1),"cmrr"],["PSRR","dB",f(g("psrr","psrr"),1,1),"psrr"],
+   ["SR yükselen","V/µs",f(ts.sr_rise,1e-6,3)+" (sınıra oran "+f(ts.sr_ratio_rise,1,3)+")","tran_slew"],["SR düşen","V/µs",f(ts.sr_fall,1e-6,3)+" (sınıra oran "+f(ts.sr_ratio_fall,1,3)+")","tran_slew"],
+   ["Vos","mV",f(g("offset","vos"),1e3,2),"offset"],["Güç","µW",f(g("power_area","power"),1e6,2),"power_area"]];
+  let h="<table><tr><th>Ölçü</th><th>Birim</th><th style='text-align:right'>Değer</th><th>Test durumu</th></tr>";
+  R.forEach(([n,u,v,t])=>{const a=st[t]||{};const bad=a.status&&a.status!=="measured";h+=`<tr><td>${n}</td><td>${u}</td><td class="v ${bad?"f":""}">${v}</td><td class="${bad?"f":""}">${a.status||"yok"}${a.provenance?" · "+a.provenance:""}</td></tr>`;});
+  h+="</table>";
+  const nm=(diag.analyses||[]).filter(a=>a.status==="measured").length;
+  h+=`<div class="note">${nm}/${(diag.analyses||[]).length} test ölçüldü${secs?" · süre "+secs+" s":""}. SR sınır oranı = ölçülen eğim / (I/C_çıkış). <a href="${reportUrl}" target="_blank">report.md</a></div>`;
+  $("res").innerHTML=h;
+}
+/* ---- live run ---- */
+function setBusy(b){busy=b;document.querySelectorAll("button").forEach(x=>{if(b)x.dataset.d=x.disabled?1:"",x.disabled=true;else if(x.dataset.d!==undefined){x.disabled=x.dataset.d==="1";}});}
+async function run(id){
+  if(busy)return;sel(id);saved=false;setBusy(true);logAll=[];seen=0;
+  $("banner").innerHTML='<div class="banner live">CANLI KOŞU: HSPICE ve Jetson üzerinde gerçekten çalışıyor</div>'+(cur.forced?'<div class="banner err" style="background:#3d3216;color:#f0cf7a">kart elle onaylandı (sistem testindeki gibi zorlanmış kart)</div>':"");
+  const t0=Date.now();
+  try{
+    const jb=await J("/api/demo/job?id="+id);if(!jb.job)throw new Error(jb.error||"iş kurulamadı");
+    const d=await J("/api/jobs",jb.job);if(!d.ok)throw new Error("iş kaydı: "+d.error);
+    runDir=d.dir.split("/").pop();
+    const r=await J("/api/run/start",{dir:runDir});if(!r.ok)throw new Error("başlatma: "+r.error);
+    poll(t0);
+  }catch(e){$("banner").innerHTML+=`<div class="banner err">Hata: ${esc(e.message)}. Kayıtlı sonucu gösterin.</div>`;setBusy(false);}
+}
+async function poll(t0){
+  try{
+    const L=await J("/api/run/log?dir="+runDir+"&since="+seen);seen=L.total;logAll=logAll.concat(L.lines);
+    const state=(L.status||{}).state,fin=["done","error","failed","cancelled","stopped"].includes(state);
+    drawStages(logAll,fin,fin?L.diagnostics:null);
+    $("tot").textContent="geçen süre "+Math.round((Date.now()-t0)/1000)+" s";
+    if(fin){
+      setBusy(false);
+      if(state==="done"){$("tot").textContent="bitti: "+((L.status||{}).seconds||Math.round((Date.now()-t0)/1000))+" s";results(L.diagnostics||{},runDir,"/api/demo/report?dir="+runDir,(L.status||{}).seconds);}
+      else{const er=logAll.filter(l=>l.includes("[ERROR]")).slice(-1)[0]||state;$("banner").innerHTML+=`<div class="banner err">Koşu durdu (${esc(state)}): ${esc(er.slice(20,300))}<br>Sorun: koşu tamamlanamadı. Çözümler: (1) kayıtlı sonucu göster, (2) VPN/Jetson kontrolü sonrası yeniden çalıştır.</div>`;}
+      return;
+    }
+  }catch(e){}
+  setTimeout(()=>poll(t0),2000);
+}
+async function showSaved(id){
+  if(busy)return;sel(id);saved=true;
+  const d=await J("/api/demo/saved?id="+id);
+  if(d.error){$("banner").innerHTML='<div class="banner err">Kayıtlı sonuç yok</div>';return;}
+  $("banner").innerHTML='<div class="banner sav">KAYITLI SONUÇ: önceden yapılmış gerçek bir koşu (canlı değil)</div>'+(cur.forced?'<div class="banner err" style="background:#3d3216;color:#f0cf7a">kart elle onaylandı (sistem testindeki gibi zorlanmış kart)</div>':"");
+  drawStages(d.log,true,d.diagnostics);$("tot").textContent="kayıtlı koşu "+((d.status||{}).seconds||"?")+" s";
+  results(d.diagnostics,id,"/api/demo/saved?id="+id+"&file=report",(d.status||{}).seconds);
+}
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+ "id": "fco90",
+ "order": 3,
+ "pdk_label": "SAED90",
+ "title": "Katlanmış kaskod OTA (FCO)",
+ "tech": "saed90",
+ "topo": "FCO90",
+ "subckt": "fco_sedra",
+ "netlist_file": "knowledge/golden90/04_FCO/dut.inc",
+ "pins": {
+  "vinp": "vinp",
+  "vinn": "vinn",
+  "vout": "vout",
+  "vdd": "vdd",
+  "vss": "vss"
+ },
+ "bias": {},
+ "vdd": "1.2",
+ "cl_pf": 1.0,
+ "pdk": "",
+ "talking_point_tr": "Katlanmış kaskod: kendi yükü için ayrı yükselme ve düşme eğim sınırı hesaplanır.",
+ "status": "denenmedi",
+ "status_reason_tr": "Bu sahne için bu oturumda deneme koşusu yapılmadı; sistem testinde (Part A) 6/6 ölçüldü."
+}

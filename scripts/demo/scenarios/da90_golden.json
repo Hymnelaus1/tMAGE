@@ -1,0 +1,44 @@
+{
+ "id": "da90_golden",
+ "order": 1,
+ "pdk_label": "SAED90",
+ "title": "Fark yükselteci, 5 transistör (DA)",
+ "tech": "saed90",
+ "topo": "DA90",
+ "subckt": "diffamp_basic",
+ "netlist_file": "knowledge/golden90/01_DA/dut.inc",
+ "pins": {
+  "vinp": "vinp",
+  "vinn": "vinn",
+  "vout": "vout",
+  "vdd": "vdd",
+  "vss": "vss",
+  "vbias": "vbias"
+ },
+ "bias": {
+  "vbias_v": 0.5
+ },
+ "vdd": "1.2",
+ "cl_pf": 1.0,
+ "pdk": "",
+ "talking_point_tr": "Kullanıcı pinleri ve DUT'u verir; sayıları betik ölçer, LLM yalnızca betiğin sunduğu aralıkta seçer.",
+ "status": "hazir",
+ "status_reason_tr": "2026-12-18 provası: 6/6 test ölçüldü, yaklaşık 2 dk 8 s.",
+ "expected": {
+  "seconds": 128,
+  "summary": {
+   "gain_db": 36.5,
+   "ugf_mhz": 148.8,
+   "pm_deg": 86.6,
+   "sr_rise_vus": 158,
+   "sr_fall_vus": 154,
+   "sr_ratio_rise": 1.089,
+   "sr_ratio_fall": 1.059,
+   "vos_mv": -3.98,
+   "power_uw": 195.5,
+   "measured": 6,
+   "n_tests": 6
+  }
+ },
+ "saved_run": "runs/20261218_110445_demo_DA90_golden"
+}
