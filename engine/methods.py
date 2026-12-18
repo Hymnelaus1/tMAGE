@@ -725,8 +725,44 @@ def slew_limit_problems(vals, p, t=None, obs=None):
         elif q < SR_BOUND[0]:
             bad.append(f"slew rate {sr:.3g} V/s is only {q:.2f}x {what} = {lim:.3g} V/s: the step is not current-limited (make the step larger)")
     if steer is not None and steer > STEER_MAX:
-        bad.append(f"the input pair is not fully switched during the transition (off-side device keeps {steer:.0%} of I_tail): not slew-limited, make the step larger")
+        se = edge_steer(vals) if edges else None
+        if se is None:   # no per-edge data: the old rule for the whole transition
+            bad.append(f"the input pair is not fully switched during the transition (off-side device keeps {steer:.0%} of I_tail): not slew-limited, make the step larger")
+        else:
+            lim_by = {e: carrier_limited(edges[e], vals.get("itail"), cout) for e in ("rise", "fall")}
+            for e in ("rise", "fall"):
+                if lim_by[e]:
+                    continue   # judged by its own carrier ratio above; the pair need not switch fully for an edge a smaller fixed source limits
+                if se[e] > STEER_MAX:
+                    bad.append(f"the input pair is not fully switched during the {e} edge (off-side device keeps {se[e]:.0%} of I_tail): not slew-limited, make the step larger")
+            if obs is not None:
+                obs["steer_edges"] = {e: {"steer": round(se[e], 4), "judged_by": ("own carrier ratio (bias-fixed source < I_tail)" if lim_by[e] else "pair steer check (I_tail-limited)")} for e in se}
     return bad
+
+
+def edge_steer(vals):
+    """S3d-b: off-side input-device current of each edge's own window over I_tail, from the deck's existing .meas values (ioff_r*/ioff_f*, itail). None if absent."""
+    it = vals.get("itail")
+    if not it:
+        return None
+    out = {}
+    for e, k in (("rise", "r"), ("fall", "f")):
+        a, b = vals.get(f"ioff_{k}a"), vals.get(f"ioff_{k}b")
+        if a is None or b is None:
+            return None
+        out[e] = min(abs(a), abs(b)) / abs(it)
+    return out
+
+
+def carrier_limited(edge, itail, cout):
+    """S3d-b: True when the edge's limiting carrier is a bias-fixed source smaller than I_tail (S3b fco extension, topo.slew_edges binds "bias-fixed series
+    source DC current/C_out,tot" and limit * C_out,tot < I_tail). Such an edge is current-limited by that source whatever the pair does.
+    Sources: Allen & Holberg 2e Sec. 6.6 p.316-317 (slew rate = output slope during the edge) and Example 6.6-1 p.319-321 (the edge is limited by the current left in a fixed
+    source); Razavi 2e Sec. 10.6 p.434 and Example 10.8 (the edge is limited by the smaller of the currents). Applying it to a fixed sink smaller than the tail
+    is tMAGE's extension (no textbook formula)."""
+    if not itail or not cout or not str(edge.get("binds", "")).startswith("bias-fixed"):
+        return False
+    return edge["limit"] * cout < abs(itail)
 
 
 # S3b (user decision item 7): the rail-step fallback is a safety net. It runs when the in-range step fails one of the checks below (follow: the output does
