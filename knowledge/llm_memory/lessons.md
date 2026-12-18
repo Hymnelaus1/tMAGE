@@ -143,3 +143,10 @@ Machine-readable copy: `lessons.json`.
 - **Meaning:** a 1 fF current sensor under trapezoidal integration inflated the derivative (E21/E22).
 - **Action:** measure deriv(v(out)) with `.option method=gear`, and compare against an independent reference before trusting a new method.
 - **Source:** W15; slew now within 2.2 % of the reference on 15 circuits.
+
+## L16 Planner: no `git commit -a` while a worker edits the tree
+- Trigger: a planner log commit while an engine worker is active in the same checkout.
+- Meaning: `-a` stages the worker's half-done engine edits under an unrelated message (happened 2026-12-18, S3-fix edits landed in two log commits).
+- Action: the planner commits only named paths (`git add <file>`); engine workers use their own worktree when the planner keeps committing.
+- Source: process lesson, no textbook.
+- Breaks when: never; always name paths.
