@@ -1,6 +1,7 @@
 """S3a tests (layer 1): engine/timescale.py, methods.build(ts=...), Agent.evaluate pass 2 (HSPICE mocked), SAED90 identity without ts (against tag tech-S2)."""
 import json
 import math
+import re
 import subprocess
 import sys
 import tempfile
@@ -52,18 +53,16 @@ class Derived(_Variant):
             with self.subTest(dv=dv):
                 self.assertIsNone(TS.derived(TS1, dv))
 
-    def test_negative_sr_or_ugf_rejected_BUG(self):
+    def test_negative_sr_or_ugf_rejected(self):
         # derived() only tests truthiness: a negative SR_pred / UGF_pred gives a negative t_slew / pw / edge time instead of None.
         # Unreachable through timescale.predict (abs() everywhere) but derived() is a public function; the old constants must win.
         for ts in ({"sr": -1e6, "ugf": 1e6}, {"sr": 1e6, "ugf": -1e6}):
             with self.subTest(ts=ts):
                 self.assertIsNone(TS.derived(ts, 1.0))
-    test_negative_sr_or_ugf_rejected_BUG = unittest.expectedFailure(test_negative_sr_or_ugf_rejected_BUG)
 
-    def test_negative_sr_gives_negative_edge_in_deck_BUG(self):
+    def test_negative_sr_gives_negative_edge_in_deck(self):
         td, te, pw, tstop, step, d = TS.slew_times({"sr": -1e6, "ugf": 1e6}, 1.0, 20e-9, {"td": 5e-9, "te": 10e-12, "pw": 20e-9, "step": 1e-12})
         self.assertGreater(te, 0, "negative SR_pred produces a negative pulse edge time %g" % te)
-    test_negative_sr_gives_negative_edge_in_deck_BUG = unittest.expectedFailure(test_negative_sr_gives_negative_edge_in_deck_BUG)
 
     def test_nan_inf_are_not_guarded_documented(self):
         # nan is truthy and nan>0 is False... derived(nan-ts) must not crash; result is nan-valued
@@ -169,10 +168,9 @@ class AcStop(_Variant):
         for ts in (None, {}, {"ugf": 0}, {"ugf": None}):
             self.assertEqual(TS.ac_stop(ts, 1e9), 1e9)
 
-    def test_negative_ugf_crashes_BUG(self):
+    def test_negative_ugf_crashes(self):
         # math.log10 of a negative number raises ValueError instead of returning the old limit (unreachable via predict(): abs())
         self.assertEqual(TS.ac_stop({"ugf": -1e6}, 1e9), 1e9)
-    test_negative_ugf_crashes_BUG = unittest.expectedFailure(test_negative_ugf_crashes_BUG)
 
     def test_decade_rounding_pure(self):
         self.set("pure")
@@ -471,6 +469,19 @@ print(json.dumps(out))
         if not self.ok:
             self.skipTest("git tag tech-S2 not available")
 
+    @staticmethod
+    def _documented(v):
+        """S3c: the only differences between tag tech-S2 and the current engine for ts=None are those S3b documents (validation/tech/S3b/REPORT.md, Gates G1):
+        comment lines (average-slope text, 'slewrate = min' label, fco limit text) and the added `.meas tran sr_avg_f` line. They are removed from both sides; any other
+        difference still fails. Returns the normalised copy of a [body, meas, params] entry."""
+        out = []
+        for e in v:
+            if isinstance(e, str):
+                out.append("\n".join(l for l in e.splitlines() if not l.lstrip().startswith("*") and not re.match(r"\s*\.meas\s+tran\s+sr_avg_f\b", l)))
+            else:
+                out.append(e)
+        return out
+
     def test_all_cards_all_builders_identical(self):
         self.assertEqual(sorted(self.old), sorted(self.new))
         self.assertEqual(len(self.old), 15)
@@ -479,8 +490,18 @@ print(json.dumps(out))
             for key, val in d.items():
                 n += 1
                 with self.subTest(card=card_, deck=key):
-                    self.assertEqual(self.new[card_][key], val)
+                    self.assertEqual(self._documented(self.new[card_][key]), self._documented(val))
         self.assertGreater(n, 15 * 8)
+
+    def test_s3b_documented_changes_are_present_and_only_these(self):
+        # the S3b additions exist in the slew decks (sr_avg_f) and nowhere else; the old engine has none
+        for card_ in self.old:
+            for key in self.old[card_]:
+                new_t = "\n".join(map(str, self.new[card_][key]))
+                old_t = "\n".join(map(str, self.old[card_][key]))
+                with self.subTest(card=card_, deck=key):
+                    self.assertNotIn("sr_avg_f", old_t)
+                    self.assertEqual("sr_avg_f" in new_t, key in ("tran_slew", "rail2"))
 
     def test_pre_S3a_engine_really_differs_when_ts_given(self):
         # sanity of the comparison itself: the tag has no `ts` parameter

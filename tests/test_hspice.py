@@ -260,5 +260,29 @@ class SlowFollower(TestCase):
         self.assertTrue(incomplete, "old 20 ns pulse unexpectedly completed a 200 pF edge")
 
 
+@need_hspice
+class FollowerRangeSweep(TestCase):
+    """5. S3b: the follower DC sweep over the rails (follower_range_deck) read by parse_follower_range gives a tracking range that contains vcm."""
+
+    def test_5t_follower_tracking_range(self):
+        rec = tech.require("saed90")
+        card = json.loads((BASE / "da5_nmos_ref.card.json").read_text())
+        dut = (ROOT / "circuits/da5/da5_nmos_ref.inc").read_text()
+        b = card["bias"]
+        vdd, vss, vcm = float(b["vdd"]), float(b.get("vss", 0.0)), float(b["vcm"])
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            (body, meas), p = M.build("tran_slew", card, card["subckt"], {"vl": vcm, "vh": vcm})
+            (wd / "sw.sp").write_text(M.follower_range_deck(header_deck(rec, dut, body, meas), vss, vdd))
+            r, lis = run(wd, "sw.sp")
+        rng = M.parse_follower_range(lis, vcm, M.OUT_TOL_FRAC * vdd)
+        self.assertIsNotNone(rng, "no tracking range parsed from the sweep")
+        self.assertLess(rng[0], vcm)
+        self.assertGreater(rng[1], vcm)
+        self.assertGreater(rng[1] - rng[0], M.min_step(vdd))
+        self.assertGreaterEqual(rng[0], vss - 1e-9)
+        self.assertLessEqual(rng[1], vdd + 1e-9)
+
+
 if __name__ == "__main__":
     unittest.main()

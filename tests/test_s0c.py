@@ -257,6 +257,7 @@ class MeasureCoutFallback(TestCase):
         a = agent.Agent.__new__(agent.Agent)
         a.pl = mock.Mock()
         a.pl.lg = _Log()
+        a.card = card("da5_nmos_ref")   # S3b: measure_cout also reads the carrier currents of the card (new contract, S3b REPORT "carriers in measure_cout")
         return a
 
     def _run(self, lis_text, cl=1e-12, raise_sim=None):

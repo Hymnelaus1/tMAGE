@@ -12,6 +12,7 @@ from pathlib import Path
 CONFIG = Path(__file__).resolve().parent.parent / "config"
 TECH_DIR = CONFIG / "tech"
 DEFAULT_ID = "saed90"
+_ID_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
 class TechError(ValueError):
@@ -40,7 +41,11 @@ def _from_catalog(tid, catalog=None):
 
 def load(tid, catalog=None):
     """The record of technology `tid`: config/tech/<id>.json first, else the catalog entry converted. None when unknown."""
-    f = TECH_DIR / f"{tid}.json"
+    if not isinstance(tid, str) or not _ID_RE.match(tid) or ".." in tid:   # S3c: the id comes from the job/UI; it must name a file inside config/tech/
+        return None
+    f = (TECH_DIR / f"{tid}.json").resolve()
+    if f.parent != TECH_DIR.resolve():
+        return None
     if f.exists():
         return json.loads(f.read_text())
     return _from_catalog(tid, catalog)

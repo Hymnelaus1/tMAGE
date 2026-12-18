@@ -53,11 +53,15 @@ class Records(TestCase):
                 r = tech.load(bad)
                 self.assertTrue(r is None or r.get("id") != "")   # must not crash; (see test_path_traversal for the finding)
 
-    def test_path_traversal_id_reads_outside_tech_dir_BUG(self):
+    def test_path_traversal_id_reads_outside_tech_dir(self):
         # tech.load("../catalog") reads config/catalog.json as a record (no id check): a record with no `id` field
         r = tech.load("../catalog")
         self.assertIsNone(r, "load() returned a file from outside config/tech")
-    test_path_traversal_id_reads_outside_tech_dir_BUG = unittest.expectedFailure(test_path_traversal_id_reads_outside_tech_dir_BUG)
+        for bad in ("..", "a/b", "a\\b", "x..y", "/etc/passwd", "saed90\n", "sa ed", None, 5):
+            with self.subTest(bad=bad):
+                self.assertIsNone(tech.load(bad))
+        for good in ("saed90", "gf180"):
+            self.assertEqual(tech.load(good)["id"], good)
 
     def test_catalog_fallback_when_no_record(self):
         cat = {"technologies": [{"id": "zz", "label": "Z", "vdd": 1.8, "pdk": "/p/", "corners": ["TT", "SS"], "lib_file": "a/b.lib", "lib_section": "{corner}_X"}]}

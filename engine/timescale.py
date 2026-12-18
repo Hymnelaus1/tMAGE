@@ -116,7 +116,7 @@ def predict(card, lis_text, cl):
 
 def derived(ts, dv):
     """Pure derived values for a pulse step dv (V): dict t_slew, pw, td, te, step. None if ts has no usable sr/ugf."""
-    if not ts or not ts.get("sr") or not ts.get("ugf") or dv <= 0:
+    if not ts or not ts.get("sr") or not ts.get("ugf") or ts["sr"] <= 0 or ts["ugf"] <= 0 or dv <= 0:
         return None
     t_slew = dv / (SR_LOW * ts["sr"])
     tau = 1.0 / (2 * math.pi * ts["ugf"])
@@ -143,7 +143,7 @@ def slew_times(ts, dv, old_pw, old=None, kind="main"):
 
 def ac_stop(ts, old):
     """Upper frequency of the .ac sweep (Hz). ts None -> old."""
-    if not ts or not ts.get("ugf"):
+    if not ts or not ts.get("ugf") or ts["ugf"] <= 0:
         return old
     f = AC_MARGIN * ts["ugf"]
     f = 10.0 ** math.ceil(math.log10(f))
