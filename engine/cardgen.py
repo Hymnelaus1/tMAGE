@@ -1139,6 +1139,7 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
     S.swapped = sorted(swapped)
     for k in range(n):
         fails = []
+        fails_m = []   # S3d-b: signal devices under the active guard margin (or off): the same 50 mV the guards use
         other_fails = []
         worst = 1e9
         wdev = None
@@ -1164,21 +1165,23 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
                 continue
             if margin < 0 or off or math.isnan(margin):
                 fails.append(d)
+            if margin < devclass.MARGIN_ACTIVE or off or math.isnan(margin):
+                fails_m.append(d)
             if not math.isnan(margin) and margin < worst:
                 worst, wdev = margin, d
-        res.append(dict(v=sweep[k], fails=fails, worst=worst, wdev=wdev, info=info, other_fails=other_fails))
+        res.append(dict(v=sweep[k], fails=fails, fails_m=fails_m, worst=worst, wdev=wdev, info=info, other_fails=other_fails))
     return res
 
 
-def find_icmr(res):
+def find_icmr(res, key="fails", thr=0.0):
     """Longest contiguous run with no failing device. Returns dict(lo, hi, run) or best-effort run."""
     n = len(res)
     best = None
     i = 0
     while i < n:
-        if not res[i]["fails"]:
+        if not res[i][key]:
             j = i
-            while j + 1 < n and not res[j + 1]["fails"]:
+            while j + 1 < n and not res[j + 1][key]:
                 j += 1
             if best is None or (j - i) > (best[1] - best[0]):
                 best = (i, j)
@@ -1192,23 +1195,23 @@ def find_icmr(res):
         # interpolate the margin zero-crossing at both edges
         if i > 0 and res[i]["worst"] != res[i - 1]["worst"]:
             a, b = res[i - 1], res[i]
-            if not math.isnan(a["worst"]) and a["worst"] < 0:
-                t = (0 - a["worst"]) / (b["worst"] - a["worst"])
+            if not math.isnan(a["worst"]) and a["worst"] < thr:
+                t = (thr - a["worst"]) / (b["worst"] - a["worst"])
                 lo = a["v"] + t * (b["v"] - a["v"])
         if j < n - 1:
             a, b = res[j], res[j + 1]
-            if not math.isnan(b["worst"]) and b["worst"] < 0 and a["worst"] != b["worst"]:
-                t = a["worst"] / (a["worst"] - b["worst"])
+            if not math.isnan(b["worst"]) and b["worst"] < thr and a["worst"] != b["worst"]:
+                t = (a["worst"] - thr) / (a["worst"] - b["worst"])
                 hi = a["v"] + t * (b["v"] - a["v"])
         return dict(ok=True, lo=lo, hi=hi, i=i, j=j, nfail=0)
     # no fully saturated point: take the run with the fewest failing devices
-    mn = min(len(r["fails"]) for r in res)
+    mn = min(len(r[key]) for r in res)
     best = None
     i = 0
     while i < n:
-        if len(res[i]["fails"]) == mn:
+        if len(res[i][key]) == mn:
             j = i
-            while j + 1 < n and len(res[j + 1]["fails"]) == mn:
+            while j + 1 < n and len(res[j + 1][key]) == mn:
                 j += 1
             if best is None or (j - i) > (best[1] - best[0]):
                 best = (i, j)
@@ -1217,6 +1220,32 @@ def find_icmr(res):
             i += 1
     i, j = best
     return dict(ok=False, lo=res[i]["v"], hi=res[j]["v"], i=i, j=j, nfail=mn)
+
+
+def _mv_record(how, best, vcm, sweep):
+    """Card record of the margin-aware VCM pick (auto.margin_vcm) and, when no VCM gives every signal device the active margin, the open-question text."""
+    act = round(devclass.MARGIN_ACTIVE * 1e3)
+    rec = dict(active_margin_mV=act, how=how, sweep=sweep, vcm=vcm, best_worst_margin_mV=None if best is None else round(best[0] * 1e3, 1),
+               best_vcm=None if best is None else best[1], label="50 mV: no source / empirical; same value as the test guard (guards.MARGIN_MIN)")
+    if how == "none" and best is not None:
+        rec["question"] = "no VCM gives every signal device >= %d mV; best is %.0f mV at VCM %.2f V (card VCM %.2f V keeps the middle of the saturated range)" % (
+            act, best[0] * 1e3, best[1], vcm)
+    return rec
+
+
+def margin_vcm(res, vcm_old):
+    """S3d-b: the card VCM with the guard's margin. Returns (vcm, how, best): how is "kept" (every signal device already has >= MARGIN_ACTIVE at vcm_old),
+    "moved" (middle of the longest sweep run where every signal device has >= MARGIN_ACTIVE) or "none" (no such point; vcm_old kept). best = (worst margin V,
+    sweep V) of the point with the largest worst-signal margin (used in the open question)."""
+    key = [r for r in res if not math.isnan(r["worst"]) and r["worst"] < 1e8]
+    best = max(((r["worst"], r["v"]) for r in key), default=None)
+    k = min(range(len(res)), key=lambda q: abs(res[q]["v"] - vcm_old))
+    if not res[k]["fails_m"]:
+        return vcm_old, "kept", best
+    sm = find_icmr(res, "fails_m", devclass.MARGIN_ACTIVE)
+    if sm["ok"]:
+        return round(0.5 * (sm["lo"] + sm["hi"]), 2), "moved", best
+    return vcm_old, "none", best
 
 
 # ----------------------------------------------------------------------------------------------
@@ -1632,9 +1661,13 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     triode = []
     vcm_src = "fixed-output sweep (output held at mid-supply)"
     vcm_check = None
+    margin_vcm_rec = None
     if ic is not None:
         lo, hi = ic["lo"], ic["hi"]
         vcm = round(0.5 * (lo + hi), 2)
+        if ic["ok"] and vcm_track is None:   # S3d-b: the same margin as the guards (fixed-output sweep decides the VCM here)
+            vcm, mv_how, mv_best = margin_vcm(res_fine, vcm)
+            margin_vcm_rec = _mv_record(mv_how, mv_best, vcm, "fixed-output sweep")
         vcm_fixed = vcm
         hold = getattr(S, "vref", None) or 0.5 * (vdd + vss)
         k = min(range(len(res_fine)), key=lambda q: abs(res_fine[q]["v"] - vcm))
@@ -1667,6 +1700,8 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                                      (" (" + ", ".join(triode) + ")") if triode else "", vcm))
         if vcm_track is not None:
             vcm = vcm_track["vcm"]
+            vcm, mv_how, mv_best = margin_vcm(vcm_track_res, vcm)   # S3d-b: the same margin as the guards
+            margin_vcm_rec = _mv_record(mv_how, mv_best, vcm, vcm_track_how)
             kt = min(range(len(vcm_track_res)), key=lambda q: abs(vcm_track_res[q]["v"] - vcm))
             triode = list(vcm_track_res[kt]["fails"])
             pt_info = vcm_track_res[kt]["info"]
@@ -1703,6 +1738,12 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                 notes.append("; ".join(parts) + ".")
     elif can_sweep is False and simulate:
         open_q.append("HSPICE sweep could not be run: " + "; ".join(log[-2:]))
+    if margin_vcm_rec and margin_vcm_rec.get("question") and vcm_user is None:   # S3d-b: information, never refuses the card (reject_reasons matches other texts)
+        open_q.append(margin_vcm_rec["question"])
+        notes.append("Active signal-device margin: " + margin_vcm_rec["question"] + ".")
+    elif margin_vcm_rec and margin_vcm_rec.get("how") == "moved":
+        notes.append("VCM %.2f V moved to the middle of the range where every signal device has >= %d mV (the guard's margin; best worst-device margin %.0f mV)." % (
+            vcm, margin_vcm_rec["active_margin_mV"], margin_vcm_rec["best_worst_margin_mV"]))
     # ---- S3d-a (B): a VCM given by the user is used as given (provenance "user") and still checked
     if ic is not None and vcm_user is not None:
         src_res = vcm_track_res if vcm_track_res is not None else res_fine
@@ -1861,7 +1902,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                                 a_db_deg=list(result["polarity"]["A"]), b_db_deg=list(result["polarity"]["B"]))),
             devices_never_saturated=result.get("never", []),
             devices_swapped_drain_source=list(getattr(S, "swapped", []) or []),
-            vcm_source=vcm_src, **(dict(vcm_check=vcm_check) if vcm_check else {}),
+            vcm_source=vcm_src, **(dict(vcm_check=vcm_check) if vcm_check else {}), **(dict(margin_vcm=margin_vcm_rec) if margin_vcm_rec else {}),
             device_classes=dict((n, c["class"]) for n, c in classes.items()),
             device_class_reasons=dict((n, c["why"]) for n, c in classes.items() if c["class"] != "signal"),
             bias_saturation=dict(signal_ok=(ic is not None and ic["ok"]), margin_counts=margin_counts, devices=dev_report,

@@ -14,8 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from score_golden import parse_op  # noqa: E402  (read-only use: the .lis operating-point parser)
 import mospath  # noqa: E402  (device key of a table entry, S2)
 
-MARGIN_MIN = 0.050          # V: |Vds| - |Vdsat| must be at least this for every signal-path MOS (active value; no book source)
-MARGIN_GRAY = 0.100         # V: Gray, Hurst, Lewis, Meyer 4e printed p.483 uses 100 mV; computed and reported next to the active 50 mV
+import devclass  # noqa: E402  (stdlib only: the margin constants shared with the card VCM search, S3d-b)
+
+MARGIN_MIN = devclass.MARGIN_ACTIVE   # V: |Vds| - |Vdsat| must be at least this for every signal-path MOS (active value, blocks; no source / empirical)
+MARGIN_GRAY = devclass.MARGIN_WARN    # V: warning level, Gray, Hurst, Lewis, Meyer 4e printed p.483 (100 mV); WARN only, never FAIL
 PLATEAU_DB = 3.0            # dB below the probe maximum
 PROBE_OFFSETS = (-0.040, -0.020, 0.0, 0.020, 0.040)   # V around the planned vcm
 
@@ -73,6 +75,13 @@ def other_report(other, classes):
 def gray_below(marg):
     """Signal-path devices below the 100 mV margin of Gray 4e p.483 (information next to the active 50 mV rule)."""
     return sorted(n for n, m in marg.items() if m < MARGIN_GRAY)
+
+
+def margin_warnings(marg):
+    """S3d-b: one WARN text per signal-path device with MARGIN_MIN <= margin < MARGIN_GRAY (50 to 100 mV). Never a failure. Cites the source of the 100 mV level."""
+    near = sorted((m, n) for n, m in marg.items() if MARGIN_MIN <= m < MARGIN_GRAY)
+    return [f"WARN device {n} margin {m * 1e3:.0f} mV is between {MARGIN_MIN * 1e3:.0f} and {MARGIN_GRAY * 1e3:.0f} mV: saturated, but under the "
+            f"{MARGIN_GRAY * 1e3:.0f} mV margin of Gray, Hurst, Lewis, Meyer 4e p.483 (warning only)" for m, n in near]
 
 
 def margin_problems(marg):

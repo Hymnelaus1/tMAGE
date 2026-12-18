@@ -688,7 +688,7 @@ class Pipeline:
                 self.lg.warn(f"{tid}: {R['source']} result kept with open findings: " + " | ".join(probs[:2]), test=tid, source=R["source"])
             tests[tid] = {"measures": vals, "errors": probs, "fallback": False, "source": R["source"], "plan": R["plan"], "rounds": R["rounds"],
                           "history": R["history"], "textbook": fin["obs"].get("textbook"),
-                          "warnings": [fin["obs"]["scale_warning"]] if fin["obs"].get("scale_warning") else []}
+                          "warnings": ([fin["obs"]["scale_warning"]] if fin["obs"].get("scale_warning") else []) + list(fin["obs"].get("margin_warn_100mV") or [])}
 
     def run_det_test(self, ci, wd, tid, model_text, mode, metrics, issues, tests):
         """cmrr / psrr / tran_slew from the script skeleton (engine/detdecks.py); the model only supplies range-checked slots."""
@@ -1159,6 +1159,26 @@ class Pipeline:
                 f"(5-95 %: {e['cmrr_p5_db']:.1f} … {e['cmrr_p95_db']:.1f} dB), against the systematic {e['cmrr_systematic_db']:.1f} dB.",
                 f"Assumption: {est['assumption']}.", ""]
 
+    def margin_level_lines(self, win):
+        """S3d-b: the two saturation-margin levels, the signal devices under each at the card VCM, and the WARN lines of the tests."""
+        auto = (self.card or {}).get("auto") or {}
+        sig = (((auto.get("bias_saturation") or {}).get("margin_counts") or {}).get("signal")) or {}
+        devs = (auto.get("bias_saturation") or {}).get("devices") or {}
+        def _lst(names):
+            return ", ".join(f"{n} ({devs[n]['margin_mV']:g} mV)" if n in devs and devs[n].get("margin_mV") is not None else n for n in names) or "none"
+        b50, b100 = sig.get("below_50mV") or [], sig.get("below_100mV") or []
+        warn_only = [n for n in b100 if n not in b50]
+        L = ["## Saturation margin levels (signal-path devices)", "", "| Level | Value | Rule | Source | Signal devices below it at the card VCM |", "|---|---|---|---|---|",
+             f"| active | 50 mV | below it a test FAILS | no source / empirical | {_lst(b50)} |",
+             f"| warning | 100 mV | between 50 and 100 mV a WARN line, never a FAIL | Gray, Hurst, Lewis, Meyer 4e p.483 | {_lst(warn_only)} |", ""]
+        mv = auto.get("margin_vcm")
+        if mv:
+            L += [f"Card VCM search with the active margin: {mv['how']} (best worst-device margin {mv['best_worst_margin_mV']} mV at VCM {mv['best_vcm']} V)." + (f" {mv['question']}." if mv.get("question") else ""), ""]
+        ws = sorted({(t, w) for t, x in win["tests"].items() for w in (x.get("warnings") or []) if str(w).startswith("WARN device")})
+        if ws:
+            L += [f"- {t}: {w}" for t, w in ws] + [""]
+        return L
+
     def stage_report(self, ver, cands):
         from provenance import analysis_summary
         summary = analysis_summary(self.run, cands)
@@ -1215,6 +1235,8 @@ class Pipeline:
             if (self.card or {}).get("agent"):
                 L += ["## Circuit card (generated from the netlist)", "", "- Roles: " + ", ".join(f"{p}={r}" for p, r in self.card["roles"].items()),
                       f"- Input common-mode range: {self.card.get('icmr')} V, VCM {self.card['bias'].get('vcm')} V", ""]
+        if win and (self.card or {}).get("agent"):
+            L += self.margin_level_lines(win)
         if ver["flags"]:
             L += ["## Warnings", ""] + [f"- {f}" for f in ver["flags"]] + [""]
         if ver.get("spec"):
