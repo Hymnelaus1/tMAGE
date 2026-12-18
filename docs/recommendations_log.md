@@ -397,3 +397,11 @@ Planner rules for this run:
 - Stop and wait for the user: failed gate; SAED90 metric out of band or moved > 1 %; S3d margin choice (keep 50 mV, measure 100 mV, report);
   pins are never guessed (S5: pin map UI or JSON only).
 - Gate baseline refresh: still waiting for the user.
+
+## 2026-12-18 11:20: system test outcome, S3-fix inserted
+- System test (validation/system_1218/REPORT.md): SAED90 90/90, metrics identical; foreign circuits break before measuring.
+- User approved: insert step S3-fix before S3c part 1, then continue the plan (S3c1 -> S3d -> S3e -> S4 -> S3f -> S5).
+  S3-fix scope: F24 (time scales not derived on DA90_golden/half/small), N1 (IHP/PSP parse_op reads two .op blocks -> wrong PMOS margin sign),
+  N2 (cardgen raw IndexError on source-side bias-current pin -> clear CardError), N6 messages (detect_tech false hit, first-subckt-is-DUT
+  ignores pin_map subckt, misleading HSPICE error text), F25 (collector legacy slew keys). Each with a test. Expected SAED90 change:
+  S3a pulse/AC stop on the 3 DA circuits (approved in S3a); metrics must move <= 1 %.
