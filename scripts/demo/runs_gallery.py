@@ -105,7 +105,10 @@ def pubrow(r):
 
 parts = []
 for k, (title, tech, aid) in CIRC.items():
-    rs = [r for r in runs if r["circuit"] == k]
+    score = lambda r: (sum(1 for t in r["tests"].values() if t["status"] == "measured" and t["source"] != "agent_default"),
+                       sum(1 for t in r["tests"].values() if t["status"] == "measured"), r["engine"].startswith("tech-S3fix"))
+    rs = sorted([r for r in runs if r["circuit"] == k], key=score, reverse=True)
+    if rs and rs[0]["tests"]: rs[0]["best"] = True
     if not rs: continue
     lab, col = PDK[tech]
     svg = ASSETS / aid / "circuit.svg"
@@ -120,7 +123,7 @@ for k, (title, tech, aid) in CIRC.items():
             body = f'<table><tr>{"".join(f"<th>{TNAME[t]}</th>" for t in TESTS)}</tr><tr>{cells}</tr></table>' + pubrow(r) + (f'<details><summary>Hata / uyarı mesajları ({len(msgs)})</summary><ul>{"".join(msgs)}</ul></details>' if msgs else "")
         else:
             body = f'<div class="stop"><b>Koşu durdu, hiçbir test ölçülmedi.</b><pre>{html.escape(r["stop"] or "")}</pre></div>'
-        rows.append(f'<div class="run"><div class="flags">{" · ".join(html.escape(x) for x in flags)}</div><div class="var">{html.escape(r["variant"])}</div>{body}</div>')
+        rows.append(f'<div class="run{" best" if r.get("best") else ""}">{"<div class=bestlab>EN İYİ KOŞU</div>" if r.get("best") else ""}<div class="flags">{" · ".join(html.escape(x) for x in flags)}</div><div class="var">{html.escape(r["variant"])}</div>{body}</div>')
     parts.append(f'''<section><h2><span class="pdk" style="background:{col}">{lab}</span> {html.escape(title)}</h2>
 <div class="grid"><div class="svg">{svgtxt}</div><div>{"".join(rows)}</div></div></section>''')
 
@@ -133,7 +136,7 @@ h1{{margin-bottom:2px}} .sub{{color:#5b6475;margin-bottom:18px}}
 section{{border:1px solid #e3e7ee;border-radius:10px;padding:14px 18px;margin:18px 0}}
 .pdk{{color:#fff;border-radius:12px;padding:2px 10px;font-size:14px;vertical-align:3px}}
 .grid{{display:grid;grid-template-columns:430px 1fr;gap:18px}} .svg svg{{width:100%;height:auto;border:1px solid #eee;border-radius:6px}}
-.run{{border-top:1px solid #eef1f6;padding:10px 0}} .flags{{font-size:13px;color:#5b6475}} .var{{font-size:11px;color:#9aa3b2}}
+.run{{border-top:1px solid #eef1f6;padding:10px 0}} .best{{background:#f3faf5;border:2px solid #1f8a4c;border-radius:8px;padding:10px}} .bestlab{{color:#1f8a4c;font-weight:bold;font-size:13px}} .flags{{font-size:13px;color:#5b6475}} .var{{font-size:11px;color:#9aa3b2}}
 table{{border-collapse:collapse;width:100%;margin:6px 0;font-size:13px}} th{{background:#eef2f8;padding:4px}} td{{border:1px solid #e3e7ee;padding:5px;vertical-align:top}}
 td span{{color:#44506a;font-size:12px}} td.ok{{background:#e6f5ea}} td.warn{{background:#fff3d6}} td.bad{{background:#f9dede}} td.nr{{color:#9aa3b2}}
 .stop{{background:#f9dede;border-radius:6px;padding:8px 10px}} pre{{white-space:pre-wrap;font-size:12px;margin:6px 0 0}}
