@@ -405,3 +405,13 @@ Planner rules for this run:
   N2 (cardgen raw IndexError on source-side bias-current pin -> clear CardError), N6 messages (detect_tech false hit, first-subckt-is-DUT
   ignores pin_map subckt, misleading HSPICE error text), F25 (collector legacy slew keys). Each with a test. Expected SAED90 change:
   S3a pulse/AC stop on the 3 DA circuits (approved in S3a); metrics must move <= 1 %.
+
+## 2026-12-18 11:40: user rule, the PDK is given by the user
+- The user must give the PDK (tech id) for every circuit. Neither the script nor the LLM chooses it; detect_tech is only a consistency
+  check (warning on mismatch); a missing tech id stops the run with a clear message (no silent saed90).
+- The LLM's role here is analysis, not choice: the script builds a "tech brief" from the given record (VDD, VSS, corners, temperature,
+  model names, device types, later S4 values such as Vth and gm/ID) and checks the netlist model names against it; the LLM reads the brief,
+  explains what it means for the tests (e.g. supply range, ICMR room, which devices are low/high Vt) and flags inconsistencies. No numbers from the LLM.
+- Same rule family as pins: pins, DUT subckt and PDK come from the user.
+- S3-fix worker told: detect_tech never selects; missing tech id -> stop; tests for both.
+- 2026-12-18 11:25 user: when S3-fix ends, rerun the system tests (SAED90 regression + foreign circuits end to end, compare with system_1218) before S3c part 1.

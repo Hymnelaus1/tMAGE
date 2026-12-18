@@ -129,6 +129,10 @@ A box is ticked only when the step is finished <i>and</i> its gates passed.</div
   <span class="name">S5: Pin mapping and technology list in the UI</span><span class="tag t-todo">to do</span>
   <div class="idea"><b>Rule (your decision, 2026-12-18):</b> the user defines the pins in the pin map UI. If not, the user must give a JSON file that matches the pins.
   Neither the script nor the LLM guesses pin roles. A missing or incomplete map stops the run with a clear message.</div>
+  <div class="idea"><b>Rule (your decision, 2026-12-18 11:40):</b> the user also gives the <b>PDK</b> for every circuit. Nothing detects or chooses it;
+  detection is only a mismatch warning, and a missing PDK stops the run. The LLM <b>analyses</b> the given PDK: the script builds a short tech brief
+  (VDD, VSS, corners, temperature, model names, device types, later Vth and gm/ID from S4) and the LLM explains what it means for the tests
+  and flags inconsistencies, without producing numbers.</div>
   <div class="bg"><b>Background:</b> your decision; a wrong pin guess silently makes every later measurement wrong, so it is not left to a guess.</div>
 </div></div>
 
@@ -150,7 +154,7 @@ A box is ticked only when the step is finished <i>and</i> its gates passed.</div
   <span class="name">Design: docs/62 LLM decision field</span><span class="tag t-todo">to do</span>
   <div class="idea">The script gives a menu (options or a range plus the measured evidence); the LLM picks and cites a lesson or source id; the script checks the pick.
   Only relevant lessons are sent. An unknown id or a number outside the list rejects the answer and the script default is used. "I don't know, ask the user" is a valid answer.
-  Candidate decision points: topology when the card generator is unsure, bias when none is given, slew step inside the window, what a failed check means and which fallback to use. <b>Not pins</b> (see S5).</div>
+  Analysis task: the tech brief of the user's PDK (see S5). Candidate decision points: topology when the card generator is unsure, bias when none is given, slew step inside the window, what a failed check means and which fallback to use. <b>Not pins</b> (see S5).</div>
   <div class="bg"><b>Background:</b> rules "no LLM math" and "script re-checks LLM numbers" (memory); answer pool (118 source rows) and lessons L01–L15.</div>
 </div></div>
 
