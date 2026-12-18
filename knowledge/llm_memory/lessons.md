@@ -8,7 +8,7 @@ Each lesson has these fields:
 - **Action:** which script or rule to use.
 - **Source:** book, page or measurement.
 - **Breaks when:** the assumptions under which the rule fails.
-- **Applies to:** the topologies (`ota5t`, `tso`, `fco`, `da`, `all`), so the context can be filtered for qwen3:8b. From L17 each lesson also names the technologies (`tech:` in the heading; `any` = not technology specific). L16 (process lesson) lives on branch tech-indep.
+- **Applies to:** the topologies (`ota5t`, `tso`, `fco`, `da`, `all`), so the context can be filtered for qwen3:8b. From L17 each lesson also names the technologies (`tech:` in the heading; `any` = not technology specific). L16 is a process lesson for the planner and is kept out of LLM retrieval (applies_to: process).
 
 Machine-readable copy: `lessons.json`.
 
@@ -144,7 +144,7 @@ Machine-readable copy: `lessons.json`.
 - **Action:** measure deriv(v(out)) with `.option method=gear`, and compare against an independent reference before trusting a new method.
 - **Source:** W15; slew now within 2.2 % of the reference on 15 circuits.
 
-## L16 Planner: no `git commit -a` while a worker edits the tree
+### L16: Planner commits name their paths; no `git commit -a` while a worker edits the tree (process; tech: any)
 - Trigger: a planner log commit while an engine worker is active in the same checkout.
 - Meaning: `-a` stages the worker's half-done engine edits under an unrelated message (happened 2026-12-18, S3-fix edits landed in two log commits).
 - Action: the planner commits only named paths (`git add <file>`); engine workers use their own worktree when the planner keeps committing.
