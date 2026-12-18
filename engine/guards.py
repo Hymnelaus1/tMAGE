@@ -14,7 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from score_golden import parse_op  # noqa: E402  (read-only use: the .lis operating-point parser)
 import mospath  # noqa: E402  (device key of a table entry, S2)
 
-MARGIN_MIN = 0.050          # V: |Vds| - |Vdsat| must be at least this for every MOS
+MARGIN_MIN = 0.050          # V: |Vds| - |Vdsat| must be at least this for every signal-path MOS (active value; no book source)
+MARGIN_GRAY = 0.100         # V: Gray, Hurst, Lewis, Meyer 4e printed p.483 uses 100 mV; computed and reported next to the active 50 mV
 PLATEAU_DB = 3.0            # dB below the probe maximum
 PROBE_OFFSETS = (-0.040, -0.020, 0.0, 0.020, 0.040)   # V around the planned vcm
 
@@ -38,6 +39,38 @@ def margins(lis_text, mos_paths=None):
         key = str(name).lower() if mos_paths else mospath.dev_key(inst, name)
         out[key] = min(out.get(key, m), m)
     return out
+
+
+def split_by_class(marg, classes):
+    """S3d-a: (signal_margins, other_margins). classes = {device: 'signal'|'bias'|'dummy'} (card auto.device_classes). A device the map does not know
+    counts as signal (the old rule), and an empty map keeps every device in the signal set."""
+    if not classes:
+        return dict(marg), {}
+    cl = {str(k).lower(): v for k, v in classes.items()}
+    sig, other = {}, {}
+    for n, m in marg.items():
+        (sig if cl.get(str(n).lower(), "signal") == "signal" else other)[n] = m
+    return sig, other
+
+
+def other_report(other, classes):
+    """Information about bias-chain / dummy devices: per class the margins (mV) and the names below 50 / 100 mV. Never blocks."""
+    cl = {str(k).lower(): v for k, v in (classes or {}).items()}
+    rep = {}
+    for n, m in other.items():
+        c = cl.get(str(n).lower(), "bias")
+        r = rep.setdefault(c, {"margins_mV": {}, "below_50mV": [], "below_100mV": []})
+        r["margins_mV"][n] = round(m * 1e3, 1)
+        if m < MARGIN_MIN:
+            r["below_50mV"].append(n)
+        if m < MARGIN_GRAY:
+            r["below_100mV"].append(n)
+    return rep
+
+
+def gray_below(marg):
+    """Signal-path devices below the 100 mV margin of Gray 4e p.483 (information next to the active 50 mV rule)."""
+    return sorted(n for n, m in marg.items() if m < MARGIN_GRAY)
 
 
 def margin_problems(marg):

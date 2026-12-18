@@ -26,7 +26,8 @@ import sys
 import tempfile
 
 import tech as techmod   # standalone (stdlib only): technology records, config/tech/<id>.json
-import mospath           # standalone: element path of a DUT transistor from the .op table
+import mospath   # standalone: element path of a DUT transistor from the .op table
+import devclass             # S3d-a: signal / bias / dummy classification
 import sim as simmod     # stdlib only: the 'no MOSFET' check
 
 SAED_LIB = "/opt/synopsys/edk/SAED90nm_PDK_10222017/hspice/SAED90nm.lib"
@@ -1120,9 +1121,11 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
     """Per sweep point: list of failing devices and min margin (|Vds|-|Vdsat|, smaller is worse)."""
     res = []
     n = len(sweep)
+    check = getattr(S, "check", None)   # set of signal-path device names (None: every device counts, the old rule)
     fp = dict((d, mospath.full(getattr(S, "mos_paths", None) or {}, d)) for d in devs)
     for k in range(n):
         fails = []
+        other_fails = []
         worst = 1e9
         wdev = None
         info = {}
@@ -1139,11 +1142,15 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
             margin = vds - abs(vdsat)
             off = vgs < (abs(vth) - 0.1)
             info[d] = dict(vds=vds, vdsat=vdsat, vgs=vgs, vth=vth, id=idd, margin=margin, off=off)
+            if check is not None and d not in check:   # S3d-a: bias-chain and dummy devices are probed and reported, never counted
+                if margin < 0 or off or math.isnan(margin):
+                    other_fails.append(d)
+                continue
             if margin < 0 or off or math.isnan(margin):
                 fails.append(d)
             if not math.isnan(margin) and margin < worst:
                 worst, wdev = margin, d
-        res.append(dict(v=sweep[k], fails=fails, worst=worst, wdev=wdev, info=info))
+        res.append(dict(v=sweep[k], fails=fails, worst=worst, wdev=wdev, info=info, other_fails=other_fails))
     return res
 
 
@@ -1470,6 +1477,9 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     if user_roles:
         apply_user_roles(A, mos, user_roles)
     topology, family = classify_topology(A, mos, pas)
+    # S3d-a: signal path / bias chain / dummy (engine/devclass.py). Every device stays in the netlist and is probed; only the saturation checks use the signal set.
+    classes = devclass.classify([dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b) for m in mos], A.roles,
+                                [m.name for m in A.pair] if A.pair else None)
 
     # DUT file: use the source file when it is already a clean SAED90 DUT, else write an extracted copy
     clean = (tech == "saed90" and not nl.has_top_content and not nl.inlined_includes and not nl.top_elems)
@@ -1502,6 +1512,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     S.out_pin = A.out_pin
     pos = [p for p, r in A.roles.items() if r == "input_pos"]
     neg = [p for p, r in A.roles.items() if r == "input_neg"]
+    S.check = devclass.signal_names(classes) or None
     S.pos_pin = pos[0] if (pos and neg) else None
     S.neg_pin = neg[0] if (pos and neg) else None
     # bias_current pins: direction from the diode device type
@@ -1601,10 +1612,11 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
         hold = getattr(S, "vref", None) or 0.5 * (vdd + vss)
         k = min(range(len(res_fine)), key=lambda q: abs(res_fine[q]["v"] - vcm))
         triode = list(res_fine[k]["fails"])
+        pt_info = res_fine[k]["info"]
         icmr = [round(lo, 2), round(hi, 2)]
         if not ic["ok"]:
-            open_q.append("no VCM saturates all MOSFETs (output held at mid-supply); VCM %.2f V has the fewest "
-                          "non-saturated devices (%d)" % (vcm, ic["nfail"]))
+            open_q.append("no VCM saturates all signal-path MOSFETs (output held at %.2f V); VCM %.2f V has the fewest "
+                          "non-saturated devices (%d: %s)" % (hold, vcm, ic["nfail"], ", ".join(triode) or "-"))
         # which devices end the range at both edges
         i, j = ic["i"], ic["j"]
         below = res_fine[i - 1]["fails"] if i > 0 else []
@@ -1630,6 +1642,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             vcm = vcm_track["vcm"]
             kt = min(range(len(vcm_track_res)), key=lambda q: abs(vcm_track_res[q]["v"] - vcm))
             triode = list(vcm_track_res[kt]["fails"])
+            pt_info = vcm_track_res[kt]["info"]
             # slew step rule (E16): overdrive of the input pair at the card vcm, from the same tracking sweep point (tso/fco only)
             if A.pair:
                 _inf = vcm_track_res[kt]["info"]
@@ -1657,6 +1670,19 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                 notes.append("; ".join(parts) + ".")
     elif can_sweep is False and simulate:
         open_q.append("HSPICE sweep could not be run: " + "; ".join(log[-2:]))
+    # ---- S3d-a: margins of every device at the card VCM, by class (signal devices decide, bias/dummy are information)
+    dev_report, margin_counts = {}, {}
+    if ic is not None:
+        for n, c in classes.items():
+            i_ = pt_info.get(n) or {}
+            mg = i_.get("margin")
+            dev_report[n] = dict(cls=c["class"], why=c["why"], margin_mV=None if mg is None or mg != mg else round(mg * 1e3, 1),
+                                 off=bool(i_.get("off")))
+        for cls in ("signal", "bias", "dummy"):
+            ms = [(n, v["margin_mV"]) for n, v in dev_report.items() if v["cls"] == cls and v["margin_mV"] is not None]
+            margin_counts[cls] = dict(devices=sum(1 for v in dev_report.values() if v["cls"] == cls),
+                                      below_0mV=sorted(n for n, m in ms if m < 0), below_50mV=sorted(n for n, m in ms if m < 50),
+                                      below_100mV=sorted(n for n, m in ms if m < 100))
     # ---- AC polarity check
     if can_sweep and vcm is not None and S.neg_pin:
         try:
@@ -1761,8 +1787,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     # confidence
     confs = [A.conf.get(p, 0.0) for p in pins]
     overall = round(min(confs) if confs else 0.0, 2)
-    if ic is not None and not ic["ok"]:
-        overall = round(min(overall, 0.6), 2)
+    # S3d-a: the pin-role confidence is the pin roles only; saturation of the signal path is reported in auto.bias_saturation (and refuses the card through open_questions)
     card = dict(
         id=cid, topology="auto:" + topology, family=family, subckt=top,
         dut_file=rel(dut_file_rel), pins=pins, roles=roles, bias=bias, bias_source=bias_source,
@@ -1787,6 +1812,10 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                            dict(verdict=result["polarity"]["verdict"],
                                 a_db_deg=list(result["polarity"]["A"]), b_db_deg=list(result["polarity"]["B"]))),
             devices_never_saturated=result.get("never", []),
+            device_classes=dict((n, c["class"]) for n, c in classes.items()),
+            device_class_reasons=dict((n, c["why"]) for n, c in classes.items() if c["class"] != "signal"),
+            bias_saturation=dict(signal_ok=(ic is not None and ic["ok"]), margin_counts=margin_counts, devices=dev_report,
+                                 rule="saturation margin applies to signal-path devices only; bias-chain and dummy devices are information"),
             **(dict(vcm_track_range=[vcm_track["lo"], vcm_track["hi"]]) if vcm_track is not None else {}),
             **(vov_in or {}),
             sweep=dict(output_held_at=(getattr(S, "vref", None) or 0.5 * (vdd + vss)), step_v=0.01,

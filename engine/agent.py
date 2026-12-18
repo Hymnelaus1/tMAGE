@@ -257,6 +257,19 @@ class Agent:
             res["obs"]["cout"] = {"status": "C_L only (parasitics not measured)", "reason": why, "C_L_F": cl}
             self.pl.lg.warn(f"agent tran_slew: C_out,tot not measured ({why}); slew limit uses C_L only (parasitics not measured)", stage="agent", test="tran_slew")
 
+    def _margins(self, lis_text):
+        """S3d-a: margins of the signal-path devices only; bias-chain and dummy devices go to self._other (information, never blocking)."""
+        marg = G.margins(lis_text, self.card.get("mos_paths"))
+        classes = (self.card.get("auto") or {}).get("device_classes")
+        sig, self._other = G.split_by_class(marg, classes)
+        return sig
+
+    def _other_info(self, res, merged_other=None):
+        classes = (self.card.get("auto") or {}).get("device_classes")
+        oth = merged_other if merged_other is not None else getattr(self, "_other", {})
+        if oth:
+            res["obs"]["margin_other"] = G.other_report(oth, classes)
+
     def guard_margin(self, wd, tid, name, p, res):
         """R1 (a): saturation by margin from the deck's own .op table (Vds, Vdsat), not from the HSPICE region flag.
         power_area has no .op in its deck (.dc only): the same deck with the sweep replaced by .op at the planned vcm is run for it."""
@@ -267,7 +280,7 @@ class Agent:
                 lis_name = f"{tid}_op"
                 (wd / f"{lis_name}.sp").write_text("\n".join(txt + [".op", ".end", ""]))
                 sim.run_hspice(wd, f"{lis_name}.sp")
-            marg = G.margins((wd / f"{lis_name}.lis").read_text(errors="replace"), self.card.get("mos_paths"))
+            marg = self._margins((wd / f"{lis_name}.lis").read_text(errors="replace"))
         except Exception as e:
             marg = {}
             self.pl.lg.warn(f"agent {tid}: saturation margin unavailable ({e})", stage="agent", test=tid)
@@ -277,6 +290,8 @@ class Agent:
         dev, m = G.worst(marg)
         res["obs"]["margin"] = {"worst_device": dev, "worst_mV": round(m * 1e3, 1), "devices": len(marg)}
         res["obs"]["margin_all"] = {k: round(v * 1e3, 1) for k, v in sorted(marg.items())}
+        res["obs"]["margin_gray100_below"] = G.gray_below(marg)   # signal devices under 100 mV (Gray 4e p.483), information; the active rule stays 50 mV
+        self._other_info(res)
         return G.margin_problems(marg)
 
     def guard_margin_follower(self, wd, tid, name, p, res):
@@ -300,7 +315,7 @@ class Agent:
                 lis_name = f"{tid}_op_{tag}"
                 (wd / f"{lis_name}.sp").write_text("\n".join(deck + [".op", ".end", ""]))
                 sim.run_hspice(wd, f"{lis_name}.sp")
-                marg = G.margins((wd / f"{lis_name}.lis").read_text(errors="replace"), self.card.get("mos_paths"))
+                marg = self._margins((wd / f"{lis_name}.lis").read_text(errors="replace"))
                 if not marg:
                     raise RuntimeError(f"no .op table at {tag}={v:g} V")
                 allm[tag] = (v, marg)
@@ -318,6 +333,8 @@ class Agent:
         res["obs"]["margin"] = {"worst_device": dev, "worst_mV": round(m * 1e3, 1), "devices": len(merged)}
         res["obs"]["margin_points"] = per
         res["obs"]["margin_all"] = {k: round(v * 1e3, 1) for k, v in sorted(merged.items())}
+        res["obs"]["margin_gray100_below"] = G.gray_below(merged)
+        self._other_info(res)
         probs = G.margin_problems(merged)
         if probs and tid not in FOLLOWER_MARGIN_BLOCKS:
             self.pl.lg.warn(f"agent {tid}: margin guard (not blocking) " + "; ".join(probs[:2]), stage="agent", test=tid)
@@ -340,7 +357,7 @@ class Agent:
                 (wd / f"{name}.sp").write_text(self.pl.assemble("ac_loop", body, meas))
                 sim.run_hspice(wd, f"{name}.sp")
                 gain = sim.read_measures(wd, name).get("gain")
-                marg = G.margins((wd / f"{name}.lis").read_text(errors="replace"), self.card.get("mos_paths"))
+                marg = self._margins((wd / f"{name}.lis").read_text(errors="replace"))
                 m = G.worst(marg)[1]
             except Exception as e:
                 self.pl.lg.warn(f"agent ac_loop: vcm probe point {v} failed ({e})", stage="agent", test="ac_loop")
