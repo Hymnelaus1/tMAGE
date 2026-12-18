@@ -43,16 +43,29 @@ class ContextLengthError(RuntimeError):
     pass
 
 
+# Empirical: Ollama on the Jetson host sometimes answers HTTP 500 and succeeds on the next call (validation/xpdk_llm/REPORT.md section 4, P4).
+HTTP_5XX_RETRIES = 1        # empirical: one extra attempt on HTTP 5xx only
+HTTP_5XX_PAUSE_S = 2.0      # empirical: short pause before the retry
+
+
 def _post_chat(req, timeout):
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
-            return json.load(response)
-    except urllib.error.HTTPError as e:
-        from errcodes import card_by_code
-        detail = e.read(8192).decode(errors="replace")
-        if any(rx.search(detail) for rx in card_by_code("E_CONTEXT_LENGTH")["_re"]):
-            raise ContextLengthError("backend reported context overflow") from e
-        raise
+    attempt = 0
+    while True:
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as e:
+            if 500 <= e.code < 600 and attempt < HTTP_5XX_RETRIES:
+                attempt += 1
+                from log import glog
+                glog(f"LLM HTTP {e.code} from {req.full_url}; retry {attempt}/{HTTP_5XX_RETRIES} after {HTTP_5XX_PAUSE_S} s", "WARN")
+                time.sleep(HTTP_5XX_PAUSE_S)
+                continue
+            from errcodes import card_by_code
+            detail = e.read(8192).decode(errors="replace")
+            if any(rx.search(detail) for rx in card_by_code("E_CONTEXT_LENGTH")["_re"]):
+                raise ContextLengthError("backend reported context overflow") from e
+            raise
 
 
 def chat(url, model, messages, temperature=0.2, timeout=600, json_mode=True, schema=None, num_predict=None, num_ctx=8192):
