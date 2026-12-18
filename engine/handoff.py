@@ -74,7 +74,9 @@ def build_context(job: dict, catalog: dict) -> dict:
     rec = techmod.load(jt["id"], catalog) or {}
     if not tech:   # technology only in config/tech/<id>.json: take the display fields from the record
         tech = {"id": rec.get("id"), "label": rec.get("label"), "supply": {"vss": rec.get("vss")}, "devices": rec.get("devices", {}), "notes": [rec["scale_note"]] if rec.get("scale_note") else []}
-    corners = jt.get("corners") or ["TT"]
+    corners = jt.get("corners")
+    if not corners:   # laneb: the corner is the user's pick, there is no silent TT
+        raise ValueError("Problem: köşe (corner) seçilmedi. Neden: köşeyi kullanıcı seçer. Çözüm: teknoloji adımında en az bir köşe işaretleyin.")
     circ = job.get("circuit") or {}
     parsed = circ.get("parsed") or {}
     subs = parsed.get("subckts") or [{}]
@@ -83,6 +85,12 @@ def build_context(job: dict, catalog: dict) -> dict:
         sub = next((x for x in subs if str(x.get("name", "")).lower() == want.lower()), None)
         if sub is None:
             raise ValueError("pin map: sub-circuit '%s' is not in the netlist (found: %s)" % (want, ", ".join(str(x.get("name")) for x in subs if x.get("name")) or "none"))
+    elif len([x for x in subs if x.get("name")]) > 1:   # laneb: no guess among several sub-circuits; the user picks the DUT in the pin panel
+        raise ValueError("Problem: netlistte birden çok subckt var (%s) ve DUT seçilmedi. Neden: DUT'u kullanıcı seçer, araç ilkini varsaymaz. "
+                         "Çözüm: pin panelinde DUT subckt'ı seçin (pin_map.subckt)." % ", ".join(str(x.get("name")) for x in subs if x.get("name")))
+    elif parsed and parsed.get("subckts") == []:
+        raise ValueError("Problem: netlistte .subckt yok (düz netlist). Neden: DUT bir alt devre olmalıdır. "
+                         "Çözüm: 'subckt olarak sar' ile portları seçip sarmalayıcı üretin ya da netlisti .subckt içine alın.")
     else:
         sub = subs[0]
     ports = sub.get("ports", [])

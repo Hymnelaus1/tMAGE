@@ -18,6 +18,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "engine"))
+sys.path.insert(0, str(ROOT / "app"))
+import flatwrap  # noqa: E402
 import handoff  # noqa: E402
 import pipeline  # noqa: E402
 import sim  # noqa: E402
@@ -32,7 +34,7 @@ PORT = int(os.environ.get("TMAGE_PORT", "8865"))
 
 # Dosya tarayıcısının görebileceği kökler
 FS_ROOTS = [Path.home(), Path("/run/media"), Path("/data"), Path("/opt/synopsys")]
-TEXT_EXT = {".sp", ".cir", ".spice", ".scs", ".net", ".txt", ".inc", ".lib", ".md", ".json", ".py", ".lis", ".ma0", ".mt0", ".ms0"}
+TEXT_EXT = {".sp", ".cir", ".spice", ".scs", ".net", ".txt", ".inc", ".lib", ".md", ".json", ".py", ".lis", ".ma0", ".mt0", ".ms0", ".sch", ".sym"}
 MAX_FILE = 2 * 1024 * 1024
 
 
@@ -159,7 +161,8 @@ def parse_netlist(text: str):
         elif re.match(r"\.(ac|dc|tran|noise|op|temp|tf|pz)\b", low):
             analyses.append(s.split()[0].lower())
     return {"subckts": subckts, "params": params, "includes": incs,
-            "analyses": sorted(set(analyses)), "lines": len(lines)}
+            "analyses": sorted(set(analyses)), "lines": len(lines),
+            "flat": flatwrap.is_flat(text), "nets": flatwrap.top_nets(text) if not subckts else []}
 
 
 def guess_topology(text: str, name: str = ""):
@@ -177,6 +180,39 @@ def guess_topology(text: str, name: str = ""):
 
 def load_catalog():
     return json.loads((CONFIG / "catalog.json").read_text())
+
+
+def tech_list():
+    """Laneb: every record of config/tech/*.json for the technology step (the user must pick one; there is no default).
+    Display extras (temperatures, parameter defaults) come from the catalog entry of the same id when it exists."""
+    cat = {t["id"]: t for t in load_catalog().get("technologies", [])}
+    out = []
+    for f in sorted((CONFIG / "tech").glob("*.json")):
+        try:
+            r = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        c = cat.get(r.get("id"), {})
+        sims = [r.get("simulator") or "hspice"] + [x for x in (c.get("simulators") or []) if x != r.get("simulator")]
+        out.append({"id": r["id"], "label": r.get("label") or r["id"], "vdd": r.get("vdd"), "vss": r.get("vss", 0),
+                    "corners": list((r.get("lib_lines") or {}).keys()) or ["TT"], "pdk": r.get("pdk", ""), "simulators": sims,
+                    "temp": c.get("temp") or [-40, 27, 125], "param_defaults": c.get("param_defaults", {}),
+                    "model_note": r.get("scale_note") or "", "device_style": r.get("device_style")})
+    return out
+
+
+def job_missing(job: dict):
+    """Turkish stop text for a value the user must give (technology, DUT subckt, pin map consistency); None when complete."""
+    if not (job.get("technology") or {}).get("id"):
+        return ("Problem: teknoloji (PDK) seçilmedi. Neden: teknolojiyi kullanıcı seçer, araç netlistten tahmin etmez ve varsayılanı yoktur. "
+                "Çözüm: teknoloji listesinden bir PDK seçin ve tekrar kaydedin.")
+    pm = job.get("pin_map")
+    if pm is not None and not str(pm.get("subckt") or "").strip():
+        return ("Problem: DUT subckt seçilmedi. Neden: pin panelinde DUT'u kullanıcı seçer, araç ilk subckt'ı varsaymaz. "
+                "Çözüm: pin panelindeki DUT listesinden alt devreyi seçin.")
+    if job.get("wrap") and not (job["wrap"].get("name") and job["wrap"].get("ports") and job["wrap"].get("source")):
+        return "Problem: düz netlist için sarmalayıcı adı ya da port netleri eksik. Çözüm: 'Subckt olarak sar' adımında adı yazın ve portları seçin."
+    return None
 
 
 def _model_evidence(text: str):
@@ -448,6 +484,7 @@ class H(BaseHTTPRequestHandler):
                     self._json({"error": "not found"}, 404)
             elif u.path == "/api/config":
                 cat = load_catalog()
+                cat["technologies"] = tech_list()   # laneb: every config/tech record, no default
                 env = read_env_file()
                 base = env.get("OLLAMA_URL", "http://127.0.0.1:11434/v1")
                 cat["env"] = {"ollama_url": re.sub(r"/v1/?$", "", base), "ollama_model": env.get("OLLAMA_MODEL", ""),
@@ -479,6 +516,9 @@ class H(BaseHTTPRequestHandler):
                 if p.stat().st_size > MAX_FILE:
                     return self._json({"error": "Dosya 2 MB'tan büyük"}, 413)
                 text = p.read_text(errors="replace")
+                bad = flatwrap.check_spice(text, p.name)
+                if bad:
+                    return self._json({"error": bad}, 422)
                 self._json({"path": str(p.resolve()), "name": p.name, "text": text, "tech": detect_tech(text),
                             "parsed": parse_netlist(text), "guess": guess_topology(text, p.name)})
             elif u.path == "/api/models":
@@ -592,11 +632,18 @@ class H(BaseHTTPRequestHandler):
                 self._json({"ok": True, "file": f.name})
             elif u.path == "/api/parse":
                 text = body.get("text", "")
+                bad = flatwrap.check_spice(text, body.get("file_name", ""))
+                if bad:
+                    return self._json({"error": bad})
                 out = {"parsed": parse_netlist(text), "tech": detect_tech(text),
                        "guess": guess_topology(text, body.get("name", ""))}
                 if body.get("tech"):   # N6a: the user's id against the evidence; no id given here is not an error (parse only)
                     out["tech_warning"] = tech_check(text, body["tech"])["warning"]
                 self._json(out)
+            elif u.path == "/api/wrap":
+                # flat netlist -> wrapper subckt text (preview; the job save rebuilds it server-side from the original text)
+                ports = body.get("ports") or list(((body.get("pin_map") or {}).get("pins") or {}).values())
+                self._json(flatwrap.wrap_flat(body.get("text", ""), body.get("name", ""), ports))
             elif u.path == "/api/adapt":
                 chk = tech_check(body.get("text", ""), body.get("tech"))   # S3fix: no silent saed90 target
                 if not chk["ok"]:
@@ -608,6 +655,9 @@ class H(BaseHTTPRequestHandler):
                 STATE.write_text(json.dumps(body, ensure_ascii=False, indent=1))
                 self._json({"ok": True})
             elif u.path == "/api/jobs":
+                miss = job_missing(body)
+                if miss:
+                    return self._json({"ok": False, "error": miss})
                 name = re.sub(r"[^\w\-]+", "_", body.get("name") or "devre").strip("_") or "devre"
                 stamp = time.strftime("%Y%m%d_%H%M%S")
                 d = RUNS / f"{stamp}_{name}"
@@ -616,6 +666,16 @@ class H(BaseHTTPRequestHandler):
                 body["status"] = "hazir"
                 (d / "job.json").write_text(json.dumps(body, ensure_ascii=False, indent=2))
                 # Devre netliste kopyalanır, böylece iş tek başına yeniden üretilebilir
+                if body.get("wrap"):     # flat netlist: the wrapper is built here from the untouched original, circuit_original.sp keeps it
+                    w = flatwrap.wrap_flat(body["wrap"].get("source") or body.get("netlist_original") or "", body["wrap"].get("name"), body["wrap"].get("ports"))
+                    if not w["ok"]:
+                        shutil.rmtree(d, ignore_errors=True)
+                        return self._json({"ok": False, "error": w["error"]})
+                    (d / "circuit_original.sp").write_text(body["wrap"].get("source") or body.get("netlist_original") or "")
+                    body["netlist_text"] = w["text"]
+                    body["circuit"] = dict(body.get("circuit") or {}, parsed=parse_netlist(w["text"]))
+                    (d / "wrap_report.json").write_text(json.dumps({k: w[k] for k in ("subckt", "ports", "dropped", "kept_sources")}, ensure_ascii=False, indent=1))
+                    (d / "job.json").write_text(json.dumps(body, ensure_ascii=False, indent=2))
                 if body.get("netlist_text"):
                     (d / "circuit.sp").write_text(body["netlist_text"])
                 handoff.init_run(d, body, load_catalog())
