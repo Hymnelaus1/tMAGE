@@ -1,0 +1,264 @@
+"""Layer 2 (needs HSPICE and a licence; run with `tests/run_all.sh --hspice`): a few tiny real decks.
+Every test skips cleanly when HSPICE or the licence is unavailable (a licence failure is retried once, then skipped)."""
+import json
+import math
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+from common import ROOT, need_hspice, TestCase
+
+import cardgen
+import methods as M
+import mospath
+import sim
+import tech
+import timescale as TS
+
+BASE = ROOT / "validation/tech/baseline"
+IHP_SHIPPED = "~/pdks/ihp/repo/ihp-sg13g2/libs.tech/ngspice/models"
+SKIP_LIC = "HSPICE licence not available after one retry (VPN?)"
+
+
+def run(wd, name):
+    """sim.run_hspice with the licence rule: on a licence failure retry once, then skip."""
+    for _ in range(2):
+        r = sim.run_hspice(Path(wd), name)
+        lis = Path(wd) / (Path(name).stem + ".lis")
+        if "Unable to checkout" in r["stdout"] or (not lis.exists() and "license" in r["stdout"].lower()):
+            continue
+        return r, (lis.read_text(errors="replace") if lis.exists() else "")
+    raise unittest.SkipTest(SKIP_LIC)
+
+
+def lic(fn, *a, **k):
+    """Call fn (cardgen paths raise SimError on a licence problem): retry once, then skip."""
+    for _ in range(2):
+        try:
+            return fn(*a, **k)
+        except cardgen.SimError as e:
+            if "license" not in str(e).lower():
+                raise
+    raise unittest.SkipTest(SKIP_LIC)
+
+
+def header_deck(rec, dut_text, body, meas="", pdk=None, corner="TT"):
+    return "* tMAGE layer-2 test deck\n" + tech.deck_header(rec, corner, dut_text, pdk=pdk) + dut_text + "\n" + body + "\n" + meas + "\n.end\n"
+
+
+def mos_count(lis):
+    return max(int(x) for x in re.findall(r"# mosfets\s*=\s*(\d+)", lis))
+
+
+@need_hspice
+class CoutProbe(TestCase):
+    """1. a 5T OTA in SAED90 and the IHP converted copy: cout_probe_deck + parse_cout give a positive capacitance above C_L."""
+
+    def _cout(self, rec, card, dut_text, wd, cl, pdk=None):
+        (body, meas), p = M.build("tran_slew", card, card["subckt"], {})
+        deck = header_deck(rec, dut_text, body, meas, pdk)
+        probe = M.cout_probe_deck(deck, p)
+        (Path(wd) / "probe.sp").write_text(probe)
+        r, lis = run(wd, "probe.sp")
+        self.assertGreater(mos_count(lis), 0)
+        return M.parse_cout(lis), lis, p
+
+    def test_saed90_5t(self):
+        card = json.loads((BASE / "da5_nmos_ref.card.json").read_text())
+        dut = (ROOT / "circuits/da5/da5_nmos_ref.inc").read_text()
+        with tempfile.TemporaryDirectory() as td:
+            c, lis, p = self._cout(tech.require("saed90"), card, dut, td, 1e-12)
+        self.assertIsNotNone(c)
+        self.assertGreater(c, p["cl"])
+        self.assertLess(c, 5 * p["cl"])                   # C_L plus device capacitances of a small 5T: a few tens of percent, not orders of magnitude
+        self.assertIn("nodal  capacitance table", lis)
+
+    def test_ihp_converted_5t(self):
+        rec = tech.require("ihp")
+        dut_path = ROOT / "validation/tech/S2/dut/ihp_ota5t.sp"
+        with tempfile.TemporaryDirectory() as td:
+            card = lic(cardgen.generate_card, str(dut_path), subckt="ihp_ota5t", vdd=1.5, cl=100e-15, ibias=None, card_id="t_ihp", work=td, out_dir=td,
+                       tech_rec=rec, vbias_user={"*": 0.5})
+            (Path(td) / "w").mkdir()
+            c, lis, p = self._cout(rec, card, dut_path.read_text(), Path(td) / "w", 100e-15)
+        self.assertIsNotNone(c)
+        self.assertGreater(c, p["cl"])
+        self.assertLess(c, 20 * p["cl"])
+        self.assertIn("mos_paths", card)                   # S2: wrapper paths recorded on the card
+
+
+@need_hspice
+class NoMosfetReal(TestCase):
+    """2. IHP models as shipped (ngspice/OSDI) build no transistor in HSPICE: the engine stops with the no-MOSFET error; the converted copy does not."""
+
+    DUT = "* tb\n.subckt cs in out vdd vss\nXn out in vss vss sg13_lv_nmos w=1u l=0.13u\nRl vdd out 10k\n.ends cs\n"
+    TB = "Vdd vdd 0 1.5\nVin in 0 0.6\nX1 in out vdd 0 cs\n.op\n.dc Vdd 1.5 1.5 1\n"
+
+    def setUp(self):
+        if not Path(IHP_SHIPPED).is_dir():
+            self.skipTest("IHP shipped models not installed")
+
+    def test_shipped_models_stopped_by_sim_lis_problems(self):
+        rec = tech.require("ihp")
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "op.sp").write_text(header_deck(rec, self.DUT, self.TB, pdk=IHP_SHIPPED))
+            run(td, "op.sp")
+            prob = sim.lis_problems(Path(td), "op")
+        self.assertTrue(any(e.startswith("no MOSFET") for e in prob["errors"]), prob["errors"])
+
+    def test_shipped_models_stopped_by_cardgen_run_hspice(self):
+        rec = tech.require("ihp")
+        deck = header_deck(rec, self.DUT, self.TB, pdk=IHP_SHIPPED)
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(cardgen.SimError) as c:
+                lic(cardgen.run_hspice, td, "nomos", deck)
+        self.assertIn("no MOSFET", str(c.exception))
+
+    def test_converted_copy_not_stopped(self):
+        rec = tech.require("ihp")
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "op.sp").write_text(header_deck(rec, self.DUT, self.TB))
+            r, lis = run(td, "op.sp")
+            prob = sim.lis_problems(Path(td), "op")
+        self.assertFalse(any(e.startswith("no MOSFET") for e in prob["errors"]), prob["errors"])
+        self.assertEqual(mos_count(lis), 1)
+
+    def test_saed90_not_stopped(self):
+        rec = tech.require("saed90")
+        dut = (ROOT / "circuits/da5/da5_nmos_ref.inc").read_text()
+        tb = "Vdd vdd 0 1.2\nVin vinp 0 0.8\nVn vinn 0 0.8\nx1 vdd 0 vinp vinn vout da5_nmos_ref\n.op\n.dc Vdd 1.2 1.2 1\n"
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "op.sp").write_text(header_deck(rec, dut, tb))
+            run(td, "op.sp")
+            prob = sim.lis_problems(Path(td), "op")
+        self.assertFalse(any("no MOSFET" in e for e in prob["errors"]), prob["errors"])
+
+
+@need_hspice
+class Gf180Wrapped(TestCase):
+    """3. X-wrapped GF180 devices (nmos_3p3 / pmos_3p3, inner m0): mospath resolves each one and the .op values belong to the right device."""
+
+    TB = """Vdd vdd 0 3.3
+Vg g 0 1.1
+Vgp gp 0 1.9
+* netlist order xm3, xm1, xm2, xmp ; every NMOS has its own load resistor: Id = (3.3 - V(d))/R is an independent check of the table row
+XM3 d3 g 0 0 nmos_3p3 w=40u l=1u
+R3 vdd d3 40k
+XM1 d1 g 0 0 nmos_3p3 w=10u l=1u
+R1 vdd d1 10k
+XM2 d2 g 0 0 nmos_3p3 w=20u l=1u
+R2 vdd d2 20k
+XMP dp gp vdd vdd pmos_3p3 w=10u l=1u
+RP dp 0 10k
+.op
+.dc Vdd 3.3 3.3 1
+.meas dc i1 find par('(3.3-v(d1))/10k') at=3.3
+.meas dc i2 find par('(3.3-v(d2))/20k') at=3.3
+.meas dc i3 find par('(3.3-v(d3))/40k') at=3.3
+.meas dc ip find par('v(dp)/10k') at=3.3
+"""
+
+    def test_resolve_and_read(self):
+        rec = tech.require("gf180")
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "g.sp").write_text(header_deck(rec, "", self.TB))
+            r, lis = run(td, "g.sp")
+            meas_vals = sim.read_measures(td, "g")
+        tab = mospath.rows(lis)
+        self.assertEqual(len(tab), 4)
+        self.assertEqual({(r_["inst"].split(".")[-1], r_["element"]) for r_ in tab}, {("xm1", "m0"), ("xm2", "m0"), ("xm3", "m0"), ("xmp", "m0")})
+        models = {"xm1": "nmos_3p3", "xm2": "nmos_3p3", "xm3": "nmos_3p3", "xmp": "pmos_3p3"}
+        devs = ["xm3", "xm1", "xm2", "xmp"]
+        paths, errs = mospath.resolve(devs, _top_table(lis), rec, models)
+        self.assertEqual(errs, [])
+        self.assertEqual(paths, {"xm3": "xm3.m0", "xm1": "xm1.m0", "xm2": "xm2.m0", "xmp": "xmp.m0"})
+        got = _read(lis, devs, rec, models)
+        for d in devs:
+            v = got[d]
+            self.assertTrue(v["in_table"], d)
+            for k in ("vds", "vdsat", "vth", "gm", "id"):
+                self.assertIsNotNone(v[k], f"{d}.{k}")
+                self.assertTrue(math.isfinite(v[k]))
+            self.assertGreater(abs(v["gm"]), 0)
+        # independent attribution check: Id of each row equals the resistor current computed from the node voltage
+        for d, m in (("xm1", "i1"), ("xm2", "i2"), ("xm3", "i3")):
+            self.assertAlmostEqual(got[d]["id"] / meas_vals[m], 1.0, delta=2e-3, msg=d)
+            self.assertGreater(got[d]["vds"], 0)
+            self.assertGreater(got[d]["vth"], 0.3)
+        self.assertLess(got["xmp"]["id"], 0)                               # PMOS: signed as in the table
+        self.assertAlmostEqual(-got["xmp"]["id"] / meas_vals["ip"], 1.0, delta=2e-3)
+        self.assertEqual(len({round(got[d]["id"], 12) for d in ("xm1", "xm2", "xm3")}), 3)
+
+
+def _top_table(lis):
+    """The table of this test deck has the DUT devices at top level (instance `x...` is absent: elements are `xm1.m0`): map to the xdut convention."""
+    out = []
+    for r in mospath.rows(lis):
+        inst = r["inst"]
+        out.append({"inst": "xdut." + inst, "element": r["element"], "path": f"xdut.{inst}.{r['element']}", "rel": f"{inst}.{r['element']}", "params": r["params"]})
+    return out
+
+
+def _read(lis, devs, rec, models):
+    tab = _top_table(lis)
+    res, _ = mospath._resolve(devs, tab, rec, models, None, "TT", "xdut")
+    return {d: dict(path=f"xdut.{p}", in_table=row is not None, **{k: row["params"].get(k) for k in ("vds", "vdsat", "vth", "gm", "id")}) for d, (p, row) in res.items()}
+
+
+@need_hspice
+class SlowFollower(TestCase):
+    """4. a slow follower (big C_L): timescale gives a microsecond pulse and both edges complete (all .meas of the edges succeed)."""
+
+    def test_big_cl_gets_microsecond_pulse_and_both_edges_complete(self):
+        rec = tech.require("saed90")
+        card = json.loads((BASE / "da5_nmos_ref.card.json").read_text())
+        card["bias"] = dict(card["bias"], cl=200e-12)
+        dut = (ROOT / "circuits/da5/da5_nmos_ref.inc").read_text()
+        sub = card["subckt"]
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            p0 = M.resolve("tran_slew", {}, card)
+            vm = 0.5 * (p0["vl"] + p0["vh"])
+            (b0, m0), pp = M.build("tran_slew", card, sub, {"vl": vm, "vh": vm})
+            (wd / "op.sp").write_text(M.cout_probe_deck(header_deck(rec, dut, b0, m0), pp))
+            r, lis = run(wd, "op.sp")
+            ts = TS.predict(card, lis, float(pp["cl"]))
+            self.assertNotIn("why", ts, ts.get("why"))
+            self.assertGreater(ts["c_out"], 200e-12)
+            (body, meas), p = M.build("tran_slew", card, sub, {}, ts=ts)
+            pw = TS.pulse_pw(body)
+            self.assertGreater(pw, 1e-6)                                     # microsecond range, not the old 20 ns
+            self.assertLess(pw, 1e-3)
+            (wd / "tr.sp").write_text(header_deck(rec, dut, body, meas))
+            r, lis2 = run(wd, "tr.sp")
+            vals, failed = sim.read_measures(wd, "tr", with_failed=True)
+        self.assertEqual(failed, [])
+        for k in ("t20", "t80", "f80", "f20", "sr_rise", "sr_fall", "slewrate", "vout_hi", "vout_lo"):
+            self.assertIn(k, vals)
+        self.assertGreater(vals["vout_hi"] - vals["vout_lo"], 0.3)          # the output made the whole step
+        self.assertGreater(vals["f80"], vals["t80"])                         # fall happens after the rise: both edges inside the run
+        self.assertGreater(vals["slewrate"], 0)
+        q = vals["slewrate"] / (vals["itail"] / ts["c_out"]) if vals.get("itail") else None
+        if q is not None:
+            self.assertGreater(q, 0.8)
+            self.assertLess(q, 1.3)
+
+    def test_old_constants_do_not_complete_the_edge_for_big_cl(self):
+        # the contrast that motivates S3a: with the old 20 ns pulse the same follower never reaches the top level
+        rec = tech.require("saed90")
+        card = json.loads((BASE / "da5_nmos_ref.card.json").read_text())
+        card["bias"] = dict(card["bias"], cl=200e-12)
+        dut = (ROOT / "circuits/da5/da5_nmos_ref.inc").read_text()
+        with tempfile.TemporaryDirectory() as td:
+            (body, meas), p = M.build("tran_slew", card, card["subckt"], {})
+            (Path(td) / "old.sp").write_text(header_deck(rec, dut, body, meas))
+            run(td, "old.sp")
+            vals, failed = sim.read_measures(td, "old", with_failed=True)
+        dv = p["vh"] - p["vl"]
+        incomplete = bool(failed) or (vals.get("vout_hi", 0) - vals.get("vout_lo", 0)) < 0.9 * dv
+        self.assertTrue(incomplete, "old 20 ns pulse unexpectedly completed a 200 pF edge")
+
+
+if __name__ == "__main__":
+    unittest.main()
