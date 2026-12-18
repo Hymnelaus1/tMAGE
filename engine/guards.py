@@ -84,9 +84,28 @@ def margin_warnings(marg):
             f"{MARGIN_GRAY * 1e3:.0f} mV margin of Gray, Hurst, Lewis, Meyer 4e p.483 (warning only)" for m, n in near]
 
 
-def margin_problems(marg):
-    """One problem string per device below the margin, worst first (at most 4 are listed, the rest is counted)."""
-    bad = sorted((m, n) for n, m in marg.items() if m < MARGIN_MIN)
+def relax_record(auto):
+    """S3d-c: the card's margin_vcm record when it says no VCM gives every signal device MARGIN_ACTIVE (how == "none" with a best margin), else None.
+    Cards without the record (forced / golden) and cards that found a >= 50 mV VCM return None: no relaxation."""
+    mv = (auto or {}).get("margin_vcm")
+    if mv and mv.get("how") == "none" and mv.get("best_worst_margin_mV") is not None and mv.get("best_vcm") is not None:
+        return mv
+    return None
+
+
+def margin_relaxed_warnings(marg, relax):
+    """S3d-c: WARN texts for signal devices with 0 <= margin < MARGIN_MIN when relax (relax_record) is set; [] otherwise. A negative margin is not listed."""
+    if not relax:
+        return []
+    low = sorted((m, n) for n, m in marg.items() if 0 <= m < MARGIN_MIN)
+    return [f"signal device {n} margin {m * 1e3:.0f} mV < {MARGIN_MIN * 1e3:.0f} mV; no VCM reaches {MARGIN_MIN * 1e3:.0f} mV for this circuit "
+            f"(best {relax['best_worst_margin_mV']:g} mV at VCM {relax['best_vcm']:g} V, card search); measured, check this device" for m, n in low]
+
+
+def margin_problems(marg, relax=None):
+    """One problem string per device below the margin, worst first (at most 4 are listed, the rest is counted).
+    relax (S3d-c, relax_record): devices with 0 <= margin < MARGIN_MIN are not problems (see margin_relaxed_warnings); negative margins stay."""
+    bad = sorted((m, n) for n, m in marg.items() if m < MARGIN_MIN and not (relax and m >= 0))
     msgs = [f"device {n} margin {m * 1e3:.0f} mV < {MARGIN_MIN * 1e3:.0f} mV (|Vds|-|Vdsat| at this DC point; the device is not safely saturated)"
             for m, n in bad[:4]]
     if len(bad) > 4:

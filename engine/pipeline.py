@@ -688,7 +688,7 @@ class Pipeline:
                 self.lg.warn(f"{tid}: {R['source']} result kept with open findings: " + " | ".join(probs[:2]), test=tid, source=R["source"])
             tests[tid] = {"measures": vals, "errors": probs, "fallback": False, "source": R["source"], "plan": R["plan"], "rounds": R["rounds"],
                           "history": R["history"], "textbook": fin["obs"].get("textbook"),
-                          "warnings": ([fin["obs"]["scale_warning"]] if fin["obs"].get("scale_warning") else []) + list(fin["obs"].get("margin_warn_100mV") or [])}
+                          "warnings": ([fin["obs"]["scale_warning"]] if fin["obs"].get("scale_warning") else []) + list(fin["obs"].get("margin_warn_100mV") or []) + list(fin["obs"].get("margin_relaxed") or [])}
 
     def run_det_test(self, ci, wd, tid, model_text, mode, metrics, issues, tests):
         """cmrr / psrr / tran_slew from the script skeleton (engine/detdecks.py); the model only supplies range-checked slots."""
@@ -1174,7 +1174,11 @@ class Pipeline:
         mv = auto.get("margin_vcm")
         if mv:
             L += [f"Card VCM search with the active margin: {mv['how']} (best worst-device margin {mv['best_worst_margin_mV']} mV at VCM {mv['best_vcm']} V)." + (f" {mv['question']}." if mv.get("question") else ""), ""]
-        ws = sorted({(t, w) for t, x in win["tests"].items() for w in (x.get("warnings") or []) if str(w).startswith("WARN device")})
+        if mv and mv.get("how") == "none" and mv.get("best_worst_margin_mV") is not None:
+            L += [f"Relaxation (S3d-c): no VCM reaches the active 50 mV for every signal device (best {mv['best_worst_margin_mV']} mV at VCM {mv['best_vcm']} V, card search), "
+                  "so a signal device with 0 <= margin < 50 mV is a WARN in the tests instead of a FAIL: it is saturated and the value is measured, but the device should be checked. "
+                  "A negative margin still FAILs. A circuit where the card found a VCM with 50 mV keeps the FAIL.", ""]
+        ws = sorted({(t, w) for t, x in win["tests"].items() for w in (x.get("warnings") or []) if str(w).startswith(("WARN device", "signal device"))})
         if ws:
             L += [f"- {t}: {w}" for t, w in ws] + [""]
         return L
