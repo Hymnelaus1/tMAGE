@@ -20,7 +20,7 @@ PLATEAU_DB = 3.0            # dB below the probe maximum
 PROBE_OFFSETS = (-0.040, -0.020, 0.0, 0.020, 0.040)   # V around the planned vcm
 
 
-def margins(lis_text, mos_paths=None):
+def margins(lis_text, mos_paths=None, swapped=None):
     """{device: margin_V} (worst copy of each device) from the first .op mosfet table of a .lis; {} if there is none.
     mos_paths: the card's {device: path below the DUT} (wrapper technologies, S2): devices are then keyed by the DUT-level name
     (`xm2` for `xdut.xm2.m0`), else by the element name as before.
@@ -35,8 +35,10 @@ def margins(lis_text, mos_paths=None):
         if vds is None or vdsat is None:
             continue
         s = 1.0 if vdsat >= 0 else -1.0
-        m = s * vds - abs(vdsat)
         key = str(name).lower() if mos_paths else mospath.dev_key(inst, name)
+        if swapped and key in swapped:   # S3d-a: drain and source listed the wrong way round: reverse-mode device, Vds' = -Vds
+            vds = -vds
+        m = s * vds - abs(vdsat)
         out[key] = min(out.get(key, m), m)
     return out
 

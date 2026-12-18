@@ -259,7 +259,8 @@ class Agent:
 
     def _margins(self, lis_text):
         """S3d-a: margins of the signal-path devices only; bias-chain and dummy devices go to self._other (information, never blocking)."""
-        marg = G.margins(lis_text, self.card.get("mos_paths"))
+        sw = {str(x).lower() for x in ((self.card.get("auto") or {}).get("devices_swapped_drain_source") or [])}
+        marg = G.margins(lis_text, self.card.get("mos_paths"), sw or None)
         classes = (self.card.get("auto") or {}).get("device_classes")
         sig, self._other = G.split_by_class(marg, classes)
         return sig

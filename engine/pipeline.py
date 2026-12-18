@@ -157,7 +157,7 @@ class Pipeline:
             return
         import autocard
         try:
-            card = autocard.build(self.ctx, self.run, self.lg, self.job.get("pin_map"))
+            card = autocard.build(self.ctx, self.run, self.lg, self.job.get("pin_map"), self.job.get("vcm_v"))
         except autocard.CardError as e:
             raise PrecheckError(str(e))
         self.card = card

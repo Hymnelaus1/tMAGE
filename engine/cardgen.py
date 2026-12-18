@@ -1102,12 +1102,17 @@ def probe_lines(devs, paths=None):
     return out
 
 
-def sweep_body(S, vref, track=False):
+def sweep_body(S, vref, track=False, servo=False):
     """Held-output open-loop bench: vinp swept, vinn driven by a high-gain VCVS that holds vout = vref.
     track=True: the VCVS compares the output with the swept input node itself (output held at vcm)."""
     b = []
     lo, hi = S.vss - 0.3, S.vdd + 0.3
     b.append("vcg_sw %s 0 %s" % (S.pos_pin, fmt(0.5 * (S.vdd + S.vss))))
+    if servo:
+        # S3d-a (B): the DC servo of the tests (L from the output to the inverting input, a DC short; A&H 2e p.311): the output settles at its own
+        # operating point, so a systematic offset (A&H 2e p.312 Fig. 6.6-4) does not move the sweep to a wrong VCM
+        b.append("lcg_sv %s %s 1g" % (S.out_pin, S.neg_pin))
+        return b
     b.append("vcg_ref cg_ref 0 %s" % fmt(vref))
     if track:
         # gain 1e3 (not 1e4): the unity-tracking loop does not converge in the DC sweep of some folded cascodes at 1e4
@@ -1123,6 +1128,15 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
     n = len(sweep)
     check = getattr(S, "check", None)   # set of signal-path device names (None: every device counts, the old rule)
     fp = dict((d, mospath.full(getattr(S, "mos_paths", None) or {}, d)) for d in devs)
+    # S3d-a: a netlist that lists drain and source the wrong way round (layout extractions such as magic) reads Vds < 0 over the whole sweep; the
+    # device then works in reverse mode (source = the listed drain): Vds' = -Vds, Vgs' = Vgd = Vgs - Vds. Only devices with Vds < 0 at >= 90 % of
+    # the points are treated so; a normally oriented device never is (this keeps every SAED90 card as it was).
+    swapped = set()
+    for d in devs:
+        v_ = cols.get(("lx3", fp[d]))
+        if v_ and n and sum(1 for x in v_[:n] if x < 0) >= 0.9 * n:
+            swapped.add(d)
+    S.swapped = sorted(swapped)
     for k in range(n):
         fails = []
         other_fails = []
@@ -1139,6 +1153,8 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
             except KeyError:
                 continue
             # HSPICE lx values are polarity-normalised (PMOS Vds/Vgs are reported positive)
+            if d in swapped:
+                vgs, vds = vgs - vds, -vds
             margin = vds - abs(vdsat)
             off = vgs < (abs(vth) - 0.1)
             info[d] = dict(vds=vds, vdsat=vdsat, vgs=vgs, vth=vth, id=idd, margin=margin, off=off)
@@ -1206,11 +1222,11 @@ def find_icmr(res):
 # ----------------------------------------------------------------------------------------------
 # simulation steps
 # ----------------------------------------------------------------------------------------------
-def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False):
+def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False, servo=False):
     vref = getattr(S, "vref", None)
     if vref is None:
         vref = 0.5 * (S.vdd + S.vss)
-    body = sweep_body(S, vref, track=track)
+    body = sweep_body(S, vref, track=track, servo=servo)
     lo, hi = S.vss, S.vdd
     an = [".dc vcg_sw %s %s %s" % (fmt(lo), fmt(hi), fmt(step))] + probe_lines(devs, getattr(S, "mos_paths", None))
     deck = build_deck(S, body, an, "cardgen vcm sweep " + tag)
@@ -1414,7 +1430,7 @@ def discover_paths(S, A, mos, rec, corner, pdk, log):
 
 def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6, card_id=None,
                   work=None, out_dir=None, simulate=True, temp=None, verbose=False, user_roles=None, vbias_user=None,
-                  tech_rec=None, corner="TT", pdk=None):
+                  tech_rec=None, corner="TT", pdk=None, vcm_user=None):
     """ibias=None: search the bias current (search_ibias); a number is the user's value and is kept.
     vbias_user: {pin or '*': volts} entered by the user; those pins are not searched.
     tech_rec: technology record (engine/tech.py; default: saed90). The library lines come from it for `corner` (and `pdk` if given);
@@ -1551,6 +1567,8 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     ic = None
     res_fine = None
     vcm_track = None
+    vcm_track_how = None
+    vcm_track_res = None
     vov_in = None
     track_note = None
     if can_sweep:
@@ -1584,18 +1602,25 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             # folded-cascode / two-stage: the tests hold the output at vcm, so choose vcm from a sweep in which
             # the output follows the swept input (output at vcm) and take the middle of its all-saturated run
             if topology.startswith(("folded_cascode_OTA", "two_stage_OTA")):
-                try:
-                    res_trk = run_vcm_sweep(S, "icmr_track", devs, mos_by_name, 0.01, track=True)
-                    ic_t = find_icmr(res_trk)
-                    if ic_t["ok"]:
-                        vcm_track_res = res_trk
-                        vcm_track = dict(lo=round(ic_t["lo"], 2), hi=round(ic_t["hi"], 2),
-                                         vcm=round(0.5 * (ic_t["lo"] + ic_t["hi"]), 2))
-                    else:
-                        log.append("vcm tracking sweep (output at vcm): no fully saturated point (best case %d "
-                                   "device(s) outside saturation); VCM kept from the fixed-output sweep" % ic_t["nfail"])
-                except SimError as e:
-                    log.append("vcm tracking sweep (output at vcm) failed: %s; VCM kept from the fixed-output sweep" % e)
+                # S3d-a (B): the DC servo sweep first (as the tests do), the old VCVS tracking sweep only when the servo sweep cannot be simulated
+                _order = (("icmr_servo", dict(servo=True), "DC servo"), ("icmr_track", dict(track=True), "VCVS tracking"))
+                if os.environ.get("TMAGE_VCM_SEARCH") == "vcvs":   # measurement switch for the S3d-a report (A alone): the old tracking sweep only
+                    _order = _order[1:]
+                for t_tag, t_kw, t_lbl in _order:
+                    try:
+                        res_trk = run_vcm_sweep(S, t_tag, devs, mos_by_name, 0.01, **t_kw)
+                        ic_t = find_icmr(res_trk)
+                        if ic_t["ok"]:
+                            vcm_track_res = res_trk
+                            vcm_track_how = t_lbl
+                            vcm_track = dict(lo=round(ic_t["lo"], 2), hi=round(ic_t["hi"], 2),
+                                             vcm=round(0.5 * (ic_t["lo"] + ic_t["hi"]), 2))
+                            break
+                        log.append("vcm sweep with %s (output at its own operating point): no fully saturated point (best case %d "
+                                   "device(s) outside saturation); VCM kept from the fixed-output sweep" % (t_lbl, ic_t["nfail"]))
+                        break
+                    except SimError as e:
+                        log.append("vcm sweep with %s failed: %s" % (t_lbl, e))
         except SimError as e:
             log.append("simulation failed: %s" % e)
             can_sweep = False
@@ -1605,6 +1630,8 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     vcm = None
     icmr = None
     triode = []
+    vcm_src = "fixed-output sweep (output held at mid-supply)"
+    vcm_check = None
     if ic is not None:
         lo, hi = ic["lo"], ic["hi"]
         vcm = round(0.5 * (lo + hi), 2)
@@ -1614,7 +1641,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
         triode = list(res_fine[k]["fails"])
         pt_info = res_fine[k]["info"]
         icmr = [round(lo, 2), round(hi, 2)]
-        if not ic["ok"]:
+        if not ic["ok"] and vcm_track is None and vcm_user is None:
             open_q.append("no VCM saturates all signal-path MOSFETs (output held at %.2f V); VCM %.2f V has the fewest "
                           "non-saturated devices (%d: %s)" % (hold, vcm, ic["nfail"], ", ".join(triode) or "-"))
         # which devices end the range at both edges
@@ -1633,7 +1660,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                 notes.append("ICMR %.2f-%.2f V from a 10 mV VCM sweep with every MOSFET checked by |Vds| >= |Vdsat| "
                              "(output held at %.2f V); VCM %.2f V is the midpoint." % (icmr[0], icmr[1],
                                                                                    hold, vcm_fixed))
-        else:
+        elif vcm_track is None:
             notes.append("No VCM puts all MOSFETs in saturation (10 mV sweep, |Vds| >= |Vdsat|, output held at "
                          "%.2f V): best case %d device(s) outside saturation%s; VCM %.2f V is the middle of that "
                          "range." % (hold, ic["nfail"],
@@ -1654,9 +1681,15 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                 if len(_vd) == 2:
                     vov_in = dict(vov_in=sum(d["vov"] for d in _vd.values()) / 2, vdsat_in=sum(d["vdsat"] for d in _vd.values()) / 2,
                                   vov_in_vcm=vcm_track_res[kt]["v"], vov_in_devices=_vd)
-            notes.append("VCM %.2f V comes from the sweep with the output held at the input voltage (output at "
-                         "VCM, as in the open-loop tests): all MOSFETs saturated for VCM %.2f-%.2f V, VCM is the "
-                         "middle of that range." % (vcm, vcm_track["lo"], vcm_track["hi"]))
+            notes.append("VCM %.2f V comes from the %s sweep (output at its own operating point, as in the open-loop tests): "
+                         "all signal-path MOSFETs saturated for VCM %.2f-%.2f V, VCM is the middle of that range." % (
+                             vcm, vcm_track_how, vcm_track["lo"], vcm_track["hi"]))
+            vcm_src = vcm_track_how + " sweep"
+            if not (icmr[0] - 1e-9 <= vcm <= icmr[1] + 1e-9):
+                # the fixed-output range does not contain the servo VCM (systematic offset): the range of the servo sweep is the input range
+                notes.append("ICMR %.2f-%.2f V of the fixed-output sweep does not contain VCM %.2f V; the %s range %.2f-%.2f V is used." % (
+                    icmr[0], icmr[1], vcm, vcm_track_how, vcm_track["lo"], vcm_track["hi"]))
+                icmr = [vcm_track["lo"], vcm_track["hi"]]
         if never and ic["ok"] is False:
             notes.append("Devices outside saturation at every VCM: %s (bias/sizing problem, not an input-range "
                          "effect)." % ", ".join(never))
@@ -1670,6 +1703,21 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                 notes.append("; ".join(parts) + ".")
     elif can_sweep is False and simulate:
         open_q.append("HSPICE sweep could not be run: " + "; ".join(log[-2:]))
+    # ---- S3d-a (B): a VCM given by the user is used as given (provenance "user") and still checked
+    if ic is not None and vcm_user is not None:
+        src_res = vcm_track_res if vcm_track_res is not None else res_fine
+        kq = min(range(len(src_res)), key=lambda q: abs(src_res[q]["v"] - vcm_user))
+        vcm_check = dict(vcm=vcm_user, nearest_sweep_point=src_res[kq]["v"], sweep=vcm_track_how or "fixed-output sweep",
+                         signal_devices_not_saturated=list(src_res[kq]["fails"]), inside_icmr=bool(icmr[0] - 1e-9 <= vcm_user <= icmr[1] + 1e-9),
+                         vcm_from_search=vcm)
+        pt_info = src_res[kq]["info"]
+        triode = list(src_res[kq]["fails"])
+        vcm, vcm_src = vcm_user, "user"
+        if vcm_check["signal_devices_not_saturated"]:
+            warn.append("user VCM %.3f V: signal-path device(s) not saturated at the nearest sweep point (%s): %s" % (
+                vcm_user, "%.2f V" % vcm_check["nearest_sweep_point"], ", ".join(vcm_check["signal_devices_not_saturated"])))
+        if not vcm_check["inside_icmr"]:
+            warn.append("user VCM %.3f V is outside the input range found by the sweep %s" % (vcm_user, icmr))
     # ---- S3d-a: margins of every device at the card VCM, by class (signal devices decide, bias/dummy are information)
     dev_report, margin_counts = {}, {}
     if ic is not None:
@@ -1812,6 +1860,8 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                            dict(verdict=result["polarity"]["verdict"],
                                 a_db_deg=list(result["polarity"]["A"]), b_db_deg=list(result["polarity"]["B"]))),
             devices_never_saturated=result.get("never", []),
+            devices_swapped_drain_source=list(getattr(S, "swapped", []) or []),
+            vcm_source=vcm_src, **(dict(vcm_check=vcm_check) if vcm_check else {}),
             device_classes=dict((n, c["class"]) for n, c in classes.items()),
             device_class_reasons=dict((n, c["why"]) for n, c in classes.items() if c["class"] != "signal"),
             bias_saturation=dict(signal_ok=(ic is not None and ic["ok"]), margin_counts=margin_counts, devices=dev_report,

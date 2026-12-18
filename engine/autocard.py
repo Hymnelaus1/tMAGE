@@ -7,6 +7,7 @@ with the reasons. No golden number is involved.
 """
 import json
 import os
+import re
 from pathlib import Path
 
 import cardgen
@@ -82,8 +83,17 @@ def reject_reasons(card):
 
 # canonical pin names shown in the UI (same as the DA lab) -> card roles
 PIN_ROLES = {"vinp": "input_pos", "vinn": "input_neg", "vout": "output", "vdd": "supply_pos", "vss": "supply_neg",
-             "vbias": "bias_voltage", "vbias2": "bias_voltage", "vbias3": "bias_voltage", "ibias": "bias_current"}
-BIAS_V_KEYS = (("vbias", "vbias_v"), ("vbias2", "vbias2_v"), ("vbias3", "vbias3_v"))   # canonical pin -> value key
+             "vbias": "bias_voltage", "ibias": "bias_current"}
+_BIAS_RE = re.compile(r"^(vbias|ibias)(\d*)$")   # vbias, vbias2 ... vbiasN, ibias, ibias2 ... (any number of bias pins, lane B)
+
+
+def _role_of(k):
+    m = _BIAS_RE.match(k)
+    return None if not m else ("bias_voltage" if m.group(1) == "vbias" else "bias_current")
+
+
+def _vkey(k):   # "vbias" -> "vbias_v", "vbias4" -> "vbias4_v"
+    return k + "_v"
 REQUIRED = ("vinp", "vinn", "vout", "vdd", "vss")
 
 
@@ -94,14 +104,14 @@ def user_roles(pin_map, ports):
     if not used:
         return None
     low = [p.lower() for p in ports]
-    bad = [f"unknown role '{k}'" for k in used if k not in PIN_ROLES]
+    bad = [f"unknown role '{k}'" for k in used if k not in PIN_ROLES and not _role_of(k)]
     bad += [f"'{v}' is not a port of the sub-circuit" for v in used.values() if v not in low]
     bad += [f"no pin entered for {k}" for k in REQUIRED if k not in used]
     bad += [f"pin '{v}' entered more than once" for v in set(used.values()) if list(used.values()).count(v) > 1]
     bad += [f"port '{p}' has no role" for p in low if p not in used.values()]
     if bad:
         raise CardError("pin map: " + " | ".join(bad[:5]))
-    return {v: PIN_ROLES[k] for k, v in used.items()}
+    return {v: (PIN_ROLES.get(k) or _role_of(k)) for k, v in used.items()}
 
 
 def _vbias_user(pin_map):
@@ -109,17 +119,30 @@ def _vbias_user(pin_map):
     A map with only the single 'vbias' pin keeps the old {"*": v} form."""
     pm = pin_map or {}
     ub, pins = pm.get("bias") or {}, pm.get("pins") or {}
-    if not any(k in pins for k in ("vbias2", "vbias3")):
+    vkeys = [k for k in pins if re.match(r"^vbias\d*$", k)]
+    if len(vkeys) <= 1 and not any(k in pins for k in ("vbias2", "vbias3")):
         return {"*": _num(ub.get("vbias_v"))} if _num(ub.get("vbias_v")) else None
     out = {}
-    for pk, vk in BIAS_V_KEYS:
+    for pk in sorted(vkeys, key=lambda k: int(k[5:] or 1)):
+        vk = _vkey(pk)
         v, pin = _num(ub.get(vk)), str(pins.get(pk) or "").strip().lower()
         if v and pin:
             out[pin] = v
     return out or None
 
 
-def build(ctx, run_dir, lg, pin_map=None):
+def user_vcm(pin_map, job_vcm=None):
+    """The VCM (volts) the user gave: pin_map["vcm_v"], else job["vcm_v"]; None when empty. Never guessed."""
+    for v in ((pin_map or {}).get("vcm_v"), job_vcm):
+        try:
+            if v is not None and str(v).strip() != "":
+                return float(v)
+        except (TypeError, ValueError):
+            raise CardError("pin map: VCM '%s' is not a number (volts)" % v)
+    return None
+
+
+def build(ctx, run_dir, lg, pin_map=None, job_vcm=None):
     run_dir = Path(run_dir)
     tech = ctx.get("technology") or {}
     try:
@@ -145,7 +168,7 @@ def build(ctx, run_dir, lg, pin_map=None):
         card = cardgen.generate_card(str(run_dir / "circuit.sp"), subckt=(ctx.get("circuit") or {}).get("subckt"), user_roles=roles,
                                  vdd=vdd, tech_rec=rec, corner=corner, pdk=tech.get("pdk") or None, cl=cl * 1e-12 if cl else 1e-12,
                                      ibias=ibias * 1e-6 if ibias else None, card_id="AUTO", work=str(wd), out_dir=str(wd),
-                                     vbias_user=vbias_user)
+                                     vbias_user=vbias_user, vcm_user=user_vcm(pin_map, job_vcm))
     except ValueError as e:
         raise CardError(str(e))
     devs = (card.get("auto") or {}).get("devices") or []
@@ -155,7 +178,7 @@ def build(ctx, run_dir, lg, pin_map=None):
             if d:  # an NMOS diode needs the current pushed into the pin, a PMOS diode needs it pulled out
                 card["bias_current_dir"] = "source" if d[0]["type"] == "n" else "sink"
     why = reject_reasons(card)
-    summary = "roles " + ", ".join(f"{p}={r}" for p, r in card["roles"].items()) + f"; ICMR {card.get('icmr')}, VCM {card['bias'].get('vcm')}"
+    summary = "roles " + ", ".join(f"{p}={r}" for p, r in card["roles"].items()) + f"; ICMR {card.get('icmr')}, VCM {card['bias'].get('vcm')} ({(card.get('auto') or {}).get('vcm_source')})"
     bsrc = card.get("bias_source") or {}
     if bsrc:
         b = card["bias"]
