@@ -278,6 +278,16 @@ class Agent:
             res["obs"]["margin_warn_100mV"] = w
             self.pl.lg.warn(f"agent {tid}: " + "; ".join(w[:2]) + (f" (+{len(w) - 2} more)" if len(w) > 2 else ""), stage="agent", test=tid)
 
+    def _relax(self):
+        return G.relax_record(self.card.get("auto"))
+
+    def _warn_relaxed(self, res, tid, marg):
+        """S3d-c: signal devices under 50 mV but saturated, when the card says no VCM reaches 50 mV: WARN (log + obs), not a failure."""
+        w = G.margin_relaxed_warnings(marg, self._relax())
+        if w:
+            res["obs"]["margin_relaxed"] = w
+            self.pl.lg.warn(f"agent {tid}: " + "; ".join(w[:2]) + (f" (+{len(w) - 2} more)" if len(w) > 2 else ""), stage="agent", test=tid)
+
     def guard_margin(self, wd, tid, name, p, res):
         """R1 (a): saturation by margin from the deck's own .op table (Vds, Vdsat), not from the HSPICE region flag.
         power_area has no .op in its deck (.dc only): the same deck with the sweep replaced by .op at the planned vcm is run for it."""
@@ -301,7 +311,8 @@ class Agent:
         res["obs"]["margin_gray100_below"] = G.gray_below(marg)   # signal devices under 100 mV (Gray 4e p.483), information; the active rule stays 50 mV
         self._other_info(res)
         self._warn100(res, tid, marg)
-        return G.margin_problems(marg)
+        self._warn_relaxed(res, tid, marg)
+        return G.margin_problems(marg, self._relax())
 
     def guard_margin_follower(self, wd, tid, name, p, res):
         """W21 item 6: guard (a) for the follower decks. The deck itself has no .op (.tran / .dc only): copies with the stimulus frozen at a DC level and
@@ -345,7 +356,8 @@ class Agent:
         res["obs"]["margin_gray100_below"] = G.gray_below(merged)
         self._other_info(res)
         self._warn100(res, tid, merged)
-        probs = G.margin_problems(merged)
+        self._warn_relaxed(res, tid, merged)
+        probs = G.margin_problems(merged, self._relax())
         if probs and tid not in FOLLOWER_MARGIN_BLOCKS:
             self.pl.lg.warn(f"agent {tid}: margin guard (not blocking) " + "; ".join(probs[:2]), stage="agent", test=tid)
             res["obs"]["margin_not_blocking"] = probs
