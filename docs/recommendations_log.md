@@ -370,3 +370,12 @@ published values); it is marked "written before the run, not yet reviewed by the
 http://127.0.0.1:11434 answers (127.0.0.1 on the 4060 itself). Models: qwen3:8b, qwen3:4b(-instruct), qwen2.5:7b/14b-instruct, phi4:14b,
 ministral-3:14b, llama3.1:8b, command-r7b, qwen2.5:3b, qwen2.5vl:7b, bge-m3 (embeddings), qwen2.5-7b-nsga:fine-tuned. User: may be used
 for tests. Plan: S6 runs on the 4060 (faster), Jetson as second endpoint; voting can mix models (e.g. qwen3:8b, qwen2.5:14b, phi4:14b).
+
+## 2026-12-18 morning: S3b decisions, tests, day run
+- S3b committed (tag tech-S3b). User answered "ok" to the 4 recommendations: (1) narrower SAED90 fco slew step accepted,
+  (2) LPCAS steer 0.42 goes to S3d, (3) absolute 1e5..1e10 V/s band stays removed, (4) out-range tolerance 0.005*VDD kept, S3c refines it.
+- Edge-case test suite (tests/, 258 layer-1 + 9 HSPICE cases) merged from branch tech-tests. User: fix the 3 bugs it found
+  (tech.load path id, timescale derived/ac_stop negative sr/ugf) at the start of S3c; every later gate runs the suite.
+- After the merge 36 cases fail because they were written against tech-S3a; the S3c worker checks each against S3b/REPORT.md and updates them.
+- Night 02:00-07:00 window lost (all workers stopped on the usage limit at ~00:50). Day run: Jetson regression x3 on frozen tech-S3b
+  (validation/day_1218). 4060 is off today; the model comparison waits for it.
