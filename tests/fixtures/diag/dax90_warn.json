@@ -1,0 +1,277 @@
+{
+ "card": {
+  "roles": {
+   "inb": "bias_voltage",
+   "inp": "input_neg",
+   "vdd": "supply_pos",
+   "out": "output",
+   "vss": "supply_neg",
+   "inn": "input_pos"
+  },
+  "bias": {
+   "vdd": 1.2,
+   "vss": 0.0,
+   "vcm": 0.9,
+   "vbias": 0.5,
+   "ibias": null,
+   "cl": 1e-12,
+   "temp": 25
+  },
+  "bias_source": {
+   "inb": "search"
+  },
+  "icmr": [
+   0.64,
+   1.16
+  ],
+  "auto": {
+   "margin_vcm": {
+    "active_margin_mV": 50,
+    "how": "kept",
+    "sweep": "fixed-output sweep",
+    "vcm": 0.9,
+    "best_worst_margin_mV": 210.4,
+    "best_vcm": 0.91,
+    "label": "50 mV: no source / empirical; same value as the test guard (guards.MARGIN_MIN)"
+   },
+   "bias_saturation": {
+    "signal_ok": true,
+    "margin_counts": {
+     "signal": {
+      "devices": 5,
+      "below_0mV": [],
+      "below_50mV": [],
+      "below_100mV": []
+     },
+     "bias": {
+      "devices": 0,
+      "below_0mV": [],
+      "below_50mV": [],
+      "below_100mV": []
+     },
+     "dummy": {
+      "devices": 0,
+      "below_0mV": [],
+      "below_50mV": [],
+      "below_100mV": []
+     }
+    },
+    "devices": {
+     "mtail": {
+      "cls": "signal",
+      "why": "channel connected to the input pair / output node",
+      "margin_mV": 203.7,
+      "off": false
+     },
+     "ma": {
+      "cls": "signal",
+      "why": "channel connected to the input pair / output node",
+      "margin_mV": 218.8,
+      "off": false
+     },
+     "mb": {
+      "cls": "signal",
+      "why": "channel connected to the input pair / output node",
+      "margin_mV": 219.3,
+      "off": false
+     },
+     "mld": {
+      "cls": "signal",
+      "why": "channel connected to the input pair / output node",
+      "margin_mV": 275.8,
+      "off": false
+     },
+     "mlo": {
+      "cls": "signal",
+      "why": "channel connected to the input pair / output node",
+      "margin_mV": 275.3,
+      "off": false
+     }
+    },
+    "rule": "saturation margin applies to signal-path devices only; bias-chain and dummy devices are information"
+   },
+   "ac_sign_check": {
+    "verdict": "confirmed",
+    "a_db_deg": [
+     29.7312729,
+     0.0003856046
+    ],
+    "b_db_deg": [
+     -81.4645252,
+     6.3649e-05
+    ]
+   },
+   "triode_devices_at_vcm": [],
+   "devices_never_saturated": []
+  }
+ },
+ "tests": {
+  "ac_loop": {
+   "measures": {
+    "gain": 36.4968,
+    "bw": 1681000.0,
+    "ugf": 112000000.0,
+    "ph": -92.3315,
+    "phase_margin": 87.6685
+   },
+   "errors": [],
+   "warnings": [],
+   "textbook": [
+    {
+     "metric": "gain",
+     "measured": 36.4968,
+     "predicted": 36.5456,
+     "ok": true,
+     "band": "1.5 dB"
+    },
+    {
+     "metric": "bw",
+     "measured": 1681000.0,
+     "predicted": 1696910.0,
+     "ok": true,
+     "band": "15 %"
+    },
+    {
+     "metric": "ugf",
+     "measured": 112000000.0,
+     "predicted": 114009000.0,
+     "ok": true,
+     "band": "15 %"
+    },
+    {
+     "metric": "phase_margin",
+     "measured": 87.6685,
+     "predicted": 88.4519,
+     "ok": true,
+     "band": "5 deg"
+    }
+   ]
+  },
+  "cmrr": {
+   "measures": {
+    "ad_db": 36.4968,
+    "acm_db": -38.0438,
+    "avdd_db": -0.00093,
+    "cmrr": 74.5407,
+    "psrr": 36.4978
+   },
+   "errors": [],
+   "warnings": [],
+   "textbook": [
+    {
+     "metric": "ad_db",
+     "measured": 36.4968,
+     "predicted": 36.5456,
+     "ok": true,
+     "band": "1.5 dB"
+    },
+    {
+     "metric": "cmrr",
+     "measured": 74.5407,
+     "predicted": 74.364,
+     "ok": true,
+     "band": "1.5 dB"
+    }
+   ]
+  },
+  "psrr": {
+   "measures": {
+    "ad_db": 36.4968,
+    "acm_db": -38.0438,
+    "avdd_db": -0.00093,
+    "cmrr": 74.5407,
+    "psrr": 36.4978
+   },
+   "errors": [],
+   "warnings": [],
+   "textbook": [
+    {
+     "metric": "ad_db",
+     "measured": 36.4968,
+     "predicted": 36.5456,
+     "ok": true,
+     "band": "1.5 dB"
+    },
+    {
+     "metric": "psrr",
+     "measured": 36.4978,
+     "predicted": 36.5456,
+     "ok": true,
+     "band": "1.5 dB"
+    }
+   ]
+  },
+  "tran_slew": {
+   "measures": {
+    "vout_hi": 1.0944,
+    "vout_lo": 0.6406,
+    "lv20": 0.7313,
+    "lv80": 1.0037,
+    "t20": 5.809e-09,
+    "t80": 8.602e-09,
+    "f80": 2.588e-08,
+    "f20": 2.854e-08,
+    "sr_rise": 119400000.0,
+    "sr_fall_n": -117000000.0,
+    "sr_fall": 117000000.0,
+    "slewrate": 117000000.0,
+    "sr_avg": 97490000.0,
+    "sr_avg_f": 102400000.0,
+    "isupply": 0.000111,
+    "itail": 0.000111,
+    "ioff_ra": 0.0001022,
+    "ioff_fa": 3.809e-07,
+    "ioff_rb": 2.893e-07,
+    "ioff_fb": 8.893e-05,
+    "pair_steer": 0.003431,
+    "cout_tot": 1.0155e-12,
+    "sr_limit_rise": 109305760.70901033,
+    "sr_limit_fall": 109305760.70901033,
+    "sr_ratio_rise": 1.0923486486486487,
+    "sr_ratio_fall": 1.070391891891892,
+    "sr_limit": 109305760.70901033,
+    "sr_limit_cl": 109305760.70901033
+   },
+   "errors": [],
+   "warnings": [],
+   "textbook": [
+    {
+     "metric": "slewrate",
+     "measured": 117.0,
+     "predicted": 109.30576070901033,
+     "band": "0.90-1.2 x I_tail/C_out,tot of this deck",
+     "ok": true
+    }
+   ]
+  },
+  "offset": {
+   "measures": {
+    "vos": -0.003982,
+    "vout_dc": 0.896
+   },
+   "errors": [],
+   "warnings": [
+    "WARN device mlo margin 53 mV is between 50 and 100 mV: saturated, but under the 100 mV margin of Gray, Hurst, Lewis, Meyer 4e p.483 (warning only)"
+   ],
+   "textbook": "not applicable"
+  },
+  "power_area": {
+   "measures": {
+    "isup": 0.0001221,
+    "power": 0.0001465,
+    "vout_dc": 0.6747
+   },
+   "errors": [],
+   "warnings": [],
+   "textbook": [
+    {
+     "metric": "power",
+     "measured": 0.0001465,
+     "predicted": 0.000146527,
+     "ok": true,
+     "band": "15 %"
+    }
+   ]
+  }
+ }
+}
