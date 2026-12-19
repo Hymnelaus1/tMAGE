@@ -23,11 +23,11 @@ MARGIN_GRAY_MV = G.MARGIN_GRAY * 1e3    # 100 mV, Gray, Hurst, Lewis, Meyer 4e p
 SRC_GRAY483 = "Gray, Hurst, Lewis, Meyer 4e p.483"
 SRC_SLEW = "Allen & Holberg 2e Sec. 6.6 p.317; Sec. 5.2 p.193 Eq. 5.2-36"
 SRC_TELE = "Razavi 2e Sec. 9.2 p.351"
-SRC_PM = "Gray, Hurst, Lewis, Meyer 4e Sec. 9.3 p.630"   # docs: "45 deg lower limit, 60 deg more common" (answer_pool; page marked approximate there)
+SRC_PM = "Allen & Holberg 2e Sec. 6.2 p.255 (at least 45 deg, 60 deg preferable); Gray, Hurst, Lewis, Meyer 4e Ch.9 p.630 (45 deg lower limit, 60 deg more common; single-pole PM = 90 deg)"
+SRC_ICMR = "Allen & Holberg 2e Sec. 6.6 p.314-315 (unity-gain linearity limited by the ICMR; sayfa kontrol edilecek)"
 SRC_EMP = "deneysel (kitap kaynagi yok)"
 RAIL_LO, RAIL_HI = 0.1, 0.9             # methods.validate: DC output inside 10..90 % of the supply is not "at a rail"
-PM_TARGET = 60.0                        # deg, SRC_PM ("60 deg more common"); engine code has no PM threshold (bench.py expects 45..90)
-ICMR_NARROW_FRAC = 0.25                 # NEW, deneysel: ICMR span below 25 % of the supply is called narrow (no existing threshold in the repo)
+PM_LOW, PM_PREF, PM_HIGH = 45.0, 60.0, 90.0   # deg, SRC_PM
 TB_OUT = "textbook"                     # the engine's own first-order check (pipeline textbook rows with ok == False)
 
 
@@ -428,16 +428,35 @@ def observations(ctx):
         out.append({"id": "obs_headroom_limit", "device": None, "value": _r(mv["best_worst_margin_mV"]), "unit": "mV", "threshold": MARGIN_GRAY_MV, "source": SRC_GRAY483 + "; " + SRC_TELE,
                     "severity": 3, "text_tr": f"Hiçbir VCM tüm sinyal aygıtlarına {MARGIN_GRAY_MV:g} mV vermiyor; en iyi nokta VCM {_r(mv.get('best_vcm'))} V'ta en kötü marj {_r(mv['best_worst_margin_mV'])} mV."})
     icmr = card.get("icmr")
-    vss, vdd = _vss_vdd(ctx)
-    if icmr and len(icmr) == 2 and vdd > vss:
-        span = icmr[1] - icmr[0]
-        if span < ICMR_NARROW_FRAC * (vdd - vss):
-            out.append({"id": "obs_icmr_narrow", "device": None, "value": _r(span), "unit": "V", "threshold": _r(ICMR_NARROW_FRAC * (vdd - vss)), "source": "deneysel (beslemenin %25'i; yeni eşik)",
-                        "severity": 1, "text_tr": f"Giriş ortak-mod aralığı {_r(span)} V, besleme {_r(vdd - vss)} V; dar aralık takipçi/geri besleme kullanımını kısıtlar."})
+    if icmr and len(icmr) == 2:
+        lo, hi = icmr
+        vcm = (card.get("bias") or {}).get("vcm")
+        if vcm is not None and not lo - 1e-9 <= vcm <= hi + 1e-9:
+            out.append({"id": "obs_icmr_vcm", "device": None, "value": _r(vcm), "unit": "V", "threshold": f"{_r(lo)}..{_r(hi)}", "source": SRC_ICMR, "severity": 3,
+                        "text_tr": f"Kart VCM {_r(vcm)} V ölçülen giriş aralığının ({_r(lo)}..{_r(hi)} V) dışında."})
+        lv = {}
+        for t in (ctx.get("tests") or {}).values():
+            for tag, v in ((t.get("obs") or {}).get("margin_points") or {}).items():
+                if tag in ("vl", "vh") and v.get("input_V") is not None:
+                    lv[tag] = v["input_V"]
+        out_lv = {k: v for k, v in lv.items() if not lo - 1e-9 <= v <= hi + 1e-9}
+        if out_lv:
+            k, v = sorted(out_lv.items())[0]
+            out.append({"id": "obs_icmr_step", "device": None, "value": _r(v), "unit": "V", "threshold": f"{_r(lo)}..{_r(hi)}", "source": SRC_ICMR, "severity": 2,
+                        "text_tr": f"İzleyici aralığı slew adımını sınırlıyor: {k} = {_r(v)} V, giriş aralığı {_r(lo)}..{_r(hi)} V."})
+        elif not any(o["id"] == "obs_icmr_vcm" for o in out):
+            out.append({"id": "obs_icmr_span", "device": None, "value": _r(hi - lo), "unit": "V", "threshold": "bilgi", "source": SRC_ICMR, "severity": 0, "info": True,
+                        "text_tr": f"Giriş ortak-mod aralığı {_r(hi - lo)} V (bilgi)."})
     win_pm = [t.get("measures", {}).get("phase_margin") for t in (ctx.get("tests") or {}).values() if t.get("measures", {}).get("phase_margin") is not None]
-    if win_pm and 0 < min(win_pm) < PM_TARGET:
-        out.append({"id": "obs_phase_margin_low", "device": None, "value": _r(min(win_pm)), "unit": "deg", "threshold": PM_TARGET, "source": SRC_PM, "severity": 2,
-                    "text_tr": f"Faz payı {_r(min(win_pm))} derece; hedef {PM_TARGET:g} derece."})
+    if win_pm:
+        pm = min(win_pm) if min(win_pm) < PM_PREF else max(win_pm)
+        base = {"device": None, "value": _r(pm), "unit": "deg", "source": SRC_PM}
+        if 0 < pm < PM_LOW:
+            out.append(dict(base, id="obs_phase_margin_low", threshold=PM_LOW, severity=3, text_tr=f"PM düşük: {_r(pm)} derece; alt sınır {PM_LOW:g} derece."))
+        elif PM_LOW <= pm < PM_PREF:
+            out.append(dict(base, id="obs_phase_margin_pref", threshold=PM_PREF, severity=1, info=True, text_tr=f"Kitapta {PM_PREF:g} derece tercih edilir; ölçülen PM {_r(pm)} derece."))
+        elif pm > PM_HIGH:
+            out.append(dict(base, id="obs_phase_margin_high", threshold=PM_HIGH, severity=2, text_tr=f"PM {_r(pm)} derece, olağan dışı (tek kutupta {PM_HIGH:g}); ölçümü kontrol et."))
     nsat = [d for d in (auto.get("triode_devices_at_vcm") or []) + (auto.get("devices_never_saturated") or [])]
     if nsat:
         out.append({"id": "obs_triode_devices", "device": ",".join(map(str, nsat[:4])), "value": len(nsat), "unit": "adet", "threshold": 0, "source": "HSPICE .op bölge bilgisi (kart)", "severity": 3,

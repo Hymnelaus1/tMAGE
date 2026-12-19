@@ -179,12 +179,27 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual((x["device"], x["value"], x["threshold"], x["unit"]), ("mlo", 53.0, 100.0, "mV"))
         self.assertIn("Gray", x["source"])
 
-    def test_pm_and_icmr(self):
-        o = {x["id"]: x for x in D.observations(ctx_of("jku5t_fail.json"))}
-        self.assertEqual(o["obs_phase_margin_low"]["value"], 53.3)
-        self.assertEqual(o["obs_phase_margin_low"]["threshold"], 60.0)
-        self.assertIn("obs_icmr_narrow", o)
-        self.assertIn("deneysel", o["obs_icmr_narrow"]["source"])
+    def test_pm_levels(self):
+        pm = lambda v: D.observations({"tests": {"ac_loop": {"measures": {"phase_margin": v}, "errors": [], "warnings": []}}, "card": {}})
+        self.assertEqual([o["id"] for o in pm(40.0)], ["obs_phase_margin_low"])
+        o = pm(53.3)[0]
+        self.assertEqual((o["id"], o["value"], o["threshold"], o.get("info")), ("obs_phase_margin_pref", 53.3, 60.0, True))
+        self.assertIn("Allen & Holberg 2e Sec. 6.2 p.255", o["source"])
+        self.assertEqual([o["id"] for o in pm(95.0)], ["obs_phase_margin_high"])
+        self.assertEqual(pm(75.0), [])
+        self.assertFalse(hasattr(D, "ICMR_NARROW_FRAC"))
+
+    def test_icmr_rules(self):
+        base = lambda vcm, pts: {"tests": {"tran_slew": {"measures": {}, "errors": [], "warnings": [], "obs": {"margin_points": pts}}},
+                                 "card": {"icmr": [0.3, 0.9], "bias": {"vcm": vcm, "vdd": 1.2}}}
+        ok = {"vl": {"input_V": 0.4, "worst_mV": 200}, "vh": {"input_V": 0.8, "worst_mV": 200}}
+        self.assertEqual([o["id"] for o in D.observations(base(0.6, ok))], ["obs_icmr_span"])          # info only, no % threshold
+        self.assertEqual(D.observations(base(0.6, ok))[0]["threshold"], "bilgi")
+        self.assertEqual([o["id"] for o in D.observations(base(0.95, ok))], ["obs_icmr_vcm"])
+        bad = dict(ok, vh={"input_V": 1.1, "worst_mV": 200})
+        o = D.observations(base(0.6, bad))
+        self.assertEqual([x["id"] for x in o], ["obs_icmr_step"])
+        self.assertIn("slew adımını sınırlıyor", o[0]["text_tr"])
 
     def test_headroom_limit(self):
         c = sat_synth(margin=70, how="none", best=70, best_vcm=0.55)
@@ -196,7 +211,9 @@ class ObservationTests(unittest.TestCase):
     def test_none_when_clean(self):
         c = {"tests": {"ac_loop": {"measures": {"phase_margin": 80.0}, "errors": [], "warnings": []}}, "card": {"icmr": [0.1, 1.0], "bias": {"vdd": 1.2},
              "auto": {"margin_vcm": {"how": "kept", "best_worst_margin_mV": 210.0}, "bias_saturation": {"devices": {"m1": {"cls": "signal", "margin_mV": 210.0}}}}}}
-        self.assertEqual(D.observations(c), [])
+        self.assertEqual([x["id"] for x in D.observations(c)], ["obs_icmr_span"])    # info only
+        self.assertEqual([x for x in D.observations(c) if not x.get("info")], [])
+        c["card"].pop("icmr")
         d, o = D.render(D.analyze(dict(c, measured=True)))
         self.assertIn("Gözlem yok", "\n".join(o))
 
