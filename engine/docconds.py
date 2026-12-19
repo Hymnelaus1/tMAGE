@@ -219,6 +219,11 @@ def check_item(name, item, doc_norm, tech=None):
     if len(set(round(c["si"], 15) for c in cands)) > 1:
         raise Reject("the quote holds several %s values (%s); quote only the one that applies" % (dim, ", ".join(c["num"] + " " + c["unit"] for c in cands)))
     c = cands[0]
+    try:
+        float(str(item.get("value")).replace(",", "."))
+    except ValueError:
+        if item.get("value") is not None:
+            raise Reject("the value '%s' is not a plain number (write the number as in the quote, without signs like >= or ~)" % item.get("value"))
     claimed = to_si(item.get("value"), item.get("unit"), dim)
     if claimed is None:
         if item.get("value") is not None and item.get("unit") not in (None, ""):
