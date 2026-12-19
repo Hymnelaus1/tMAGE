@@ -1,0 +1,121 @@
+{
+ "card": {
+  "icmr": [
+   0.82,
+   1.03
+  ],
+  "bias": {
+   "vdd": 1.5,
+   "vss": 0.0,
+   "vcm": 0.92,
+   "ibias": 2e-05
+  },
+  "bias_source": {
+   "ibias_20u": "user"
+  }
+ },
+ "tests": {
+  "ac_loop": {
+   "measures": {
+    "gain": 30.0481,
+    "bw": 1978000.0,
+    "ugf": 33880000.0,
+    "ph": -126.6997,
+    "phase_margin": 53.3003
+   },
+   "errors": [
+    "device xm4 margin -1048 mV < 50 mV (|Vds|-|Vdsat| at this DC point; the device is not safely saturated)",
+    "device xm3 margin -1048 mV < 50 mV (|Vds|-|Vdsat| at this DC point; the device is not safely saturated)",
+    "textbook check: ugf measured 3.388e+07, first-order estimate from this deck's own operating point is 6.297e+07 (allowed band 15 %)",
+    "textbook check: phase_margin measured 53.3, first-order estimate from this deck's own operating point is 80.77 (allowed band 5 deg)"
+   ],
+   "warnings": []
+  },
+  "cmrr": {
+   "measures": {
+    "ad_db": 30.0481,
+    "acm_db": -32.3424,
+    "avdd_db": -0.0078,
+    "cmrr": 62.3905,
+    "psrr": 30.0559
+   },
+   "errors": [
+    "device xm4 margin -1048 mV < 50 mV (|Vds|-|Vdsat| at this DC point; the device is not safely saturated)",
+    "device xm3 margin -1048 mV < 50 mV (|Vds|-|Vdsat| at this DC point; the device is not safely saturated)"
+   ],
+   "warnings": []
+  },
+  "psrr": {
+   "measures": {
+    "ad_db": 30.0481,
+    "acm_db": -32.3424,
+    "avdd_db": -0.0078,
+    "cmrr": 62.3905,
+    "psrr": 30.0559
+   },
+   "errors": [
+    "device xm4 margin -1048 mV < 50 mV (|Vds|-|Vdsat| at this DC point; the device is not safely saturated)",
+    "device xm3 margin -1048 mV < 50 mV (|Vds|-|Vdsat| at this DC point; the device is not safely saturated)"
+   ],
+   "warnings": []
+  },
+  "tran_slew": {
+   "measures": {
+    "vout_hi": 1.0195,
+    "vout_lo": 0.8218,
+    "lv20": 0.8613,
+    "lv80": 0.9799,
+    "t20": 5.009e-09,
+    "t80": 1.405e-08,
+    "f80": 5.426e-08,
+    "f20": 6.347e-08,
+    "sr_rise": 4917000000.0,
+    "sr_fall_n": -4959000000.0,
+    "sr_fall": 4959000000.0,
+    "slewrate": 4917000000.0,
+    "sr_avg": 13120000.0,
+    "sr_avg_f": 12880000.0,
+    "isupply": 2.384e-05,
+    "itail": 3.842e-06,
+    "ioff_ra": 2.41e-06,
+    "ioff_fa": 3.361e-07,
+    "ioff_rb": 2.077e-07,
+    "ioff_fb": 2.299e-06,
+    "pair_steer": 0.08748,
+    "cout_tot": 1.2479640000000003e-13,
+    "sr_limit_rise": 30786144.472116176,
+    "sr_limit_fall": 30786144.472116176,
+    "sr_ratio_rise": 159.71470557001564,
+    "sr_ratio_fall": 161.0789556481,
+    "sr_limit": 30786144.47211618,
+    "sr_limit_cl": 30786144.47211618
+   },
+   "errors": [
+    "the output swing 0.822..1.02 V is below 0.25 V for a 0.82..1.03 V input step: use the whole input range so the output can slew",
+    "rise slew rate 4.92e+09 V/s is 159.71x the tail-current limit I_tail/C_out,tot (carrier xm4) = 3.08e+07 V/s: faster than physically possible (spike or wrong node)",
+    "fall slew rate 4.96e+09 V/s is 161.08x the tail-current limit I_tail/C_out,tot (carrier xm2) = 3.08e+07 V/s: faster than physically possible (spike or wrong node)"
+   ],
+   "warnings": []
+  },
+  "offset": {
+   "measures": {
+    "vos": -0.004108,
+    "vout_dc": 0.9159
+   },
+   "errors": [],
+   "warnings": []
+  },
+  "power_area": {
+   "measures": {
+    "isup": 2.391e-05,
+    "power": 3.587e-05,
+    "vout_dc": 0.7736
+   },
+   "errors": [
+    "device xm4 margin -1048 mV < 50 mV (|Vds|-|Vdsat| at this DC point; the device is not safely saturated)",
+    "device xm3 margin -1048 mV < 50 mV (|Vds|-|Vdsat| at this DC point; the device is not safely saturated)"
+   ],
+   "warnings": []
+  }
+ }
+}

@@ -1,0 +1,719 @@
+"""Diagnosis of failed / warned tests (A) and design observations (B). Standard library only (+ engine modules methods, guards, errcodes, llm).
+
+House rule: every error is Problem / Cause / 2-4 options, the user picks. Principle (B): a correct measurement of a weak design is the designer's
+problem, never a FAIL; tMAGE only lists what it can see.
+
+(A) analyze(ctx) builds, per failed or warned test group, a MENU of 2-4 candidate causes. Every cause has an id, evidence the SCRIPT computed from the run,
+    required-evidence predicates (all must be true for the cause to be eligible), remedy options and a source. The script always ranks the menu itself.
+    An optional LLM (llm=(url, model)) may pick among the eligible causes; the script re-checks the reply (verify_reply) and falls back to its own ranking.
+(B) observations(ctx) lists design problems from quantities the engine already computes (value, threshold, source each). The LLM may only order them and
+    write one short Turkish sentence each (verify_obs_reply); numbers in any text must equal an evidence value within its rounding. The LLM does no math.
+
+ctx = {"tests": {tid: {measures, errors, warnings, textbook, obs}}, "card": card dict or {}, "run_errors": [str], "vdd": V, "vss": V}  (from_run builds it from a run folder)
+Provenance per diagnosis: llm_choice | llm_rejected | script_ranking (+ attempts, reasons)."""
+import json
+import re
+from pathlib import Path
+
+import guards as G
+import methods as M
+
+MARGIN_MIN_MV = G.MARGIN_MIN * 1e3      # 50 mV, no source / empirical (guards.MARGIN_MIN)
+MARGIN_GRAY_MV = G.MARGIN_GRAY * 1e3    # 100 mV, Gray, Hurst, Lewis, Meyer 4e p.483
+SRC_GRAY483 = "Gray, Hurst, Lewis, Meyer 4e p.483"
+SRC_SLEW = "Allen & Holberg 2e Sec. 6.6 p.317; Sec. 5.2 p.193 Eq. 5.2-36"
+SRC_TELE = "Razavi 2e Sec. 9.2 p.351"
+SRC_PM = "Gray, Hurst, Lewis, Meyer 4e Sec. 9.3 p.630"   # docs: "45 deg lower limit, 60 deg more common" (answer_pool; page marked approximate there)
+SRC_EMP = "deneysel (kitap kaynagi yok)"
+RAIL_LO, RAIL_HI = 0.1, 0.9             # methods.validate: DC output inside 10..90 % of the supply is not "at a rail"
+PM_TARGET = 60.0                        # deg, SRC_PM ("60 deg more common"); engine code has no PM threshold (bench.py expects 45..90)
+ICMR_NARROW_FRAC = 0.25                 # NEW, deneysel: ICMR span below 25 % of the supply is called narrow (no existing threshold in the repo)
+TB_OUT = "textbook"                     # the engine's own first-order check (pipeline textbook rows with ok == False)
+
+
+# ================================================================== helpers
+def _r(x, d=4):
+    return None if x is None else float(f"{x:.{d}g}") if abs(x) < 1e6 else float(f"{x:.4g}")
+
+
+def _msgs(t):
+    return [str(m) for m in (t.get("errors") or [])] + [str(m) for m in (t.get("warnings") or [])]
+
+
+def _margins_mv(t, card):
+    """{device: margin mV}: persisted .op margins of the test, else the card's table, else the numbers in the messages."""
+    o = (t.get("obs") or {})
+    if isinstance(o.get("margin_all"), dict) and o["margin_all"]:
+        return {k: float(v) for k, v in o["margin_all"].items()}
+    out = {}
+    for m in _msgs(t):
+        for dev, v in re.findall(r"(?:device|signal device) (\S+) margin (-?\d+(?:\.\d+)?) mV", m):
+            out[dev] = float(v)
+    return out
+
+
+def _card_dev(card):
+    return (((card or {}).get("auto") or {}).get("bias_saturation") or {}).get("devices") or {}
+
+
+def _vss_vdd(ctx):
+    b = (ctx.get("card") or {}).get("bias") or {}
+    return float(b.get("vss", ctx.get("vss", 0.0)) or 0.0), float(b.get("vdd", ctx.get("vdd", 1.2)) or 1.2)
+
+
+def _rail_frac(v, ctx):
+    return M.rail_fraction(v, {"bias": {"vss": _vss_vdd(ctx)[0], "vdd": _vss_vdd(ctx)[1]}})
+
+
+def _chk(name, ok, note):
+    return {"name": name, "ok": bool(ok), "note": note}
+
+
+def _cause(cid, title, checks, required, evidence, remedies, source, text):
+    """checks: list of _chk; required: names that must be true (the predicate); text: Turkish template (str.format(**evidence))."""
+    ok = {c["name"]: c["ok"] for c in checks}
+    elig = all(ok.get(n, False) for n in required)
+    ev = {k: v for k, v in evidence.items() if v is not None}
+    try:
+        txt = text.format(**ev)
+    except (KeyError, IndexError):
+        txt = title
+    return {"id": cid, "title_tr": title, "checks": checks, "required": list(required), "eligible": elig,
+            "score": round(sum(c["ok"] for c in checks) / max(1, len(checks)), 3), "evidence": ev, "remedies": remedies[:4], "source": source, "text_tr": txt}
+
+
+def _other(why):
+    return {"id": "other", "title_tr": "Sınıflandırılamayan neden", "checks": [], "required": [], "eligible": True, "score": 0.0, "evidence": {},
+            "remedies": ["Ham HSPICE/kural mesajını oku ve ilgili satırı elle düzelt.", "Aynı testi tek başına çalıştırıp .lis dosyasına bak."],
+            "source": SRC_EMP, "text_tr": "Script bu hatayı katalogdaki nedenlerden birine bağlayamadı; ham mesaj: " + why[:160]}
+
+
+def _trim(C, n=4):
+    """At most n candidate causes (eligible ones first, then by score; catalogue order kept for ties) + the always-present 'other' last. Menu order = catalogue order."""
+    real = [c for c in C if c["id"] != "other"]
+    keep = sorted(real, key=lambda c: (not c["eligible"], -c["score"], real.index(c)))[:n]
+    return [c for c in real if c in keep] + [c for c in C if c["id"] == "other"]
+
+
+def _rank(menu):
+    """Script ranking: eligible causes first (score desc, catalogue order), then 'other' (the honest answer when nothing is eligible), then the causes whose
+    required evidence is false."""
+    idx = {c["id"]: i for i, c in enumerate(menu)}
+    grp = lambda c: 0 if c["eligible"] and c["id"] != "other" else 1 if c["id"] == "other" else 2
+    return [c["id"] for c in sorted(menu, key=lambda c: (grp(c), -c["score"], idx[c["id"]]))]
+
+
+# ================================================================== (A) catalogue
+def _menu_sat(ctx, tid, t):
+    card, auto = ctx.get("card") or {}, (ctx.get("card") or {}).get("auto") or {}
+    marg = _margins_mv(t, card)
+    dev, worst = (min(marg.items(), key=lambda kv: kv[1]) if marg else (None, None))
+    mv = auto.get("margin_vcm") or {}
+    vcm = (card.get("bias") or {}).get("vcm")
+    best_v, best_m, how = mv.get("best_vcm"), mv.get("best_worst_margin_mV"), mv.get("how")
+    probe = (t.get("obs") or {}).get("vcm_probe") or []
+    probe_ok = [p["vcm"] for p in probe if p.get("saturated") and not p.get("planned")]
+    bias_given = (card.get("bias") or {}).get("ibias") is not None or (card.get("bias") or {}).get("vbias") is not None
+    bs = card.get("bias_source") or {}
+    devinfo = _card_dev(card).get(dev or "", {})
+    ev = {"device": dev, "margin_mV": _r(worst), "limit_mV": MARGIN_MIN_MV, "warn_mV": MARGIN_GRAY_MV, "vcm_V": _r(vcm), "best_vcm_V": _r(best_v),
+          "best_worst_margin_mV": _r(best_m), "vcm_search": how, "device_class": devinfo.get("cls"), "bias_source": ",".join(sorted(set(bs.values()))) or None}
+    fails = sorted(v for v in marg.values() if v < MARGIN_MIN_MV)
+    rest = sorted(v for v in marg.values() if v >= MARGIN_MIN_MV)
+    ev["devices_below_limit"] = len(fails)
+    ev["next_margin_mV"] = _r(rest[0]) if rest else None
+    probe_r = max(abs(x) for x in G.PROBE_OFFSETS)   # the tests already probe VCM +-probe_r (guards.PROBE_OFFSETS): a smaller shift cannot explain a failure
+    vcm_off = best_v is not None and vcm is not None and abs(best_v - vcm) > probe_r + 1e-6
+    C = []
+    C.append(_cause("sat_wrong_vcm", "VCM yanlış seçilmiş",
+                    [_chk("vcm_exists", best_m is not None and best_m >= MARGIN_MIN_MV or bool(probe_ok), "some VCM keeps every device >= 50 mV"),
+                     _chk("vcm_differs", vcm_off or bool(probe_ok), "the used VCM is not that point")],
+                    ["vcm_exists", "vcm_differs"], dict(ev, probe_ok_vcm=probe_ok[:3] or None),
+                    ["VCM'yi kart aramasının bulduğu noktaya taşı.", "Testi aynı VCM ile yeniden koştur ve kenar noktaları (vl/vh) giriş aralığının içinde tut.",
+                     "VCM'yi kullanıcı olarak elle ver."], SRC_GRAY483 + "; " + SRC_EMP,
+                    "{device} aygıtının marjı {margin_mV} mV (sınır {limit_mV} mV); tüm aygıtların >= {limit_mV} mV kaldığı bir VCM var ({best_vcm_V} V), kullanılan VCM {vcm_V} V."))
+    C.append(_cause("sat_headroom_limit", "Gerçek kafa payı (headroom) sınırı",
+                    [_chk("no_vcm", how == "none", "no VCM gives every signal device >= 50 mV (card search)"),
+                     _chk("still_saturated", best_m is not None and best_m >= 0, "at the best VCM every device is still saturated")],
+                    ["no_vcm"], ev,
+                    ["Kabul et: devre bu besleme geriliminde ancak bu kadar marj verir (ölçüm doğru, tasarım ince).", "Boyutları/overdrive'ı küçülterek yığın başına VDSAT'ı azalt.",
+                     "Basit akım aynası yükü / daha az katlı yığın kullan.", "Daha yüksek beslemeli bir teknoloji/varyant seç."],
+                    SRC_TELE + "; " + SRC_GRAY483,
+                    "Hiçbir VCM tüm aygıtlara {limit_mV} mV vermiyor; en iyi VCM {best_vcm_V} V'ta en kötü marj {best_worst_margin_mV} mV, {device} aygıtı {margin_mV} mV."))
+    C.append(_cause("sat_wrong_bias", "Kutuplama akımı/gerilimi yanlış",
+                    [_chk("bias_given", bias_given, "the card has a bias value (user or search)"),
+                     _chk("several_devices", len(fails) >= 2, "two or more devices are below the limit"),
+                     _chk("triode_everywhere", worst is not None and worst < 0 and ((best_m is not None and best_m < 0) or (bool(probe) and not probe_ok)), "negative margin at the best VCM too")],
+                    ["bias_given", "several_devices", "triode_everywhere"], ev,
+                    ["Kutuplama değerini yeniden seç (kart aramasının bulduğu değeri kullan).", "Kutuplama kaynağının bağlı olduğu pini ve yönünü kontrol et.",
+                     "Akım ayna oranını/boyutları gözden geçir."], SRC_GRAY483 + "; " + SRC_EMP,
+                    "{device} aygıtı {margin_mV} mV ile doymada değil ve hiçbir VCM'de düzelmiyor (en iyi marj {best_worst_margin_mV} mV); kutuplama kaynağı {bias_source}."))
+    pts = (t.get("obs") or {}).get("margin_points") or {}
+    lv = sorted(pts.items())
+    sev = dict(ev)
+    for k, (tag, v) in enumerate(lv[:2]):
+        sev[f"level{k + 1}"] = tag
+        sev[f"level{k + 1}_input_V"] = _r(v.get("input_V"))
+        sev[f"level{k + 1}_worst_mV"] = _r(v.get("worst_mV"))
+        sev[f"level{k + 1}_device"] = v.get("worst_device")
+    wm = [v["worst_mV"] for _, v in lv if v.get("worst_mV") is not None]
+    C.append(_cause("sat_step_level", "Adım/ölçüm seviyelerinden biri doyma aralığının dışında (VCM değil)",
+                    [_chk("two_levels", len(wm) >= 2, "the follower test measured the margin at two input levels"),
+                     _chk("level_fails", len(wm) >= 2 and min(wm) < MARGIN_MIN_MV, "at least one measured input level has a device under 50 mV"),
+                     _chk("vcm_fine", how in ("kept", "moved") and (best_m or 0) >= MARGIN_MIN_MV, "the card VCM itself keeps every device >= 50 mV")],
+                    ["two_levels", "level_fails", "vcm_fine"], sev,
+                    ["Adım uçlarını (vl/vh) devrenin doyma aralığı içinde seç (daha küçük adım).", "Takipçi çıkış aralığı dar ise bunu tasarım gözlemi olarak kabul et.",
+                     "Adım seviyelerini kart VCM'si etrafında yeniden hesaplat."], SRC_GRAY483 + "; " + SRC_EMP,
+                    "{level1} seviyesinde ({level1_input_V} V) en kötü marj {level1_worst_mV} mV, {level2} seviyesinde ({level2_input_V} V) {level2_worst_mV} mV; kart VCM'si sorunsuz."))
+    C.append(_cause("sat_device_sizing", "Tek aygıt boyutu/ayna oranı bozuk (yalnız bu aygıt doymada değil)",
+                    [_chk("one_device", len(fails) == 1, "exactly one device is below the limit"),
+                     _chk("negative", worst is not None and worst < 0, "the device is out of saturation (negative margin)"),
+                     _chk("rest_fine", bool(rest) and rest[0] >= MARGIN_GRAY_MV, "every other device keeps >= 100 mV"),
+                     _chk("vcm_cannot_fix", not probe_ok and not vcm_off, "no other VCM helps")],
+                    ["one_device", "negative", "rest_fine", "vcm_cannot_fix"], ev,
+                    ["Aygıtın W/L'sini ve ayna oranını kontrol et (kardeş aygıtla karşılaştır).", "Seri aygıtın o akımı verip veremediğine bak (VDS ~ 0 ise triyot).",
+                     "Aygıtı boyutlandırmayı düzeltip yeniden koştur."], SRC_GRAY483 + "; " + SRC_EMP,
+                    "{device} aygıtı {margin_mV} mV ile doymada değil; diğer tüm aygıtların marjı en az {next_margin_mV} mV: sorun tek aygıtın boyutunda/ayna oranında."))
+    C.append(_cause("sat_thin_margin", "Aygıt doymada ama marj ince (ölçüm doğru, tasarım sınırda)",
+                    [_chk("saturated", worst is not None and worst >= 0, "every device has a non-negative margin"),
+                     _chk("below_warn", worst is not None and worst < MARGIN_GRAY_MV, "the smallest margin is under 100 mV")],
+                    ["saturated", "below_warn"], ev,
+                    ["Kabul et: değer ölçüldü ve doğru; bu bir tasarım gözlemidir (aşağıda listelenir).", "Aygıtın W/L veya akımını değiştirerek VDSAT'ı küçült.",
+                     "Giriş VCM'sini marjın büyük olduğu noktaya kaydır."], SRC_GRAY483,
+                    "{device} aygıtı doymada, marj {margin_mV} mV ({warn_mV} mV uyarı seviyesinin altı); ölçüm geçerli."))
+    C.append(_other("; ".join(_msgs(t))))
+    return C
+
+
+def _menu_slew(ctx, tid, t):
+    m = t.get("measures") or {}
+    msgs = " | ".join(_msgs(t))
+    qs = [m.get("sr_ratio_rise"), m.get("sr_ratio_fall")]
+    qs = [q for q in qs if q is not None]
+    qmin, qmax = (min(qs), max(qs)) if qs else (None, None)
+    swing = (m["vout_hi"] - m["vout_lo"]) if m.get("vout_hi") is not None and m.get("vout_lo") is not None else None
+    icmr = (ctx.get("card") or {}).get("icmr") or [None, None]
+    span = (icmr[1] - icmr[0]) if icmr[0] is not None else None
+    steer = m.get("pair_steer")
+    ev = {"sr_ratio_min": _r(qmin), "sr_ratio_max": _r(qmax), "ratio_low_bound": M.SR_BOUND[0], "ratio_high_bound": M.SR_BOUND[1], "pair_steer": _r(steer),
+          "steer_max": M.STEER_MAX, "out_swing_V": _r(swing), "icmr_span_V": _r(span), "slewrate_Vus": _r(m["slewrate"] / 1e6) if m.get("slewrate") else None}
+    low = (qmin is not None and qmin < M.SR_BOUND[0]) or "not current-limited" in msgs or "not fully switched" in msgs
+    hi = (qmax is not None and qmax > M.SR_BOUND[1]) or "faster than physically possible" in msgs
+    small = "output swing" in msgs and "below" in msgs
+    C = [_cause("slew_not_current_limited", "Adım akım-limitli değil (adım çok küçük)",
+                [_chk("ratio_low", low, "measured SR below 0.90 x the current limit or pair not fully switched"),
+                 _chk("steer", steer is not None and steer > M.STEER_MAX, "off-side pair device keeps > 20 % of I_tail")],
+                ["ratio_low"], ev, ["Adımı büyüt (vl-vh farkını giriş aralığı içinde artır).", "Pulse genişliğini/zaman ölçeğini yeniden türet.", "Rail adımı yedeğini (0 -> VDD) kullan."],
+                SRC_SLEW, "SR oranı {sr_ratio_min} (alt sınır {ratio_low_bound}); adım akım-limitli değil, SR {slewrate_Vus} V/us."),
+         _cause("slew_window_small", "Çıkış penceresi/adım penceresi çok küçük",
+                [_chk("swing_msg", small, "the guard says the output swing is below its minimum"),
+                 _chk("span_small", span is not None and swing is not None and swing < 0.5 * span, "output swing under half the ICMR span")],
+                ["swing_msg"], ev, ["Adımı tüm giriş aralığına yay.", "Takipçi çıkış aralığı daha geniş olan bir VCM/adım çifti seç.", "Aralık gerçekten dar ise bunu tasarım gözlemi olarak kabul et."],
+                SRC_SLEW + "; " + SRC_EMP, "Çıkış salınımı {out_swing_V} V, ICMR aralığı {icmr_span_V} V: pencere SR ölçmek için çok dar."),
+         _cause("slew_feedthrough", "Kapasitif geçiş/sivri uç (feedthrough), SR fiziksel olarak mümkün olandan hızlı",
+                [_chk("ratio_high", hi, "measured SR above 1.2 x the current limit"),
+                 _chk("big_ratio", qmax is not None and qmax > 3, "more than 3x: a spike, not a slope")],
+                ["ratio_high"], ev, ["20-80 % penceresini sivri uç dışında tut / adımı büyüt.", "Ölçüm düğümünü (çıkış) ve C_out,tot'u kontrol et.", "Adım kenar süresini uzat."],
+                SRC_SLEW, "SR oranı {sr_ratio_max} (üst sınır {ratio_high_bound}); ölçülen eğim akım limitinden fazla: sivri uç."),
+         _other(msgs)]
+    return C
+
+
+def _menu_rail(ctx, tid, t):
+    m, o = t.get("measures") or {}, t.get("obs") or {}
+    card = ctx.get("card") or {}
+    vout = m.get("vout_dc", m.get("vout_hi"))
+    rf = _rail_frac(vout, ctx) if vout is not None else None
+    ad, plain = o.get("ad_plain"), o.get("dc_out_plain")
+    for t2 in (ctx.get("tests") or {}).values():      # same DUT: the plain open-loop gain / DC output measured by the ac_loop or power_area test explain this test too
+        o2 = t2.get("obs") or {}
+        ad = o2["ad_plain"] if ad is None and o2.get("ad_plain") is not None else ad
+        plain = o2["dc_out_plain"] if plain is None and o2.get("dc_out_plain") is not None else plain
+    if plain is None:
+        mm = re.search(r"DC output sits at (-?\d+(?:\.\d+)?) V", " ".join(_msgs(t)))
+        plain = float(mm.group(1)) if mm else None
+    prf = _rail_frac(plain, ctx) if plain is not None else None
+    sv = ((card.get("auto") or {}).get("ac_sign_check") or {}).get("verdict") or (card.get("ac_sign_check") or {}).get("verdict")
+    ev = {"vout_dc_V": _r(vout), "rail_fraction": _r(rf), "rail_lo": RAIL_LO, "rail_hi": RAIL_HI, "ad_plain_dB": _r(ad), "high_gain_dB": M.HIGH_GAIN_DB,
+          "plain_rail_fraction": _r(prf), "ac_sign_verdict": sv}
+    msgs = " | ".join(_msgs(t))
+    at_rail = (rf is not None and not RAIL_LO <= rf <= RAIL_HI) or (prf is not None and not RAIL_LO <= prf <= RAIL_HI)
+    rfx = rf if rf is not None and not RAIL_LO <= rf <= RAIL_HI else prf
+    ev["rail_fraction"] = _r(rfx)
+    C = [_cause("servo_missing", "DC servo yok / açık çevrim doymuş",
+                [_chk("gain_high", ad is not None and ad > M.HIGH_GAIN_DB, "plain open-loop gain above 60 dB"),
+                 _chk("plain_rail", (prf is not None and not RAIL_LO <= prf <= RAIL_HI) or "use servo=true" in msgs or "open loop is saturated" in msgs, "without servo the DC output sits at a rail")],
+                ["gain_high", "plain_rail"], ev, ["Servo (DC geri besleme + AC kesme) ekle.", "Testi takipçi (birim kazanç) düzeniyle koştur.", "Giriş VCM'sini açık çevrim dengesine ayarla."],
+                SRC_EMP + " (methods.HIGH_GAIN_DB)", "Düz açık çevrim kazancı {ad_plain_dB} dB ({high_gain_dB} dB üstü) ve DC çıkış rayda: servo gerekli."),
+         _cause("ac_polarity_swapped", "Giriş kutupları ters (inp/inn yer değiştirmiş)",
+                [_chk("sign_flip", sv == "flip", "the card's AC sign check says the pin roles are flipped"),
+                 _chk("not_confirmed", sv not in (None, "confirmed"), "the card could not confirm the polarity"),
+                 _chk("rail", at_rail, "the follower output latched at a rail")],
+                ["rail", "not_confirmed"], ev, ["inp/inn pin eşlemesini değiştir.", "Alt devre içindeki giriş bağlantılarını kontrol et (geri besleme pozitif oluyor).", "Kart kutup doğrulamasını elle onayla."],
+                SRC_EMP + " (cardgen.ac_sign_check)", "Takipçi çıkışı rayda (kesir {rail_fraction}) ve kart kutup doğrulaması '{ac_sign_verdict}': geri besleme pozitif."),
+         _cause("no_valid_op", "Geçerli DC çalışma noktası yok",
+                [_chk("rail", at_rail, "DC output outside 10..90 % of the supply"),
+                 _chk("servoed", ad is None or ad <= M.HIGH_GAIN_DB, "no servo explanation (gain not high)")],
+                ["rail"], ev, ["Kutuplamayı ve VCM'yi kontrol et (kart aramasının noktası).", "Devrede kutuplama kaynağı/besleme bağlı mı bak.", "Başlangıç koşulu (.nodeset) ekleyerek çözümü doğrula."],
+                SRC_EMP, "DC çıkış besleme kesri {rail_fraction} (geçerli aralık {rail_lo}..{rail_hi}): çalışma noktası geçersiz."),
+         _other(msgs)]
+    return C
+
+
+def _menu_ac(ctx, tid, t):
+    m = t.get("measures") or {}
+    card = ctx.get("card") or {}
+    sv = ((card.get("auto") or {}).get("ac_sign_check") or {}).get("verdict")
+    gain, pm, ph = m.get("gain"), m.get("phase_margin"), m.get("ph")
+    ev = {"gain_dB": _r(gain), "phase_margin_deg": _r(pm), "phase_at_ugf_deg": _r(ph), "ac_sign_verdict": sv}
+    msgs = " | ".join(_msgs(t))
+    C = [_cause("ac_polarity_swapped", "Giriş kutupları ters (inp/inn)",
+                [_chk("sign_flip", sv == "flip", "AC sign check: flipped"), _chk("not_confirmed", sv not in (None, "confirmed"), "polarity not confirmed"),
+                 _chk("neg_gain", gain is not None and gain < 0, "DC gain negative / phase inverted")],
+                ["not_confirmed"], ev, ["inp/inn eşlemesini değiştir.", "Alt devredeki giriş bağlantılarını incele.", "Kutup doğrulamasını elle onayla."],
+                SRC_EMP + " (cardgen.ac_sign_check)", "Kart kutup doğrulaması '{ac_sign_verdict}', kazanç {gain_dB} dB."),
+         _cause("ac_phase_wrap", "Faz sarması (wrap) / faz ölçüm tanımı",
+                [_chk("pm_range", pm is not None and (pm > 180 or pm < 0), "phase margin outside 0..180"), _chk("ph_pos", ph is not None and ph > 0, "phase at UGF positive")],
+                ["pm_range"], ev, ["Faz ölçümünü açılmış (unwrapped) fazla yeniden yap.", "UGF noktasını ve çıkış düğümünü kontrol et.", "Kutup/servo seçimini doğrula."],
+                SRC_PM, "Faz payı {phase_margin_deg} derece, UGF'de faz {phase_at_ugf_deg} derece: aralık dışı."),
+         _cause("servo_missing", "Servo yok / çıkış doymuş: AC sinyal çıkışa ulaşmıyor",
+                [_chk("no_ac", "no AC reaches the output" in msgs or "gain below -200" in msgs or (gain is not None and gain < -100), "no AC at the output")],
+                ["no_ac"], ev, ["Servo'yu aç.", "Kutuplamayı kontrol et."], SRC_EMP, "Kazanç {gain_dB} dB: AC çıkışa ulaşmıyor."),
+         _other(msgs)]
+    return C
+
+
+_ERR_CLASS = [
+    ("model_out_of_range", r"does not fit into the wmax|wmax/wmin|lmax/lmin|model not found, or instance", "model aralığı dışında boyut (wmax/wmin/lmax/lmin)"),
+    ("missing_include", r"\.include|include file|can'?t open|cannot open|unable to open file|no such file|could not be opened|\.lis\) was not created", "include / dosya bulunamadı"),
+    ("missing_bias_source", r"no bias (?:voltage|current) value|bias (?:pin|source|input)\b.*(?:missing|not supplied|floating|no dc path)", "kutuplama kaynağı yok"),
+    ("unsupported_topology", r"not a single-ended differential amplifier|topology '[^']*' is not|could not be understood reliably.*topology", "topoloji kart tarafından desteklenmiyor"),
+    ("floating_node", r"no dc path|floating|singular|voltage[- ]source loop|E_HSPICE_TOPOLOGY|matrix", "yüzen düğüm / DC yolu yok"),
+    ("syntax_error", r"syntax|unrecognized|unknown (?:keyword|parameter)|E_HSPICE_SYNTAX|parse error", "söz dizimi hatası"),
+    ("nonconvergence", r"converge|timestep too small|E_HSPICE_CONV", "yakınsama yok"),
+]
+
+
+def _menu_hspice(ctx, tid, t):
+    import errcodes
+    msgs = [x for x in errcodes.split_errors(_msgs(t))] if t else []
+    msgs += [str(x) for x in ctx.get("run_errors") or []] if tid == "run" else []
+    msgs += [str(x) for x in ctx.get("hspice_errors") or []]
+    text = " | ".join(msgs)
+    cls = [errcodes.classify(x).get("code") for x in msgs]
+    miss = list(ctx.get("missing_includes") or [])
+    ev0 = {"hspice_error_class": ",".join(sorted(set(c for c in cls if c))) or None, "first_error": (msgs[-1][:140] if ctx.get("hspice_errors") and msgs else (msgs[0][:140] if msgs else None))}
+    inc = miss or re.findall(r"(?:inc(?:lude)?|file)\W+(?:file\W+)?['\"]?([\w./\-]+\.\w+)", text)
+    card_bias = [p for p, r in ((ctx.get("card") or {}).get("roles") or {}).items() if r in ("bias_current", "bias_voltage")]
+    C = []
+    for cid, rx, label in _ERR_CLASS:
+        hit = bool(re.search(rx, text, re.I)) or (cid == "missing_include" and bool(miss)) or (cid == "syntax_error" and "E_HSPICE_SYNTAX" in cls) or (cid == "floating_node" and "E_HSPICE_TOPOLOGY" in cls) \
+            or (cid == "nonconvergence" and "E_HSPICE_CONV" in cls)
+        ev = dict(ev0, missing_file=(inc[0] if inc and cid == "missing_include" else None), script_check=("circuit.sp .include of a file that does not exist" if miss and cid == "missing_include" else None), bias_pins=",".join(card_bias) if cid == "missing_bias_source" else None)
+        rem = {"missing_include": ["Eksik dosyanın yolunu/adını düzelt (.include satırı).", "Dosyayı devre klasörüne kopyala.", "Model dosyasını teknoloji seçiminden al."],
+               "missing_bias_source": ["Kutuplama pinine kaynak ver (akım/gerilim değeri gir).", "Kart aramasının önerdiği kutuplama değerini kullan.", "Pin eşlemesinde kutuplama pinini işaretle."],
+               "floating_node": ["Her düğüme bir DC yolu ver (kaynak/direnç).", "Bağlı olmayan pinleri kontrol et (kutuplama pini dahil).", "Gerilim kaynağı döngüsü varsa kaldır."],
+               "syntax_error": ["Hatalı satırı düzelt (HSPICE söz dizimi).", "Netlisti HSPICE biçimine çevir.", "Sadece düz SPICE satırları kullan."],
+               "nonconvergence": [".nodeset ile başlangıç ver.", "Adım/süpürme aralığını küçült.", "Kutuplama ve VCM'yi kontrol et."],
+               "unsupported_topology": ["Desteklenen bir topoloji (tek kat, iki kat, katlanmış kaskod) ile dene.", "Devreyi tek uçlu fark yükselticisine indirgeyen bir alt devre sar.", "Kartı elle (golden) ver ve pin eşlemesini kendin doğrula."],
+               "model_out_of_range": ["W/L değerini model kartının wmin/wmax/lmin/lmax aralığına getir.", "Büyük genişliği m çarpanı veya parmaklarla (nf) böl.", "Doğru model kartını/PDK'yı seçtiğini doğrula."]}[cid]
+        prim = bool(re.search(rx, " | ".join(str(x) for x in (ctx.get("run_errors") or [])) + " " + " | ".join(_msgs(t)), re.I)) or (cid == "missing_include" and bool(miss))
+        C.append(_cause(cid, label[0].upper() + label[1:], [_chk("pattern", hit, "error text matches the class"), _chk("verified", prim, "named in the run's own error (or script-verified file check)")], ["pattern"], ev, rem,
+                        "knowledge/error_cards.json (" + (",".join(sorted(set(c for c in cls if c))) or "E_OTHER") + ")",
+                        "HSPICE/motor mesajı '{first_error}' bu sınıfa uyuyor (sınıf {hspice_error_class})."))
+    if tid == "run":   # card-build errors (no measurement happened): polarity conflict and "no saturated VCM" come from the card's own HSPICE checks
+        pol = bool(re.search(r"AC sign check contradicts|behaves as inverting|polarity", text, re.I))
+        gains = re.findall(r"([AB]): (-?\d+(?:\.\d+)?) dB/(-?\d+(?:\.\d+)?) deg", text)
+        gd = {k: (float(g), float(p)) for k, g, p in gains}
+        nsat = re.search(r"no VCM saturates all signal-path MOSFETs.*?\((\d+): ([^)]*)\)", text)
+        evp = dict(ev0, gain_A_dB=gd.get("A", (None,))[0], gain_B_dB=gd.get("B", (None,))[0], phase_A_deg=gd.get("A", (None, None))[1], phase_B_deg=gd.get("B", (None, None))[1])
+        C.append(_cause("ac_polarity_swapped", "Giriş kutupları ters (inp/inn)", [_chk("sign_conflict", pol, "the card's AC sign check contradicts the pin mapping"),
+                                                                          _chk("gains", bool(gd), "both servo gains were measured")], ["sign_conflict"], evp,
+                        ["inp/inn pin eşlemesini değiştir.", "Alt devre içindeki giriş bağlantılarını kontrol et (geri besleme pozitif oluyor).", "Pin eşlemesini elle onayla ve yeniden koştur."],
+                        SRC_EMP + " (cardgen.ac_sign_check)", "Kart AC kutup kontrolü eşlemeyle çelişiyor: A kolunda {gain_A_dB} dB, B kolunda {gain_B_dB} dB."))
+        evn = dict(ev0, nonsat_devices=(nsat.group(2) if nsat else None), nonsat_count=(int(nsat.group(1)) if nsat else None))
+        few = bool(nsat) and int(nsat.group(1)) <= 2
+        C.append(_cause("sat_device_sizing", "Tek aygıt boyutu/ayna oranı bozuk", [_chk("no_vcm", bool(nsat), "the card found no VCM that saturates every signal device"),
+                                                                              _chk("few", few, "only one or two devices stay out of saturation at the best VCM"),
+                                                                              _chk("no_polarity_conflict", not pol, "no polarity conflict")], ["no_vcm", "few", "no_polarity_conflict"], evn,
+                        ["Doymayan aygıtın W/L'sini ve ayna oranını kontrol et.", "Aygıtı seri aygıtla ve kardeşleriyle karşılaştır (VDS ~ 0 ise triyot).", "Boyutu düzeltip yeniden koştur."],
+                        SRC_GRAY483 + "; " + SRC_EMP, "Kart aramasında en iyi VCM'de yalnız {nonsat_count} aygıt doymada değil: {nonsat_devices}; sorun o aygıtın boyutunda/ayna oranında."))
+        C.append(_cause("no_valid_op", "Hiçbir VCM'de geçerli çalışma noktası yok", [_chk("no_vcm", bool(nsat) or "no usable input common-mode range" in text, "the card found no saturated VCM"),
+                                                                              _chk("no_polarity_conflict", not pol, "a polarity conflict would explain it"),
+                                                                              _chk("not_few", not few, "more than two devices (or no count)")], ["no_vcm", "no_polarity_conflict", "not_few"], evn,
+                        ["Kutuplama değerini ve besleme/pin eşlemesini kontrol et.", "Kutuplama kaynağının bağlı olduğu pini doğrula.", "Boyutları gözden geçir (headroom)."],
+                        SRC_GRAY483 + "; " + SRC_EMP, "Kart aramasında hiçbir VCM tüm sinyal aygıtlarını doymada tutmadı; doymayan aygıtlar: {nonsat_devices}."))
+    C.append(_other(text))
+    # keep 2-4 most relevant: eligible ones first, then fill with the best of the rest, 'other' always last
+    return _trim(C, 4 if tid == "run" else 3)
+
+
+TRIGGER_RX = {"sat": r"margin", "slew": r"slew rate|output swing|fully switched", "rail": r"rail|servo|saturated", "ac": r"gain|phase|AC", "hspice": r"HSPICE|error|include|bias"}
+GROUPS = {"sat": _menu_sat, "slew": _menu_slew, "rail": _menu_rail, "ac": _menu_ac, "hspice": _menu_hspice}
+PROBLEM_TR = {"sat": "Doyma marjı yetersiz (VDS-VDSAT)", "slew": "Eğim (slew) ölçümü geçersiz", "rail": "DC çıkış besleme rayında",
+              "ac": "AC doğrulama (kutup/faz) tutarsız", "hspice": "HSPICE/motor hatası"}
+
+
+def _groups_of(ctx, tid, t):
+    """(group, kind) pairs a test triggers; kind = fail (error) or warn."""
+    out, msgs = [], _msgs(t)
+    errs = [str(e) for e in t.get("errors") or []]
+    m = t.get("measures") or {}
+    isw = lambda x: x.startswith(("WARN device", "signal device"))
+    if any(re.search(r"device \S+ margin .* mV <", e) for e in errs):
+        out.append(("sat", "fail"))
+    elif any(isw(w) for w in map(str, t.get("warnings") or [])):
+        out.append(("sat", "warn"))
+    if tid == "tran_slew" and any(re.search(r"slew rate|output swing|fully switched", e) for e in errs):
+        out.append(("slew", "fail"))
+    vout = m.get("vout_dc")
+    if tid in ("offset", "power_area") and vout is not None and not RAIL_LO <= _rail_frac(vout, ctx) <= RAIL_HI:
+        out.append(("rail", "fail" if errs else "warn"))
+    elif any(re.search(r"supply rail|open loop is saturated|use servo=true", e) for e in errs):
+        out.append(("rail", "fail"))
+    pm, gain, ph = m.get("phase_margin"), m.get("gain"), m.get("ph")
+    if tid == "ac_loop" and ((pm is not None and (pm > 180 or pm <= 0)) or (gain is not None and gain <= 0) or (ph is not None and ph > 0)
+                             or ((((ctx.get("card") or {}).get("auto") or {}).get("ac_sign_check") or {}).get("verdict") == "flip")):
+        out.append(("ac", "fail"))
+    if any(re.search(r"HSPICE error|HSPICE exited|measurement missing|failed \.meas|\.lis\) was not created|\*\*error\*\*|no measurement|include|bias (?:voltage|current) value", e, re.I) for e in errs):
+        out.append(("hspice", "fail"))
+    return out
+
+
+def build_menus(ctx):
+    """[{group, kind, problem_tr, tests, trigger, menu, ranking}] with identical group+evidence merged over the tests."""
+    blocks = {}
+    for tid, t in (ctx.get("tests") or {}).items():
+        for grp, kind in _groups_of(ctx, tid, t):
+            menu = _trim(GROUPS[grp](ctx, tid, t))
+            key = (grp, json.dumps([[c["id"], {k: v for k, v in c["evidence"].items() if k != "first_error"}] for c in menu], sort_keys=True, default=str))
+            b = blocks.setdefault(key, {"group": grp, "kind": kind, "problem_tr": PROBLEM_TR[grp], "tests": [], "trigger": [], "menu": menu})
+            b["tests"].append(tid)
+            if kind == "fail":
+                b["kind"] = "fail"
+            for x in [m for m in _msgs(t) if re.search(TRIGGER_RX[grp], m, re.I)][:3] or _msgs(t)[:2]:
+                if x not in b["trigger"]:
+                    b["trigger"].append(x)
+    for e in ctx.get("run_errors") or []:   # run-level: card could not be built / precheck / missing file
+        menu = _menu_hspice(ctx, "run", {})
+        b = blocks.setdefault(("hspice", "run:" + e[:80]), {"group": "hspice", "kind": "fail", "problem_tr": PROBLEM_TR["hspice"], "tests": ["run"], "trigger": [e[:300]], "menu": menu})
+    out = list(blocks.values())
+    for b in out:
+        b["ranking"] = _rank(b["menu"])
+    return out
+
+
+# ================================================================== (B) observations
+def observations(ctx):
+    """Design observations of a MEASURED run, only from quantities the engine already computes. [{id, device, value, unit, threshold, source, severity, text_tr}]."""
+    card = ctx.get("card") or {}
+    auto = card.get("auto") or {}
+    out = []
+    devs = {d: v for d, v in _card_dev(card).items() if v.get("cls") == "signal" and v.get("margin_mV") is not None}
+    where = {d: "kart VCM" for d in devs}
+    for tid, t in (ctx.get("tests") or {}).items():   # persisted .op margins of the tests refine the card table (same threshold); keep the test of the minimum
+        for d, v in _margins_mv(t, card).items():
+            if d in devs and v < devs[d]["margin_mV"]:
+                devs[d] = dict(devs[d], margin_mV=v)
+                where[d] = tid + " testi"
+    low = sorted((v["margin_mV"], d) for d, v in devs.items() if v["margin_mV"] < MARGIN_GRAY_MV)
+    for v, d in low[:6]:
+        sev = 3 if v < MARGIN_MIN_MV else 2
+        out.append({"id": "obs_margin_" + d, "device": d, "where": where[d], "value": _r(v), "unit": "mV", "threshold": MARGIN_GRAY_MV, "source": SRC_GRAY483, "severity": sev,
+                    "text_tr": f"{d} aygıtında VDS-VDSAT {_r(v)} mV ({where[d]}); uyarı seviyesi {MARGIN_GRAY_MV:g} mV."})
+    mv = auto.get("margin_vcm") or {}
+    if mv.get("best_worst_margin_mV") is not None and mv["best_worst_margin_mV"] < MARGIN_GRAY_MV:
+        out.append({"id": "obs_headroom_limit", "device": None, "value": _r(mv["best_worst_margin_mV"]), "unit": "mV", "threshold": MARGIN_GRAY_MV, "source": SRC_GRAY483 + "; " + SRC_TELE,
+                    "severity": 3, "text_tr": f"Hiçbir VCM tüm sinyal aygıtlarına {MARGIN_GRAY_MV:g} mV vermiyor; en iyi nokta VCM {_r(mv.get('best_vcm'))} V'ta en kötü marj {_r(mv['best_worst_margin_mV'])} mV."})
+    icmr = card.get("icmr")
+    vss, vdd = _vss_vdd(ctx)
+    if icmr and len(icmr) == 2 and vdd > vss:
+        span = icmr[1] - icmr[0]
+        if span < ICMR_NARROW_FRAC * (vdd - vss):
+            out.append({"id": "obs_icmr_narrow", "device": None, "value": _r(span), "unit": "V", "threshold": _r(ICMR_NARROW_FRAC * (vdd - vss)), "source": "deneysel (beslemenin %25'i; yeni eşik)",
+                        "severity": 1, "text_tr": f"Giriş ortak-mod aralığı {_r(span)} V, besleme {_r(vdd - vss)} V; dar aralık takipçi/geri besleme kullanımını kısıtlar."})
+    win_pm = [t.get("measures", {}).get("phase_margin") for t in (ctx.get("tests") or {}).values() if t.get("measures", {}).get("phase_margin") is not None]
+    if win_pm and 0 < min(win_pm) < PM_TARGET:
+        out.append({"id": "obs_phase_margin_low", "device": None, "value": _r(min(win_pm)), "unit": "deg", "threshold": PM_TARGET, "source": SRC_PM, "severity": 2,
+                    "text_tr": f"Faz payı {_r(min(win_pm))} derece; hedef {PM_TARGET:g} derece."})
+    nsat = [d for d in (auto.get("triode_devices_at_vcm") or []) + (auto.get("devices_never_saturated") or [])]
+    if nsat:
+        out.append({"id": "obs_triode_devices", "device": ",".join(map(str, nsat[:4])), "value": len(nsat), "unit": "adet", "threshold": 0, "source": "HSPICE .op bölge bilgisi (kart)", "severity": 3,
+                    "text_tr": f"VCM'de doymada olmayan aygıtlar: {', '.join(map(str, nsat[:4]))}."})
+    for tid, t in (ctx.get("tests") or {}).items():
+        tb = t.get("textbook")
+        if isinstance(tb, list):
+            for r in tb:
+                if r.get("ok") is False and isinstance(r.get("measured"), (int, float)) and isinstance(r.get("predicted"), (int, float)):
+                    out.append({"id": f"obs_textbook_{tid}_{r['metric']}", "device": None, "value": _r(r["measured"], 4), "unit": r["metric"], "threshold": _r(r["predicted"], 4),
+                                "source": TB_OUT + " (bant " + str(r.get("band")) + ")", "severity": 1,
+                                "text_tr": f"{tid}/{r['metric']}: ölçüm {_r(r['measured'], 4)}, birinci derece kitap tahmini {_r(r['predicted'], 4)}; fark bandın ({r.get('band')}) dışında."})
+    seen, uniq = set(), []
+    for o in sorted(out, key=lambda o: -o["severity"]):
+        if o["id"] not in seen:
+            seen.add(o["id"])
+            uniq.append(o)
+    return uniq
+
+
+# ================================================================== verification of LLM replies
+_NUM = re.compile(r"(?<![\w.])-?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?(?![\w])")
+_CITE = re.compile(r"(?:\bp\.\s?\d+[\d\-]*|\bSec\.?\s?\d+(?:\.\d+)*|\bEq\.?\s?\d+(?:\.\d+)*(?:-\d+)?)")
+
+
+def _flat(o, acc):
+    if isinstance(o, bool) or o is None:
+        return
+    if isinstance(o, (int, float)):
+        acc.append(float(o))
+    elif isinstance(o, dict):
+        for v in o.values():
+            _flat(v, acc)
+    elif isinstance(o, (list, tuple)):
+        for v in o:
+            _flat(v, acc)
+    elif isinstance(o, str):
+        for n in _NUM.findall(o):
+            try:
+                acc.append(float(n.replace(",", ".")))
+            except ValueError:
+                pass
+
+
+def numbers_ok(text, evidence_values, source_text=""):
+    """Every number in `text` (citations of the menu removed) equals one of the evidence values within the rounding of its written decimals. Returns (ok, reason)."""
+    bad = []
+    for c in _CITE.findall(text):
+        if c.replace(" ", "") not in source_text.replace(" ", ""):
+            bad.append("citation not in the menu: " + c)
+    t = _CITE.sub(" ", text)
+    for n in _NUM.findall(t):
+        x = float(n.replace(",", "."))
+        dec = len(re.split(r"[.,]", n)[1].split("e")[0].split("E")[0]) if re.search(r"\d[.,]\d", n) else 0
+        tol = 0.5 * 10 ** (-dec) + 1e-9
+        if not any(abs(x - v) <= tol or (v != 0 and abs(x - v) <= 0.0051 * abs(v)) for v in evidence_values):
+            bad.append("number not in the evidence: " + n)
+    return (not bad), "; ".join(bad[:3])
+
+
+def verify_reply(rep, block):
+    """(ok, reason) for the reply of the diagnosis question. Rules: ids from the menu; chosen cause eligible (required predicates true); ranking = permutation of the
+    menu ids; evidence_used keys exist in the chosen cause's evidence; numbers of explanation_tr equal evidence values; citations are the menu's."""
+    menu = {c["id"]: c for c in block["menu"]}
+    if not isinstance(rep, dict):
+        return False, "reply is not a JSON object"
+    cid = rep.get("cause_id")
+    if cid not in menu:
+        return False, f"cause_id {cid!r} is not in the menu {sorted(menu)}"
+    if not menu[cid]["eligible"]:
+        return False, f"cause {cid} has its required evidence predicate false ({', '.join(menu[cid]['required'])}); choose an eligible cause"
+    rk = rep.get("ranking")
+    if not isinstance(rk, list) or sorted(map(str, rk)) != sorted(menu):
+        return False, f"ranking must list exactly the menu ids {sorted(menu)}"
+    if rk[0] != cid:
+        return False, "ranking[0] must equal cause_id"
+    used = rep.get("evidence_used")
+    if not isinstance(used, list) or (not used and menu[cid]["evidence"]):
+        return False, "evidence_used must be a non-empty list of evidence keys"
+    miss = [k for k in used if k not in menu[cid]["evidence"]]
+    if miss:
+        return False, f"evidence_used keys not in the evidence of {cid}: {miss}"
+    tx = rep.get("explanation_tr")
+    if not isinstance(tx, str) or not tx.strip():
+        return False, "explanation_tr is missing"
+    vals = []
+    _flat([c["evidence"] for c in block["menu"]], vals)
+    src = " ".join(c["source"] for c in block["menu"])
+    ok, why = numbers_ok(tx, vals, src)
+    if not ok:
+        return False, why
+    cit = rep.get("citations") or rep.get("source")
+    if cit:
+        for s in ([cit] if isinstance(cit, str) else cit):
+            if str(s) not in src:
+                return False, f"citation {s!r} is not one of the menu sources"
+    return True, ""
+
+
+def verify_obs_reply(rep, obs):
+    ids = [o["id"] for o in obs]
+    if not isinstance(rep, dict):
+        return False, "reply is not a JSON object"
+    if sorted(map(str, rep.get("order") or [])) != sorted(ids):
+        return False, f"order must be a permutation of {ids}"
+    notes = rep.get("notes_tr")
+    if not isinstance(notes, dict) or sorted(notes) != sorted(ids):
+        return False, "notes_tr must have exactly one sentence per observation id"
+    for o in obs:
+        s = str(notes[o["id"]]).strip()
+        if len(s) > 240 or len(re.findall(r"[.!?](?:\s|$)", s)) > 1:
+            return False, f"{o['id']}: write ONE short sentence"
+        vals = []
+        _flat([o["value"], o["threshold"], o["text_tr"]], vals)
+        ok, why = numbers_ok(s, vals, o["source"])
+        if not ok:
+            return False, f"{o['id']}: {why}"
+    return True, ""
+
+
+# ================================================================== LLM
+def _ask(url, model, system, user, history=None):
+    import llm
+    msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}] + (history or [])
+    r = llm.chat(url, model, msgs, temperature=0.0, timeout=240, json_mode=True, num_predict=700, num_ctx=6144)
+    return llm.parse_json(r["text"]), r["text"]
+
+
+SYS_A = ("You diagnose a failed or warned circuit simulation test. You get a MENU of candidate causes with evidence the script computed. "
+         "Reply with ONE JSON object: {\"cause_id\": <id from the menu>, \"ranking\": [all menu ids, best first], \"evidence_used\": [evidence keys of the chosen cause], "
+         "\"explanation_tr\": <1-2 Turkish sentences>}. Rules: choose only an id with eligible=true; use evidence values exactly as given, do no arithmetic, "
+         "write a number only if it appears in the evidence (same digits); cite only the menu's sources.")
+SYS_B = ("You order design observations of an op-amp by importance. Reply with ONE JSON object: {\"order\": [all observation ids, most important first], "
+         "\"notes_tr\": {id: ONE short Turkish sentence}}. Use only numbers given in the observation (same digits), do no arithmetic.")
+
+
+def llm_diagnose(block, url, model, ask=_ask):
+    """-> (reply|None, provenance dict). One re-ask with the rejection reason, then the caller falls back to the script ranking."""
+    menu = [{"id": c["id"], "title": c["title_tr"], "eligible": c["eligible"], "evidence": c["evidence"], "source": c["source"],
+             "options": c["remedies"]} for c in block["menu"]]
+    user = json.dumps({"problem": block["problem_tr"], "tests": block["tests"], "trigger": block["trigger"][:3], "menu": menu}, ensure_ascii=False)
+    prov = {"attempts": 0, "reasons": []}
+    hist = []
+    for _ in range(2):
+        prov["attempts"] += 1
+        try:
+            rep, raw = ask(url, model, SYS_A, user, hist)
+        except Exception as e:   # noqa: BLE001  (transport / JSON): not a model verdict
+            prov["reasons"].append("llm unreachable or unparsable: %s" % str(e)[:120])
+            prov["source"] = "script_ranking"
+            return None, prov
+        ok, why = verify_reply(rep, block)
+        if ok:
+            prov["source"] = "llm_choice"
+            return rep, prov
+        prov["reasons"].append(why)
+        hist = [{"role": "assistant", "content": raw[:900]}, {"role": "user", "content": "Rejected by the script: " + why + ". Answer again with one corrected JSON object."}]
+    prov["source"] = "llm_rejected"
+    return None, prov
+
+
+def llm_observations(obs, url, model, ask=_ask):
+    user = json.dumps([{k: o[k] for k in ("id", "device", "value", "unit", "threshold", "source")} for o in obs], ensure_ascii=False)
+    prov, hist = {"attempts": 0, "reasons": []}, []
+    for _ in range(2):
+        prov["attempts"] += 1
+        try:
+            rep, raw = ask(url, model, SYS_B, user, hist)
+        except Exception as e:   # noqa: BLE001
+            prov["reasons"].append("llm unreachable or unparsable: %s" % str(e)[:120])
+            prov["source"] = "script_ranking"
+            return None, prov
+        ok, why = verify_obs_reply(rep, obs)
+        if ok:
+            prov["source"] = "llm_choice"
+            return rep, prov
+        prov["reasons"].append(why)
+        hist = [{"role": "assistant", "content": raw[:900]}, {"role": "user", "content": "Rejected by the script: " + why + ". Answer again with one corrected JSON object."}]
+    prov["source"] = "llm_rejected"
+    return None, prov
+
+
+# ================================================================== entry points
+def analyze(ctx, llm=None, ask=_ask):
+    """llm = (url, model) or None. -> {"diagnoses": [...], "observations": [...], "obs_provenance": {...}}. Never raises on LLM problems."""
+    res = {"measured": bool(ctx.get("measured", True)), "diagnoses": [], "observations": [], "obs_provenance": {"source": "script_ranking", "attempts": 0, "reasons": []}}
+    for b in build_menus(ctx):
+        prov, rep = {"source": "script_ranking", "attempts": 0, "reasons": []}, None
+        if llm:
+            rep, prov = llm_diagnose(b, llm[0], llm[1], ask)
+        by_id = {c["id"]: c for c in b["menu"]}
+        top = rep["cause_id"] if rep else b["ranking"][0]
+        d = dict(b, chosen=top, provenance=prov, explanation_tr=(rep["explanation_tr"].strip() if rep else by_id[top]["text_tr"]))
+        if rep:
+            d["ranking"] = rep["ranking"]
+        d["script_top1"] = b["ranking"][0]
+        d["script_ranking"] = b["ranking"]
+        res["diagnoses"].append(d)
+    obs = observations(ctx)
+    if obs and ctx.get("measured", True):
+        prov, rep = {"source": "script_ranking", "attempts": 0, "reasons": []}, None
+        if llm:
+            rep, prov = llm_observations(obs, llm[0], llm[1], ask)
+        if rep:
+            pos = {k: i for i, k in enumerate(rep["order"])}
+            obs = sorted(obs, key=lambda o: pos[o["id"]])
+            for o in obs:
+                o["text_tr"] = str(rep["notes_tr"][o["id"]]).strip()
+        res["observations"], res["obs_provenance"] = obs, prov
+    return res
+
+
+def render(res):
+    """Markdown. -> (diagnosis_lines, observation_lines): the first goes in the middle of the report, the second at its END."""
+    D = []
+    PV = {"llm_choice": "LLM seçimi (script doğruladı)", "llm_rejected": "LLM yanıtı reddedildi, script sıralaması kullanıldı", "script_ranking": "script sıralaması"}
+    if res["diagnoses"]:
+        D += ["## Teşhis", ""]
+    for d in res["diagnoses"]:
+        by_id = {c["id"]: c for c in d["menu"]}
+        ch = by_id[d["chosen"]]
+        D += [f"### {d['problem_tr']} ({', '.join(d['tests'])}; {'FAIL' if d['kind'] == 'fail' else 'uyarı'})", "",
+              "- **Problem:** " + "; ".join(d["trigger"][:2])[:400],
+              f"- **Neden (seçilen):** `{ch['id']}` {ch['title_tr']}: {d['explanation_tr']}",
+              "- **Sıralama:** " + " > ".join(f"`{i}`" + ("" if by_id[i]["eligible"] else " (kanıt yetersiz)") for i in d["ranking"]),
+              "- **Seçenekler (kullanıcı seçer):**"]
+        D += [f"  {n}. {r}" for n, r in enumerate(ch["remedies"], 1)]
+        D += [f"- **Kaynak:** {ch['source']}", "- **Kanıt:** " + ", ".join(f"{k}={v}" for k, v in ch["evidence"].items()),
+              f"- **Köken:** {PV[d['provenance']['source']]}" + (f" (deneme {d['provenance']['attempts']}; ret nedeni: {d['provenance']['reasons'][-1]})" if d["provenance"]["reasons"] else ""), ""]
+    O = ["## Tasarım gözlemleri", ""]
+    if not res["observations"]:
+        O += ["Gözlem yok" + ("" if res.get("measured", True) else " (ölçüm yapılmadı)"), ""]
+    else:
+        O += ["Ölçüm doğruysa zayıf tasarım tasarımcının sorunudur; bunlar FAIL değildir.", "", "| # | Gözlem | Değer | Eşik | Kaynak |", "|---|---|---|---|---|"]
+        for i, o in enumerate(res["observations"], 1):
+            O.append(f"| {i} | {o['text_tr']} | {o['value']} {o['unit']} | {o['threshold']} | {o['source']} |")
+        O += ["", f"_Sıralama/metin köken: {PV[res['obs_provenance']['source']]}_", ""]
+    return D, O
+
+
+# ================================================================== run folder / CLI
+def scan_run(run):
+    """Script-computed evidence for run-level errors: .include files of circuit.sp that do not exist, and the **error** lines of the HSPICE listings under work/."""
+    run, miss, errs = Path(run), [], []
+    c = run / "circuit.sp"
+    if c.exists():
+        for inc in re.findall(r"(?im)^\s*\.inc(?:lude)?\s+['\"]?([^'\"\s]+)", c.read_text(errors="replace")):
+            if not (run / inc).exists() and not (Path(inc).is_absolute() and Path(inc).exists()) and not any((Path(d) / inc).exists() for d in [run.parent]):
+                miss.append(inc)
+    for f in sorted((run / "work").glob("*/*.lis"))[:12]:
+        errs += [l.strip()[:200] for l in f.read_text(errors="replace").splitlines() if "**error**" in l.lower()][:2]
+    return {"missing_includes": sorted(set(miss)), "hspice_errors": errs[:4]}
+
+
+def from_run(run, cand=None):
+    """ctx from a run folder (work/cand<k>/result.json of the winner, card.json, report.md for run-level errors)."""
+    run = Path(run)
+    cands = sorted((run / "work").glob("cand*/result.json"))
+    res = {}
+    for f in cands:
+        r = json.loads(f.read_text())
+        if (cand is None and r.get("rules_passed")) or (cand is not None and r.get("candidate") == cand):
+            res = r
+            break
+    if not res and cands:
+        res = json.loads(cands[0].read_text())
+    card = json.loads((run / "card.json").read_text()) if (run / "card.json").exists() else {}
+    rerr = []
+    if not res and (run / "report.md").exists():
+        m = re.search(r"## (?:Run stopped by the DUT precheck|Run error)\n\n(.*?)(?:\n\n##|\Z)", (run / "report.md").read_text(), re.S)
+        rerr = [m.group(1).strip()] if m else []
+    return {"tests": res.get("tests") or {}, "card": card, "run_errors": rerr, "measured": bool(res.get("tests")), **scan_run(run),
+            "vdd": (card.get("bias") or {}).get("vdd", 1.2), "vss": (card.get("bias") or {}).get("vss", 0.0)}
+
+
+if __name__ == "__main__":
+    import sys
+    c = from_run(sys.argv[1])
+    out = analyze(c)
+    d, o = render(out)
+    print("\n".join(d + o))
