@@ -88,6 +88,13 @@ class MenuTests(unittest.TestCase):
         b = block({"tests": {"tran_slew": t}, "card": {"icmr": [0.1, 1.0], "bias": {"vdd": 1.2}}}, "slew")
         self.assertEqual(b["ranking"][0], "slew_not_current_limited")
 
+    def test_slew_ratio_from_message_when_edges_missing(self):
+        t = {"errors": ["slew rate 1.98e+07 V/s is only 0.57x I_tail/C_out,tot = 3.48e+07 V/s: the step is not current-limited (make the step larger)"], "warnings": [],
+             "measures": {"slewrate": 1.98e7, "vout_hi": 0.9, "vout_lo": 0.03}}
+        b = block({"tests": {"tran_slew": t}, "card": {"icmr": [0.1, 1.0], "bias": {"vdd": 1.2}}}, "slew")
+        self.assertEqual(b["ranking"][0], "slew_not_current_limited")
+        self.assertEqual(next(c for c in b["menu"] if c["id"] == "slew_not_current_limited")["evidence"]["sr_ratio_min"], 0.57)
+
     def test_rail_and_ac(self):
         card = {"bias": {"vdd": 1.2, "vss": 0.0}, "auto": {"ac_sign_check": {"verdict": "flip"}}}
         off = {"errors": [], "warnings": [], "measures": {"vout_dc": 1.19}, "obs": {}}

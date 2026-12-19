@@ -190,6 +190,8 @@ def _menu_slew(ctx, tid, t):
     msgs = " | ".join(_msgs(t))
     qs = [m.get("sr_ratio_rise"), m.get("sr_ratio_fall")]
     qs = [q for q in qs if q is not None]
+    if not qs:   # per-edge ratios not stored (single-limit path): the guard's own message carries the ratio ("is only 0.57x ...", "is 3.28x ...")
+        qs = [float(x) for x in re.findall(r"(?:is only|is) (\d+(?:\.\d+)?)x", msgs)]
     qmin, qmax = (min(qs), max(qs)) if qs else (None, None)
     swing = (m["vout_hi"] - m["vout_lo"]) if m.get("vout_hi") is not None and m.get("vout_lo") is not None else None
     icmr = (ctx.get("card") or {}).get("icmr") or [None, None]
