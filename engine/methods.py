@@ -65,6 +65,8 @@ def applicable(card):
     """(ok, reason). The methods need the five required roles once each and only known bias roles besides."""
     r = pins_by_role(card)
     for role in REQUIRED:
+        if role == "supply_neg" and card.get("vss_ground") and len(r.get(role, [])) == 0:   # M-13: negative supply is ground (node 0), no pin
+            continue
         if len(r.get(role, [])) != 1:
             return False, f"card has {len(r.get(role, []))} pins with role {role} (need exactly 1)"
     extra = {k for k in r if k not in REQUIRED and k not in BIAS_ROLES}
@@ -243,9 +245,12 @@ class _Deck:
         self.roles = pins_by_role(card)
         self.lines = []
         self.vss = float((card.get("bias") or {}).get("vss", 0.0))
+        self.gnd = bool(card.get("vss_ground"))   # M-13: vss = node 0, no vss source, "vss" is spelled 0 in the deck
+        self.vssn = "0" if self.gnd else "vss"
 
     def common(self):
-        self.lines.append(f"vss vss 0 {_g(self.vss)}")
+        if not self.gnd:
+            self.lines.append(f"vss vss 0 {_g(self.vss)}")
         for pin in self.roles.get("bias_voltage", []):
             self.lines.append(f"vb_{pin} b_{pin} 0 {_g(_bias_v(self.card, pin))}")
 
@@ -264,7 +269,7 @@ class _Deck:
                 if str(self.card.get("bias_current_dir", "sink")).lower() == "source":
                     self.lines.append(f"ib_{pin}_{tag} {nodes['supply_pos']} ib_{pin}_{tag} dc {_g(self.card['bias']['ibias'])}")
                 else:
-                    self.lines.append(f"ib_{pin}_{tag} ib_{pin}_{tag} vss dc {_g(self.card['bias']['ibias'])}")
+                    self.lines.append(f"ib_{pin}_{tag} ib_{pin}_{tag} {self.vssn} dc {_g(self.card['bias']['ibias'])}")
         self.lines.append(f"x{tag} " + " ".join(pinnode[p] for p in self.card["pins"]) + f" {self.subckt}")
         self.lines.append(f"cl_{tag} {out} 0 {_g(self.p['cl'])}")
 
@@ -280,7 +285,7 @@ def _ac_copy(d, tag, ac_p, ac_n, vdd_ac):
     else:
         base = f"cm_{tag}"
     d.lines.append(f"vn_{tag} inn_{tag} {base} dc 0" + (f" ac {ac_n[0]:g} {ac_n[1]:g}" if ac_n else ""))
-    d.instance(tag, {"input_pos": f"inp_{tag}", "input_neg": f"inn_{tag}", "output": out, "supply_pos": f"vdd_{tag}", "supply_neg": "vss"}, out)
+    d.instance(tag, {"input_pos": f"inp_{tag}", "input_neg": f"inn_{tag}", "output": out, "supply_pos": f"vdd_{tag}", "supply_neg": d.vssn}, out)
 
 
 def build_probe(card, subckt, p, ts=None):
@@ -408,7 +413,7 @@ def _slew_meas(card, p, a, b, t_op, tag="dut"):
 def _follower(d, vin_src):
     r = d.roles
     d.lines.append(vin_src)
-    d.instance("dut", {"input_pos": "vin", "input_neg": "out", "output": "out", "supply_pos": "vdd", "supply_neg": "vss"}, "out")
+    d.instance("dut", {"input_pos": "vin", "input_neg": "out", "output": "out", "supply_pos": "vdd", "supply_neg": d.vssn}, "out")
 
 
 def build_slew_follower(card, subckt, p, ts=None):

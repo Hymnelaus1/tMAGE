@@ -82,15 +82,127 @@ def lib_lines(rec, corner, pdk=None):
 
 
 def extra_lines(rec, corner, dut_text="", pdk=None):
-    """Extra library lines of a corner (e.g. SAED90 BJT_12), only when the DUT text matches extra_libs_if (if given)."""
+    """Extra library lines of a corner: (1) e.g. SAED90 BJT_12, only when the DUT text matches extra_libs_if (if given);
+    (2) the PDK passive-model sections (passive_lines) for the passive models the DUT instantiates."""
+    out = []
     k = _key(rec.get("extra_libs"), corner)
-    if k is None or not rec["extra_libs"][k]:
+    if k is not None and rec["extra_libs"][k]:
+        rx = rec.get("extra_libs_if")
+        if not (rx and not re.search(rx, dut_text or "")):
+            root = (pdk or rec.get("pdk") or "").rstrip("/")
+            out += [ln.replace("{pdk}", root) for ln in rec["extra_libs"][k]]
+    return out + [ln for ln in passive_lines(rec, corner, dut_text, pdk) if ln not in out]
+
+
+# ---- M-14: PDK passive models (capacitors, resistors) are carried into the deck, never replaced by an ideal value.
+# Config (config/tech/<id>.json):  "passive_models": [{"id", "rx" (model/subckt names it covers), "defined_in": [files with {pdk} that must define the name],
+#   "lines": {corner: [HSPICE lines]}  (a corner with no entry/[] needs nothing: its library line already loads the section)}],
+#   "passive_hint_rx": names that look like a PDK passive; such a name that no rule covers is an error (never silently ideal).
+_NUM = re.compile(r"^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?[a-z]*$", re.I)
+
+
+def _logical(text):
+    out = []
+    for ln in (text or "").splitlines():
+        s = ln.strip()
+        if not s or s[0] in "*;$":
+            continue
+        if s[0] == "+" and out:
+            out[-1] += " " + s[1:].strip()
+        else:
+            out.append(s)
+    return out
+
+
+def instantiated_models(dut_text):
+    """(used, defined): model/subckt names that X, R and C elements of the text instantiate, and the names the text defines itself
+    (.subckt, .model). Names are lower case. Transistors (M, and X lines of transistor subckts) are included in `used`; the caller filters by rule."""
+    used, defined = set(), set()
+    for ln in _logical(dut_text):
+        t = re.sub(r"\s*=\s*", "=", ln).split()
+        h = t[0].lower()
+        if h in (".subckt", ".model") and len(t) > 1:
+            defined.add(t[1].lower())
+        elif h[0] == "x":
+            pos = [x for x in t[1:] if "=" not in x]
+            if len(pos) >= 2:
+                used.add(pos[-1].lower())
+        elif h[0] in "rc":
+            pos = [x for x in t[1:] if "=" not in x]
+            if len(pos) >= 3 and not _NUM.match(pos[2]) and pos[2][0] not in "{'\"(":
+                used.add(pos[2].lower())
+    return used, defined
+
+
+def _problem(name, cause, rec):
+    return TechError("Problem: the PDK passive model '%s' used by the circuit cannot be loaded. Cause: %s. Options: (1) add a rule for it to "
+                     "passive_models in config/tech/%s.json (model regex, the PDK file that defines it, the .lib/.include lines per corner); "
+                     "(2) rename the element in the netlist to the model name the PDK file defines; (3) point the technology at a PDK copy "
+                     "that contains the model; (4) replace the element by an ideal R or C yourself, knowing that the PDK's parasitics and "
+                     "temperature/corner dependence are then not simulated." % (name, cause, rec.get("id")))
+
+
+def passive_lines(rec, corner, dut_text="", pdk=None):
+    """Library lines that load the PDK sections defining the passive models the DUT instantiates and does not define itself.
+    Raises TechError (Problem / Cause / Options) when a passive-looking model has no rule or the PDK file does not define it."""
+    rules = rec.get("passive_models") or []
+    hint = rec.get("passive_hint_rx")
+    if not rules and not hint:
         return []
-    rx = rec.get("extra_libs_if")
-    if rx and not re.search(rx, dut_text or ""):
-        return []
+    used, defined = instantiated_models(dut_text)
+    used -= defined
     root = (pdk or rec.get("pdk") or "").rstrip("/")
-    return [ln.replace("{pdk}", root) for ln in rec["extra_libs"][k]]
+    out, covered = [], set()
+    for rule in rules:
+        names = sorted(n for n in used if re.search(rule["rx"], n, re.I))
+        if not names:
+            continue
+        covered.update(names)
+        for n in names:
+            files = [f.replace("{pdk}", root) for f in rule.get("defined_in", [])]
+            hit = False
+            for f in files:
+                try:
+                    body = open(f, errors="ignore").read()
+                except OSError:
+                    continue
+                if re.search(r"(?im)^\s*\.(?:subckt|model)\s+%s\b" % re.escape(n), body):
+                    hit = True
+                    break
+            if files and not hit:
+                raise _problem(n, "no file of the rule '%s' defines it (looked in %s)" % (rule.get("id"), ", ".join(files) or "-"), rec)
+        k = _key(rule.get("lines"), corner)
+        for ln in (rule["lines"][k] if k is not None else []):
+            ln = ln.replace("{pdk}", root)
+            if ln not in out:
+                out.append(ln)
+    if hint:
+        for n in sorted(used - covered):
+            if re.search(hint, n, re.I):
+                raise _problem(n, "the name looks like a PDK passive but no passive_models rule of technology '%s' covers it" % rec.get("id"), rec)
+    return out
+
+
+TEMP_RANGE = (-55.0, 150.0)   # degC; same range as engine/docconds.py RANGES["temperature"] (labelled "deneysel" there: plausibility range, no book source)
+
+
+def user_temp(*vals):
+    """First non-empty value of `vals` as degC (float), checked against TEMP_RANGE; None when all are empty. Raises TechError with
+    Problem / Cause / Options when a value is not a number or lies outside the range."""
+    for v in vals:
+        if v is None or str(v).strip() == "":
+            continue
+        try:
+            t = float(v)
+        except (TypeError, ValueError):
+            raise TechError("Problem: the temperature '%s' is not a number. Cause: the temperature must be given in degrees C. Options: (1) enter a "
+                            "number such as 27; (2) leave it empty to use the technology's nominal temperature." % v)
+        if not (TEMP_RANGE[0] <= t <= TEMP_RANGE[1]):
+            raise TechError("Problem: the temperature %g C is outside the accepted range %g..%g C. Cause: the models and the plausibility check are "
+                            "meant for this range (same range as the document-conditions check, engine/docconds.py). Options: (1) enter a value inside "
+                            "the range; (2) leave it empty to use the technology's nominal temperature." % (t, TEMP_RANGE[0], TEMP_RANGE[1]))
+        return t
+    return None
 
 
 def context_lib_line(rec, corner, pdk=None):

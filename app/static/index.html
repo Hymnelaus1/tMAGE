@@ -339,7 +339,7 @@ function selectTopo(id, quiet) {
 
 /* ---------- Pin eşleme ---------- */
 const PIN_FIXED = [['vinp','non-inverting giriş',true], ['vinn','inverting giriş',true], ['vout','çıkış',true], ['vdd','pozitif besleme',true],
-                   ['vss','negatif besleme / toprak',true]];
+                   ['vss','negatif besleme (boş, 0 veya gnd = toprak, pin yok)',false]];
 /* bias pin anahtarları: vbias, vbias2, vbias3, vbias4, ... (gerilim; değer anahtarı vbiasN_v) ve ibias, ibias2, ... (akım; ibiasN_ua). En az 4 gerilim yuvası. */
 const biasKey = (kind, i) => kind + (i > 1 ? i : '');
 const biasVal = (kind, i) => biasKey(kind, i) + (kind === 'vbias' ? '_v' : '_ua');
@@ -465,6 +465,11 @@ function renderPins() {
   const iv = document.createElement('input'); iv.type = 'number'; iv.step = 'any'; iv.id = 'vcmIn'; iv.placeholder = 'boş = kart aralığından';
   iv.value = S.vcm || ''; iv.onchange = () => { S.vcm = iv.value; renderPins(); persist(); };
   lv.append(tv, iv); box.appendChild(lv);
+  const lt = document.createElement('label'); lt.className = 'f'; lt.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
+  const tt = document.createElement('span'); tt.style.minWidth = '230px'; tt.innerHTML = '<b>Sıcaklık</b> (°C, −55…150, isteğe bağlı)';
+  const it = document.createElement('input'); it.type = 'number'; it.step = 'any'; it.min = '-55'; it.max = '150'; it.id = 'tempIn'; it.placeholder = 'boş = teknolojinin nominal sıcaklığı';
+  it.value = S.tempC || ''; it.onchange = () => { S.tempC = it.value; persist(); };
+  lt.append(tt, it); box.appendChild(lt);
   const w = pinProblems();
   $('pinWarn').innerHTML = w.length ? w.map(x => '<div class="warn">• ' + esc(x) + '</div>').join('') : (pinMap() ? '<div class="okmsg">Eşleme tam.</div>' : '');
 }
@@ -679,6 +684,7 @@ $('save').onclick = async () => {
   if (pinMap()) job.pin_map = pinMap();
   if (S.circuit && S.circuit.wrap) job.wrap = {name:S.circuit.wrap.name, ports:S.circuit.wrap.ports, source:S.circuit.wrapOrig};
   if (S.vcm !== '' && S.vcm != null && !isNaN(parseFloat(S.vcm))) job.vcm_v = parseFloat(S.vcm);   // user VCM (provenance "user")
+  if (S.tempC !== '' && S.tempC != null && !isNaN(parseFloat(S.tempC))) job.temp_c = parseFloat(S.tempC);   // user temperature (M-12); empty = temp_nom
   if ($('agentMode').checked) job.rag = {prompt:'v4', rag:'cards', loo:true, drafts:false, num_ctx:8192, detdecks:'agent'};
   const d = await api('/api/jobs', {method:'POST', body:JSON.stringify(job)});
   msg.className = d.ok ? 'okmsg' : 'warn'; msg.textContent = d.ok ? 'Kaydedildi: ' + d.dir + ' · aşamalar: ' + d.stages.map(x => x.label).join(' → ') : 'Hata: ' + d.error;

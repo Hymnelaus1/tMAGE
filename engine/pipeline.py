@@ -158,14 +158,31 @@ class Pipeline:
             return
         import autocard
         try:
-            card = autocard.build(self.ctx, self.run, self.lg, self.job.get("pin_map"), self.job.get("vcm_v"))
+            card = autocard.build(self.ctx, self.run, self.lg, self.job.get("pin_map"), self.job.get("vcm_v"), self.job.get("temp_c"))
         except autocard.CardError as e:
             raise PrecheckError(str(e))
         self.card = card
+        if self.user_temp() is not None:
+            provenance.set_temp(self.user_temp())   # M-12: the combined deck's .temp line follows the user's temperature
         self.circ["card"] = card
         self.ctx["rag"] = dict(self.ctx.get("rag") or {}, prompt="v4")
         (self.run / "context.json").write_text(json.dumps(self.ctx, ensure_ascii=False, indent=2))
         (self.run / "card.json").write_text(json.dumps(card, ensure_ascii=False, indent=1))
+
+    def user_temp(self):
+        """M-12: the temperature the user entered (degC) when the card was built with it, else None (the record's temp_nom applies)."""
+        c = self.card or {}
+        return c["bias"]["temp"] if c.get("temp_source") == "user" else None
+
+    def condition_lines(self):
+        """M-12 / M-13: temperature used (and where it came from) and the negative supply, as report lines."""
+        c, b = self.card or {}, (self.card or {}).get("bias") or {}
+        t = b.get("temp")
+        src = "entered by the user" if c.get("temp_source") == "user" else "technology nominal temperature (temp_nom)"
+        out = f"- Temperature: {t:g} C ({src})" if t is not None else "- Temperature: technology nominal (temp_nom)"
+        out += "\n- vss = 0 (ground): no negative-supply pin; node 0 is the negative supply, no vss source is written. PSRR- (negative supply): not applicable" \
+            if c.get("vss_ground") else f"\n- vss = {b.get('vss', 0.0):g} V (pin {', '.join(p for p, r in c.get('roles', {}).items() if r == 'supply_neg')})"
+        return out
 
     def role_of(self, pin):
         if self.card:
@@ -337,7 +354,7 @@ class Pipeline:
     def assemble(self, test_id, tb, meas):
         src = (self.run / "circuit.sp").read_text()
         try:   # library lines, extra libs (e.g. SAED90 BJT_12) and the explicit nominal temperature (R4) all come from the technology record
-            header = techmod.deck_header(self.tech_rec, self.corner, src, self.tech.get("pdk") or None)
+            header = techmod.deck_header(self.tech_rec, self.corner, src, self.tech.get("pdk") or None, temp=self.user_temp())
         except techmod.TechError as e:
             raise RuntimeError(str(e))
         dut = extract_dut(src, self.circ["subckt"])
@@ -1263,7 +1280,8 @@ class Pipeline:
                 L += ["**Not decided by the model** (script defaults used; the model was unreachable or its plans never passed): " + ", ".join(dflt), ""]
             if (self.card or {}).get("agent"):
                 L += ["## Circuit card (generated from the netlist)", "", "- Roles: " + ", ".join(f"{p}={r}" for p, r in self.card["roles"].items()),
-                      f"- Input common-mode range: {self.card.get('icmr')} V, VCM {self.card['bias'].get('vcm')} V", ""]
+                      f"- Input common-mode range: {self.card.get('icmr')} V, VCM {self.card['bias'].get('vcm')} V",
+                      self.condition_lines(), ""]
         if win and (self.card or {}).get("agent"):
             L += self.margin_level_lines(win)
         if ver["flags"]:

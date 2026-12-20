@@ -94,7 +94,8 @@ def _role_of(k):
 
 def _vkey(k):   # "vbias" -> "vbias_v", "vbias4" -> "vbias4_v"
     return k + "_v"
-REQUIRED = ("vinp", "vinn", "vout", "vdd", "vss")
+REQUIRED = ("vinp", "vinn", "vout", "vdd")   # M-13: vss is optional; none, 0 or gnd means the negative supply is ground (node 0)
+GROUND_NAMES = ("0", "gnd", "gnd!")           # names that mean node 0 (same set as cardgen._dnode)
 
 
 def user_roles(pin_map, ports):
@@ -104,6 +105,8 @@ def user_roles(pin_map, ports):
     if not used:
         return None
     low = [p.lower() for p in ports]
+    if used.get("vss") in GROUND_NAMES and used["vss"] not in low:   # M-13: "0"/"gnd" entered and no such port: vss is ground, no pin, no source
+        used.pop("vss")
     bad = [f"unknown role '{k}'" for k in used if k not in PIN_ROLES and not _role_of(k)]
     bad += [f"'{v}' is not a port of the sub-circuit" for v in used.values() if v not in low]
     bad += [f"no pin entered for {k}" for k in REQUIRED if k not in used]
@@ -142,7 +145,22 @@ def user_vcm(pin_map, job_vcm=None):
     return None
 
 
-def build(ctx, run_dir, lg, pin_map=None, job_vcm=None):
+def vss_is_ground(card):
+    """M-13: True when the card has no negative-supply pin, or that pin is named 0/gnd (node 0): vss = 0 V and no vss source is written."""
+    neg = [p for p, r in card["roles"].items() if r == "supply_neg"]
+    return not neg or all(p.lower() in GROUND_NAMES for p in neg)
+
+
+def user_temp(pin_map, job_temp=None):
+    """M-12: the temperature (degC) the user gave: pin_map["temp_c"], else job["temp_c"]; None when empty (the record's temp_nom is used).
+    Outside -55..150 C (engine/docconds.py RANGES) it is refused with a Problem / Cause / Options message."""
+    try:
+        return techmod.user_temp((pin_map or {}).get("temp_c"), job_temp)
+    except techmod.TechError as e:
+        raise CardError(str(e))
+
+
+def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
     run_dir = Path(run_dir)
     tech = ctx.get("technology") or {}
     try:
@@ -159,6 +177,7 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None):
     ub = (pin_map or {}).get("bias") or {}       # values the user typed next to the pin map
     ibias = _num(ub.get("ibias_ua")) or _param(ctx, "ibias")   # uA; None -> cardgen searches it
     vbias_user = _vbias_user(pin_map)
+    temp_user = user_temp(pin_map, job_temp)
     lg.info("autocard: reading pin roles from the netlist and checking them in HSPICE (1-2 min)", stage="spec")
     roles = user_roles(pin_map, (ctx.get("circuit") or {}).get("ports") or [])
     if roles:
@@ -168,9 +187,10 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None):
         card = cardgen.generate_card(str(run_dir / "circuit.sp"), subckt=(ctx.get("circuit") or {}).get("subckt"), user_roles=roles,
                                  vdd=vdd, tech_rec=rec, corner=corner, pdk=tech.get("pdk") or None, cl=cl * 1e-12 if cl else 1e-12,
                                      ibias=ibias * 1e-6 if ibias else None, card_id="AUTO", work=str(wd), out_dir=str(wd),
-                                     vbias_user=vbias_user, vcm_user=user_vcm(pin_map, job_vcm))
+                                     vbias_user=vbias_user, vcm_user=user_vcm(pin_map, job_vcm), temp=temp_user)
     except ValueError as e:
         raise CardError(str(e))
+    card["vss_ground"] = vss_is_ground(card)   # M-13
     devs = (card.get("auto") or {}).get("devices") or []
     for pin, role in card["roles"].items():
         if role == "bias_current":

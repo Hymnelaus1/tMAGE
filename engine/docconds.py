@@ -576,6 +576,7 @@ def apply_confirmed(job, res, confirmed, choose=None):
             pm.setdefault(k, {}).update(v) if isinstance(v, dict) else pm.__setitem__(k, v)
     if "temp" in ov:
         out["temp"] = ov["temp"]
+        out["temp_c"] = ov["temp"]   # M-12: the field the pipeline reads (autocard.build -> generate_card(temp=))
     return out
 
 

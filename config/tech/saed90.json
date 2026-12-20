@@ -51,5 +51,61 @@
  },
  "device_style": "m",
  "scale_note": "",
- "mismatch": null
+ "mismatch": null,
+ "passive_models": [
+  {
+   "id": "saed90_res",
+   "rx": "^(rppoly_wos|rnpoly_wos|hrnpoly|hrppoly|rndiff|rpdiff|rppoly|rnpoly)$",
+   "defined_in": [
+    "{pdk}/hspice/SAED90nm.lib"
+   ],
+   "lines": {
+    "TT": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' res_t"
+    ],
+    "SS": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' res_l"
+    ],
+    "FF": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' res_h"
+    ],
+    "SF": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' res_t"
+    ],
+    "FS": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' res_t"
+    ]
+   }
+  },
+  {
+   "id": "saed90_cap",
+   "rx": "^(ccap|nvar|pvar|spiind)$",
+   "defined_in": [
+    "{pdk}/hspice/SAED90nm.lib"
+   ],
+   "lines": {
+    "FF": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' cap",
+     ".lib '{pdk}/hspice/SAED90nm.lib' var",
+     ".lib '{pdk}/hspice/SAED90nm.lib' ind"
+    ],
+    "SS": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' cap",
+     ".lib '{pdk}/hspice/SAED90nm.lib' var",
+     ".lib '{pdk}/hspice/SAED90nm.lib' ind"
+    ],
+    "FS": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' cap",
+     ".lib '{pdk}/hspice/SAED90nm.lib' var",
+     ".lib '{pdk}/hspice/SAED90nm.lib' ind"
+    ],
+    "SF": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' cap",
+     ".lib '{pdk}/hspice/SAED90nm.lib' var",
+     ".lib '{pdk}/hspice/SAED90nm.lib' ind"
+    ]
+   }
+  }
+ ],
+ "passive_hint_rx": "^(r[np]poly|hr[np]poly|r[np]diff|ccap|[np]var|spiind)"
 }
