@@ -1472,12 +1472,20 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
         vdd = techmod.vdd_of(rec, vdd)
     except techmod.TechError as e:
         raise ValueError(str(e))
+    try:   # M-12: the user's temperature (-55..150 C) goes to the .temp line; none given -> the record's temp_nom
+        ut = techmod.user_temp(temp)
+    except techmod.TechError as e:
+        raise ValueError(str(e))
+    temp_source = "user" if ut is not None else "temp_nom"
+    temp = ut if ut is not None else rec.get("temp_nom")
     if temp is None:
-        temp = rec.get("temp_nom")
-        if temp is None:
-            raise ValueError("technology '%s' has no nominal temperature (temp_nom)" % rec.get("id"))
+        raise ValueError("technology '%s' has no nominal temperature (temp_nom)" % rec.get("id"))
     log = []
     nlpath = os.path.abspath(netlist)
+    try:   # M-14: PDK passive models (MIM cap, poly resistor ...) that the DUT instantiates are loaded, not dropped
+        lib_lines = lib_lines + [ln for ln in techmod.passive_lines(rec, corner, open(nlpath, errors="ignore").read(), pdk) if ln not in lib_lines]
+    except techmod.TechError as e:
+        raise ValueError(str(e))
     nl = parse_netlist(nlpath)
     top = pick_top(nl, subckt)
     sc = nl.subckts[top]
@@ -1913,6 +1921,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                        criterion="all MOSFETs: sign(Vds)*Vds >= |Vdsat| and Vgs above Vth - 0.1 V"),
             warnings=warn, log=log),
     )
+    card["temp_source"] = temp_source   # M-12: "user" or "temp_nom" (shown in report.md)
     return card
 
 

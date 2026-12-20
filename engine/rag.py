@@ -197,7 +197,8 @@ class _Deck:
         self.vcm = _f(self.b.get("vcm"), self.vdd / 2)
         self.cl = _f(self.b.get("cl"), 1e-12)
         self.lines = []
-        self.vss = self.r.get("supply_neg", "vss")
+        self.gnd = bool(card.get("vss_ground"))   # M-13: negative supply is node 0, no vss source
+        self.vss = "0" if self.gnd else self.r.get("supply_neg", "vss")
         self.vbias_done = False
 
     def add(self, *ls):
@@ -205,7 +206,9 @@ class _Deck:
 
     def rails(self, vdd_node=None):
         """Main supply sources (and the shared voltage bias, once)."""
-        self.add(f"Vdd {self.r['supply_pos']} 0 {_fmt(self.vdd)}", f"Vss {self.vss} 0 {_fmt(_f(self.b.get('vss'), 0.0))}")
+        self.add(f"Vdd {self.r['supply_pos']} 0 {_fmt(self.vdd)}")
+        if not self.gnd:
+            self.add(f"Vss {self.vss} 0 {_fmt(_f(self.b.get('vss'), 0.0))}")
         if "bias_voltage" in self.r:
             pin = self.r["bias_voltage"]
             self.add(f"V{pin} {pin} 0 {_fmt(_f(self.b.get('vbias'), 0.5))}")

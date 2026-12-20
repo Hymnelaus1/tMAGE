@@ -38,5 +38,80 @@
  "device_style": "x",
  "inner_element": "^m0$",
  "scale_note": "W and L in meters; devices are subckts nmos_3p3/pmos_3p3 (xschem/LPCAS names nfet_03v3/pfet_03v3 must be renamed); BSIM4 element m0 inside.",
- "mismatch": null
+ "mismatch": null,
+ "passive_models": [
+  {
+   "id": "gf180_res",
+   "rx": "^(ppolyf_[us](_[123]k)?(_6p0)?|npolyf_[us]|nplus_[us]|pplus_[us]|rm[123]|tm(6|9|11|30)k)$",
+   "defined_in": [
+    "{pdk}/sm141064.ngspice"
+   ],
+   "lines": {
+    "TT": [
+     ".lib '{pdk}/sm141064.ngspice' res_typical"
+    ],
+    "FF": [
+     ".lib '{pdk}/sm141064.ngspice' res_ff"
+    ],
+    "SS": [
+     ".lib '{pdk}/sm141064.ngspice' res_ss"
+    ],
+    "SF": [
+     ".lib '{pdk}/sm141064.ngspice' res_typical"
+    ],
+    "FS": [
+     ".lib '{pdk}/sm141064.ngspice' res_typical"
+    ]
+   }
+  },
+  {
+   "id": "gf180_mim",
+   "rx": "^mim_(1p0|1p5|2p0)ff$",
+   "defined_in": [
+    "{pdk}/sm141064.ngspice"
+   ],
+   "lines": {
+    "TT": [
+     ".lib '{pdk}/sm141064.ngspice' mimcap_typical"
+    ],
+    "FF": [
+     ".lib '{pdk}/sm141064.ngspice' mimcap_ff"
+    ],
+    "SS": [
+     ".lib '{pdk}/sm141064.ngspice' mimcap_ss"
+    ],
+    "SF": [
+     ".lib '{pdk}/sm141064.ngspice' mimcap_typical"
+    ],
+    "FS": [
+     ".lib '{pdk}/sm141064.ngspice' mimcap_typical"
+    ]
+   }
+  },
+  {
+   "id": "gf180_moscap",
+   "rx": "^[np]moscap_(3p3|6p0)(_b)?$",
+   "defined_in": [
+    "{pdk}/sm141064.ngspice"
+   ],
+   "lines": {
+    "TT": [
+     ".lib '{pdk}/sm141064.ngspice' moscap_typical"
+    ],
+    "FF": [
+     ".lib '{pdk}/sm141064.ngspice' moscap_ff"
+    ],
+    "SS": [
+     ".lib '{pdk}/sm141064.ngspice' moscap_ss"
+    ],
+    "SF": [
+     ".lib '{pdk}/sm141064.ngspice' moscap_typical"
+    ],
+    "FS": [
+     ".lib '{pdk}/sm141064.ngspice' moscap_typical"
+    ]
+   }
+  }
+ ],
+ "passive_hint_rx": "^(cap_|mim|ppoly|npoly|nplus|pplus|rm\\d|tm\\d|res_|[np]moscap)"
 }

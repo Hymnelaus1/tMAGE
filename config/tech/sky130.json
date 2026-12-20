@@ -27,5 +27,32 @@
  "device_style": "x",
  "inner_element": "^msky130_fd_pr__[np]fet_01v8$",
  "scale_note": "HSPICE copy of the PDK (brace expressions and subckt parameter defaults converted, see validation/r6_pdk/sky130). Only the TT include is defined (minimal tt include, nfet_01v8/pfet_01v8 only). The PDK sets .option scale=1u: W and L in the netlist are in micrometers (w=1 means 1 um); a netlist in meters (w=1u) would be scaled twice.",
- "mismatch": null
+ "mismatch": null,
+ "passive_models": [
+  {
+   "id": "sky130_res_high_po",
+   "rx": "^sky130_fd_pr__res_high_po(_\\w+)?$",
+   "defined_in": [
+    "{pdk}/res_high_po/sky130_fd_pr__res_high_po_1p41.model.spice"
+   ],
+   "lines": {
+    "TT": [
+     ".include '{pdk}/res_high_po/sky130_fd_pr__res_high_po_1p41.model.spice'"
+    ]
+   }
+  },
+  {
+   "id": "sky130_cap_mim",
+   "rx": "^sky130_fd_pr__cap_mim_m3_[12]$",
+   "defined_in": [
+    "{pdk}/cap_mim_m3_1/sky130_fd_pr__cap_mim_m3_1.model.spice"
+   ],
+   "lines": {
+    "TT": [
+     ".include '{pdk}/cap_mim_m3_1/sky130_fd_pr__cap_mim_m3_1.model.spice'"
+    ]
+   }
+  }
+ ],
+ "passive_hint_rx": "^sky130_fd_pr__(res|cap)_"
 }
