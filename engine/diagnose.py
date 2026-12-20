@@ -427,6 +427,10 @@ def observations(ctx):
     if mv.get("best_worst_margin_mV") is not None and mv["best_worst_margin_mV"] < MARGIN_GRAY_MV:
         out.append({"id": "obs_headroom_limit", "device": None, "value": _r(mv["best_worst_margin_mV"]), "unit": "mV", "threshold": MARGIN_GRAY_MV, "source": SRC_GRAY483 + "; " + SRC_TELE,
                     "severity": 3, "text_tr": f"Hiçbir VCM tüm sinyal aygıtlarına {MARGIN_GRAY_MV:g} mV vermiyor; en iyi nokta VCM {_r(mv.get('best_vcm'))} V'ta en kötü marj {_r(mv['best_worst_margin_mV'])} mV."})
+    uw = M.vcm_user_warning(card)   # LLM-8: user VCM outside the script's safe range (kept, but said)
+    if uw:
+        out.append({"id": "obs_vcm_user_range", "device": None, "value": _r(uw[1]), "unit": "V", "threshold": f"{_r(uw[2])}..{_r(uw[3])}", "source": SRC_EMP + " (VCM_MARGIN 10 % of ICMR, E7)",
+                    "severity": 3, "text_tr": uw[0]})
     icmr = card.get("icmr")
     if icmr and len(icmr) == 2:
         lo, hi = icmr

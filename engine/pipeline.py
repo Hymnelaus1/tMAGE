@@ -1264,6 +1264,10 @@ class Pipeline:
             if (self.card or {}).get("agent"):
                 L += ["## Circuit card (generated from the netlist)", "", "- Roles: " + ", ".join(f"{p}={r}" for p, r in self.card["roles"].items()),
                       f"- Input common-mode range: {self.card.get('icmr')} V, VCM {self.card['bias'].get('vcm')} V", ""]
+                import methods as _M
+                _uw = _M.vcm_user_warning(self.card)   # LLM-8
+                if _uw:
+                    L += ["**Uyarı:** " + _uw[0], ""]
         if win and (self.card or {}).get("agent"):
             L += self.margin_level_lines(win)
         if ver["flags"]:
