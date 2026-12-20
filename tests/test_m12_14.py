@@ -44,7 +44,7 @@ class Temperature(TestCase):
     def test_no_temp_keeps_temp_nom(self):
         card = gen(NET5, user_roles=self.ROLES)
         self.assertEqual(card["bias"]["temp"], 25)
-        self.assertEqual(card["temp_source"], "temp_nom")
+        self.assertNotIn("temp_source", card)
         self.assertIn(".temp 25\n", techmod.deck_header(techmod.require("saed90"), "TT", "", None))
 
     def test_out_of_range_rejected(self):

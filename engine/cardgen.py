@@ -1921,7 +1921,8 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                        criterion="all MOSFETs: sign(Vds)*Vds >= |Vdsat| and Vgs above Vth - 0.1 V"),
             warnings=warn, log=log),
     )
-    card["temp_source"] = temp_source   # M-12: "user" or "temp_nom" (shown in report.md)
+    if temp_source == "user":   # M-12: only a user temperature is recorded (shown in report.md); absent = the record's temp_nom, the card stays as before
+        card["temp_source"] = "user"
     return card
 
 
