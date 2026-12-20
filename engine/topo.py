@@ -68,16 +68,28 @@ def classify(card):
     # two-stage: a capacitor from the output to a first-stage node (directly or through a nulling resistor)
     caps = [p for p in pas if p["name"].lower().startswith("c") and len(p["nodes"]) == 2]
     res = [p for p in pas if p["name"].lower().startswith("r") and len(p["nodes"]) == 2]
+    def _rneigh(node):
+        """nodes one resistor away from `node`"""
+        o = set()
+        for rr in res:
+            rn = [_lo(x) for x in rr["nodes"]]
+            if node in rn:
+                o.add(rn[1] if rn[0] == node else rn[0])
+        return o
+
     for c in caps:
         n = [_lo(x) for x in c["nodes"]]
-        if out not in n:
+        # M-11: the compensation chain out -- Cc -- n1 may carry the nulling resistor Rz on EITHER side of Cc (C then R: n1 -- Cc -- Rz -- out,
+        # R then C: n1 -- Rz -- Cc -- out; Rz at the output side is the 2AMLogic GF180 placement). Source for SR = I_tail/Cc:
+        # Allen & Holberg 2e Sec. 6.3 (SR = I5/Cc); Rz in series with Cc: Sedra/Smith 13.1.
+        # Both orientations: x = capacitor node on the output side (the output itself or one resistor away), y = the opposite node.
+        first = None
+        for x, y in ((n[0], n[1]), (n[1], n[0])):
+            if x == out or out in _rneigh(x):
+                first = {y} | _rneigh(y)
+                break
+        if first is None:
             continue
-        other = n[1] if n[0] == out else n[0]
-        first = {other}
-        for rr in res:   # Rz in series: nz -- Rz -- n1
-            rn = [_lo(x) for x in rr["nodes"]]
-            if other in rn:
-                first.add(rn[1] if rn[0] == other else rn[0])
         st2 = [d for d in devs if d["d"] == out and d["g"] in (first & pd) and d["s"] in rails]
         if st2:
             src = [d for d in devs if d["d"] == out and d is not st2[0] and d["s"] in rails]

@@ -126,6 +126,16 @@ class Agent:
         if tid == "tran_slew":
             self.measure_out_range(wd)   # S3b: the follower's output range bounds the step (card["out_range"])
         errs = M.check_params(tid, params, self.card)
+        uv = M.user_vcm(self.card)
+        if uv is not None and "vcm" in (params or {}) and tid not in M.FIXED_VCM:   # LLM-8: script check overrides the model back to the user value
+            try:
+                changed = abs(float(params["vcm"]) - uv) > 1e-9
+            except (TypeError, ValueError):
+                changed = True
+            if changed:
+                pl.lg.warn(f"agent {tid}: model proposed vcm={params['vcm']!r}, the user gave {uv:g} V; the user value is used", stage="agent", test=tid)
+                self._vcm_override = getattr(self, "_vcm_override", []) + [{"test": tid, "proposed": params["vcm"], "user": uv}]
+            params = dict(params, vcm=uv)
         p0 = M.resolve(tid, params, self.card)
         ts = self.scales(wd, 0.5 * (p0["vl"] + p0["vh"]) if tid == "tran_slew" else p0["vcm"]) if tid in ("tran_slew", "ac_loop", "cmrr", "psrr") else None
         (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts)

@@ -172,12 +172,39 @@ VCM_MARGIN = 0.10   # E7: the common mode stays this fraction of the input range
 FLO_MAX = 1e3       # E7: low-frequency gain points well below the -3 dB bandwidth of every circuit seen so far (>= 300 kHz)
 
 
+def user_vcm(card):
+    """LLM-8: the VCM (V) the user gave (card.auto.vcm_source == "user"), else None. The user's value wins in every path (LLM and no-LLM), even outside ranges()."""
+    a = card.get("auto") or {}
+    v = (card.get("bias") or {}).get("vcm")
+    return float(v) if a.get("vcm_source") == "user" and v is not None else None
+
+
+def _vcm_script_range(card):
+    lo, hi = card.get("icmr") or [0.0, float((card.get("bias") or {}).get("vdd", 1.2))]
+    m = VCM_MARGIN * (hi - lo)
+    return round(lo + m, 3), round(hi - m, 3)
+
+
+def vcm_user_warning(card):
+    """LLM-8: (text_tr, vcm, lo, hi) when the user's VCM lies outside the script's safe range, else None."""
+    v = user_vcm(card)
+    if v is None:
+        return None
+    lo, hi = _vcm_script_range(card)
+    if lo - 1e-9 <= v <= hi + 1e-9:
+        return None
+    return (f"VCM {v:g} V güvenli aralığın ({lo:g}–{hi:g} V) dışında; kazanç/marj bu yüzden düşük çıkabilir (kullanıcı değeri korundu).", v, lo, hi)
+
+
 def ranges(card):
     lo, hi = card.get("icmr") or [0.0, float((card.get("bias") or {}).get("vdd", 1.2))]
     vdd = float((card.get("bias") or {}).get("vdd", 1.2))
     m = VCM_MARGIN * (hi - lo)
     cl = float((card.get("bias") or {}).get("cl", 1e-12))
     r = {"vcm": (round(lo + m, 3), round(hi - m, 3)), "cl": (cl, cl), "flo": (0.1, FLO_MAX), "vl": (0.0, vdd), "vh": (0.0, vdd)}
+    uv = user_vcm(card)
+    if uv is not None:   # LLM-8: user VCM is the only allowed value (schema min = max), the LLM cannot pick inside the script range instead
+        r["vcm"] = (uv, uv)
     sb = slew_bounds(card)
     if sb is not None and sb["mode"] == "window":   # fco, output range known: any step inside the window that is at least min_step
         ms = min_step(card)
@@ -191,8 +218,8 @@ def check_params(test_id, params, card):
     """Errors the model can act on; unknown keys are ignored, missing keys take the suggestion."""
     errs, rg, p = [], ranges(card), params or {}
     for k in ("vcm", "flo", "vl", "vh"):
-        if k == "vcm" and test_id in FIXED_VCM:
-            continue
+        if k == "vcm" and (test_id in FIXED_VCM or user_vcm(card) is not None):
+            continue   # LLM-8: a user VCM is not negotiable; resolve() overrides any other value, so it is no error
         if k in p:
             try:
                 v = float(p[k])
@@ -226,8 +253,8 @@ def resolve(test_id, params, card):
     s = suggestions(card)
     p = dict(s)
     for k, v in (params or {}).items():
-        if k == "vcm" and test_id in FIXED_VCM:
-            continue
+        if k == "vcm" and (test_id in FIXED_VCM or user_vcm(card) is not None):
+            continue   # LLM-8: user VCM wins (p starts from the suggestion = card vcm)
         if k in ("vcm", "flo", "vl", "vh"):   # E7: cl is the card's load, never the model's
             try:
                 p[k] = float(v)
