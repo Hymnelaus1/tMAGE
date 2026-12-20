@@ -26,18 +26,50 @@
  },
  "device_style": "x",
  "inner_element": "^msky130_fd_pr__[np]fet_01v8$",
- "scale_note": "HSPICE copy of the PDK (brace expressions and subckt parameter defaults converted, see validation/r6_pdk/sky130). Only the TT include is defined (minimal tt include, nfet_01v8/pfet_01v8 only). The PDK sets .option scale=1u: W and L in the netlist are in micrometers (w=1 means 1 um); a netlist in meters (w=1u) would be scaled twice.",
+ "scale_note": "HSPICE copy of the PDK (brace expressions and subckt parameter defaults converted, see validation/r6_pdk/sky130). Only the TT include is defined (minimal tt include, nfet_01v8/pfet_01v8 only). The PDK sets .option scale=1u: W and L in the netlist are in micrometers (w=1 means 1 um); a netlist in meters (w=1u) would be scaled twice. Passive models (fixed-width poly resistors res_high_po_* / res_xhigh_po_* and MIM caps cap_mim_m3_1/2, TT only) are in the same copy: see validation/r6_pdk/sky130/make_sky130_passives.py. The generic variable-width res_high_po / res_xhigh_po are not converted (HSPICE has no equivalent of their .model parameters).",
  "mismatch": null,
  "passive_models": [
   {
    "id": "sky130_res_high_po",
-   "rx": "^sky130_fd_pr__res_high_po(_\\w+)?$",
+   "rx": "^sky130_fd_pr__res_high_po_(0p35|0p69|1p41|2p85|5p73)$",
    "defined_in": [
-    "{pdk}/res_high_po/sky130_fd_pr__res_high_po_1p41.model.spice"
+    "{pdk}/res_high_po/sky130_fd_pr__res_high_po_0p35.model.spice",
+    "{pdk}/res_high_po/sky130_fd_pr__res_high_po_0p69.model.spice",
+    "{pdk}/res_high_po/sky130_fd_pr__res_high_po_1p41.model.spice",
+    "{pdk}/res_high_po/sky130_fd_pr__res_high_po_2p85.model.spice",
+    "{pdk}/res_high_po/sky130_fd_pr__res_high_po_5p73.model.spice"
    ],
    "lines": {
     "TT": [
-     ".include '{pdk}/res_high_po/sky130_fd_pr__res_high_po_1p41.model.spice'"
+     ".include '{pdk}/passives/passive_params_tt.spice'",
+     ".include '{pdk}/res_high_po/sky130_fd_pr__res_high_po_0p35.model.spice'",
+     ".include '{pdk}/res_high_po/sky130_fd_pr__res_high_po_0p69.model.spice'",
+     ".include '{pdk}/res_high_po/sky130_fd_pr__res_high_po_1p41.model.spice'",
+     ".include '{pdk}/res_high_po/sky130_fd_pr__res_high_po_2p85.model.spice'",
+     ".include '{pdk}/res_high_po/sky130_fd_pr__res_high_po_5p73.model.spice'"
+    ]
+   }
+  },
+  {
+   "id": "sky130_res_xhigh_po",
+   "rx": "^sky130_fd_pr__res_xhigh_po_(0p35|0p69|1p41|2p85|5p73)$",
+   "defined_in": [
+    "{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po_0p35.model.spice",
+    "{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po_0p69.model.spice",
+    "{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po_1p41.model.spice",
+    "{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po_2p85.model.spice",
+    "{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po_5p73.model.spice",
+    "{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po__base.model.spice"
+   ],
+   "lines": {
+    "TT": [
+     ".include '{pdk}/passives/passive_params_tt.spice'",
+     ".include '{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po_0p35.model.spice'",
+     ".include '{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po_0p69.model.spice'",
+     ".include '{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po_1p41.model.spice'",
+     ".include '{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po_2p85.model.spice'",
+     ".include '{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po_5p73.model.spice'",
+     ".include '{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po__base.model.spice'"
     ]
    }
   },
@@ -45,11 +77,14 @@
    "id": "sky130_cap_mim",
    "rx": "^sky130_fd_pr__cap_mim_m3_[12]$",
    "defined_in": [
-    "{pdk}/cap_mim_m3_1/sky130_fd_pr__cap_mim_m3_1.model.spice"
+    "{pdk}/cap_mim_m3/sky130_fd_pr__cap_mim_m3_1.model.spice",
+    "{pdk}/cap_mim_m3/sky130_fd_pr__cap_mim_m3_2.model.spice"
    ],
    "lines": {
     "TT": [
-     ".include '{pdk}/cap_mim_m3_1/sky130_fd_pr__cap_mim_m3_1.model.spice'"
+     ".include '{pdk}/passives/passive_params_tt.spice'",
+     ".include '{pdk}/cap_mim_m3/sky130_fd_pr__cap_mim_m3_1.model.spice'",
+     ".include '{pdk}/cap_mim_m3/sky130_fd_pr__cap_mim_m3_2.model.spice'"
     ]
    }
   }
