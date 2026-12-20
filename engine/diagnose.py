@@ -668,6 +668,8 @@ def analyze(ctx, llm=None, ask=_ask):
             pos = {k: i for i, k in enumerate(rep["order"])}
             obs = sorted(obs, key=lambda o: pos[o["id"]])
             for o in obs:
+                if o["id"] == "obs_vcm_user_range":   # LLM-8: the script's warning wording is kept (the model only orders it)
+                    continue
                 o["text_tr"] = str(rep["notes_tr"][o["id"]]).strip()
         res["observations"], res["obs_provenance"] = obs, prov
     return res

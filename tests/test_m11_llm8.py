@@ -96,6 +96,17 @@ class VcmTests(unittest.TestCase):
         ag.pl.lg.warn.assert_called()
         self.assertEqual(ag._vcm_override[0]["proposed"], 1.441)
 
+    def test_diagnose_observation_text_kept_with_llm(self):
+        import diagnose
+        c = vcard(True)
+        obs = [{"id": "obs_vcm_user_range", "device": None, "value": 3.0, "unit": "V", "threshold": "0.75..2.75", "source": "x", "severity": 3,
+                "text_tr": M.vcm_user_warning(c)[0]}]
+        rep = {"order": ["obs_vcm_user_range"], "notes_tr": {"obs_vcm_user_range": "Birinci gozlem."}}
+        with mock.patch.object(diagnose, "observations", return_value=obs), mock.patch.object(diagnose, "build_menus", return_value=[]), \
+                mock.patch.object(diagnose, "llm_observations", return_value=(rep, {"source": "llm_choice", "attempts": 1, "reasons": []})):
+            res = diagnose.analyze({"measured": True, "card": c}, llm=("u", "m"))
+        self.assertIn("güvenli aralığın", res["observations"][0]["text_tr"])
+
 
 if __name__ == "__main__":
     unittest.main()
