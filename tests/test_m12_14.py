@@ -185,7 +185,29 @@ class PdkPassives(TestCase):
             f = "res_high_po/sky130_fd_pr__res_high_po_1p41.model.spice"
             pdk = self.pdk(td, {f: ".subckt sky130_fd_pr__res_high_po_1p41 r0 r1 b w=1 l=1\n.ends\n"})
             net = ".subckt amp a b vss\nxr1 a b vss sky130_fd_pr__res_high_po_1p41 w=1 l=10\n.ends\n"
-            self.assertEqual(techmod.extra_lines(rec, "TT", net, pdk), [".include '%s/%s'" % (td, f)])
+            lines = techmod.extra_lines(rec, "TT", net, pdk)
+            self.assertEqual(lines[0], ".include '%s/passives/passive_params_tt.spice'" % td)    # M-16: PDK parameters first, then the model files
+            self.assertIn(".include '%s/%s'" % (td, f), lines)
+
+    REAL = "~/pdks/sky130/hspice_copy"
+
+    def test_sky130_real_copy_has_every_passive_rule_target(self):
+        """M-16: the local PDK copy defines every model the config rules name (skipped when the copy is not on this machine)."""
+        import os
+        if not os.path.isdir(self.REAL):
+            self.skipTest("local SKY130 HSPICE copy not present")
+        rec = techmod.require("sky130")
+        names = ["sky130_fd_pr__res_%s_po_%s" % (k, s) for k in ("high", "xhigh") for s in ("0p35", "0p69", "1p41", "2p85", "5p73")] + \
+                ["sky130_fd_pr__cap_mim_m3_1", "sky130_fd_pr__cap_mim_m3_2"]
+        for n in names:
+            lines = techmod.extra_lines(rec, "TT", ".subckt amp a b vss\nx1 a b vss %s w=2 l=2\n.ends\n" % n, self.REAL)
+            self.assertTrue(lines and all(os.path.exists(l.split("'")[1]) for l in lines), n)
+
+    def test_sky130_generic_poly_resistor_not_converted_gives_problem(self):
+        rec = techmod.require("sky130")
+        with self.assertRaises(techmod.TechError) as c:
+            techmod.extra_lines(rec, "TT", ".subckt amp a b vss\nx1 a b vss sky130_fd_pr__res_high_po w=1 l=2\n.ends\n", "/nonexistent")
+        self.assertIn("no passive_models rule", str(c.exception))
 
     def test_missing_model_gives_problem_cause_options(self):
         rec = techmod.require("sky130")
