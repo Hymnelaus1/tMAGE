@@ -15,6 +15,9 @@ import tech as techmod
 import methods as M
 
 MIN_CONFIDENCE, MIN_ICMR_V = 0.65, 0.10
+# Telescopic cascode: the input common-mode range is intrinsically narrow, Vin,CM "must be controlled tightly" (Razavi, Design of Analog CMOS ICs 2e Sec. 9.2 p.351);
+# a hand design of the SAED90 T1 has 0.05 V at the 50 mV margin rule. The smallest accepted width is 4 sweep steps of 0.01 V: deneysel (no book value).
+MIN_ICMR_V_TEL = 0.04
 
 
 class CardError(RuntimeError):
@@ -73,7 +76,8 @@ def reject_reasons(card):
         why.append("pin-role confidence %.2f is below %.2f" % (conf, MIN_CONFIDENCE))
     why += ["open question: " + q for q in auto.get("open_questions", []) if "inconclusive" in q or "no VCM saturates" in q or "contradicts" in q]
     ic = card.get("icmr")
-    if not ic or ic[1] - ic[0] < MIN_ICMR_V:
+    min_icmr = MIN_ICMR_V_TEL if topo.startswith("auto:telescopic_cascode_OTA") else MIN_ICMR_V
+    if not ic or ic[1] - ic[0] < min_icmr - 1e-9:
         why.append("no usable input common-mode range (%s)" % ic)
     ok, msg = M.applicable(card)
     if not ok:
