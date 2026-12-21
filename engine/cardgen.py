@@ -1673,7 +1673,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                     log.append("natural-output refinement failed: %s" % e)
             # folded-cascode / two-stage: the tests hold the output at vcm, so choose vcm from a sweep in which
             # the output follows the swept input (output at vcm) and take the middle of its all-saturated run
-            if topology.startswith(("folded_cascode_OTA", "two_stage_OTA", "symmetrical_OTA")):
+            if topology.startswith(("folded_cascode_OTA", "two_stage_OTA", "symmetrical_OTA", "telescopic_cascode_OTA")):
                 # S3d-a (B): the DC servo sweep first (as the tests do), the old VCVS tracking sweep only when the servo sweep cannot be simulated
                 _order = (("icmr_servo", dict(servo=True), "DC servo"), ("icmr_track", dict(track=True), "VCVS tracking"))
                 if os.environ.get("TMAGE_VCM_SEARCH") == "vcvs":   # measurement switch for the S3d-a report (A alone): the old tracking sweep only
