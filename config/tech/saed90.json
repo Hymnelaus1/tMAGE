@@ -55,6 +55,8 @@
  "passive_models": [
   {
    "id": "saed90_res",
+   "kind": "R",
+   "terminals": [0, 1],
    "rx": "^(rppoly_wos|rnpoly_wos|hrnpoly|hrppoly|rndiff|rpdiff|rppoly|rnpoly)$",
    "defined_in": [
     "{pdk}/hspice/SAED90nm.lib"
@@ -79,7 +81,40 @@
   },
   {
    "id": "saed90_cap",
-   "rx": "^(ccap|nvar|pvar|spiind)$",
+   "kind": "C",
+   "terminals": [0, 1],
+   "rx": "^(ccap|nvar|pvar)$",
+   "defined_in": [
+    "{pdk}/hspice/SAED90nm.lib"
+   ],
+   "lines": {
+    "FF": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' cap",
+     ".lib '{pdk}/hspice/SAED90nm.lib' var",
+     ".lib '{pdk}/hspice/SAED90nm.lib' ind"
+    ],
+    "SS": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' cap",
+     ".lib '{pdk}/hspice/SAED90nm.lib' var",
+     ".lib '{pdk}/hspice/SAED90nm.lib' ind"
+    ],
+    "FS": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' cap",
+     ".lib '{pdk}/hspice/SAED90nm.lib' var",
+     ".lib '{pdk}/hspice/SAED90nm.lib' ind"
+    ],
+    "SF": [
+     ".lib '{pdk}/hspice/SAED90nm.lib' cap",
+     ".lib '{pdk}/hspice/SAED90nm.lib' var",
+     ".lib '{pdk}/hspice/SAED90nm.lib' ind"
+    ]
+   }
+  },
+  {
+   "id": "saed90_ind",
+   "kind": "L",
+   "terminals": [0, 1],
+   "rx": "^spiind$",
    "defined_in": [
     "{pdk}/hspice/SAED90nm.lib"
    ],

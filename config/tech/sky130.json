@@ -31,6 +31,8 @@
  "passive_models": [
   {
    "id": "sky130_res_high_po",
+   "kind": "R",
+   "terminals": [0, 1],
    "rx": "^sky130_fd_pr__res_high_po_(0p35|0p69|1p41|2p85|5p73)$",
    "defined_in": [
     "{pdk}/res_high_po/sky130_fd_pr__res_high_po_0p35.model.spice",
@@ -52,6 +54,8 @@
   },
   {
    "id": "sky130_res_xhigh_po",
+   "kind": "R",
+   "terminals": [0, 1],
    "rx": "^sky130_fd_pr__res_xhigh_po_(0p35|0p69|1p41|2p85|5p73)$",
    "defined_in": [
     "{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po_0p35.model.spice",
@@ -75,6 +79,8 @@
   },
   {
    "id": "sky130_cap_mim",
+   "kind": "C",
+   "terminals": [0, 1],
    "rx": "^sky130_fd_pr__cap_mim_m3_[12]$",
    "defined_in": [
     "{pdk}/cap_mim_m3/sky130_fd_pr__cap_mim_m3_1.model.spice",

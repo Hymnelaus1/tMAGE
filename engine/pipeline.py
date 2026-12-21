@@ -182,6 +182,9 @@ class Pipeline:
         out = f"- Temperature: {t:g} C ({src})" if t is not None else "- Temperature: technology nominal (temp_nom)"
         out += "\n- vss = 0 (ground): no negative-supply pin; node 0 is the negative supply, no vss source is written. PSRR- (negative supply): not applicable" \
             if c.get("vss_ground") else f"\n- vss = {b.get('vss', 0.0):g} V (pin {', '.join(p for p, r in c.get('roles', {}).items() if r == 'supply_neg')})"
+        for p in (c.get("auto") or {}).get("passives") or []:   # M-19: PDK passives read as R/C/L elements, value measured by HSPICE
+            if p.get("text"):
+                out += "\n- " + p["text"]
         return out
 
     def role_of(self, pin):

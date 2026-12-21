@@ -16,6 +16,7 @@ import mospath
 import sim
 import tech
 import timescale as TS
+import passprobe
 
 BASE = ROOT / "validation/tech/baseline"
 IHP_SHIPPED = "~/pdks/ihp/repo/ihp-sg13g2/libs.tech/ngspice/models"
@@ -195,6 +196,45 @@ class Sky130Passives(TestCase):
                        tech_rec=rec, vbias_user={"*": 0.6})
         self.assertEqual(card["subckt"], "sky_ota5t")
         self.assertIn("vcm", card["bias"])
+
+
+@need_hspice
+class PassiveProbe(TestCase):
+    """M-19: the HSPICE probe of a PDK passive instance gives the PDK nominal value (value measured, not computed from a formula)."""
+
+    def probe(self, tid, kind, model, params, pins):
+        rec = tech.require(tid)
+        p = dict(name="X1", kind=kind, pdk_model=model, pdk_params=params, pdk_pins=pins, pdk_terminals=[0, 1])
+        with tempfile.TemporaryDirectory() as td:
+            for _ in range(2):
+                try:
+                    return passprobe.measure(rec, "TT", None, rec["temp_nom"], p, td, {}, cardgen.run_hspice)
+                except passprobe.PassiveProbeError as e:
+                    if "licen" not in str(e).lower():
+                        raise
+        raise unittest.SkipTest(SKIP_LIC)
+
+    def test_gf180_mim_2p0ff(self):
+        if not Path("~/pdks/gf180/pr/models/ngspice/sm141064.ngspice").exists():
+            self.skipTest("local GF180 PDK not present")
+        c = self.probe("gf180", "c", "mim_2p0fF", {"c_width": "1.68e-05", "c_length": "1.68e-05", "m": "1.0"}, 2)
+        # sm141064.ngspice mim_2p0fF: c_cox = 1.99e-3 F/m2 (TT, mim_corner 1), c_capsw = 2.383e-10 F/m, 16.8 um square, 25 C -> 561.7 fF + 16.0 fF
+        nominal = 1.99e-3 * 16.8e-6 ** 2 + 2.383e-10 * 4 * 16.8e-6
+        self.assertAlmostEqual(c / nominal, 1.0, delta=0.02)
+
+    def test_sky130_mim_m3_1(self):
+        if not Path(SKY_PASSIVES).is_dir():
+            self.skipTest("local SKY130 HSPICE copy not present")
+        c = self.probe("sky130", "c", "sky130_fd_pr__cap_mim_m3_1", {"w": "10", "l": "10"}, 2)
+        # PDK camimc 2 fF/um2 and cpmimc 0.19 fF/um (SKY130 MIM m3_1), drawn 10 um + m3_dw -> 9.975 um (same numbers as Sky130Passives above)
+        nominal = 2.0e-15 * 9.975 ** 2 + 0.19e-15 * 4 * 9.975
+        self.assertAlmostEqual(c / nominal, 1.0, delta=0.03)
+
+    def test_sky130_poly_resistor(self):
+        if not Path(SKY_PASSIVES).is_dir():
+            self.skipTest("local SKY130 HSPICE copy not present")
+        r = self.probe("sky130", "r", "sky130_fd_pr__res_high_po_1p41", {"w": "1.41", "l": "10"}, 3)
+        self.assertAlmostEqual(r / 2560.0, 1.0, delta=0.05)           # same nominal as Sky130Passives (rsheet 230.05 ohm/um x 10 um + ends)
 
 
 @need_hspice
