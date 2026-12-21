@@ -1370,7 +1370,7 @@ def _best_margin(res):
 def _fine_bias_pass(S, pins_v, devs, mos_by_name, log):
     """M-22: fine second pass (FINE_STEP, label "empirical"). Runs ONLY when the coarse pick leaves a signal device below the active margin
     (devclass.MARGIN_ACTIVE, 50 mV: no VCM gives every signal device that margin); then each bias pin in turn is moved on a FINE_STEP grid within
-    +-FINE_SPAN of its coarse value to the point with the largest worst signal-device margin. A circuit that already passes is never touched."""
+    +-FINE_SPAN of its coarse value to the point with the largest worst signal-device margin; the result is kept only when that margin is >= 0 (no device in triode). A circuit that already passes is never touched."""
     def score(tag):
         try:
             return _best_margin(run_vcm_sweep(S, tag, devs, mos_by_name, 0.05))
@@ -1382,6 +1382,7 @@ def _fine_bias_pass(S, pins_v, devs, mos_by_name, log):
         return
     log.append("bias fine pass (empirical, %d mV steps): the coarse pick leaves a signal device at %.0f mV (< %.0f mV)" % (
         round(FINE_STEP * 1e3), base * 1e3, devclass.MARGIN_ACTIVE * 1e3))
+    start = dict((p, S.vbias[p]) for p in pins_v)
     for p in pins_v:
         v0 = S.vbias[p]
         lo, hi = max(S.vss + 0.1, v0 - FINE_SPAN), min(S.vdd - 0.1, v0 + FINE_SPAN)
@@ -1396,6 +1397,9 @@ def _fine_bias_pass(S, pins_v, devs, mos_by_name, log):
         S.vbias[p] = bestv
         base = bests
         log.append("bias_voltage %s (fine pass, empirical): %.3f V, worst signal margin %.0f mV" % (p, bestv, bests * 1e3))
+    if base < 0:   # the fine pass only counts when it takes every signal device out of triode (margin >= 0); a circuit that stays in triode keeps the coarse pick (e.g. DAX90, pin-swapped on purpose)
+        S.vbias.update(start)
+        log.append("bias fine pass (empirical): no point leaves every signal device saturated (best %.0f mV); coarse pick kept" % (base * 1e3))
 
 
 IBIAS_GRID = (5e-6, 10e-6, 20e-6, 40e-6, 80e-6, 160e-6, 320e-6)

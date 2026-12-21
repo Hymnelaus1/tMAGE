@@ -76,6 +76,11 @@ class FineBias(unittest.TestCase):
         self.assertAlmostEqual(v, 0.82, 3)
 
 
+    def test_kept_coarse_when_still_triode(self):
+        v, calls = self.run_pass(lambda v, t: -0.3 if abs(v - 0.9) < 1e-9 else -0.1)
+        self.assertEqual(v, 0.9)   # improved but still negative: coarse pick restored
+
+
 class InfoAndReport(unittest.TestCase):
     def test_info(self):
         c = {"bias_source": {"ibn": "search", "vb": "user"}, "roles": {"ibn": "bias_current", "vb": "bias_voltage"}, "bias": {"ibias": 1e-5, "vbias": {"vb": 0.5}}}
