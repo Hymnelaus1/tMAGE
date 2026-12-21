@@ -26,6 +26,7 @@ SRC_TELE = "Razavi 2e Sec. 9.2 p.351"
 SRC_PM = "Allen & Holberg 2e Sec. 6.2 p.255 (at least 45 deg, 60 deg preferable); Gray, Hurst, Lewis, Meyer 4e Ch.9 p.630 (45 deg lower limit, 60 deg more common; single-pole PM = 90 deg)"
 SRC_ICMR = "Allen & Holberg 2e Sec. 6.6 p.314-315 (unity-gain linearity limited by the ICMR; sayfa kontrol edilecek)"
 SRC_EMP = "deneysel (kitap kaynagi yok)"
+SRC_ICMR_DEF = "Allen & Holberg 2e Sec. 5.2 p.186 (ICMR definition, Eq. 5.2-14..17); VCM_MARGIN 10 % per side (deneysel)"   # M-20
 RAIL_LO, RAIL_HI = 0.1, 0.9             # methods.validate: DC output inside 10..90 % of the supply is not "at a rail"
 PM_LOW, PM_PREF, PM_HIGH = 45.0, 60.0, 90.0   # deg, SRC_PM
 TB_OUT = "textbook"                     # the engine's own first-order check (pipeline textbook rows with ok == False)
@@ -100,7 +101,8 @@ def _rank(menu):
     required evidence is false."""
     idx = {c["id"]: i for i, c in enumerate(menu)}
     grp = lambda c: 0 if c["eligible"] and c["id"] != "other" else 1 if c["id"] == "other" else 2
-    return [c["id"] for c in sorted(menu, key=lambda c: (grp(c), -c["score"], idx[c["id"]]))]
+    first = lambda c: 0 if c["id"] == "vcm_outside_safe_range" and c["eligible"] else 1   # M-20: an out-of-range user VCM explains the failures best
+    return [c["id"] for c in sorted(menu, key=lambda c: (first(c), grp(c), -c["score"], idx[c["id"]]))]
 
 
 # ================================================================== (A) catalogue
@@ -353,7 +355,8 @@ def _menu_hspice(ctx, tid, t):
 TRIGGER_RX = {"sat": r"margin", "slew": r"slew rate|output swing|fully switched", "rail": r"rail|servo|saturated", "ac": r"gain|phase|AC", "hspice": r"HSPICE|error|include|bias"}
 GROUPS = {"sat": _menu_sat, "slew": _menu_slew, "rail": _menu_rail, "ac": _menu_ac, "hspice": _menu_hspice}
 PROBLEM_TR = {"sat": "Doyma marjı yetersiz (VDS-VDSAT)", "slew": "Eğim (slew) ölçümü geçersiz", "rail": "DC çıkış besleme rayında",
-              "ac": "AC doğrulama (kutup/faz) tutarsız", "hspice": "HSPICE/motor hatası"}
+              "ac": "AC doğrulama (kutup/faz) tutarsız", "hspice": "HSPICE/motor hatası",
+              "vcm": "Kullanıcı VCM'i güvenli aralığın dışında"}
 
 
 def _groups_of(ctx, tid, t):
@@ -382,12 +385,43 @@ def _groups_of(ctx, tid, t):
     return out
 
 
+def _vcm_cause(ctx, tests):
+    """M-20: user VCM outside the script's safe range (A&H 2e Sec. 5.2 p.186 ICMR). Eligible when VCM-dependent tests failed or signal devices are out of saturation at the card VCM.
+    None when the VCM is the script's or inside the safe range."""
+    card = ctx.get("card") or {}
+    uw = M.vcm_user_warning(card) if card else None
+    if not uw:
+        return None
+    auto = card.get("auto") or {}
+    failed = sorted(t for t, x in tests.items() if t in M.VCM_DEPENDENT and (x.get("errors") or []))
+    nsat = [str(d) for d in (auto.get("triode_devices_at_vcm") or []) + (auto.get("devices_never_saturated") or [])]
+    lo, hi = card.get("icmr") or (None, None)
+    sv = M.safe_vcm(card)
+    sr = ctx.get("vcm_safe") or {}
+    ok_safe = sorted(t for t, x in (sr.get("tests") or {}).items() if x.get("measures") and not x.get("errors"))
+    ev = {"user_vcm_V": _r(uw[1]), "safe_lo_V": _r(uw[2]), "safe_hi_V": _r(uw[3]), "icmr_lo_V": lo, "icmr_hi_V": hi, "safe_vcm_V": _r(sv[0]) if sv else None,
+          "failed_tests": ", ".join(failed) or None, "nonsat_devices": ", ".join(nsat[:4]) or None, "ok_at_safe_vcm": ", ".join(ok_safe) or None}
+    checks = [_chk("outside_range", True, "the user's VCM lies outside the script's safe range (ICMR shrunk by VCM_MARGIN)"),
+              _chk("affected", bool(failed or nsat), "a VCM-dependent test failed or signal devices are not saturated at this VCM")]
+    return _cause("vcm_outside_safe_range", "Kullanıcı VCM'i güvenli giriş aralığının dışında", checks, ["outside_range", "affected"], ev,
+                  ["VCM'i güvenli aralığa ({safe_lo_V}–{safe_hi_V} V) çek; tMAGE'nin seçeceği değer {safe_vcm_V} V.".format(**{k: ev.get(k, "?") for k in ("safe_lo_V", "safe_hi_V", "safe_vcm_V")}),
+                   "Rapordaki 'Güvenli VCM'de ölçüm' bölümüne bak: hangi testler güvenli VCM'de geçiyor.",
+                   "Devre bu VCM'de çalışacaksa girişin doyma aralığını (ICMR) devrede genişlet (giriş çifti/kuyruk akımı).",
+                   "VCM'i bilerek bu değerde tutuyorsan sonuçları kullanıcı VCM'i için geçerli say (ölçüm değiştirilmedi)."],
+                  SRC_ICMR_DEF,
+                  "VCM {user_vcm_V} V, güvenli aralığın ({safe_lo_V}–{safe_hi_V} V; giriş aralığı {icmr_lo_V}–{icmr_hi_V} V) dışında; ortak-mod aralığının dışında giriş çifti/kuyruk "
+                  "doymadan çıkar (Allen-Holberg 2e Sec. 5.2 p.186), bu yüzden bu VCM'e bağlı testler başarısız olabilir.")
+
+
 def build_menus(ctx):
     """[{group, kind, problem_tr, tests, trigger, menu, ranking}] with identical group+evidence merged over the tests."""
     blocks = {}
+    vc = _vcm_cause(ctx, ctx.get("tests") or {})
     for tid, t in (ctx.get("tests") or {}).items():
         for grp, kind in _groups_of(ctx, tid, t):
             menu = _trim(GROUPS[grp](ctx, tid, t))
+            if vc is not None:
+                menu = _trim([vc] + menu, 5)   # M-20: first in the catalogue, score 1.0 when eligible, so the ranking puts it first
             key = (grp, json.dumps([[c["id"], {k: v for k, v in c["evidence"].items() if k != "first_error"}] for c in menu], sort_keys=True, default=str))
             b = blocks.setdefault(key, {"group": grp, "kind": kind, "problem_tr": PROBLEM_TR[grp], "tests": [], "trigger": [], "menu": menu})
             b["tests"].append(tid)
@@ -396,8 +430,14 @@ def build_menus(ctx):
             for x in [m for m in _msgs(t) if re.search(TRIGGER_RX[grp], m, re.I)][:3] or _msgs(t)[:2]:
                 if x not in b["trigger"]:
                     b["trigger"].append(x)
+    if vc is not None and vc["eligible"] and not blocks:   # M-20: no group claimed the failure (e.g. a plain failed test): the VCM cause gets its own block
+        bad = [(tid, t) for tid, t in (ctx.get("tests") or {}).items() if tid in M.VCM_DEPENDENT and t.get("errors")]
+        blocks[("vcm", "all")] = {"group": "vcm", "kind": "fail", "problem_tr": PROBLEM_TR["vcm"], "tests": [t for t, _ in bad], "menu": _trim([vc, _other("")], 5),
+                                  "trigger": [str(m) for _, t in bad for m in t["errors"]][:3]}
     for e in ctx.get("run_errors") or []:   # run-level: card could not be built / precheck / missing file
         menu = _menu_hspice(ctx, "run", {})
+        if vc is not None:
+            menu = _trim([vc] + menu, 5)   # M-20: the run-level issues of a failed candidate come from the same failed tests
         b = blocks.setdefault(("hspice", "run:" + e[:80]), {"group": "hspice", "kind": "fail", "problem_tr": PROBLEM_TR["hspice"], "tests": ["run"], "trigger": [e[:300]], "menu": menu})
     out = list(blocks.values())
     for b in out:
@@ -429,7 +469,7 @@ def observations(ctx):
                     "severity": 3, "text_tr": f"Hiçbir VCM tüm sinyal aygıtlarına {MARGIN_GRAY_MV:g} mV vermiyor; en iyi nokta VCM {_r(mv.get('best_vcm'))} V'ta en kötü marj {_r(mv['best_worst_margin_mV'])} mV."})
     uw = M.vcm_user_warning(card)   # LLM-8: user VCM outside the script's safe range (kept, but said)
     if uw:
-        out.append({"id": "obs_vcm_user_range", "device": None, "value": _r(uw[1]), "unit": "V", "threshold": f"{_r(uw[2])}..{_r(uw[3])}", "source": SRC_EMP + " (VCM_MARGIN 10 % of ICMR, E7)",
+        out.append({"id": "obs_vcm_user_range", "device": None, "value": _r(uw[1]), "unit": "V", "threshold": f"{_r(uw[2])}..{_r(uw[3])}", "source": SRC_ICMR_DEF,
                     "severity": 3, "text_tr": uw[0]})
     icmr = card.get("icmr")
     if icmr and len(icmr) == 2:
@@ -649,7 +689,8 @@ def analyze(ctx, llm=None, ask=_ask):
     res = {"measured": bool(ctx.get("measured", True)), "diagnoses": [], "observations": [], "obs_provenance": {"source": "script_ranking", "attempts": 0, "reasons": []}}
     for b in build_menus(ctx):
         prov, rep = {"source": "script_ranking", "attempts": 0, "reasons": []}, None
-        if llm:
+        vcm_first = any(c["id"] == "vcm_outside_safe_range" and c["eligible"] for c in b["menu"])   # M-20: the script's ranking stands, the model is not asked
+        if llm and not vcm_first:
             rep, prov = llm_diagnose(b, llm[0], llm[1], ask)
         by_id = {c["id"]: c for c in b["menu"]}
         top = rep["cause_id"] if rep else b["ranking"][0]
@@ -660,7 +701,10 @@ def analyze(ctx, llm=None, ask=_ask):
         d["script_ranking"] = b["ranking"]
         res["diagnoses"].append(d)
     obs = observations(ctx)
-    if obs and ctx.get("measured", True):
+    if not ctx.get("measured", True):   # M-20: nothing was measured: only the VCM check (it needs the card, not a measurement) is kept
+        obs = [o for o in obs if o["id"] == "obs_vcm_user_range"]
+        res["observations"] = obs
+    elif obs:
         prov, rep = {"source": "script_ranking", "attempts": 0, "reasons": []}, None
         if llm:
             rep, prov = llm_observations(obs, llm[0], llm[1], ask)

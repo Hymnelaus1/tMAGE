@@ -697,6 +697,10 @@ class Pipeline:
                 if tid in detdecks.DET_TESTS:
                     self.run_det_test(ci, wd, tid, None, "defaults", metrics, issues, tests)
             return
+        self.collect_agent_results(out, metrics, issues, tests)
+
+    def collect_agent_results(self, out, metrics, issues, tests):
+        import agent
         for tid, R in out.items():
             fin = R["final"]
             vals, probs = fin["vals"], fin["problems"]
@@ -1205,12 +1209,107 @@ class Pipeline:
             L += [f"- {t}: {w}" for t, w in ws] + [""]
         return L
 
+    # ---------- M-20: user VCM outside the safe range ----------
+    def vcm_warning_lines(self):
+        """M-20: the VCM warning for the top of report.md, whatever the run outcome ([] when the VCM is the script's or inside the safe range)."""
+        if not self.card:
+            return []
+        import methods as _M
+        uw = _M.vcm_user_warning(self.card)
+        return ["**Uyarı (VCM):** " + uw[0], ""] if uw else []
+
+    def vcm_safe_run(self):
+        """M-20: the second measurement. Only when the user's VCM is outside the safe range: the six VCM-dependent tests (methods.VCM_DEPENDENT) run once
+        more with the script defaults at the script's VCM (methods.safe_vcm, never chosen by the model, no model call, so the LLM and the no-LLM path
+        give the same VCM and the same numbers). Result in self.safe_run and work/vcm_safe/result.json; the user's own results are not touched."""
+        self.safe_run = None
+        import methods as _M, detdecks, agent
+        sc = _M.safe_card(self.card) if self.card else None
+        if sc is None or not detdecks.agent_ok(self.card) or detdecks.mode_of(self.ctx) != "agent":
+            return
+        ids = [t for t in detdecks.agent_tests(self.card, "agent") if t in self.analyses and t in _M.VCM_DEPENDENT]
+        uw = _M.vcm_user_warning(self.card)
+        rec = {"vcm": sc["bias"]["vcm"], "how": _M.safe_vcm(self.card)[1], "source": _M.SAFE_VCM_SRC, "user_vcm": uw[1], "safe_range": [uw[2], uw[3]],
+               "tests_planned": ids, "metrics": {}, "issues": [], "tests": {}}
+        self.lg.info(f"VCM {uw[1]:g} V is outside the safe range {uw[2]:g}..{uw[3]:g} V: second measurement at the script VCM {rec['vcm']:g} V ({rec['how']})")
+        try:
+            wd = self.run / "work" / "vcm_safe"
+            wd.mkdir(parents=True, exist_ok=True)
+            self.copy_includes(wd)
+            ag = agent.Agent(self)
+            ag.card = sc
+            out = ag.run_defaults(wd, ids)
+            if out is None:
+                rec["issues"].append("methods not applicable to this card")
+            else:
+                self.collect_agent_results(out, rec["metrics"], rec["issues"], rec["tests"])
+        except LicenseError:
+            raise
+        except Exception as e:   # noqa: BLE001  the second measurement never breaks the run
+            rec["error"] = str(e)[:300]
+            self.lg.warn(f"second measurement at the safe VCM failed: {e}")
+        atomic_json(wd / "result.json", rec)
+        self.safe_run = rec
+
+    SAFE_LABEL = {"ac_loop": "AC kazanç / faz payı", "cmrr": "CMRR", "psrr": "PSRR", "offset": "Ofset", "power_area": "Güç", "tran_slew": "Slew"}
+
+    @staticmethod
+    def _test_value(tid, t):
+        """(status, text): status ok (value, no open finding) / bad (a finding or no value); text = the main value with its unit, '' when none."""
+        import agent
+        m = (t or {}).get("measures") or {}
+        errs = (t or {}).get("errors") or []
+        if tid == "ac_loop":
+            txt = ", ".join(f"{n} {m[k]:.4g}{u}" for k, n, u in (("gain", "kazanç", " dB"), ("phase_margin", "PM", "°")) if k in m)
+        elif tid in ("cmrr", "psrr"):
+            txt = f"{m[tid]:.4g} dB" if tid in m else ""
+        elif tid == "offset":
+            txt = f"{m['vos'] * 1e3:.4g} mV" if "vos" in m else ""
+        elif tid == "power_area":
+            txt = f"{m['power'] * 1e6:.4g} µW" if "power" in m else ""
+        else:
+            txt = f"{m['slewrate'] / 1e6:.4g} V/µs" if "slewrate" in m else ""
+        return ("ok" if txt and not errs else "bad"), txt
+
+    def vcm_safe_lines(self, ref):
+        """M-20: the report section with the second measurement. ref = the user-VCM candidate record (winner, else the first candidate).
+        A test counts as measured only when it has a value and no open finding (its own errors list is empty)."""
+        sr = getattr(self, "safe_run", None)
+        if not sr:
+            return []
+        uv, sv = sr["user_vcm"], sr["vcm"]
+        L = [f"## Güvenli VCM'de ölçüm ({sv:.2f} V, tMAGE seçimi)", "",
+             f"Kullanıcı VCM'i {uv:g} V güvenli aralığın ({sr['safe_range'][0]:g}–{sr['safe_range'][1]:g} V) dışında. Yukarıdaki sonuçlar kullanıcı VCM'inde ölçüldü ve asıl sonuçtur; "
+             f"aynı testler bir kez de tMAGE'nin seçeceği VCM'de ({sv:.2f} V; {sr['how']}) çalıştırıldı. Bu VCM'i script seçer, LLM seçmez. Kaynak: {sr['source']}.", ""]
+        if sr.get("error") or not sr["tests"]:
+            return L + [f"Güvenli VCM'de ölçüm yapılamadı: {sr.get('error') or '; '.join(sr['issues']) or 'test sonucu yok'}.", ""]
+        rt = (ref or {}).get("tests") or {}
+        L += ["| Test | Kullanıcı VCM'i (%g V) | Güvenli VCM (%.2f V) |" % (uv, sv), "|---|---|---|"]
+        lines = []
+        cell = lambda s_, t_: t_ if s_ == "ok" else (f"kontrolleri geçmedi ({t_})" if t_ else "ölçülemedi")
+        for tid in sr["tests_planned"]:
+            us, ut = self._test_value(tid, rt.get(tid))
+            ss, st = self._test_value(tid, sr["tests"].get(tid))
+            lab = self.SAFE_LABEL.get(tid, tid)
+            L.append(f"| {lab} | {cell(us, ut)} | {cell(ss, st)} |")
+            ubad = "ölçülemedi" if not ut else "ölçüldü ama kontrolleri geçmedi"
+            if us != "ok" and ss == "ok":
+                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) {ubad}; güvenli VCM'de ({sv:.2f} V) {st} ölçüldü, kontrollerden geçti.")
+            elif us != "ok":
+                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) {ubad}; güvenli VCM'de ({sv:.2f} V) de kontrollerden geçmedi" + (f" (değer {st})." if st else " (ölçülemedi)."))
+            elif ss != "ok":
+                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) {ut} ölçüldü; güvenli VCM'de ({sv:.2f} V) kontrollerden geçmedi.")
+            else:
+                lines.append(f"- {lab}: kullanıcı VCM'inde ({uv:g} V) {ut}, güvenli VCM'de ({sv:.2f} V) {st}; ikisi de kontrollerden geçti.")
+        return L + ["", *lines, "", "Güvenli VCM'deki sayılar bilgi içindir; asıl metrikler (Measurements tablosu ve diagnostics.json `analyses`) kullanıcı VCM'indedir, karıştırılmaz. Güvenli VCM sonuçları diagnostics.json içinde `vcm_safe` anahtarında.", ""]
+
     def diagnose(self, win, extra_errors=(), write=True):
         """engine/diagnose.py: Teşhis blocks (failed / warned tests) and Tasarım gözlemleri. Optional LLM only when llm.url is set; never raises. -> (diag_lines, obs_lines) or None."""
         try:
             import diagnose
             b = (self.card or {}).get("bias") or {}
-            ctx = {"tests": (win or {}).get("tests") or {}, "card": self.card or {}, "run_errors": list(extra_errors), "measured": bool(win),
+            ctx = {"tests": (win or {}).get("tests") or getattr(self, "_vcm_fail_tests", None) or {}, "card": self.card or {}, "run_errors": list(extra_errors), "measured": bool(win),
+                   "vcm_safe": getattr(self, "safe_run", None),
                    "vdd": b.get("vdd", self.tech.get("vdd") or 1.2), "vss": b.get("vss", 0.0)}
             ctx.update(diagnose.scan_run(self.run))
             url = (self.ctx.get("llm") or {}).get("url")
@@ -1232,6 +1331,12 @@ class Pipeline:
         from provenance import analysis_summary
         summary = analysis_summary(self.run, cands)
         win = next((c for c in cands if c["candidate"] == ver["winner"]), None)
+        if getattr(self, "safe_run", None):   # M-20: both result sets, separate keys; the primary rows above stay the user's
+            summary["vcm_safe"] = self.safe_run
+            atomic_json(self.run / "diagnostics.json", summary)
+        import methods as _M0
+        if win is None and cands and self.card and _M0.vcm_user_warning(self.card):
+            self._vcm_fail_tests = cands[0].get("tests") or {}   # M-20: no winner: the diagnosis reads the failed tests of the first candidate
         L = [f"# tMAGE report: {self.job.get('name')}", "",
              f"- Topology: {self.topology_label()}", f"- Technology: {self.tech.get('label')} · corner {self.corner} · {self.tech.get('simulator')}",
              f"- Circuit: {self.circ.get('file')} · subckt `{self.circ.get('subckt')}`", f"- Candidates: {len(cands)}, winner: {ver['winner']}"]
@@ -1246,6 +1351,7 @@ class Pipeline:
                 return "%g V" % v if isinstance(v, (int, float)) else "?"
             L.append("- Bias: " + ", ".join(f"{p} = {_bv(p)} ({'user value' if src == 'user' else 'found by the card search'})" for p, src in bsrc.items()))
         L.append("")
+        L += self.vcm_warning_lines()   # M-20: near the top, whatever the outcome
         L += ["## Analysis sources", "", "| Candidate | Model-written | Copied suggestion | Agent plan (model deviated) | Recovered | Unknown |", "|---|---|---|---|---|---|"]
         for entry in summary['candidates']:
             counts = entry['sources']
@@ -1285,16 +1391,13 @@ class Pipeline:
                 L += ["## Circuit card (generated from the netlist)", "", "- Roles: " + ", ".join(f"{p}={r}" for p, r in self.card["roles"].items()),
                       f"- Input common-mode range: {self.card.get('icmr')} V, VCM {self.card['bias'].get('vcm')} V",
                       self.condition_lines(), ""]
-                import methods as _M
-                _uw = _M.vcm_user_warning(self.card)   # LLM-8
-                if _uw:
-                    L += ["**Uyarı:** " + _uw[0], ""]
         if win and (self.card or {}).get("agent"):
             L += self.margin_level_lines(win)
         if ver["flags"]:
             L += ["## Warnings", ""] + [f"- {f}" for f in ver["flags"]] + [""]
         if ver.get("spec"):
             L += ["## Specification check", ""] + [f"- {'ℹ' if x.get('info') else '✓' if x['ok'] else '✗'} {x['name']}: {x['detail']}" for x in ver["spec"]] + [""]
+        L += self.vcm_safe_lines(win or (cands[0] if cands else None))
         diag = self.diagnose(win, extra_errors=[] if win else [i for c in cands for i in c["issues"]])
         if diag:
             L += diag[0]
@@ -1360,6 +1463,7 @@ class Pipeline:
                 (self.run / "work" / f"cand{ci}").mkdir(parents=True, exist_ok=True)
                 atomic_json(self.run / "work" / f"cand{ci}" / "result.json", c)
                 self.cand_model = None
+            self.vcm_safe_run()   # M-20: only when the user VCM is outside the safe range
             self.lg.status("running", stage="verify")
             ver = self.stage_verify(cands)
             self.stage_report(ver, cands)
@@ -1370,7 +1474,7 @@ class Pipeline:
         except PrecheckError as e:
             self.lg.error(str(e))
             dg = self.diagnose(None, extra_errors=[str(e)])
-            (self.run / "report.md").write_text(f"# tMAGE report: {self.job.get('name')}\n\n## Run stopped by the DUT precheck\n\n{e}\n\n" + "\n".join(dg[0] if dg else []) + "\n")
+            (self.run / "report.md").write_text(f"# tMAGE report: {self.job.get('name')}\n\n## Run stopped by the DUT precheck\n\n{e}\n\n" + "\n".join(self.vcm_warning_lines() + (dg[0] if dg else [])) + "\n")
             self.lg.status("failed", error=str(e)[:300], finished=time.strftime("%Y-%m-%d %H:%M:%S"))
             return False
         except Exception as e:
@@ -1378,7 +1482,7 @@ class Pipeline:
             if not (self.run / "report.md").exists():
                 dg = self.diagnose(None, extra_errors=[str(e)])
                 if dg:
-                    (self.run / "report.md").write_text(f"# tMAGE report: {self.job.get('name')}\n\n## Run error\n\n{str(e)[:600]}\n\n" + "\n".join(dg[0]) + "\n")
+                    (self.run / "report.md").write_text(f"# tMAGE report: {self.job.get('name')}\n\n## Run error\n\n{str(e)[:600]}\n\n" + "\n".join(self.vcm_warning_lines() + dg[0]) + "\n")
             self.lg.status("failed", error=str(e), finished=time.strftime("%Y-%m-%d %H:%M:%S"))
             return False
 

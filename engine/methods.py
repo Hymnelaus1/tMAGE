@@ -196,6 +196,45 @@ def vcm_user_warning(card):
     return (f"VCM {v:g} V güvenli aralığın ({lo:g}–{hi:g} V) dışında; kazanç/marj bu yüzden düşük çıkabilir (kullanıcı değeri korundu).", v, lo, hi)
 
 
+VCM_DEPENDENT = ("ac_loop", "cmrr", "psrr", "offset", "power_area", "tran_slew")
+# M-20: all six method tests read the card's bias.vcm: ac_loop/cmrr/psrr/power_area put it on the DUT inputs (_ac_copy, build_power), offset sweeps the follower
+# around it (build_offset), tran_slew derives its step levels vl/vh from it (slew_bounds: vcm +- h clipped to the ICMR); checked in the deck builders of this file.
+SAFE_VCM_SRC = "Allen & Holberg 2e Sec. 5.2 p.186 (ICMR definition, Eq. 5.2-14..17), shrunk by VCM_MARGIN (E7)"
+
+
+def safe_vcm(card):
+    """M-20: (vcm, how) the script would use with NO user VCM, only when the user's VCM lies outside the safe range, else None.
+    The margin-search value of the card (auto.vcm_check.vcm_from_search, = what the card search picked before the user value replaced it; auto.margin_vcm
+    best_vcm if the check is missing) clamped into the safe range; without both, the middle of the safe range. Pure script arithmetic, the LLM never sees or picks it."""
+    if vcm_user_warning(card) is None:
+        return None
+    a = card.get("auto") or {}
+    lo, hi = _vcm_script_range(card)
+    src = (a.get("vcm_check") or {}).get("vcm_from_search")
+    how = "kart VCM araması (vcm_from_search)"
+    if src is None:
+        src = (a.get("margin_vcm") or {}).get("best_vcm")
+        how = "kart marj araması (margin_vcm)"
+    if src is None:
+        return round(0.5 * (lo + hi), 3), "güvenli aralığın ortası (arama değeri yok)"
+    v = min(max(float(src), lo), hi)
+    return round(v, 3), how + ("" if abs(v - float(src)) < 1e-9 else f", güvenli aralığa ({lo:g}–{hi:g} V) kırpıldı")
+
+
+def safe_card(card):
+    """M-20: a copy of the card measured at the safe VCM: bias.vcm = safe VCM, vcm_source "tmage_safe", follower output range dropped so it is measured again there."""
+    import copy
+    sv = safe_vcm(card)
+    if sv is None:
+        return None
+    c = copy.deepcopy(card)
+    c["bias"]["vcm"] = sv[0]
+    c.setdefault("auto", {})["vcm_source"] = "tmage_safe"
+    for k in ("out_range", "out_range_basis", "out_range_status"):
+        c.pop(k, None)
+    return c
+
+
 def ranges(card):
     lo, hi = card.get("icmr") or [0.0, float((card.get("bias") or {}).get("vdd", 1.2))]
     vdd = float((card.get("bias") or {}).get("vdd", 1.2))
