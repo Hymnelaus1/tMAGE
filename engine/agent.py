@@ -192,7 +192,7 @@ class Agent:
             self.measure_cout(wd, name, p, res)   # S0c: total output-node capacitance for the slew limit (Allen & Holberg 2e Eq. 5.2-36)
         if vals and not prob["errors"] and not failed:
             res["problems"] += M.validate(tid, vals, p, self.card, res["obs"])
-            if tid == "ac_loop" and M._topo_type(self.card) in ("tso", "fco"):   # R1 (b): gain plateau around the planned vcm (not DA)
+            if tid == "ac_loop" and M._topo_type(self.card) in __import__("topo").WINDOW_TYPES:   # R1 (b): gain plateau around the planned vcm (not DA)
                 res["problems"] += self.guard_plateau(wd, p, res)
             res["obs"]["textbook"] = self.textbook(wd, name, tid, vals, p, res)
         elif not vals and not prob["errors"] and not failed:
@@ -205,7 +205,7 @@ class Agent:
         the old step 0.67..3.3 V was outside the 0.42..3.21 V output range). Stored on the card as card["out_range"] (V) with card["out_range_basis"]; tso/fco only (the
         DA rule is unchanged). If it cannot be measured, card["out_range_status"] says why, a warning is logged and slew_bounds uses the fractions-of-VDD fallback."""
         card = self.card
-        if "out_range" in card or card.get("out_range_status") or M._topo_type(card) not in ("tso", "fco"):
+        if "out_range" in card or card.get("out_range_status") or M._topo_type(card) not in __import__("topo").WINDOW_TYPES:
             return
         why, rng = None, None
         try:

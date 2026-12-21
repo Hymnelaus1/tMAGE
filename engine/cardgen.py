@@ -913,10 +913,23 @@ def classify_topology(A, mos, pas):
     if folded:
         return "folded_cascode_OTA", "OTA"
     if second:
+        # symmetrical (current-mirror) OTA: pair drains on diode loads mirrored to the output (Sansen Ch.7 p.215-216; same structure test as the slew limit, topo._symmetrical)
+        import topo as _T0
+        t0 = _T0.classify(dict(roles=dict(A.roles), auto=dict(devices=[dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b, w=m.w, l=m.l, nf=m.nf, m=m.m) for m in mos],
+                                                              passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"], kind=p["kind"]) for p in pas])))
+        if t0 and t0.get("type") == "sym":
+            return "symmetrical_OTA_%s_input" % typ, "OTA"
         return ("two_stage_OTA" + ("_miller" if comp_cap else "")), "OTA"
     out_is_pair_drain = A.out_pin in (a.d, b.d)
     if out_is_pair_drain:
         return "single_stage_OTA_%s_input" % typ, "OTA"
+    # (the symmetrical OTA is labelled in the `second` branch above: its output mirror device has its gate on a pair drain)
+    # telescopic cascode: output on a same-type cascode stacked on a pair drain (Razavi 2e Sec. 9.2 p.350-351, Fig. 9.8).
+    import topo as _T
+    tt = _T.classify(dict(roles=dict(A.roles), auto=dict(devices=[dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b, w=m.w, l=m.l, nf=m.nf, m=m.m) for m in mos],
+                                                       passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"], kind=p["kind"]) for p in pas])))
+    if tt and tt.get("type") == "tel":
+        return "telescopic_cascode_OTA_%s_input" % typ, "OTA"
     return "OTA_%s_input" % typ, "OTA"
 
 
@@ -1660,7 +1673,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                     log.append("natural-output refinement failed: %s" % e)
             # folded-cascode / two-stage: the tests hold the output at vcm, so choose vcm from a sweep in which
             # the output follows the swept input (output at vcm) and take the middle of its all-saturated run
-            if topology.startswith(("folded_cascode_OTA", "two_stage_OTA")):
+            if topology.startswith(("folded_cascode_OTA", "two_stage_OTA", "symmetrical_OTA", "telescopic_cascode_OTA")):
                 # S3d-a (B): the DC servo sweep first (as the tests do), the old VCVS tracking sweep only when the servo sweep cannot be simulated
                 _order = (("icmr_servo", dict(servo=True), "DC servo"), ("icmr_track", dict(track=True), "VCVS tracking"))
                 if os.environ.get("TMAGE_VCM_SEARCH") == "vcvs":   # measurement switch for the S3d-a report (A alone): the old tracking sweep only

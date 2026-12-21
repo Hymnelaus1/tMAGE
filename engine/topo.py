@@ -2,7 +2,7 @@
 two-stage Miller OTA ("tso", Sedra/Smith 13.1) or folded cascode ("fco", Sedra/Smith 13.2).
 
 classify(card) -> dict or None:
-  type   "ota5t" | "tso" | "fco"
+  type   "ota5t" | "tso" | "fco" | "tel" | "sym"
   pair   [two input devices], tail: tail device
   tso:   cc (Miller capacitance, F), out_src (output-stage current-source device), stage2 (second-stage gain device)
   fco:   fold [folding current-source devices, one per side]
@@ -10,6 +10,11 @@ Slew-rate limit (textbook) used by methods.slew_limit_problems:
   ota5t  I_tail / C_out,tot                            (Sedra 2.8.3, Razavi 5.3; Allen & Holberg 2e Eq. 5.2-36; C_out,tot measured, S0c)
   tso    min(I_tail / Cc, I_out_src / C_out,tot)       (Sedra 13.1.6; C_out,tot includes C_L and Cc)
   fco    min(I_tail, I_fold) / C_out,tot               (Sedra 13.2.5 Eq. 13.70: the smaller of the two currents)
+  tel    I_tail / C_out,tot                            (telescopic cascode, one stage: the tail current is the most the output can get; same as ota5t)
+  sym    B * I_tail / C_out,tot                        (symmetrical / current-mirror OTA: the mirrors deliver B times the pair current to the output;
+                                                        Sansen Ch.7 p.215-216 'the circular current ... is amplified by B'; A&H 2e Sec. 7.4 p.395-396 Fig. 7.4-2
+                                                        mirror pairs with ratio b. The slew form B*I_SS/C is the same KCL as I_SS/C of the 5T with the mirrored
+                                                        current; no book prints it for this circuit (sayfa kontrol edilecek), validated by measurement.)
 C_out,tot = HSPICE captab nodal capacitance of the follower output at mid swing (methods.cout_probe_deck / parse_cout), never C_L plus a technology constant;
 if it cannot be measured the check falls back to C_L and says so.
 """
@@ -18,6 +23,9 @@ sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# Types whose follower step is limited by their own output range (the follower has input = output): the two-stage and folded cascode (S3b) and the telescopic
+# cascode, whose unity-feedback range is only one threshold minus one overdrive (Razavi, Design of Analog CMOS ICs 2e Sec. 9.2 p.351, Fig. 9.9).
+WINDOW_TYPES = ("tso", "fco", "tel")
 
 
 def _netlist(card):
@@ -34,7 +42,7 @@ def _netlist(card):
     nl = G.parse_netlist(str(path))
     top = G.pick_top(nl, card.get("subckt"))
     mos, pas = G.flatten(nl, top)[:2]
-    devs = [dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b) for m in mos]
+    devs = [dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b, w=m.w, l=m.l, nf=m.nf, m=m.m) for m in mos]
     return devs, [dict(name=p["name"], nodes=p["nodes"], value=p["value"]) for p in pas]
 
 
@@ -63,7 +71,7 @@ def classify(card):
     tail = [d for d in devs if d["d"] == pair[0]["s"] and d["s"] in rails]
     if len(tail) != 1:
         return None
-    r = {"pair": [pair[0]["name"], pair[1]["name"]], "tail": tail[0]["name"]}
+    r = {"pair": [pair[0]["name"], pair[1]["name"]], "tail": tail[0]["name"], "pair_type": pair[0]["type"]}
     pd = {pair[0]["d"], pair[1]["d"]}
     # two-stage: a capacitor from the output to a first-stage node (directly or through a nulling resistor)
     # M-19: a PDK passive instance (XCC ... mim_2p0fF) has an X name; its element kind is in the card ("kind"), else the name's first letter decides
@@ -125,9 +133,82 @@ def classify(card):
             b = [n for n in byd if n != a][0]
             r.update(fold_A=byd[a], fold_B=byd[b])
         return r
+    sym = _symmetrical(devs, out, pair, rails)
+    if sym:
+        r.update(type="sym", **sym)
+        r.update(_out_carriers(devs, out, pair))
+        return r
+    # telescopic cascode: each pair drain is the SOURCE of a device of the SAME type as the pair (the cascode, gate not an input); the output is the drain of
+    # one of them (Razavi 2e Sec. 9.2 p.350-351, Fig. 9.8: the cascode stacked directly on the input pair)
+    casc = {}
+    for n in pd:
+        c = [d for d in devs if d["s"] == n and d["type"] == pair[0]["type"] and d["g"] not in ins and d["name"] not in r["pair"]]
+        if len(c) == 1:
+            casc[n] = c[0]
+    if len(casc) == 2 and out in {c["d"] for c in casc.values()}:
+        r.update(type="tel", casc=sorted(c["name"] for c in casc.values()))
+        r.update(_out_carriers(devs, out, pair))
+        return r
     r["type"] = "ota5t"
     r.update(_out_carriers(devs, out, pair))
     return r
+
+
+def _wl(d):
+    """W/L * nf * m of a device (the drain current scale of a mirror device), or None when W, L are not numbers."""
+    try:
+        return float(d["w"]) / float(d["l"]) * float(d.get("nf") or 1.0) * float(d.get("m") or 1.0)
+    except (TypeError, ValueError, KeyError, ZeroDivisionError):
+        return None
+
+
+def _symmetrical(devs, out, pair, rails):
+    """Symmetrical (current-mirror) OTA, structure only: both pair drains carry a diode-connected load of the opposite type; each diode is mirrored by one
+    output-side device (same gate node, same type, source on a rail). The mirror on one side drives the output directly (drain = out); the other side drives
+    a second mirror (diode of the pair's type, its mirror device on the output). B = (W/L)out-device / (W/L)diode, from W, L, nf and m of the netlist.
+    Sansen Ch.7 p.215-216 (symmetrical OTA = pair + three current mirrors, current factor B; the single-ended output needs a further mirror of gain 1);
+    A&H 2e Sec. 7.4 p.395-396 Fig. 7.4-2/7.4-3 (mirror pairs M3-M8, M4-M6, M9-M?). A 5T has no second device on the diode node, so it never matches.
+    Returns {b_direct, b_second, diode_dir, mirror_dir, diode_ind, mirror_ind, diode_n, mirror_n} or None. b_direct: gain from the pair device whose drain is
+    on the direct mirror's diode; b_second: gain of the path through the second mirror (the product of both ratios)."""
+    if not out:
+        return None
+    pt = pair[0]["type"]
+    info = {}
+    for p in pair:
+        n = p["d"]
+        dio = [d for d in devs if d["d"] == n and d["g"] == n and d["s"] in rails and d["type"] != pt]
+        mir = [d for d in devs if d["g"] == n and d["d"] != n and d["s"] in rails and d["type"] != pt]
+        if len(dio) != 1 or len(mir) != 1:
+            return None
+        info[n] = (dio[0], mir[0])
+    (n1, (d1, m1)), (n2, (d2, m2)) = info.items()
+    if n1 == n2:
+        return None
+    direct = [k for k, v in info.items() if v[1]["d"] == out]
+    if len(direct) != 1:
+        return None
+    nd = direct[0]
+    ni = n1 if nd == n2 else n2
+    dio_d, mir_d = info[nd]
+    dio_i, mir_i = info[ni]
+    y = mir_i["d"]
+    dio_n = [d for d in devs if d["d"] == y and d["g"] == y and d["s"] in rails and d["type"] == pt]
+    mir_n = [d for d in devs if d["g"] == y and d["d"] == out and d["s"] in rails and d["type"] == pt and d["name"] not in {pair[0]["name"], pair[1]["name"]}]
+    if len(dio_n) != 1 or len(mir_n) != 1:
+        return None
+    ws = [_wl(x) for x in (dio_d, mir_d, dio_i, mir_i, dio_n[0], mir_n[0])]
+    if any(w is None or w <= 0 for w in ws):
+        return None
+    b1, b2, bn = ws[1] / ws[0], ws[3] / ws[2], ws[5] / ws[4]
+    return {"b_direct": b1, "b_second": b2 * bn, "diode_dir": dio_d["name"], "mirror_dir": mir_d["name"], "diode_ind": dio_i["name"], "mirror_ind": mir_i["name"],
+            "diode_n": dio_n[0]["name"], "mirror_n": mir_n[0]["name"]}
+
+
+def sym_b(t):
+    """B of a symmetrical OTA classify() result: the smaller of the two paths' current gains (the limit of the slower edge), or None."""
+    if not t or t.get("type") != "sym":
+        return None
+    return min(t["b_direct"], t["b_second"])
 
 
 def _series_sources(devs, r, rails, bias_pins):
@@ -180,6 +261,8 @@ def slew_limit_expr(t, cl):
         if t.get("fold_A"):   # per edge (E17): own-window currents; see fco_edge_limits
             return None
         return f"min(abs(itail),min(abs(i_{f[0]}),abs(i_{f[1]})))/{cl:g}"
+    if t["type"] == "sym" and sym_b(t):
+        return f"{sym_b(t):g}*abs(itail)/{cl:g}"
     return f"abs(itail)/{cl:g}"
 
 
@@ -210,6 +293,8 @@ def slew_numerators(t):
             A, B = t["fold_A"], t["fold_B"]
             return {"sr_i_r": f"(i_{B}_r-max(0,i_{A}_r-itail_r))", "sr_i_f": f"(i_{A}_f-max(0,i_{B}_f-itail_f))"}
         return {"sr_i": f"min(abs(itail),min(abs(i_{f[0]}),abs(i_{f[1]})))"}
+    if t["type"] == "sym" and sym_b(t):
+        return {"sr_i": f"{sym_b(t):g}*abs(itail)"}
     return {}
 
 
@@ -281,6 +366,18 @@ def slew_edges(t, vals, cout):
             lim[e], binds[e] = num[e] / cout, "fold balance (E17)"
             if car[e] is not None and car[e] / cout < lim[e]:
                 lim[e], binds[e] = car[e] / cout, "bias-fixed series source DC current/C_out,tot"
+    elif ty == "sym":
+        # symmetrical OTA: with the pair fully switched the whole tail current goes through one pair device, into its diode, and the mirror(s) deliver B times that
+        # to the output: direct mirror (opposite type to the pair, sources current for an NMOS pair = rise) b_direct, the path through the second mirror b_second
+        # (Sansen Ch.7 p.215-216, A&H 2e Sec. 7.4 p.395-396 Fig. 7.4-2; KCL, same as I_SS/C of Eq. 5.2-36 with the mirrored current)
+        if not g("itail") or not t.get("b_direct"):
+            return None
+        pn = str((t or {}).get("pair_type") or "n")
+        e_dir = "rise" if not pn.startswith("p") else "fall"
+        e_oth = "fall" if e_dir == "rise" else "rise"
+        it = abs(g("itail"))
+        lim = {e_dir: t["b_direct"] * it / cout, e_oth: t["b_second"] * it / cout}
+        binds = {e_dir: "B*I_tail/C_out,tot (B=%.3g)" % t["b_direct"], e_oth: "B*I_tail/C_out,tot (B=%.3g)" % t["b_second"]}
     else:
         if not g("itail"):
             return None
@@ -297,6 +394,8 @@ def limit_text(t):
     src = "Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36, SR = I/C with C the total output-node capacitance C_out,tot"
     if (t or {}).get("fold_A"):
         return f"fco per edge (I_foldB - max(0, I_foldA - I_tail))/C_out,tot, currents of each edge's own window (Sedra 13.2.5, E17; {src}; per edge also bounded by the output carrier DC current, slew_edges); deck sr_lim below is the C_L-only fallback"
+    if (t or {}).get("type") == "sym" and sym_b(t):
+        return f"B*I_tail/C_out,tot with B = {sym_b(t):.3g} (symmetrical OTA, Sansen Ch.7 p.215-216; {src})"
     return {"tso": f"min(I_tail/Cc, I_out/C_out,tot) (Sedra 13.1.6; {src}, C_out,tot includes C_L and Cc); deck sr_lim below is the C_L-only fallback min(I_tail/Cc, I_out/(C_L+Cc))",
             "fco": f"min(I_tail, I_fold)/C_out,tot (Sedra Eq. 13.70; {src}); deck sr_lim below is the C_L-only fallback"}.get(
         (t or {}).get("type"), f"I_tail/C_out,tot (Sedra 2.8.3; {src})")

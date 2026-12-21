@@ -115,7 +115,8 @@ def slew_bounds(card):
     clipped to W (must reach at least vl_s / vh_s); fco with a measured output range: the step is W itself, any vl/vh inside W with a step >= min_step is
     allowed (mode "window"); without an output range: the old rule ICMR +- SLEW_EXT_FRAC*VDD clipped to the rails (mode "reach", warning logged)."""
     ty = _topo_type(card)
-    if ty not in ("tso", "fco"):
+    import topo as _T
+    if ty not in _T.WINDOW_TYPES:
         return None
     b, (lo, hi) = card.get("bias") or {}, card.get("icmr") or [0.0, 0.0]
     vdd, vss = float(b.get("vdd", 1.2)), float(b.get("vss", 0.0))
@@ -161,7 +162,7 @@ def suggestions(card):
     # 0.1 V past each edge of the input range (clipped to the rails): a narrow range (0.17 V) cannot overdrive the pair
     # (off-side keeps 10 %); the window follows the output, the tail current is read during slewing (docs/49)
     sb = slew_bounds(card)
-    ext = SLEW_EXT_FRAC * vdd if _topo_type(card) == "fco" else 0.0   # DA (ota5t): unchanged rule, step = input range
+    ext = SLEW_EXT_FRAC * vdd if _topo_type(card) in ("fco", "tel") else 0.0   # DA (ota5t): unchanged rule, step = input range
     vl, vh = round(max(float(b.get("vss", 0.0)), lo - ext), 3), round(min(vdd, hi + ext), 3)
     if sb is not None:   # tso/fco: the script-computed step (slew_bounds), DA is untouched
         vl, vh = sb["vl_s"], sb["vh_s"]
@@ -388,7 +389,7 @@ def slew_devices(card):
     Falls back to the older rules below."""
     import topo as T
     t = T.classify(card)
-    if t and t["type"] in ("tso", "fco"):   # DA (ota5t) keeps the E9-state finder untouched
+    if t and t["type"] in T.WINDOW_TYPES:   # DA (ota5t) keeps the E9-state finder untouched
         return t
     return _slew_devices_old(card)
 
@@ -487,7 +488,7 @@ def build_slew_follower(card, subckt, p, ts=None):
     d.lines.append("* tMAGE slew_follower (method card): unity-gain follower, pulse on the positive input, slope = deriv of v(out) (gear)")
     d.common()
     d.lines.append(f"vdd vdd 0 {_g(p['vdd'])}")
-    PW = PW_SLEW if _topo_type(card) in ("tso", "fco") else globals()["PW"]   # DA unchanged; long enough for a slow two-stage output (0.5 V at 10 V/us = 50 ns); the peak slope does not depend on it
+    PW = PW_SLEW if _topo_type(card) in __import__("topo").WINDOW_TYPES else globals()["PW"]   # DA unchanged; long enough for a slow two-stage output (0.5 V at 10 V/us = 50 ns); the peak slope does not depend on it
     # S3a: with circuit data (ts, from the follower .op probe) PW/TD/TE/step come from dv and the predicted SR/UGF (timescale.py); without, the old constants
     TD_, TE_, PW, tstop, step, _d = TS.slew_times(ts, abs(p["vh"] - p["vl"]), PW, {"td": TD, "te": TE_SLEW, "pw": PW, "step": 1e-12})
     _follower(d, f"vin vin 0 pulse {_g(p['vl'])} {_g(p['vh'])} {_g(TD_)} {_g(TE_)} {_g(TE_)} {_g(PW)} {_g(tstop)}")
