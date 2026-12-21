@@ -66,8 +66,8 @@ def reject_reasons(card):
     why = []
     auto = card.get("auto") or {}
     topo = str(card.get("topology", ""))
-    if not topo.startswith(("auto:single_stage_OTA", "auto:two_stage_OTA", "auto:folded_cascode_OTA")):
-        why.append("topology '%s' is not a single-ended differential amplifier (one stage, two stage or folded cascode)" % topo)
+    if not topo.startswith(("auto:single_stage_OTA", "auto:two_stage_OTA", "auto:folded_cascode_OTA", "auto:symmetrical_OTA", "auto:telescopic_cascode_OTA")):
+        why.append("topology '%s' is not a single-ended differential amplifier (one stage, two stage, symmetrical, telescopic or folded cascode)" % topo)
     conf = (auto.get("confidence") or {}).get("overall", 0)
     if conf < MIN_CONFIDENCE:
         why.append("pin-role confidence %.2f is below %.2f" % (conf, MIN_CONFIDENCE))

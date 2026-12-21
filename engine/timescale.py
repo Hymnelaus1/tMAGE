@@ -90,6 +90,8 @@ def predict(card, lis_text, cl):
         if not cout or cout < cl:
             cout, csrc = cl, "C_L only (captab not available)"
         ty = sd.get("type") or "ota5t"
+        import topo as T
+        tc = T.classify(card)   # symmetrical OTA (B) is recognised by topo only; slew_devices keeps the DA finder for it
         if ty == "tso":
             cc = float(sd["cc"])
             sr, ssrc = itail / cc, "I_tail/Cc (Allen 2e Eq. 6.3-1)"
@@ -105,6 +107,11 @@ def predict(card, lis_text, cl):
                     cur.append(abs(d["id"]))
             sr, ssrc = min(cur) / cout, "min(I_tail, I_fold, bias-fixed edge source)/C_out,tot (Sedra Eq. 13.70, Allen 2e Eq. 5.2-36; S3b)"
             cdom, usrc = cout, "gm_in/(2 pi C_out,tot) (Allen 2e Eq. 7.2-1)"
+        elif ty == "ota5t" and T.sym_b(tc):
+            ty = "sym"
+            sr, ssrc = T.sym_b(tc) * itail / cout, "B*I_tail/C_out,tot (Sansen Ch.7 p.215-216, current factor B; Allen 2e Eq. 5.2-36)"
+            cdom, usrc = cout, "gm_in*B/(2 pi C_out,tot) (Sansen Ch.7 p.216: GBW multiplied by B)"
+            gm = gm * T.sym_b(tc)
         else:
             sr, ssrc = itail / cout, "I_tail/C_out,tot (Allen 2e Eq. 5.2-36)"
             cdom, usrc = cout, "gm_in/(2 pi C_out,tot) (Allen 2e Eq. 7.2-1)"
