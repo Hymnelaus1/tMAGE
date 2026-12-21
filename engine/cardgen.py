@@ -1474,11 +1474,14 @@ def _fine_ibias_pass(S, pins, devs, mos_by_name, log):
     grid combinations, at most two pins; with more pins one pin after the other). The move is kept only when every signal device ends up saturated (worst margin >= 0)
     with a better worst margin than the coarse pick; otherwise the coarse pick is restored. A circuit that already passes is never touched."""
     def score(tag):
-        try:
-            return _best_margin(run_vcm_sweep(S, tag, devs, mos_by_name, 0.05))
-        except SimError as e:
-            log.append("fine ibias sweep %s failed: %s" % (tag, e))
-            return None
+        # the margin as the tests see it: output at its own operating point (DC servo sweep, as the VCM search for folded cascode / two stage / telescopic uses).
+        # The fixed-output sweep of the coarse scan holds the output at mid-supply: with unequal ibn / ibp it rates points the closed loop cannot reach (edge sky130 T4).
+        for kw in (dict(servo=True), {}):
+            try:
+                return _best_margin(run_vcm_sweep(S, tag, devs, mos_by_name, 0.05, **kw))
+            except SimError as e:
+                log.append("fine ibias sweep %s%s failed: %s" % (tag, " (servo)" if kw else "", e))
+        return None
     if not pins:
         return
     base = score("ibiasfine_base")
