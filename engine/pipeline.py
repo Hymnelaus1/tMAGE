@@ -1160,7 +1160,8 @@ class Pipeline:
         ("DA" from the matrix harness). DA runs and runs without a card are unchanged. Used for the report and the log only, never for decks or prompts."""
         base = self.ctx['topology'].get(key if key == "label" else "id")
         card = self.card or {}
-        names = {"tso": ("TSO", "Two-stage Miller OTA (TSO)"), "fco": ("FCO", "Folded-cascode OTA (FCO)")}
+        names = {"tso": ("TSO", "Two-stage Miller OTA (TSO)"), "fco": ("FCO", "Folded-cascode OTA (FCO)"),
+                 "sym": ("SYM", "Symmetrical (current-mirror) OTA (SYM)"), "tel": ("TEL", "Telescopic cascode OTA (TEL)")}
         try:
             import topo as T
             ty = (T.classify(card) or {}).get("type") if card else None
