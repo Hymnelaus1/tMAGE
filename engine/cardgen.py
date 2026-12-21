@@ -1294,6 +1294,23 @@ def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False, servo=False):
     return res
 
 
+def current_pin_diodes(mos, pas, pin):
+    """Diode-connected MOSFETs (gate = drain) that a bias_current pin feeds: directly on the pin, or behind series resistor(s) pin -> R -> ... -> diode
+    (the reference current flows through the resistor into the diode; empirical rule, M-22, unseen T1/T4). The walk follows resistors only, never through a rail or ground."""
+    pin = pin.lower()
+    nodes = {pin}
+    todo = [pin]
+    res = [[n.lower() for n in p["nodes"][:2]] for p in (pas or []) if str(p.get("kind", "")).lower().startswith("r") and len(p.get("nodes", [])) >= 2]
+    while todo:
+        n = todo.pop()
+        for a, b in res:
+            for u, v in ((a, b), (b, a)):
+                if u == n and v not in nodes and v not in ("0", "gnd", "vdd", "vss"):
+                    nodes.add(v)
+                    todo.append(v)
+    return [m for m in mos if m.g == m.d and m.g in nodes]
+
+
 def bias_candidates(lo, hi, step):
     n = int(round((hi - lo) / step))
     return [round(lo + i * step, 4) for i in range(n + 1)]
@@ -1349,7 +1366,53 @@ def search_bias(S, A, devs, mos_by_name, log, fixed=None):
         log.append("bias_voltage %s: scanned %d values, chose %.3f V (ICMR width %.2f V, bias-device Vov %s)" % (
             p, len(table), near[0]["v"], near[0]["width"],
             "n/a" if near[0]["vov"] is None else "%.0f mV" % (near[0]["vov"] * 1000)))
+    _fine_bias_pass(S, pins_v, devs, mos_by_name, log)
     return dict(S.vbias)
+
+
+FINE_STEP = 0.02     # V: fine second pass of the bias search; empirical (the 0.1 V grid left saed90 T4 with a device in triode, the good point lies 20-80 mV away)
+FINE_SPAN = 0.1      # V: the fine pass looks one coarse step either side of the coarse pick; empirical
+
+
+def _best_margin(res):
+    """Largest, over the VCM sweep, of the worst signal-device margin (V): how far from triode the circuit can be put by choosing VCM."""
+    key = [r["worst"] for r in res if not math.isnan(r["worst"]) and r["worst"] < 1e8]
+    return max(key) if key else None
+
+
+def _fine_bias_pass(S, pins_v, devs, mos_by_name, log):
+    """M-22: fine second pass (FINE_STEP, label "empirical"). Runs ONLY when the coarse pick leaves a signal device below the active margin
+    (devclass.MARGIN_ACTIVE, 50 mV: no VCM gives every signal device that margin); then each bias pin in turn is moved on a FINE_STEP grid within
+    +-FINE_SPAN of its coarse value to the point with the largest worst signal-device margin; the result is kept only when that margin is >= 0 (no device in triode). A circuit that already passes is never touched."""
+    def score(tag):
+        try:
+            return _best_margin(run_vcm_sweep(S, tag, devs, mos_by_name, 0.05))
+        except SimError as e:
+            log.append("fine bias sweep %s failed: %s" % (tag, e))
+            return None
+    base = score("biasfine_base")
+    if base is None or base >= devclass.MARGIN_ACTIVE:
+        return
+    log.append("bias fine pass (empirical, %d mV steps): the coarse pick leaves a signal device at %.0f mV (< %.0f mV)" % (
+        round(FINE_STEP * 1e3), base * 1e3, devclass.MARGIN_ACTIVE * 1e3))
+    start = dict((p, S.vbias[p]) for p in pins_v)
+    for p in pins_v:
+        v0 = S.vbias[p]
+        lo, hi = max(S.vss + 0.1, v0 - FINE_SPAN), min(S.vdd - 0.1, v0 + FINE_SPAN)
+        bestv, bests = v0, base
+        for v in bias_candidates(lo, hi, FINE_STEP):
+            if abs(v - v0) < 1e-6:
+                continue
+            S.vbias[p] = v
+            sc = score("biasfine_%s_%d" % (re.sub(r"\W", "_", p), int(round(v * 1000))))
+            if sc is not None and sc > bests + 1e-4:
+                bestv, bests = v, sc
+        S.vbias[p] = bestv
+        base = bests
+        log.append("bias_voltage %s (fine pass, empirical): %.3f V, worst signal margin %.0f mV" % (p, bestv, bests * 1e3))
+    if base < 0:   # the fine pass only counts when it takes every signal device out of triode (margin >= 0); a circuit that stays in triode keeps the coarse pick (e.g. DAX90, pin-swapped on purpose)
+        S.vbias.update(start)
+        log.append("bias fine pass (empirical): no point leaves every signal device saturated (best %.0f mV); coarse pick kept" % (base * 1e3))
 
 
 IBIAS_GRID = (5e-6, 10e-6, 20e-6, 40e-6, 80e-6, 160e-6, 320e-6)
@@ -1357,10 +1420,12 @@ IBIAS_GRID = (5e-6, 10e-6, 20e-6, 40e-6, 80e-6, 160e-6, 320e-6)
 
 def search_ibias(S, A, devs, mos_by_name, log):
     """Pick the bias current of bias_current pins when the user gave none: same rule as search_bias
-    (all devices saturated somewhere, widest input range, diode-device overdrive near 0.12 V)."""
-    for p in list(S.ibias):
+    (all devices saturated somewhere, widest input range, diode-device overdrive near 0.12 V).
+    M-22: with several current pins the pins interact (cascode bias vs mirror bias), so a second round re-scans each pin with the others at their
+    first-round values when a chosen row had a device outside saturation (empirical); a single pin is scanned once, as before."""
+    def scan(p):
         direction = S.ibias[p][0]
-        diode = [m for m in A.mos if m.g == p and m.d == p]
+        diode = current_pin_diodes(A.mos, getattr(A, "pas", None), p)
         table = []
         for i in IBIAS_GRID:
             S.ibias[p] = (direction, i)
@@ -1377,7 +1442,7 @@ def search_ibias(S, A, devs, mos_by_name, log):
         if not table:
             S.ibias[p] = (direction, 20e-6)
             log.append("ibias search for %s failed completely; using 20 uA" % p)
-            continue
+            return True
         good = [t for t in table if t["ok"]]
         pool = good if good else sorted(table, key=lambda t: (t["nfail"], -t["width"]))[:3]
         sel = [t for t in pool if t["vov"] is not None and 0.08 <= abs(t["vov"]) <= 0.3]
@@ -1388,6 +1453,13 @@ def search_ibias(S, A, devs, mos_by_name, log):
         S.ibias[p] = (direction, near[0]["i"])
         log.append("bias_current %s: scanned %d values, chose %g uA (ICMR width %.2f V, diode Vov %s)" % (
             p, len(table), near[0]["i"] * 1e6, near[0]["width"], "n/a" if near[0]["vov"] is None else "%.0f mV" % (near[0]["vov"] * 1000)))
+        return bool(near[0]["ok"])
+    pins = list(S.ibias)
+    oks = [scan(p) for p in pins]
+    if len(pins) > 1 and not all(oks):
+        log.append("ibias: second round over %d current pins (empirical)" % len(pins))
+        for p in pins:
+            scan(p)
 
 
 def natural_vout(S, vcm, tag):
@@ -1562,6 +1634,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
         warn.append("W/L unresolved (missing .param?) for: " + ", ".join(unres[:8]))
 
     A = analyse(mos, pas, srcs, sc.pins)
+    A.pas = pas
     if user_roles:
         apply_user_roles(A, mos, user_roles)
     topology, family = classify_topology(A, mos, pas)
@@ -1606,7 +1679,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     # bias_current pins: direction from the diode device type
     for p in S.pins:
         if A.roles.get(p) == "bias_current":
-            diodes = [m for m in mos if m.g == p and m.d == p]
+            diodes = current_pin_diodes(mos, pas, p)   # M-22: directly on the pin or behind a series resistor
             if not diodes:   # N2 (S3fix): raised as ValueError, autocard.generate turns it into a CardError (user-facing text)
                 touch = sorted(m.name for m in mos if p in (m.g, m.d, m.s))
                 raise ValueError(
@@ -1923,6 +1996,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     card = dict(
         id=cid, topology="auto:" + topology, family=family, subckt=top,
         dut_file=rel(dut_file_rel), pins=pins, roles=roles, bias=bias, bias_source=bias_source,
+        **(dict(bias_current_dirs=dict((p, d) for p, (d, v) in S.ibias.items())) if len(S.ibias) > 1 or any(not any(m.g == p and m.d == p for m in mos) for p in S.ibias) else {}),   # only when the single direct-diode rule is not enough (keeps the old cards identical)
         bias_how=" ".join(how), icmr=icmr, notes=facts, metrics={},
         **(dict(mos_paths=dict((d, p) for d, p in S.mos_paths.items() if p != d)) if S.mos_paths else {}),
         auto=dict(

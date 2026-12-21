@@ -201,12 +201,14 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
             d = [x for x in devs if x["g"] == pin.lower() and x["d"] == pin.lower()]
             if d:  # an NMOS diode needs the current pushed into the pin, a PMOS diode needs it pulled out
                 card["bias_current_dir"] = "source" if d[0]["type"] == "n" else "sink"
+            if card.get("bias_current_dirs", {}).get(pin):   # M-22: per-pin direction from the card search (pins behind a series resistor, several current pins)
+                card["bias_current_dir"] = card["bias_current_dirs"][pin]
     why = reject_reasons(card)
     summary = "roles " + ", ".join(f"{p}={r}" for p, r in card["roles"].items()) + f"; ICMR {card.get('icmr')}, VCM {card['bias'].get('vcm')} ({(card.get('auto') or {}).get('vcm_source')})"
     bsrc = card.get("bias_source") or {}
     if bsrc:
         b = card["bias"]
-        summary += "; bias " + ", ".join(f"{p}={'%g uA' % (b['ibias'] * 1e6) if card['roles'].get(p) == 'bias_current' and isinstance(b.get('ibias'), float) else b.get('vbias')} ({src})"
+        summary += "; bias " + ", ".join(f"{p}={'%g uA' % (M.ibias_of(card, p) * 1e6) if card['roles'].get(p) == 'bias_current' and isinstance(M.ibias_of(card, p), float) else b.get('vbias')} ({src})"
                                        for p, src in bsrc.items())
     if why:
         raise CardError("autocard: the netlist could not be understood reliably, nothing was measured. " + " | ".join(why[:4]) + " | found: " + summary)

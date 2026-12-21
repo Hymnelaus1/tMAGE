@@ -41,6 +41,7 @@ SLEW_K = 3.54
 SR_BOUND = (0.90, 1.2)  # slew (peak dV/dt inside the 20-80 % window) / (I_tail / C_out,tot, S0c; was C_L): textbook SR = I_tail / C_tot; manual check 0.90-1.07 on 9 DAs (docs/47)
 FOLLOW_TOL = 0.03       # V: the follower output must settle within this of both step levels (step inside the output range)
 STEER_MAX = 0.2         # during the 20-80 % window the off-side input device must carry < 20 % of I_tail (pair fully switched)
+RAIL_LO, RAIL_HI = 0.1, 0.9   # DC output inside 10..90 % of the supply is not "at a rail" (empirical; same constant as the "DC output at a supply rail" check, diagnose.RAIL_LO/HI)
 HIGH_GAIN_DB = 60.0      # above this the open-loop operating point needs a DC servo (observed on 5T, two-stage and folded-cascode OTAs)
 
 
@@ -77,9 +78,21 @@ def applicable(card):
         if _bias_v(card, pin) is None:
             return False, f"no bias voltage value for pin {pin}"
     for pin in r.get("bias_current", []):
-        if not isinstance(b.get("ibias"), (int, float)):
+        if not isinstance(ibias_of(card, pin), (int, float)):
             return False, f"no bias current value for pin {pin}"
     return True, ""
+
+
+def ibias_of(card, pin):
+    """Bias current of one pin: bias.ibias is a number (one current pin) or {pin: value} (several, M-22 T1/T4)."""
+    v = (card.get("bias") or {}).get("ibias")
+    return v.get(pin) if isinstance(v, dict) else v
+
+
+def ibias_dir(card, pin):
+    """Direction of one current pin: "source" (supply -> pin, NMOS diode) or "sink" (pin -> vss, PMOS diode). card["bias_current_dirs"] {pin: dir} when set, else card["bias_current_dir"]."""
+    d = (card.get("bias_current_dirs") or {}).get(pin)
+    return str(d or card.get("bias_current_dir", "sink")).lower()
 
 
 def _bias_v(card, pin):
@@ -333,10 +346,10 @@ class _Deck:
             elif role == "bias_current":
                 pinnode[pin] = f"ib_{pin}_{tag}"
                 # card["bias_current_dir"]: "sink" (default, pin -> vss, PMOS-diode bias) or "source" (supply -> pin, NMOS-diode bias)
-                if str(self.card.get("bias_current_dir", "sink")).lower() == "source":
-                    self.lines.append(f"ib_{pin}_{tag} {nodes['supply_pos']} ib_{pin}_{tag} dc {_g(self.card['bias']['ibias'])}")
+                if ibias_dir(self.card, pin) == "source":
+                    self.lines.append(f"ib_{pin}_{tag} {nodes['supply_pos']} ib_{pin}_{tag} dc {_g(ibias_of(self.card, pin))}")
                 else:
-                    self.lines.append(f"ib_{pin}_{tag} ib_{pin}_{tag} {self.vssn} dc {_g(self.card['bias']['ibias'])}")
+                    self.lines.append(f"ib_{pin}_{tag} ib_{pin}_{tag} {self.vssn} dc {_g(ibias_of(self.card, pin))}")
         self.lines.append(f"x{tag} " + " ".join(pinnode[p] for p in self.card["pins"]) + f" {self.subckt}")
         self.lines.append(f"cl_{tag} {out} 0 {_g(self.p['cl'])}")
 
@@ -676,10 +689,29 @@ def rail_fraction(dc_out, card):
     return (dc_out - vss) / (vdd - vss) if vdd > vss else 0.5
 
 
-def servo_gain_problems(p, obs):
+def plain_at_rail(obs, card):
+    """M-22: True when the plain (no servo) DC output sits at a supply rail (outside RAIL_LO..RAIL_HI of the supply). Then the open loop is saturated and the plain
+    gain ad_plain (a saturated loop reads 6..41 dB) is meaningless: the servo is needed whatever ad_plain says. Empirical (observed on unseen T5 gf180/ptm130/saed90, T3 sky130)."""
+    plain = (obs or {}).get("dc_out_plain")
+    return bool(plain is not None and card is not None and not RAIL_LO <= rail_fraction(plain, card) <= RAIL_HI)
+
+
+def default_servo(obs, card):
+    """Script default of the servo parameter: true when the plain DC output is at a rail (ad_plain invalid), else plain gain above HIGH_GAIN_DB."""
+    if plain_at_rail(obs, card):
+        return True
+    ad = (obs or {}).get("ad_plain")
+    return bool(ad is not None and ad > HIGH_GAIN_DB)
+
+
+def servo_gain_problems(p, obs, card=None):
     """The gain/servo verdict of the LLM path (ac_loop, power_area): plain open-loop gain (obs["ad_plain"], from the plain copy D probe) above HIGH_GAIN_DB needs
     servo=true, at or below it servo=false. Threshold and rule: empirical (HIGH_GAIN_DB, observed on 5T, two-stage and folded-cascode OTAs); no book page is behind the 60 dB number. Script-computed; the model only chooses servo. Without the probe no verdict is given."""
     ad, bad = (obs or {}).get("ad_plain"), []
+    if plain_at_rail(obs, card):   # M-22: ad_plain is invalid at a rail, the only valid verdict is servo=true
+        if not p.get("servo"):
+            bad.append("the plain DC output sits at a supply rail, so the plain gain is not valid: the open loop is saturated, use servo=true")
+        return bad
     if ad is None:
         return bad
     if not p.get("servo") and ad > HIGH_GAIN_DB:
@@ -710,7 +742,7 @@ def validate(test_id, vals, p, card, obs=None):
         plain, ad_plain = o.get("dc_out_plain"), o.get("ad_plain")
         if plain is not None and not p.get("servo") and not 0.1 <= rail_fraction(plain, card) <= 0.9:
             bad.append(f"without servo the DC output sits at {plain:.3g} V, at a supply rail: the open loop is saturated, use servo=true")
-        if ad_plain is not None:
+        if ad_plain is not None and not plain_at_rail(o, card):   # M-22: at a rail ad_plain is invalid (the rail rule above decides)
             if not p.get("servo") and ad_plain > HIGH_GAIN_DB:
                 bad.append(f"the plain open-loop gain is {ad_plain:.0f} dB (> {HIGH_GAIN_DB} dB): the DC operating point of a high-gain open loop is not reliable, use servo=true")
             if p.get("servo") and ad_plain <= HIGH_GAIN_DB:
@@ -732,7 +764,7 @@ def validate(test_id, vals, p, card, obs=None):
             bad.append("the -3 dB bandwidth must be below the unity-gain frequency")
         if not 0 < pm < 180:
             bad.append(f"phase margin {pm:g} deg outside 0..180 (phase wrapped or wrong polarity)")
-        bad += servo_gain_problems(p, obs)
+        bad += servo_gain_problems(p, obs, card)
     elif test_id == "power_area":
         pw, vo = vals.get("power"), vals.get("vout_dc")
         if pw is None or vo is None:
@@ -741,7 +773,7 @@ def validate(test_id, vals, p, card, obs=None):
             bad.append(f"power {pw:g} W outside 1e-7..1e-1")
         if not 0.1 <= rail_fraction(vo, card) <= 0.9:
             bad.append(f"the DC output sits at {vo:.3g} V at a supply rail: the operating point is not valid" + ("; use servo=true" if not p.get("servo") else ""))
-        bad += servo_gain_problems(p, obs)   # same gain/servo verdict as ac_loop: power is measured at the DC output point the servo sets
+        bad += servo_gain_problems(p, obs, card)   # same gain/servo verdict as ac_loop: power is measured at the DC output point the servo sets
     elif test_id == "offset":
         vos, vo = vals.get("vos"), vals.get("vout_dc")
         if vos is None or vo is None:
