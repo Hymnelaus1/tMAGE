@@ -522,8 +522,7 @@ class Agent:
         """The script default of one test (suggested parameters, deterministic servo rule): (result, source). Used for the tests the model never got right and by run_defaults."""
         params = {}
         if tid in PROBED:
-            ad = self.probe(wd, tid, M.resolve(tid, {}, self.card)).get("ad_plain")
-            params["servo"] = bool(ad is not None and ad > M.HIGH_GAIN_DB)
+            params["servo"] = M.default_servo(self.probe(wd, tid, M.resolve(tid, {}, self.card)), self.card)   # M-22: plain output at a rail -> servo=true
         if tid == "tran_slew":
             return self.slew_default(wd, params)
         return self.evaluate(wd, tid, params), "agent_default"

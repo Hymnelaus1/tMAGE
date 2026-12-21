@@ -27,7 +27,7 @@ SRC_PM = "Allen & Holberg 2e Sec. 6.2 p.255 (at least 45 deg, 60 deg preferable)
 SRC_ICMR = "Allen & Holberg 2e Sec. 6.6 p.314-315 (unity-gain linearity limited by the ICMR; sayfa kontrol edilecek)"
 SRC_EMP = "deneysel (kitap kaynagi yok)"
 SRC_ICMR_DEF = "Allen & Holberg 2e Sec. 5.2 p.186 (ICMR definition, Eq. 5.2-14..17); VCM_MARGIN 10 % per side (deneysel)"   # M-20
-RAIL_LO, RAIL_HI = 0.1, 0.9             # methods.validate: DC output inside 10..90 % of the supply is not "at a rail"
+RAIL_LO, RAIL_HI = M.RAIL_LO, M.RAIL_HI   # methods.validate: DC output inside 10..90 % of the supply is not "at a rail"
 PM_LOW, PM_PREF, PM_HIGH = 45.0, 60.0, 90.0   # deg, SRC_PM
 TB_OUT = "textbook"                     # the engine's own first-order check (pipeline textbook rows with ok == False)
 
@@ -684,6 +684,24 @@ def llm_observations(obs, url, model, ask=_ask):
 
 
 # ================================================================== entry points
+def bias_search_info(card):
+    """M-22 (H2/H3 follow-up): info-level entries (never a failure, no metric changes) when a bias value came from the card search: [text_tr]."""
+    src = card.get("bias_source") or {}
+    pins = [p for p, v in src.items() if "search" in str(v)]
+    if not pins:
+        return []
+    b = card.get("bias") or {}
+    def val(p):
+        if (card.get("roles") or {}).get(p) == "bias_current":
+            v = M.ibias_of(card, p)
+            return "%s = %.4g uA" % (p, v * 1e6) if isinstance(v, (int, float)) else None
+        v = b.get("vbias")
+        v = v.get(p) if isinstance(v, dict) else v
+        return "%s = %.4g V" % (p, v) if isinstance(v, (int, float)) else None
+    vals = [x for x in (val(p) for p in pins) if x]
+    return ["Bias tMAGE'in kart aramasıyla bulundu: %s; lütfen tasarım değerinizle karşılaştırıp onaylayın." % ", ".join(vals or pins)] if (vals or pins) else []
+
+
 def analyze(ctx, llm=None, ask=_ask):
     """llm = (url, model) or None. -> {"diagnoses": [...], "observations": [...], "obs_provenance": {...}}. Never raises on LLM problems."""
     res = {"measured": bool(ctx.get("measured", True)), "diagnoses": [], "observations": [], "obs_provenance": {"source": "script_ranking", "attempts": 0, "reasons": []}}
@@ -700,6 +718,8 @@ def analyze(ctx, llm=None, ask=_ask):
         d["script_top1"] = b["ranking"][0]
         d["script_ranking"] = b["ranking"]
         res["diagnoses"].append(d)
+    res["diagnoses"].sort(key=lambda d: d["tests"] == ["run"] and d["chosen"] == "other")   # M-20: the run-level 'other' block ranks below the test blocks (stable sort)
+    res["info"] = bias_search_info(ctx.get("card") or {})
     obs = observations(ctx)
     if not ctx.get("measured", True):   # M-20: nothing was measured: only the VCM check (it needs the card, not a measurement) is kept
         obs = [o for o in obs if o["id"] == "obs_vcm_user_range"]
@@ -723,9 +743,26 @@ def render(res):
     """Markdown. -> (diagnosis_lines, observation_lines): the first goes in the middle of the report, the second at its END."""
     D = []
     PV = {"llm_choice": "LLM seçimi (script doğruladı)", "llm_rejected": "LLM yanıtı reddedildi, script sıralaması kullanıldı", "script_ranking": "script sıralaması"}
-    if res["diagnoses"]:
-        D += ["## Teşhis", ""]
+    VCM = "vcm_outside_safe_range"
+    top = next((c for d in res["diagnoses"] for c in d["menu"] if c["id"] == VCM and c["eligible"]), None)   # M-20: shown once at the top, not in every block
+    blocks = []
     for d in res["diagnoses"]:
+        if top is not None:
+            rk = [i for i in d["ranking"] if i != VCM]
+            if not rk:   # a block that only carried the VCM cause is the top block itself
+                continue
+            by = {c["id"]: c for c in d["menu"]}
+            if d["chosen"] == VCM:
+                d = dict(d, chosen=rk[0], explanation_tr=by[rk[0]]["text_tr"])
+            d = dict(d, ranking=rk, menu=[c for c in d["menu"] if c["id"] != VCM])
+        blocks.append(d)
+    if blocks or top is not None:
+        D += ["## Teşhis", ""]
+    if top is not None:
+        D += ["### Kullanıcı VCM'i güvenli aralığın dışında (tüm testler)", "", "- **Neden:** `%s` %s: %s" % (top["id"], top["title_tr"], top["text_tr"]), "- **Seçenekler (kullanıcı seçer):**"]
+        D += [f"  {n}. {r}" for n, r in enumerate(top["remedies"], 1)]
+        D += [f"- **Kaynak:** {top['source']}", "- **Kanıt:** " + ", ".join(f"{k}={v}" for k, v in top["evidence"].items()), ""]
+    for d in blocks:
         by_id = {c["id"]: c for c in d["menu"]}
         ch = by_id[d["chosen"]]
         D += [f"### {d['problem_tr']} ({', '.join(d['tests'])}; {'FAIL' if d['kind'] == 'fail' else 'uyarı'})", "",
@@ -736,6 +773,8 @@ def render(res):
         D += [f"  {n}. {r}" for n, r in enumerate(ch["remedies"], 1)]
         D += [f"- **Kaynak:** {ch['source']}", "- **Kanıt:** " + ", ".join(f"{k}={v}" for k, v in ch["evidence"].items()),
               f"- **Köken:** {PV[d['provenance']['source']]}" + (f" (deneme {d['provenance']['attempts']}; ret nedeni: {d['provenance']['reasons'][-1]})" if d["provenance"]["reasons"] else ""), ""]
+    if res.get("info"):   # M-22: information, not a failure
+        D += ["## Bilgi", ""] + ["- " + t for t in res["info"]] + [""]
     O = ["## Tasarım gözlemleri", ""]
     if not res["observations"]:
         O += ["Gözlem yok" + ("" if res.get("measured", True) else " (ölçüm yapılmadı)"), ""]
