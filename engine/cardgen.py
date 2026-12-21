@@ -1407,8 +1407,10 @@ IBIAS_GRID = (5e-6, 10e-6, 20e-6, 40e-6, 80e-6, 160e-6, 320e-6)
 
 def search_ibias(S, A, devs, mos_by_name, log):
     """Pick the bias current of bias_current pins when the user gave none: same rule as search_bias
-    (all devices saturated somewhere, widest input range, diode-device overdrive near 0.12 V)."""
-    for p in list(S.ibias):
+    (all devices saturated somewhere, widest input range, diode-device overdrive near 0.12 V).
+    M-22: with several current pins the pins interact (cascode bias vs mirror bias), so a second round re-scans each pin with the others at their
+    first-round values when a chosen row had a device outside saturation (empirical); a single pin is scanned once, as before."""
+    def scan(p):
         direction = S.ibias[p][0]
         diode = current_pin_diodes(A.mos, getattr(A, "pas", None), p)
         table = []
@@ -1427,7 +1429,7 @@ def search_ibias(S, A, devs, mos_by_name, log):
         if not table:
             S.ibias[p] = (direction, 20e-6)
             log.append("ibias search for %s failed completely; using 20 uA" % p)
-            continue
+            return True
         good = [t for t in table if t["ok"]]
         pool = good if good else sorted(table, key=lambda t: (t["nfail"], -t["width"]))[:3]
         sel = [t for t in pool if t["vov"] is not None and 0.08 <= abs(t["vov"]) <= 0.3]
@@ -1438,6 +1440,13 @@ def search_ibias(S, A, devs, mos_by_name, log):
         S.ibias[p] = (direction, near[0]["i"])
         log.append("bias_current %s: scanned %d values, chose %g uA (ICMR width %.2f V, diode Vov %s)" % (
             p, len(table), near[0]["i"] * 1e6, near[0]["width"], "n/a" if near[0]["vov"] is None else "%.0f mV" % (near[0]["vov"] * 1000)))
+        return bool(near[0]["ok"])
+    pins = list(S.ibias)
+    oks = [scan(p) for p in pins]
+    if len(pins) > 1 and not all(oks):
+        log.append("ibias: second round over %d current pins (empirical)" % len(pins))
+        for p in pins:
+            scan(p)
 
 
 def natural_vout(S, vcm, tag):
