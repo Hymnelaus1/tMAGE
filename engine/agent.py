@@ -518,6 +518,30 @@ class Agent:
         """True when the in-range slew result would make the safety-net rail step run (same rule as slew_default)."""
         return bool(M.rail_trigger_problems(res["problems"]) or not res["vals"].get("slewrate"))
 
+    def default_one(self, wd, tid):
+        """The script default of one test (suggested parameters, deterministic servo rule): (result, source). Used for the tests the model never got right and by run_defaults."""
+        params = {}
+        if tid in PROBED:
+            ad = self.probe(wd, tid, M.resolve(tid, {}, self.card)).get("ad_plain")
+            params["servo"] = bool(ad is not None and ad > M.HIGH_GAIN_DB)
+        if tid == "tran_slew":
+            return self.slew_default(wd, params)
+        return self.evaluate(wd, tid, params), "agent_default"
+
+    def run_defaults(self, wd, test_ids):
+        """M-20: every test with the script defaults only, no model call: {tid: {"final", "source", "plan": None, "rounds": 0, "history": []}}. Same result in the LLM and the no-LLM path."""
+        ok, why = M.applicable(self.card)
+        if not ok:
+            self.pl.lg.warn(f"agent: methods not applicable ({why})")
+            return None
+        if "tran_slew" in test_ids:
+            self.measure_out_range(wd)
+        out = {}
+        for tid in test_ids:
+            res, source = self.default_one(wd, tid)
+            out[tid] = {"final": res, "source": source, "plan": None, "rounds": 0, "history": []}
+        return out
+
     # ---- the loop
     def run(self, ci, wd, test_ids, model):
         pl = self.pl
@@ -629,14 +653,7 @@ class Agent:
         for tid in test_ids:
             R = results[tid]
             if tid in pending:  # never passed: suggestions plus the deterministic servo rule are used and tagged as defaults
-                params = {}
-                if tid in PROBED:
-                    ad = self.probe(wd, tid, M.resolve(tid, {}, self.card)).get("ad_plain")
-                    params["servo"] = bool(ad is not None and ad > M.HIGH_GAIN_DB)
-                if tid == "tran_slew":
-                    res, source = self.slew_default(wd, params)
-                else:
-                    res, source = self.evaluate(wd, tid, params), "agent_default"
+                res, source = self.default_one(wd, tid)
                 R["final"], R["source"] = res, source
             else:
                 R["source"] = "agent_plan"
