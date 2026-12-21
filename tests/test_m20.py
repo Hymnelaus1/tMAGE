@@ -145,8 +145,8 @@ class Report(unittest.TestCase):
         t = failed_tests(); t["ac_loop"] = ok_tests()["ac_loop"]
         md = self.report(card(), [cand(t, True)], 0, safe)
         self.assertIn("## Güvenli VCM'de ölçüm (1.15 V, tMAGE seçimi)", md)
-        self.assertIn("Slew, kullanıcı VCM'inde (1.75 V) ölçülemedi; güvenli VCM'de (1.15 V) 12 V/µs ölçüldü.", md)
-        self.assertIn("AC kazanç / faz payı: kullanıcı VCM'inde (1.75 V) kazanç 60 dB, PM 65°, güvenli VCM'de (1.15 V) kazanç 60 dB, PM 65°.", md)
+        self.assertIn("Slew, kullanıcı VCM'inde (1.75 V) ölçülemedi; güvenli VCM'de (1.15 V) 12 V/µs ölçüldü, kontrollerden geçti.", md)
+        self.assertIn("AC kazanç / faz payı: kullanıcı VCM'inde (1.75 V) kazanç 60 dB, PM 65°, güvenli VCM'de (1.15 V) kazanç 60 dB, PM 65°; ikisi de kontrollerden geçti.", md)
 
 
 class SecondRun(unittest.TestCase):

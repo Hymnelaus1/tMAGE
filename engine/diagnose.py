@@ -436,6 +436,8 @@ def build_menus(ctx):
                                   "trigger": [str(m) for _, t in bad for m in t["errors"]][:3]}
     for e in ctx.get("run_errors") or []:   # run-level: card could not be built / precheck / missing file
         menu = _menu_hspice(ctx, "run", {})
+        if vc is not None:
+            menu = _trim([vc] + menu, 5)   # M-20: the run-level issues of a failed candidate come from the same failed tests
         b = blocks.setdefault(("hspice", "run:" + e[:80]), {"group": "hspice", "kind": "fail", "problem_tr": PROBLEM_TR["hspice"], "tests": ["run"], "trigger": [e[:300]], "menu": menu})
     out = list(blocks.values())
     for b in out:

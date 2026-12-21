@@ -1252,11 +1252,9 @@ class Pipeline:
 
     @staticmethod
     def _test_value(tid, t):
-        """(status, text): status ok / flagged / failed from the test record; text = the main value with its unit, '' when none."""
+        """(status, text): status ok (value, no open finding) / bad (a finding or no value); text = the main value with its unit, '' when none."""
         import agent
         m = (t or {}).get("measures") or {}
-        keys = agent.METRIC[tid]
-        have = all(k in m for k in keys[:1])
         errs = (t or {}).get("errors") or []
         if tid == "ac_loop":
             txt = ", ".join(f"{n} {m[k]:.4g}{u}" for k, n, u in (("gain", "kazanç", " dB"), ("phase_margin", "PM", "°")) if k in m)
@@ -1268,12 +1266,11 @@ class Pipeline:
             txt = f"{m['power'] * 1e6:.4g} µW" if "power" in m else ""
         else:
             txt = f"{m['slewrate'] / 1e6:.4g} V/µs" if "slewrate" in m else ""
-        if not have or not txt:
-            return "failed", ""
-        return ("flagged" if errs else "ok"), txt
+        return ("ok" if txt and not errs else "bad"), txt
 
     def vcm_safe_lines(self, ref):
-        """M-20: the report section with the second measurement. ref = the user-VCM candidate record (winner, else the first candidate)."""
+        """M-20: the report section with the second measurement. ref = the user-VCM candidate record (winner, else the first candidate).
+        A test counts as measured only when it has a value and no open finding (its own errors list is empty)."""
         sr = getattr(self, "safe_run", None)
         if not sr:
             return []
@@ -1286,19 +1283,21 @@ class Pipeline:
         rt = (ref or {}).get("tests") or {}
         L += ["| Test | Kullanıcı VCM'i (%g V) | Güvenli VCM (%.2f V) |" % (uv, sv), "|---|---|---|"]
         lines = []
+        cell = lambda s_, t_: t_ if s_ == "ok" else (f"kontrolleri geçmedi ({t_})" if t_ else "ölçülemedi")
         for tid in sr["tests_planned"]:
             us, ut = self._test_value(tid, rt.get(tid))
             ss, st = self._test_value(tid, sr["tests"].get(tid))
             lab = self.SAFE_LABEL.get(tid, tid)
-            L.append(f"| {lab} | {ut + (' (uyarılı)' if us == 'flagged' else '') if us != 'failed' else 'ölçülemedi'} | {st + (' (uyarılı)' if ss == 'flagged' else '') if ss != 'failed' else 'ölçülemedi'} |")
-            if us == "failed" and ss != "failed":
-                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) ölçülemedi; güvenli VCM'de ({sv:.2f} V) {st} ölçüldü.")
-            elif us == "failed":
-                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) ölçülemedi; güvenli VCM'de ({sv:.2f} V) de ölçülemedi.")
-            elif ss == "failed":
-                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) {ut} ölçüldü; güvenli VCM'de ({sv:.2f} V) ölçülemedi.")
+            L.append(f"| {lab} | {cell(us, ut)} | {cell(ss, st)} |")
+            ubad = "ölçülemedi" if not ut else "ölçüldü ama kontrolleri geçmedi"
+            if us != "ok" and ss == "ok":
+                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) {ubad}; güvenli VCM'de ({sv:.2f} V) {st} ölçüldü, kontrollerden geçti.")
+            elif us != "ok":
+                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) {ubad}; güvenli VCM'de ({sv:.2f} V) de kontrollerden geçmedi" + (f" (değer {st})." if st else " (ölçülemedi)."))
+            elif ss != "ok":
+                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) {ut} ölçüldü; güvenli VCM'de ({sv:.2f} V) kontrollerden geçmedi.")
             else:
-                lines.append(f"- {lab}: kullanıcı VCM'inde ({uv:g} V) {ut}, güvenli VCM'de ({sv:.2f} V) {st}.")
+                lines.append(f"- {lab}: kullanıcı VCM'inde ({uv:g} V) {ut}, güvenli VCM'de ({sv:.2f} V) {st}; ikisi de kontrollerden geçti.")
         return L + ["", *lines, "", "Güvenli VCM'deki sayılar bilgi içindir; asıl metrikler (Measurements tablosu ve diagnostics.json `analyses`) kullanıcı VCM'indedir, karıştırılmaz. Güvenli VCM sonuçları diagnostics.json içinde `vcm_safe` anahtarında.", ""]
 
     def diagnose(self, win, extra_errors=(), write=True):
