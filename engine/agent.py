@@ -26,6 +26,7 @@ ROUNDS = 3
 # At the follower's DC points 14 of 15 tran_slew V0 plans (5/6 tso-fco, 9/9 DA) and 3 DA offset plans fail 50 mV (validation/w21/NOTES.md): open decision,
 # the limit is not tuned. Put "offset" and/or "tran_slew" here to make the guard blocking.
 FOLLOWER_MARGIN_BLOCKS = ()
+TEL_H_STEP = 0.05   # V: grid of the half-step search for the telescopic follower (Agent.slew_tel); 0.05 V = quarter of the hand testbench's +-0.2 V step (validation/unseen_1218/hand.py, deneysel: no book value)
 MAX_PARSE_RETRIES = 2   # unreadable/cut replies asked again inside the same planning round, no deck is run for them
 PROBED = ("cmrr", "psrr", "ac_loop", "power_area")   # tests whose servo decision depends on the plain open-loop gain
 METRIC = {"cmrr": ["cmrr"], "psrr": ["psrr"], "tran_slew": ["slewrate"], "offset": ["vos"],
@@ -337,7 +338,7 @@ class Agent:
             if tid == "tran_slew":
                 lo, hi = self.card.get("icmr") or (None, None)
                 levels = [("vl", p["vl"])]
-                if lo is not None and lo - 1e-9 <= p["vh"] <= hi + 1e-9:
+                if (lo is not None and lo - 1e-9 <= p["vh"] <= hi + 1e-9) or M._topo_type(self.card) == "tel":   # tel (M-23): the step may leave the narrow ICMR, so vh is always checked
                     levels.append(("vh", p["vh"]))
             else:
                 levels = [("vcm", p["vcm"])]
@@ -501,17 +502,86 @@ class Agent:
         why = M.rail_trigger_problems(res["problems"]) + ([] if res["vals"].get("slewrate") else ["no slew rate measured"])
         if not why:
             return res, "agent_default"
+        if M._topo_type(self.card) == "tel":   # M-23: telescopic follower: search the step up to the size that switches the pair (Razavi 2e Sec. 9.2 p.350-351)
+            res = self.slew_tel(wd, res)
+            if res["obs"].get("slew_unmeasurable") or not (M.rail_trigger_problems(res["problems"]) or not res["vals"].get("slewrate")):
+                return res, "agent_default"   # N, or a clean step found; else the rail-step safety net below runs as for every circuit
         rail = self.rail_slew(wd, res)
         if not rail:
             res["obs"]["rail_fallback"] = {"tried": True, "result": "no valid rail-step value", "reason": why}
-            return res, "agent_default"
+            return self.window_limited(res), "agent_default"
         if len(rail["problems"]) >= len(res["problems"]) and res["vals"].get("slewrate"):   # the net is not better than the in-range step: keep the in-range result and say so
             res["obs"]["rail_fallback"] = {"tried": True, "result": "rail step is not better (%d vs %d problems), in-range result kept" % (len(rail["problems"]), len(res["problems"])), "reason": why}
-            return res, "agent_default"
+            return self.window_limited(res), "agent_default"
         rail["obs"]["rail_fallback"] = {"tried": True, "reason": why,
                                         "text": "in-range step %.4g..%.4g V failed its checks (%s); rail-step fallback used" % (res["p"]["vl"], res["p"]["vh"], "; ".join(w[:90] for w in why[:3]))}
         pl.lg.info("agent tran_slew: " + rail["obs"]["rail_fallback"]["text"], stage="agent", test=tid)
         return rail, "agent_default_rail"
+
+    def slew_tel(self, wd, res):
+        """M-23 (telescopic OTA): the ICMR window step does not switch the pair. A unity-gain follower only has to hold DC with every signal device saturated at both
+        step levels, so the half-step h around VCM grows in TEL_H_STEP steps up to the legal bounds (output range ^ rails, methods.slew_bounds) until the slew
+        result has no follow / steer / limit problem. A step is legal while the worst margin at both levels is >= 50 mV (guards.MARGIN_MIN, guard_margin_follower);
+        the first illegal step stops the search (a larger step only gets worse). No such step: the best legal result is marked unmeasurable (status N), with the
+        step window and the off-side current of the largest legal step. Razavi Design of Analog CMOS ICs 2e Sec. 9.2 p.350-351 Fig. 9.9 (narrow unity-feedback output range)."""
+        sb = M.slew_bounds(self.card)
+        vcm, lo, hi = sb["vcm"], sb["vl_min"], sb["vh_max"]
+        legal = lambda r: (r["obs"].get("margin") or {}).get("worst_mV") is not None and r["obs"]["margin"]["worst_mV"] >= G.MARGIN_MIN * 1e3 - 1e-9
+        best = res if legal(res) or not isinstance(res["obs"].get("margin"), dict) else None   # largest legal result so far
+        prev = (round(res["p"]["vl"], 3), round(res["p"]["vh"], 3))
+        if best is None:   # the suggested step already leaves saturation: a larger one cannot help
+            mg = res["obs"].get("margin") if isinstance(res["obs"].get("margin"), dict) else {}
+            return self.mark_unmeasurable(res, why="the suggested step already leaves a signal device below %g mV at a step level (worst %s mV, %s): no larger step can be legal" % (
+                G.MARGIN_MIN * 1e3, mg.get("worst_mV"), mg.get("worst_device"))) if self.pair_not_switched(res) else res
+        h = max(vcm - prev[0], prev[1] - vcm)
+        tried = [{"vl": prev[0], "vh": prev[1], "steer": res["vals"].get("pair_steer"), "worst_mV": (res["obs"].get("margin") or {}).get("worst_mV") if isinstance(res["obs"].get("margin"), dict) else None}]
+        while True:
+            h = (math.floor(h / TEL_H_STEP + 1e-9) + 1) * TEL_H_STEP
+            cand = (round(max(lo, vcm - h), 3), round(min(hi, vcm + h), 3))
+            if cand == prev or cand[1] - cand[0] < M.min_step(self.card) - 1e-9:
+                if cand == prev:
+                    break
+                continue
+            prev = cand
+            r = self.evaluate(wd, "tran_slew", {"vl": cand[0], "vh": cand[1]})
+            mg = r["obs"].get("margin") if isinstance(r["obs"].get("margin"), dict) else {}
+            tried.append({"vl": cand[0], "vh": cand[1], "steer": r["vals"].get("pair_steer"), "worst_mV": mg.get("worst_mV")})
+            self.pl.lg.info(f"agent tran_slew tel: step {cand[0]}..{cand[1]} V, off-side {r['vals'].get('pair_steer')}, worst margin {mg.get('worst_mV')} mV, problems {len(r['problems'])}", stage="agent", test="tran_slew")
+            if not legal(r):
+                break
+            best = r
+            if not M.rail_trigger_problems(r["problems"]) and r["vals"].get("slewrate"):
+                r["obs"]["tel_step_search"] = {"tried": tried, "grid_V": TEL_H_STEP}
+                return r
+        return self.mark_unmeasurable(best, tried) if self.pair_not_switched(best) else best   # other problems (limit ratio, follow) stay a failure, not N
+
+    def window_limited(self, res):
+        """M-23, any window topology (tso/fco): the in-range step already spans the whole legal window (vl_min..vh_max within 2 mV), the pair is still not fully switched
+        and the rail step did not help: slew is not measurable (status N), not a failure. A result that does not meet all three conditions is returned unchanged."""
+        sb = M.slew_bounds(self.card)
+        if sb is not None and self.pair_not_switched(res) and res["p"]["vl"] <= sb["vl_min"] + 2e-3 and res["p"]["vh"] >= sb["vh_max"] - 2e-3:
+            return self.mark_unmeasurable(res)
+        return res
+
+    @staticmethod
+    def pair_not_switched(res):
+        """True when the result's own steer check says the pair is not fully switched (off-side current > STEER_MAX of I_tail) and nothing else is wrong with the follower."""
+        st = res["vals"].get("pair_steer")
+        return st is not None and st > M.STEER_MAX and any("not fully switched" in x for x in res["problems"]) and bool(res["vals"].get("slewrate"))
+
+    @staticmethod
+    def mark_unmeasurable(res, tried=None, why="step search up to the largest legal step (every device >= 50 mV at both levels)"):
+        """Status N (M-23): the largest legal step does not switch the pair fully, so the slew rate cannot be measured by this follower test. The result is kept for the
+        record (res["obs"]["slew_unmeasurable"]); the report and the status string show N, not F and not M."""
+        v, p = res["vals"], res["p"]
+        st = v.get("pair_steer")
+        win = round(p["vh"] - p["vl"], 3)
+        reason = ("slew ölçülemez: giriş penceresi (%g V) çifti tam anahtarlamaya yetmiyor (kapalı taraf I_tail'in %%%.0f'sini taşıyor)" % (win, 100 * st)) if st is not None else \
+                 ("slew ölçülemez: giriş penceresi (%g V) çifti tam anahtarlamaya yetmiyor" % win)
+        res["obs"]["slew_unmeasurable"] = {"reason": reason, "window_V": win, "offside_pct": None if st is None else round(100 * st, 1), "vl": p["vl"], "vh": p["vh"],
+                                           "steer_max_pct": 100 * M.STEER_MAX, "why": why, "tried": tried or [],
+                                           "source": "Razavi 2e Sec. 9.2 p.350-351 Fig. 9.9; steer limit methods.STEER_MAX"}
+        return res
 
     @staticmethod
     def rail_needed(res):

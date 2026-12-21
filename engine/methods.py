@@ -157,6 +157,13 @@ def slew_bounds(card):
         e_lo, e_hi = max(vss, lo), min(vdd, hi)
         out.update(vov=None, h=None, mode="window", src="window ICMR ^ output range ^ rails (follower: input = output), A&H 2e Sec. 6.6 p.316-317",
                    vl_s=round(e_lo, 3), vh_s=round(e_hi, 3), vl_min=round(e_lo, 3), vh_max=round(e_hi, 3))
+        if ty == "tel":
+            # T1 fix (M-23): a telescopic stage has a very narrow ICMR (0.05-0.14 V) but a follower only has to hold DC (output tracks input, wide output range)
+            # with every signal device saturated at both step levels (checked by the agent, >= 50 mV, Agent.slew_tel). So the legal bounds are the output range ^ rails;
+            # the suggested step vl_s / vh_s stays the ICMR window. Razavi Design of Analog CMOS ICs 2e Sec. 9.2 p.350-351 Fig. 9.9 (unity-feedback output range);
+            # hand testbench validation/unseen_1218/hand.py steps +-0.2 V around VCM with the follower holding DC.
+            w_lo, w_hi = max(vss, orng[0]), min(vdd, orng[1])
+            out.update(vl_min=round(w_lo, 3), vh_max=round(w_hi, 3), src=out["src"] + "; bounds for tel = output range ^ rails (follower holds DC, devices checked at both levels)")
     else:
         ext = SLEW_EXT_FRAC * vdd
         out.update(vov=None, h=None, src="input range +- %.3g V = %.3g*VDD (fallback: output range not measured; empirical E14)" % (ext, SLEW_EXT_FRAC),
