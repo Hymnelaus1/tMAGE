@@ -1460,6 +1460,72 @@ def search_ibias(S, A, devs, mos_by_name, log):
         log.append("ibias: second round over %d current pins (empirical)" % len(pins))
         for p in pins:
             scan(p)
+    _fine_ibias_pass(S, pins, devs, mos_by_name, log)
+
+
+FINE_I_RATIO = 2.0 ** 0.25   # fine current grid ratio between neighbours, 4 steps per octave; empirical (the 2x coarse grid IBIAS_GRID left saed90 T4 with m9 in triode at ibn = ibp = 20 uA, design 10 uA)
+FINE_I_OCTAVE = 1            # the fine pass looks one octave (x0.5 .. x2) either side of the coarse pick; empirical, same reason
+
+
+def _fine_ibias_pass(S, pins, devs, mos_by_name, log):
+    """T4 fix (M-24): fine second pass for current pins, the counterpart of _fine_bias_pass (label "empirical"; no book value). Runs ONLY when the coarse pick leaves a
+    signal device below the active margin (devclass.MARGIN_ACTIVE, 50 mV: no VCM gives every signal device that margin). Each pin gets a geometric grid
+    FINE_I_RATIO^k around its coarse value (k = -4..4 = x0.5 .. x2); pins that interact (a mirror and a cascode bias, saed90 T4 ibn / ibp) are searched jointly (all
+    grid combinations, at most two pins; with more pins one pin after the other). The move is kept only when every signal device ends up saturated (worst margin >= 0)
+    with a better worst margin than the coarse pick; otherwise the coarse pick is restored. A circuit that already passes is never touched."""
+    def score(tag):
+        # the margin as the tests see it: output at its own operating point (DC servo sweep, as the VCM search for folded cascode / two stage / telescopic uses).
+        # The fixed-output sweep of the coarse scan holds the output at mid-supply: with unequal ibn / ibp it rates points the closed loop cannot reach (edge sky130 T4).
+        for kw in (dict(servo=True), {}):
+            try:
+                return _best_margin(run_vcm_sweep(S, tag, devs, mos_by_name, 0.05, **kw))
+            except SimError as e:
+                log.append("fine ibias sweep %s%s failed: %s" % (tag, " (servo)" if kw else "", e))
+        return None
+    if not pins:
+        return
+    base = score("ibiasfine_base")
+    if base is None or base >= devclass.MARGIN_ACTIVE:
+        return
+    log.append("ibias fine pass (empirical, %d steps per octave): the coarse pick leaves a signal device at %.0f mV (< %.0f mV)" % (
+        round(math.log(2) / math.log(FINE_I_RATIO)), base * 1e3, devclass.MARGIN_ACTIVE * 1e3))
+    start = dict(S.ibias)
+    ks = range(-FINE_I_OCTAVE * 4, FINE_I_OCTAVE * 4 + 1)
+    tag = lambda vals: "ibiasfine_" + "_".join("%s%d" % (re.sub(r"\W", "_", p), int(round(v * 1e8))) for p, v in vals)
+    best_i, best_s = {p: start[p][1] for p in pins}, base
+
+    def apply(vals):
+        for p, v in vals:
+            S.ibias[p] = (start[p][0], v)
+    if len(pins) <= 2:   # joint grid: coupled pins move together
+        import itertools
+        for combo in itertools.product(ks, repeat=len(pins)):
+            if not any(combo):
+                continue
+            vals = [(p, start[p][1] * FINE_I_RATIO ** k) for p, k in zip(pins, combo)]
+            apply(vals)
+            sc = score(tag(vals))
+            if sc is not None and sc > best_s + 1e-4:
+                best_i, best_s = dict(vals), sc
+    else:   # coordinate search for more than two pins
+        for p in pins:
+            for k in ks:
+                if k == 0:
+                    continue
+                vals = [(q, best_i[q]) for q in pins]
+                vals = [(q, start[q][1] * FINE_I_RATIO ** k) if q == p else (q, v) for q, v in vals]
+                apply(vals)
+                sc = score(tag(vals))
+                if sc is not None and sc > best_s + 1e-4:
+                    best_i, best_s = dict(vals), sc
+    if best_s >= 0 and best_s > base + 1e-4:
+        for p in pins:
+            S.ibias[p] = (start[p][0], best_i[p])
+        log.append("ibias fine pass (empirical): %s, worst signal margin %.0f mV (coarse pick %.0f mV)" % (
+            ", ".join("%s %g uA" % (p, best_i[p] * 1e6) for p in pins), best_s * 1e3, base * 1e3))
+    else:   # no point takes every signal device out of triode: the coarse pick is kept (same rule as _fine_bias_pass)
+        S.ibias.update(start)
+        log.append("ibias fine pass (empirical): no point leaves every signal device saturated with a better margin (best %.0f mV, coarse %.0f mV); coarse pick kept" % (best_s * 1e3, base * 1e3))
 
 
 def natural_vout(S, vcm, tag):

@@ -165,8 +165,8 @@ def analysis_summary(run, candidates):
             source = test.get('source', 'unknown')
             sugg = suggestions[candidate['candidate']]
             rows.append({'candidate': candidate['candidate'], 'test_id': tid, 'source': source, 'provenance': plan_class(test, sugg) or source,
-                         'status': 'failed' if test.get('errors') else ('measured' if test.get('measures') else 'missing'),
-                         'errors': test.get('errors', []), 'warnings': test.get('warnings', []),
+                         'status': 'unmeasurable' if test.get('unmeasurable') else ('failed' if test.get('errors') else ('measured' if test.get('measures') else 'missing')),   # M-23: unmeasurable = status letter N
+                         'errors': test.get('errors', []), 'warnings': test.get('warnings', []), 'unmeasurable': test.get('unmeasurable'), 'reason': (test.get('unmeasurable') or {}).get('reason'),
                          'recovery_reasons': test.get('recovery_reasons', []),
                          'stimulus_source': test.get('stimulus_source'), 'measurement_source': test.get('measurement_source'),
                          'attempts': test.get('rounds', test.get('attempts')), 'ms': test.get('ms'),

@@ -38,7 +38,8 @@ def _r(x, d=4):
 
 
 def _msgs(t):
-    return [str(m) for m in (t.get("errors") or [])] + [str(m) for m in (t.get("warnings") or [])]
+    um = t.get("unmeasurable")   # M-23: a test that could not be measured (status N) carries its reason instead of an error
+    return ([str(um["reason"])] if isinstance(um, dict) and um.get("reason") else []) + [str(m) for m in (t.get("errors") or [])] + [str(m) for m in (t.get("warnings") or [])]
 
 
 def _margins_mv(t, card):
@@ -204,6 +205,8 @@ def _menu_slew(ctx, tid, t):
     low = (qmin is not None and qmin < M.SR_BOUND[0]) or "not current-limited" in msgs or "not fully switched" in msgs
     hi = (qmax is not None and qmax > M.SR_BOUND[1]) or "faster than physically possible" in msgs
     small = "output swing" in msgs and "below" in msgs
+    um = t.get("unmeasurable") if isinstance(t.get("unmeasurable"), dict) else {}
+    ev.update(window_V=_r(um.get("window_V")), offside_pct=_r(um.get("offside_pct")), unmeasurable_why=um.get("why"))
     C = [_cause("slew_not_current_limited", "Adım akım-limitli değil (adım çok küçük)",
                 [_chk("ratio_low", low, "measured SR below 0.90 x the current limit or pair not fully switched"),
                  _chk("steer", steer is not None and steer > M.STEER_MAX, "off-side pair device keeps > 20 % of I_tail")],
@@ -220,6 +223,17 @@ def _menu_slew(ctx, tid, t):
                 ["ratio_high"], ev, ["20-80 % penceresini sivri uç dışında tut / adımı büyüt.", "Ölçüm düğümünü (çıkış) ve C_out,tot'u kontrol et.", "Adım kenar süresini uzat."],
                 SRC_SLEW, "SR oranı {sr_ratio_max} (üst sınır {ratio_high_bound}); ölçülen eğim akım limitinden fazla: sivri uç."),
          _other(msgs)]
+    c_narrow = (_cause("slew_window_too_narrow", "Adım penceresi çifti tam anahtarlamaya yetmiyor (slew ölçülemez, FAIL değil)",
+                [_chk("unmeasurable", bool(um), "the script tried every legal step up to the largest one and the pair is still not fully switched"),
+                 _chk("steer", um.get("offside_pct") is not None and um["offside_pct"] > 100 * M.STEER_MAX, "off-side pair device keeps > 20 % of I_tail at the largest legal step")],
+                ["unmeasurable", "steer"], ev,
+                ["Bunu devre özelliği olarak kabul et: takipçi kurulumunda tek-uçlu çıkış aralığı dar, slew bu devrede takipçiyle ölçülemez.",
+                 "Slew'i takipçiyle değil açık çevrim büyük-sinyal adımıyla ölç (ayrı bir test kurulumu gerekir).",
+                 "Devrede çıkış aralığını genişlet (kaskod akımlarını/aygıt boylarını gözden geçir) ve yeniden koştur."],
+                SRC_TELE.replace("Sec. 9.2 p.351", "Sec. 9.2 p.350-351 Fig. 9.9 (unity-feedback output range is narrow)"),
+                "Adım penceresi {window_V} V, kapalı taraftaki giriş aygıtı I_tail'in %{offside_pct}'ini taşıyor: çift tam anahtarlanmıyor, slew ölçülemez."))
+    if um:   # M-23: the cause is only in the menu of a test that was marked unmeasurable (menus of failed slew tests stay as before)
+        C.insert(0, c_narrow)
     return C
 
 
@@ -352,7 +366,7 @@ def _menu_hspice(ctx, tid, t):
     return _trim(C, 4 if tid == "run" else 3)
 
 
-TRIGGER_RX = {"sat": r"margin", "slew": r"slew rate|output swing|fully switched", "rail": r"rail|servo|saturated", "ac": r"gain|phase|AC", "hspice": r"HSPICE|error|include|bias"}
+TRIGGER_RX = {"sat": r"margin", "slew": r"slew rate|output swing|fully switched|slew ölçülemez", "rail": r"rail|servo|saturated", "ac": r"gain|phase|AC", "hspice": r"HSPICE|error|include|bias"}
 GROUPS = {"sat": _menu_sat, "slew": _menu_slew, "rail": _menu_rail, "ac": _menu_ac, "hspice": _menu_hspice}
 PROBLEM_TR = {"sat": "Doyma marjı yetersiz (VDS-VDSAT)", "slew": "Eğim (slew) ölçümü geçersiz", "rail": "DC çıkış besleme rayında",
               "ac": "AC doğrulama (kutup/faz) tutarsız", "hspice": "HSPICE/motor hatası",
@@ -369,8 +383,10 @@ def _groups_of(ctx, tid, t):
         out.append(("sat", "fail"))
     elif any(isw(w) for w in map(str, t.get("warnings") or [])):
         out.append(("sat", "warn"))
-    if tid == "tran_slew" and any(re.search(r"slew rate|output swing|fully switched", e) for e in errs):
+    if tid == "tran_slew" and (any(re.search(r"slew rate|output swing|fully switched", e) for e in errs) ):
         out.append(("slew", "fail"))
+    elif t.get("unmeasurable"):
+        out.append(("slew", "unmeasurable"))   # M-23: status N, shown as ÖLÇÜLEMEZ, not FAIL
     vout = m.get("vout_dc")
     if tid in ("offset", "power_area") and vout is not None and not RAIL_LO <= _rail_frac(vout, ctx) <= RAIL_HI:
         out.append(("rail", "fail" if errs else "warn"))
@@ -765,7 +781,7 @@ def render(res):
     for d in blocks:
         by_id = {c["id"]: c for c in d["menu"]}
         ch = by_id[d["chosen"]]
-        D += [f"### {d['problem_tr']} ({', '.join(d['tests'])}; {'FAIL' if d['kind'] == 'fail' else 'uyarı'})", "",
+        D += [f"### {d['problem_tr']} ({', '.join(d['tests'])}; {'FAIL' if d['kind'] == 'fail' else ('ÖLÇÜLEMEZ (N)' if d['kind'] == 'unmeasurable' else 'uyarı')})", "",
               "- **Problem:** " + "; ".join(d["trigger"][:2])[:400],
               f"- **Neden (seçilen):** `{ch['id']}` {ch['title_tr']}: {d['explanation_tr']}",
               "- **Sıralama:** " + " > ".join(f"`{i}`" + ("" if by_id[i]["eligible"] else " (kanıt yetersiz)") for i in d["ranking"]),

@@ -705,6 +705,12 @@ class Pipeline:
             fin = R["final"]
             vals, probs = fin["vals"], fin["problems"]
             hard = [p for p in probs if re.search(r"HSPICE error|measurement missing|failed \.meas|no measurement", p)]
+            unm = fin["obs"].get("slew_unmeasurable") if tid == "tran_slew" else None   # M-23: status N, no value, no failure
+            if unm:
+                self.lg.warn(f"{tid}: {unm['reason']}", test=tid)
+                tests[tid] = {"measures": {}, "errors": [], "unmeasurable": unm, "fallback": False, "source": R["source"], "plan": R["plan"], "rounds": R["rounds"],
+                              "history": R["history"], "textbook": None, "warnings": [], "obs": {k: fin["obs"][k] for k in DIAG_OBS_KEYS if fin["obs"].get(k) is not None}}
+                continue
             if not hard:
                 metrics.update({k: vals[k] for k in agent.METRIC[tid] if k in vals})
             if hard:
