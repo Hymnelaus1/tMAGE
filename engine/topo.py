@@ -66,8 +66,10 @@ def classify(card):
     r = {"pair": [pair[0]["name"], pair[1]["name"]], "tail": tail[0]["name"]}
     pd = {pair[0]["d"], pair[1]["d"]}
     # two-stage: a capacitor from the output to a first-stage node (directly or through a nulling resistor)
-    caps = [p for p in pas if p["name"].lower().startswith("c") and len(p["nodes"]) == 2]
-    res = [p for p in pas if p["name"].lower().startswith("r") and len(p["nodes"]) == 2]
+    # M-19: a PDK passive instance (XCC ... mim_2p0fF) has an X name; its element kind is in the card ("kind"), else the name's first letter decides
+    kind_of = lambda p: _lo(p.get("kind") or p["name"][:1])
+    caps = [p for p in pas if kind_of(p) == "c" and len(p["nodes"]) == 2]
+    res = [p for p in pas if kind_of(p) == "r" and len(p["nodes"]) == 2]
     def _rneigh(node):
         """nodes one resistor away from `node`"""
         o = set()

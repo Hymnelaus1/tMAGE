@@ -142,6 +142,15 @@ def _problem(name, cause, rec):
                      "temperature/corner dependence are then not simulated." % (name, cause, rec.get("id")))
 
 
+def passive_rule(rec, name):
+    """M-19: the passive_models rule that covers the PDK subckt/model `name` (rule["kind"] "C" | "R" | "L", rule["terminals"] = the two
+    terminal pin positions), or None. Used by cardgen.flatten to read a PDK passive instance as an element between its two terminals."""
+    for rule in (rec or {}).get("passive_models") or []:
+        if rule.get("kind") and re.search(rule["rx"], name or "", re.I):
+            return rule
+    return None
+
+
 def passive_lines(rec, corner, dut_text="", pdk=None):
     """Library lines that load the PDK sections defining the passive models the DUT instantiates and does not define itself.
     Raises TechError (Problem / Cause / Options) when a passive-looking model has no rule or the PDK file does not define it."""

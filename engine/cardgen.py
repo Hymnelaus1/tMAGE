@@ -27,6 +27,7 @@ import tempfile
 
 import tech as techmod   # standalone (stdlib only): technology records, config/tech/<id>.json
 import mospath   # standalone: element path of a DUT transistor from the .op table
+import passprobe   # M-19: HSPICE-measured value of PDK passive instances
 import devclass             # S3d-a: signal / bias / dummy classification
 import sim as simmod     # stdlib only: the 'no MOSFET' check
 
@@ -502,6 +503,18 @@ def flatten(nl, top, prefix="", nodemap=None, params=None, depth=0, warnings=Non
                 pas += p2
                 srcs += s2
                 insts += i2
+            elif rec is not None and sub not in nl.subckts and techmod.passive_rule(rec, sub) and \
+                    max(techmod.passive_rule(rec, sub)["terminals"]) < len(e.nodes):
+                # M-19: a PDK passive subckt instance (MIM cap, poly resistor ...) is an element of its kind between its two terminal pins;
+                # the value is measured later by HSPICE (passprobe), the deck still instantiates the real PDK subckt.
+                rule = techmod.passive_rule(rec, sub)
+                t0, t1 = rule["terminals"]
+                pr = {}
+                for k, v in e.params.items():
+                    ev = eval_expr(v, params)
+                    pr[k] = repr(ev) if ev is not None else v
+                pas.append({"name": prefix + e.name, "kind": rule["kind"].lower(), "nodes": [mapn(e.nodes[t0]), mapn(e.nodes[t1])],
+                            "value": None, "num": None, "pdk_model": sub, "pdk_params": pr, "pdk_pins": len(e.nodes), "pdk_terminals": [t0, t1]})
             else:
                 insts.append(e.name + " -> " + sub)
                 if warnings is not None:
@@ -934,7 +947,7 @@ def hs_number(tok):
     return val * _SUF.get(s[0], 1.0)
 
 
-def run_hspice(work, tag, deck, timeout=240):
+def run_hspice(work, tag, deck, timeout=240, check_mos=True):
     os.makedirs(work, exist_ok=True)
     fn = os.path.join(work, tag + ".sp")
     open(fn, "w").write(deck)
@@ -951,7 +964,7 @@ def run_hspice(work, tag, deck, timeout=240):
     if not os.path.exists(lis):
         raise SimError("HSPICE produced no listing for " + tag)
     txt = open(lis, errors="ignore").read()
-    nm = no_mosfet(txt, deck)
+    nm = no_mosfet(txt, deck) if check_mos else ""   # check_mos=False: M-19 passive probe decks have no transistor by design
     if nm:
         raise SimError(nm)
     return txt
@@ -1496,6 +1509,15 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     os.makedirs(work, exist_ok=True)
     warn = list(nl.warnings)
     mos, pas, srcs, insts = flatten(nl, top, warnings=warn, rec=rec)
+    pdk_pas = [p for p in pas if p.get("pdk_model")]
+    pcache = {}
+    for p in pdk_pas:   # M-19: PDK passive instances get their value from an HSPICE probe (engine/passprobe.py), cached per distinct (model, parameters)
+        try:
+            p["num"] = passprobe.measure(rec, corner, pdk, temp, p, work, pcache, run_hspice)
+        except passprobe.PassiveProbeError as e:
+            raise ValueError(str(e))
+        p["value"] = repr(p["num"])
+        log.append("passive " + passprobe.describe(p, p["num"]))
     mos, shorted = split_shorted(mos)
     if shorted:
         warn.append("%d transistor(s) have all four terminals on one node (%s): HSPICE removes them, they are not analysed" % (
@@ -1903,7 +1925,8 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             **(dict(wrapper_devices=sum(1 for m in mos if getattr(m, "wrapper", False))) if S.mos_paths else {}),
             devices=[dict(name=m.name, type=m.typ, model=m.model, w=m.w, l=m.l, nf=m.nf, m=m.m,
                           d=m.d, g=m.g, s=m.s, b=m.b) for m in mos],
-            passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"]) for p in pas],
+            passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"], kind=p["kind"],
+                           **(dict(pdk_model=p["pdk_model"], measured_by="HSPICE", text=passprobe.describe(p, p["num"])) if p.get("pdk_model") else {})) for p in pas],
             internal_sources=[dict(name=s["name"], nodes=s["nodes"], value=s["value"]) for s in srcs],
             ac_sign_check=(None if isinstance(result["polarity"], str) else
                            dict(verdict=result["polarity"]["verdict"],
