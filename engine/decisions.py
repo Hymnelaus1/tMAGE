@@ -152,6 +152,8 @@ def validate_answer(ans, menu, evidence, lessons, calls, extra_numbers=()):
     called = {c["name"]: c["result"] for c in calls}
     bad = []
     for c in cites:
+        c = re.sub(r"\[\d+\]", "", c)               # 'message_flags[0].supports[0]' -> 'message_flags.supports' (list index syntax, seen with qwen3:8b)
+        c = re.sub(r"^skills\.", "", c) if c.startswith("skills.") and c.split(".")[1] in called else c   # 'skills.diagnose_rank.x' = 'diagnose_rank.x'
         m = re.fullmatch(r"(?:\w+\.)?(L\d+)", c)   # 'lessons_lookup.L05' is read as the lesson id L05 (seen with qwen3:8b)
         if m:
             c = m.group(1)

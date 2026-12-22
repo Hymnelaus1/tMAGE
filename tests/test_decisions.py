@@ -80,6 +80,12 @@ class Validation(TestCase):
         self.assertTrue(g("evidence.message_flags.device_margin"))
         self.assertTrue(g("evidence.script_class"))
 
+    def test_index_syntax_and_skills_prefix_in_cites(self):
+        calls = [{"name": "diagnose_rank", "args": {}, "result": {"message_flags": [{"flag": "x", "supports": ["structural_card"]}]}}]
+        for c in ("diagnose_rank.message_flags[0].supports[0]", "skills.diagnose_rank.message_flags[0].supports[0]", "diagnose_rank.message_flags"):
+            self.assertTrue(self.v({"pick": "b", "cites": [c], "why": "x"}, calls)[0], c)
+        self.assertFalse(self.v({"pick": "b", "cites": ["diagnose_rank.nothing[0]"], "why": "x"}, calls)[0])
+
     def test_invented_number_in_why_rejected(self):
         ok, why, _ = self.v({"pick": "b", "cites": ["evidence.icmr"], "why": "gives 7.77 V of margin"})
         self.assertFalse(ok)
