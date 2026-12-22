@@ -62,6 +62,7 @@ class Validation(TestCase):
     def test_known_cites_accepted(self):
         calls = [{"name": "slew_window", "args": {}, "result": {"options": [], "window": {"vl_min": 0.1}}}]
         self.assertTrue(self.v({"pick": "b", "cites": ["slew_window.window"], "why": "wide"}, calls)[0])
+        self.assertTrue(self.v({"pick": "b", "cites": ["slew_window.window.vl_min"], "why": "wide"}, calls)[0])   # nested path, last segment is a field
         self.assertTrue(self.v({"pick": "b", "cites": ["evidence.icmr"], "why": "wide"})[0])
         self.assertTrue(self.v({"pick": "b", "cites": ["L07"], "why": "wide"}, lessons=[{"id": "L07"}])[0])
 

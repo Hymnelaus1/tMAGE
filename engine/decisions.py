@@ -136,7 +136,7 @@ def validate_answer(ans, menu, evidence, lessons, calls, extra_numbers=()):
                 bad.append(c)
         elif "." in c:
             sk, _, fld = c.partition(".")
-            if sk not in called or fld not in _fields(called[sk]):
+            if sk not in called or fld.rsplit(".", 1)[-1] not in _fields(called[sk]):   # 'skill.values.vcm': the last segment must be a field of the result
                 bad.append(c)
         else:
             bad.append(c)
