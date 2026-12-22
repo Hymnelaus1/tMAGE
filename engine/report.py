@@ -56,6 +56,16 @@ def si(v, unit, digits=4):
 EXP = re.compile(r"(?<![\w.])(-?\d+(?:\.\d+)?[eE][+-]?\d+)(?:(\s?)(V/s|Hz|F|A|W|V|s|Ω|ohm))?(?![\w.])")
 
 
+USER_LABELS = (("sayfa kontrol edilecek", "page to be checked"), ("deneysel", "empirical"))
+
+
+def user_labels(text):
+    """User-facing boundary only: the source keeps the project labels `deneysel` / `sayfa kontrol edilecek`; the shown text says 'empirical' / 'page to be checked'."""
+    for a, b in USER_LABELS:
+        text = text.replace(a, b).replace(a.capitalize(), b.capitalize())
+    return text
+
+
 def deexp(text):
     """No exponent notation in the report (docs/67 rule 5): '3.7e+07 V/s' -> '37 V/µs', '5e-13 F' -> '500 fF'; a bare '5e-13' -> '0.0000000000005'."""
     from decimal import Decimal
@@ -255,7 +265,7 @@ def render(d):
         L += ["", f"{cm['dropped']} sentence(s) failed the check and were dropped" + (f" ({detail})" if detail else "") + ". The item-id and cause/consequence checks are deneysel (engine/commentcheck.py).", ""]
     L += ["## 11. Files", ""] + [f"- {f}" for f in d["files"]] + [""]
     L += ["_This report was produced by the script; the numbers are taken directly from the HSPICE output. The LLM wrote only Section 10 and the 'LLM comments'/'Reason' fields._", ""]
-    return deexp("\n".join(L))
+    return user_labels(deexp("\n".join(L)))
 
 
 # ================================================================== LLM comments (only role of the LLM in the report)

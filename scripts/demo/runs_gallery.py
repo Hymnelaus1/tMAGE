@@ -2,7 +2,7 @@
 Sources: validation/system_1218/partB/* (system test) and runs/*_demo_* (demo page runs).
 Output: runs/gallery/index.html (gitignored: it embeds third-party schematics).
 Run: /usr/bin/python3 -I scripts/demo/runs_gallery.py"""
-import json, re, html
+import json, re, html, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -149,5 +149,6 @@ The system-test runs were made with the engine before the fixes, the demo-page r
 <div class="legend"><span style="background:#e6f5ea">measured</span><span style="background:#fff3d6">measured (fallback: the LLM plan failed the check, script default)</span><span style="background:#f9dede">FAIL / stopped</span></div>
 {"".join(parts)}
 </body></html>'''
-(OUT / "index.html").write_text(page)
+sys.path.insert(0, str(ROOT / "engine")); import report as _RP
+(OUT / "index.html").write_text(_RP.user_labels(page))
 print(OUT / "index.html", len(runs), "runs")

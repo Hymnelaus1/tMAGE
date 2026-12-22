@@ -101,6 +101,24 @@ class UiVdd(TestCase):
         self.assertNotIn("S.vdd = String(t.vdd)", h)
 
 
+class UserLabels(TestCase):
+    """The project labels stay in the source; the rendered report shows 'empirical' / 'page to be checked' and no Turkish letters."""
+    def test_mapping(self):
+        self.assertEqual(RP.user_labels("x (deneysel); Deneysel; sayfa kontrol edilecek"), "x (empirical); Empirical; page to be checked")
+
+    def test_rendered_report_has_no_turkish_labels_or_letters(self):
+        d = RP.build(INP)
+        d["inputs"] = [{"name": "VDD", "value": "1.2 V", "source": "PDK default"}]
+        d["observations"] = [{"id": "O1", "text": "x", "value": "1", "threshold": 1, "source": "Allen & Holberg (sayfa kontrol edilecek); VCM_MARGIN (deneysel)"}]
+        md = RP.render(d)
+        self.assertNotIn("deneysel", md)
+        self.assertNotIn("sayfa kontrol edilecek", md)
+        self.assertIn("empirical", md)
+        self.assertIn("page to be checked", md)
+        import re
+        self.assertEqual(re.findall("[çğıİöşüÇĞÖŞÜ]", md.replace("µ", "")), [])
+
+
 class Comments(TestCase):
     """docs/62 (b) check 2 plus Task 2: item id, English, cause/consequence word, plain ok metrics dropped, drops counted per reason."""
     def v(self, **kw):
