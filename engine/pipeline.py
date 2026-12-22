@@ -131,6 +131,14 @@ def M_safe_range(card):
         return None
 
 
+def _fl(v):
+    """float of a passive value that may be stored as text ('5e-13'); the text itself when it is no number."""
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return str(v)
+
+
 class Pipeline:
     def __init__(self, run_dir):
         self.run = Path(run_dir).resolve()
@@ -1408,7 +1416,7 @@ class Pipeline:
         safe = M_safe_range(card)
         card_lines = [] if (stopped and not self.card) else [("Topoloji", f"{self.topology_label()} (güven {((auto.get('confidence') or {}).get('overall'))})"), ("ICMR (tarama)", f"{card.get('icmr')} V"),
                       ("Güvenli VCM aralığı", f"{safe} V (ICMR kenarlardan %10 içeride; A&H 2e Sec. 5.2 p.186; %10 deneysel)"), ("Çıkış aralığı", f"{card.get('out_range')} V" if card.get("out_range") else "ölçülmedi"),
-                      ("Pasifler", "; ".join(f"{x.get('name')}=" + (RP.si(x.get('value'), "F" if str(x.get('name')).lower().startswith("c") else "Ω") if isinstance(x.get('value'), (int, float)) else str(x.get('value'))) for x in (auto.get("passives") or [])[:6]) or "yok"), ("Bias nasıl bulundu", (card.get("bias_how") or "")[:200] or "—")]
+                      ("Pasifler", "; ".join(f"{x.get('name')}=" + RP.si(_fl(x.get('value')), "F" if str(x.get('name')).lower().startswith("c") else "Ω") for x in (auto.get("passives") or [])[:6]) or "yok"), ("Bias nasıl bulundu", (card.get("bias_how") or "")[:200] or "—")]
         checks = {"margins": [{"device": dv, "mV": v["margin_mV"], "status": "FAIL" if v["margin_mV"] < DG.MARGIN_MIN_MV else ("WARN" if v["margin_mV"] < DG.MARGIN_GRAY_MV else "ok"), "where": "kart VCM"}
                               for dv, v in sorted(DG._card_dev(card).items(), key=lambda kv: kv[1].get("margin_mV", 1e9))[:3] if v.get("cls") == "signal" and v.get("margin_mV") is not None]}
         ms = (tests.get("tran_slew") or {}).get("measures") or {}
