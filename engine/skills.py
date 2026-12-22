@@ -328,6 +328,10 @@ DECISION_SKILLS = {"D1": ("card_summary", "lessons_lookup", "tech_brief"), "D2":
                    "D5": ("card_summary", "vcm_candidates", "saturation_check", "lessons_lookup"), "TECH": ("tech_brief", "lessons_lookup")}
 
 
+# Task 1: the skill(s) the script runs itself before the LLM call of each decision (same call the LLM would make); results go to evidence.skills
+UPFRONT = {"D1": ("card_summary",), "D2": ("bias_candidates",), "D3": ("slew_window",), "D4": ("diagnose_rank",), "D5": ("vcm_candidates",)}
+
+
 def specs(names):
     return [{k: SKILLS[n][k] for k in ("name", "description", "parameters")} for n in names]
 

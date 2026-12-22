@@ -311,3 +311,10 @@ Voting (docs/roadmap: end-of-week goal) only makes sense once the LLM deviates (
 5. `ask_user` at a decision point: should the run stop and wait (UI question) or continue with the script default and flag it? Proposed: stop for D1 and D2, continue with default and flag for D3 to D5.
 6. D4 may skip a test with a reason (`skip_test_report_reason`) only if the script verdict marks it failed anyway. Is "skip" acceptable to show in the report, or should a failed test always stay visible as failed?
 7. The lessons file now has L17-L33; L16 (planner process lesson) is on tech-indep only, in another format. Keep process lessons out of the LLM's retrieval set (proposed), yes or no?
+
+## Güncelleme 2026-12-22 (v5-next, görev 1): beceri sonuçları önden
+qwen3:8b karardan önce beceri çağırmıyordu (D5 örneği: vcm_candidates'i çağırmadan alıntıladı, reddedildi). Artık betik, kararın eşleşen becerisini kendisi çalıştırır
+(D1 card_summary, D2 bias_candidates, D3 slew_window, D4 diagnose_rank, D5 vcm_candidates; `skills.UPFRONT`), sonucu zarfın `evidence.skills.<ad>` alanına koyar (koşu başına önbellek),
+LLM'ye çağrı yapılmaz. LLM yine de başka beceri çağırabilir (karar başına en çok 4). Önden çağrı bu sınıra sayılmaz; `decisions.json`'da `upfront: true` ile yazılır.
+Hata veren önden çağrı kanıta girmez. "Beceri çağır" hatırlatması kalktı; yerine, cevap hiç alıntı içermiyorsa tek hatırlatma: "kullandığın kanıt alanlarını alıntıla".
+Sistem istemi (FLOW değişmedi) beceri bölümünde bunu söyler; istem 718 token (chars/3.5, sınır 800).

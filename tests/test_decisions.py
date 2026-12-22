@@ -96,7 +96,7 @@ class Provenance(TestCase):
     def test_agree(self):
         rec, run = self.run_one([call("card_summary"), reply({"pick": "a", "cites": ["card_summary.icmr_V"], "why": "default"})])
         self.assertEqual((rec["provenance"], rec["final_id"]), ("llm_agree", "a"))
-        self.assertEqual(rec["skill_calls"][0]["name"], "card_summary")
+        self.assertEqual([c["name"] for c in rec["skill_calls"]], ["slew_window", "card_summary"])   # up-front skill first, then the LLM's own call
         saved = json.loads((run / "decisions.json").read_text())
         self.assertEqual(saved["decisions"][0]["decision"], "D3")
         self.assertEqual(saved["counts"]["llm_agree"], 1)
@@ -155,13 +155,48 @@ class Provenance(TestCase):
         self.assertEqual(rec["lessons_offered"], [])
 
 
+class Upfront(TestCase):
+    """Task 1: the script runs the matching skill before the LLM call; the result is in the envelope's evidence and its fields can be cited."""
+
+    def test_envelope_has_skill_result_and_cite_validates(self):
+        fake = Fake(reply({"pick": "a", "cites": ["slew_window.options"], "why": "default"}))
+        d, run = decider(fake, use_skills=True)
+        rec = d.decide("D3", "q", MENU, {"icmr": [0.1, 0.62]})
+        env = json.loads(fake.seen[0][0][1]["content"])
+        self.assertIn("slew_window", env["evidence"]["skills"])
+        self.assertEqual(rec["provenance"], "llm_agree")   # no skill call by the LLM, the cite is valid
+        self.assertTrue(rec["skill_calls"][0]["upfront"])
+        self.assertIn("skills", rec["evidence_keys"])
+        self.assertEqual(len(fake.seen), 1)   # cites present: no reminder
+
+    def test_no_upfront_without_skills_or_for_user_given(self):
+        fake = Fake(reply({"pick": "a", "cites": [], "why": "x"}))
+        d, _ = decider(fake, use_skills=False)
+        d.decide("D3", "q", MENU)
+        self.assertNotIn("skills", json.loads(fake.seen[0][0][1]["content"])["evidence"])
+        fake2 = Fake()
+        d2, _ = decider(fake2, use_skills=True)
+        d2.decide("D5", "q", [], user_given={"vcm": 0.3})
+        self.assertEqual(fake2.seen, [])
+
+    def test_upfront_args_and_error_results_not_in_evidence(self):
+        self.assertEqual(DC.upfront_args("D2:ibias", "bias_candidates"), {"pin": "ibias"})
+        self.assertEqual(DC.upfront_args("D4:tran_slew:class", "diagnose_rank"), {"test_id": "tran_slew"})
+        fake = Fake(reply({"pick": "a", "cites": ["evidence.icmr"], "why": "x"}))
+        d, _ = decider(fake, use_skills=True)
+        rec = d.decide("D4:tran_slew:class", "q", MENU, {"icmr": [0.1, 0.6]})   # diag_ctx is None: the skill returns an error, it is recorded but not shown
+        self.assertNotIn("skills", json.loads(fake.seen[0][0][1]["content"])["evidence"])
+        self.assertFalse(rec["skill_calls"][0]["ok"])
+
+
 class Reminder(TestCase):
     def test_no_skill_call_gets_one_reminder_then_calls(self):
         fake = Fake(reply({"pick": "a", "cites": [], "why": "x"}), call("card_summary"), reply({"pick": "a", "cites": ["card_summary.icmr_V"], "why": "default"}))
         d, _ = decider(fake, use_skills=True)
         rec = d.decide("D3", "q", MENU)
         self.assertTrue(rec["reminded"])
-        self.assertEqual([c["name"] for c in rec["skill_calls"]], ["card_summary"])
+        self.assertIn("cite", fake.seen[1][0][3]["content"].lower())   # Task 1: the reminder asks for cites, not for a skill call
+        self.assertEqual([c["name"] for c in rec["skill_calls"]], ["slew_window", "card_summary"])
         self.assertEqual(rec["provenance"], "llm_agree")
 
     def test_lesson_cite_with_skill_prefix_is_read_as_lesson_id(self):
@@ -251,7 +286,7 @@ class Flows(TestCase):
         fake = Fake(*replies)
         d, _ = decider(fake, max_calls=2, use_skills=True)
         rec = d.decide("D3", "q", MENU)
-        self.assertLessEqual(len(rec["skill_calls"]), 2)
+        self.assertLessEqual(len([c for c in rec["skill_calls"] if not c.get("upfront")]), 2)   # the up-front call does not count against the LLM's budget
         self.assertTrue(rec["limit_hit"])
 
 

@@ -42,7 +42,8 @@ FLOW = (
     "You are called only at these decision points: D1 topology (card unsure), D2 bias (user gave none), D3 slew step, D4 failed-check class + fallback, D5 VCM (user gave none), and the tech brief. "
     "At each point: read the evidence, call the matching skill(s), pick a menu id or ask_user, cite fields/lesson ids, never write a new number, never change a user value. The script re-checks your pick and may reject it.")
 SKILL_LIST = (
-    "Skills (tool calls, they return the script's evidence; call the relevant one BEFORE you pick, do not guess): card_summary (circuit facts), vcm_candidates (VCM points with gain and saturation), "
+    "The script has ALREADY run the skill that matches your decision and put its result under evidence.skills.<skill name>; read it, do not guess. You may call other skills too. "
+    "Skills (tool calls, they return the script's evidence): card_summary (circuit facts), vcm_candidates (VCM points with gain and saturation), "
     "slew_window (step window and options), saturation_check (VDS-VDSAT of one candidate), bias_candidates (bias values the user did not give), diagnose_rank (ranked causes of a failure), "
     "lessons_lookup (past lessons), tech_brief (technology facts and checks).")
 SYSTEM_TOKEN_BUDGET = 800   # tokens (chars/3.5); docs/62 (d) planned 450 for the system prompt, the flow adds the rest; the whole prompt stays under PROMPT_HARD_CAP
@@ -53,6 +54,16 @@ SYSTEM = (
 
 
 # ================================================================== helpers
+def upfront_args(did, name):
+    """Arguments of the up-front skill call of decision `did` (D2:<pin> -> pin, D4:<test>:<kind> -> test_id)."""
+    parts = did.split(":")
+    if name == "bias_candidates":
+        return {"pin": parts[1]} if len(parts) > 1 else None
+    if name == "diagnose_rank":
+        return {"test_id": parts[1]} if len(parts) > 1 else None
+    return {}
+
+
 def est_tokens(text):
     return math.ceil(len(text) / 3.5)
 
@@ -194,6 +205,14 @@ class Decider:
         self._save()
         return rec
 
+    @staticmethod
+    def _no_cites(text):
+        try:
+            a = llm.parse_json(text)
+        except Exception:
+            return False
+        return isinstance(a, dict) and not a.get("cites")
+
     # ---- the decision
     def decide(self, did, question, menu, evidence=None, query="", check=None, user_given=None, ask_stops=False, label=None):
         """menu: [{id, label, values, default}] (ask_user is added). check(pick_id) -> (ok: bool, detail: dict) is the script's re-check of a pick that is not the default.
@@ -221,8 +240,22 @@ class Decider:
             return finish("script_default", "no LLM endpoint configured")
         lessons = SK.retrieve(query + " " + " ".join(self.env.messages), self.env.topology, self.env.tech) if self.use_lessons else []
         base["lessons_offered"] = [l["id"] for l in lessons]
+        # Task 1 (2026-12-22): the script runs the decision's matching skill(s) itself (cached per run) and puts the results into the evidence; the LLM may still call others
+        up_calls, up_ev = [], {}
+        if self.use_skills:
+            for name in SK.UPFRONT.get(did.split(":")[0], ()):
+                args = upfront_args(did, name)
+                if args is None:
+                    continue
+                r = SK.call(self.env, name, args)
+                bad = isinstance(r, dict) and "error" in r
+                up_calls.append({"name": name, "args": args, "result": r, "upfront": True})
+                if not bad:
+                    up_ev[name] = r
+        evidence = dict(evidence or {}, **({"skills": up_ev} if up_ev else {}))
+        base["evidence_keys"] = sorted(evidence)
         env_json = {"decision": did, "question": question, "menu": [{k: r[k] for k in ("id", "label", "values", "default") if k in r} for r in rows],
-                    "evidence": evidence or {}, "lessons": lessons}
+                    "evidence": evidence, "lessons": lessons}
         if self.brief_short:
             env_json["tech_brief_short"] = self.brief_short
         user_msg = json.dumps(env_json, ensure_ascii=False, separators=(",", ":"), default=SK.rnd)
@@ -254,9 +287,9 @@ class Decider:
                        "tokens": {"prompt": r.get("prompt_tokens") or 0, "output": r.get("output_tokens") or 0}}
         except Exception as e:
             return finish("script_default", f"LLM unreachable or failed: {type(e).__name__}: {e}"[:200])
-        if sk and not out["calls"] and not out["limit_hit"]:   # the system prompt says: call the relevant skill BEFORE you pick; one reminder, then the answer stands
+        if sk and not out["calls"] and not out["limit_hit"] and self._no_cites(out["text"]):   # one reminder: cite the evidence fields you used, then the answer stands
             msgs2 = msgs + [{"role": "assistant", "content": out["text"][:400]},
-                            {"role": "user", "content": "You have not called a skill. Call the relevant skill now to read the script's evidence, then give the final JSON answer."}]
+                            {"role": "user", "content": "Your answer cites nothing. Cite the evidence fields you used (evidence.<field>, <skill>.<field>, lesson ids) and give the final JSON answer."}]
             try:
                 out2 = llm.run_tool_loop(self.url, self.model, msgs2, sk, run_skill, max_calls=self.max_calls, protocol=self.protocol, chat=self.chat, num_ctx=self.num_ctx,
                                          num_predict=NUM_PREDICT, final_schema=answer_schema(rows), time_budget_s=self.time_budget_s)
@@ -266,7 +299,9 @@ class Decider:
                 base["reminded"] = True
             except Exception:
                 pass
-        base["skill_calls"] = [{"name": c["name"], "args": c["args"], "ok": not (isinstance(c["result"], dict) and "error" in c["result"])} for c in out["calls"]]
+        all_calls = up_calls + out["calls"]
+        base["skill_calls"] = [{"name": c["name"], "args": c["args"], "ok": not (isinstance(c["result"], dict) and "error" in c["result"]), **({"upfront": True} if c.get("upfront") else {})}
+                               for c in all_calls]
         base["tokens"] = out["tokens"]
         base["protocol"] = out["protocol"]
         base["limit_hit"] = out["limit_hit"]
@@ -281,7 +316,7 @@ class Decider:
                 ans = llm.parse_json(r["text"])
             except Exception:
                 ans = None
-        ok, why, pick = validate_answer(ans, rows, evidence or {}, lessons, out["calls"])
+        ok, why, pick = validate_answer(ans, rows, evidence, lessons, all_calls)
         if isinstance(ans, dict):
             base["cites"], base["why"] = ans.get("cites"), ans.get("why")
         base["llm_pick_id"] = pick
