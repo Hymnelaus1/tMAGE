@@ -49,6 +49,45 @@ class Render(TestCase):
 GOOD = "W1 uyarısı nedeniyle xm15 payı 61 mV ile sınıra yakındır."
 
 
+class StopReport(TestCase):
+    """Task 3 (a): pre-check and run-error reports use the docs/67 renderer; sections that do not apply say 'uygulanmadı'."""
+    def md(self):
+        inp = {"meta": INP["meta"], "inputs": [{"name": "PDK / tech id", "value": "saed90", "source": "kullanıcı"}], "card": {"lines": []}, "tests": {}, "metrics": {}, "analyses": [], "rules": {},
+               "decisions": [], "diagnosis": [{"title": "t", "tests": ["ac_loop"], "kind": "FAIL", "problem": "p", "cause": "c", "options": ["o1", "o2"], "source": "s", "evidence": "e"}],
+               "observations": [], "flags": [], "vcm_lines": [], "files": ["diagnostics.json"], "stopped": {"kind": "DUT ön kontrolü", "text": "autocard: the netlist could not be understood"}}
+        return RP.render(RP.build(inp))
+
+    def test_all_sections_present_and_not_applied_marked(self):
+        md = self.md()
+        for n in range(1, 12):
+            self.assertIn("## %d. " % n, md)
+        self.assertIn("## 0. Koşu durdu: DUT ön kontrolü", md)
+        self.assertIn("autocard: the netlist could not be understood", md)
+        self.assertEqual(md.count("Uygulanmadı |"), 6)
+        self.assertIn("Uygulanmadı: ölçüm yok (koşu durdu).", md)
+        self.assertIn("Uygulanmadı: kontrol yapılmadı", md)
+        self.assertIn("Uygulanmadı: devre kartı kurulmadı.", md)
+        self.assertIn("LLM kullanılmadı", md)
+        self.assertIn("### G1: t", md)
+        self.assertNotRegex(md, r"\d[eE][+-]\d\d")
+
+    def test_diagnose_still_reads_run_error_from_the_new_header(self):
+        import re
+        md = self.md()
+        m = re.search(r"## (?:Run stopped by the DUT precheck|Run error|0\. Koşu durdu: (?:DUT ön kontrolü|çalışma hatası))\n\n(.*?)(?:\n\n##|\Z)", md, re.S)
+        self.assertIn("autocard", m.group(1))
+
+
+class UiVdd(TestCase):
+    def test_vdd_field_is_not_prefilled_and_only_typed_values_are_sent(self):
+        h = (ROOT / "app/static/index.html").read_text()
+        self.assertIn("vdd:'',", h)
+        self.assertIn("S.vdd = ''; S.pdk = t.pdk;", h)
+        self.assertIn("placeholder = 'PDK: '", h)
+        self.assertIn("String(S.vdd).trim() !== '' ? {vdd:String(S.vdd).trim()} : {}", h)
+        self.assertNotIn("S.vdd = String(t.vdd)", h)
+
+
 class Comments(TestCase):
     """docs/62 (b) check 2 plus Task 2: item id, Turkish, cause/consequence word, plain ok metrics dropped, drops counted per reason."""
     def v(self, **kw):

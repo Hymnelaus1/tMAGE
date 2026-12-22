@@ -8,7 +8,7 @@ from pathlib import Path
 
 SYSTEM_LABEL = "LLM kullanılmadı"
 TEST_ORDER = ("ac_loop", "cmrr", "psrr", "tran_slew", "offset", "power_area")
-STATUS_TR = {"measured": "Ölçüldü", "failed": "Başarısız", "unmeasurable": "Ölçülemez (N)", "missing": "Eksik", "measured_warn": "Ölçüldü-uyarı"}
+STATUS_TR = {"not_run": "Uygulanmadı", "measured": "Ölçüldü", "failed": "Başarısız", "unmeasurable": "Ölçülemez (N)", "missing": "Eksik", "measured_warn": "Ölçüldü-uyarı"}
 MAIN_METRIC = {"ac_loop": "gain", "cmrr": "cmrr", "psrr": "psrr", "tran_slew": "slewrate", "offset": "vos", "power_area": "power"}
 # (code, Turkish name, unit, method/source text). Order of section 4.
 METRICS = (("gain", "Kazanç", "dB", "ac_loop; .ac, düşük frekans kazancı"), ("ugf", "Birim kazanç frekansı", "Hz", "ac_loop; .ac, 0 dB geçişi"),
@@ -67,7 +67,7 @@ def build(inp):
     spec = {x["name"]: x for x in (inp.get("spec") or [])}
     d = {"schema_version": 1, "meta": inp["meta"], "inputs": inp.get("inputs") or [], "card": inp.get("card") or {}, "decisions": inp.get("decisions") or [],
          "warnings": [], "diagnosis": inp.get("diagnosis") or [], "observations": inp.get("observations") or [], "files": inp.get("files") or [], "checks": inp.get("checks") or {},
-         "second_run": inp.get("second_run"), "comments": None}
+         "second_run": inp.get("second_run"), "comments": None, "stopped": inp.get("stopped")}
     # measurements
     rows = []
     for code, name, unit, how in METRICS:
@@ -111,12 +111,14 @@ def build(inp):
         if mv is None:
             mv = metrics.get(m)
         unit = next((u for c, _, u, _ in METRICS if c == m), "")
+        if d["stopped"]:
+            key = "not_run"
         summ.append({"test": t, "status": STATUS_TR.get(key, key), "main": f"{dict((c, n) for c, n, _, _ in METRICS).get(m, m)} = {si(mv, unit)}" if mv is not None else "—",
-                     "note": ("; ".join((tests.get(t) or {}).get("errors") or [])[:120] or (f"{len(wr)} uyarı" if wr else "—"))})
+                     "note": "koşu durdu" if d["stopped"] else ("; ".join((tests.get(t) or {}).get("errors") or [])[:120] or (f"{len(wr)} uyarı" if wr else "—"))})
         nm += stt == "measured"
         nw += bool(wr and stt == "measured")
         nf += stt == "failed"
-    d["summary"] = {"rows": summ, "measured": nm, "warned": nw, "failed": nf, "line": f"6 testten {nm}'i ölçüldü, {nw} uyarı, {nf} başarısız."}
+    d["summary"] = {"rows": summ, "measured": nm, "warned": nw, "failed": nf, "line": f"6 testten {nm}'i ölçüldü, {nw} uyarı, {nf} başarısız." if not d["stopped"] else "Koşu ölçüme ulaşmadan durdu: 6 testin hiçbiri uygulanmadı."}
     # warnings: script, never hidden
     W = []
     for f in inp.get("flags") or []:
@@ -149,6 +151,8 @@ def build(inp):
 def render(d):
     m = d["meta"]
     L = [f"# tMAGE raporu: {m['name']}", "", f"- Tarih: {m['time']}", f"- tMAGE sürümü: {m['version']}", f"- Koşu klasörü: {m['run']}", f"- LLM: {m['llm']}", ""]
+    if d.get("stopped"):
+        L += [f"## 0. Koşu durdu: {d['stopped']['kind']}", "", d["stopped"]["text"], ""]
     L += ["## 1. Özet", "", "| Test | Durum | Ana sonuç | Not |", "|---|---|---|---|"]
     L += [f"| {r['test']} | {r['status']} | {cell(r['main'])} | {cell(r['note'])} |" for r in d["summary"]["rows"]] + ["", d["summary"]["line"], ""]
     L += ["## 2. Girdiler ve kaynakları", "", "| Parametre | Değer | Kaynak |", "|---|---|---|"] + [f"| {cell(i['name'])} | {cell(i['value'])} | {cell(i['source'])} |" for i in d["inputs"]] + [""]
@@ -156,10 +160,15 @@ def render(d):
     L += ["## 3. Devre kartı (script)", ""]
     for k, v in (c.get("lines") or []):
         L.append(f"- {k}: {v}")
+    if not c.get("lines"):
+        L.append("Uygulanmadı: devre kartı kurulmadı.")
     L.append("")
     if d.get("techbrief_md"):
         L += [d["techbrief_md"], ""]
-    L += ["## 4. Ölçümler", "", "| Ölçüm | Değer | Birim | Beklenen / sınır | Durum | Yöntem ve kaynak | LLM yorumu |", "|---|---|---|---|---|---|---|"]
+    L += ["## 4. Ölçümler", ""]
+    if not d["measurements"]:
+        L += ["Uygulanmadı: ölçüm yok" + (" (koşu durdu)." if d.get("stopped") else "."), ""]
+    L += ["| Ölçüm | Değer | Birim | Beklenen / sınır | Durum | Yöntem ve kaynak | LLM yorumu |", "|---|---|---|---|---|---|---|"]
     com = (d.get("comments") or {}).get("testler") or {}
     shown = set()
     for r in d["measurements"]:
@@ -179,6 +188,8 @@ def render(d):
         L += ["Slew kontrolü: " + s["formula"], ""] + [f"- {k}: {v}" for k, v in s["lines"]] + [""]
     for t in ck.get("other") or []:
         L.append(f"- {t}")
+    if not (ck.get("margins") or ck.get("slew") or ck.get("other")):
+        L.append("Uygulanmadı: kontrol yapılmadı" + (" (koşu durdu)." if d.get("stopped") else " (veri yok)."))
     L.append("")
     L += ["## 6. Uyarılar (script, gizlenemez)", ""] + ([f"- {w['id']}: {w['text']} (kaynak: {w['source']})" for w in d["warnings"]] or ["Uyarı yok."]) + [""]
     L += ["## 7. Başarısız ve ölçülemeyen testler: teşhis", ""]

@@ -210,7 +210,7 @@ window.onerror = (m, src, l) => { const c = document.getElementById("chipSrv"); 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let C = null;                      // katalog
-let S = {name:'', circuit:null, topology:null, tech:'', sim:'hspice', vdd:'1.2', pdk:'', temps:'-40, 27, 125',
+let S = {name:'', circuit:null, topology:null, tech:'', sim:'hspice', vdd:'', pdk:'', temps:'-40, 27, 125',
          corners:['TT'], analyses:{}, llm:{backend:'ollama', url:'', models:[], same:true, sameModel:'', agents:{}}};
 let guess = null, saveTimer = null;
 
@@ -515,15 +515,15 @@ function techObj() { return C.technologies.find(t => t.id === S.tech) || null; }
 function renderTech(reset) {
   const t = techObj();
   if (!t) {   // no technology picked: nothing is filled in
-    $('tech').value = ''; $('vdd').value = ''; $('pdk').value = ''; $('temps').value = ''; $('sim').textContent = ''; $('corners').textContent = '';
+    $('tech').value = ''; $('vdd').value = ''; $('vdd').placeholder = ''; $('pdk').value = ''; $('temps').value = ''; $('sim').textContent = ''; $('corners').textContent = '';
     $('techInfo').textContent = 'Teknoloji seçilmedi.'; return;
   }
   $('techInfo').innerHTML = '<b>VDD ' + esc(t.vdd) + ' V</b> · köşeler: ' + esc(t.corners.join(', ')) + (t.model_note ? ' · model notu: ' + esc(t.model_note) : '');
   if (reset) {
-    S.vdd = String(t.vdd); S.pdk = t.pdk; S.temps = t.temp.join(', ');
+    S.vdd = ''; S.pdk = t.pdk; S.temps = t.temp.join(', ');   // VDD stays empty: the PDK value is only the placeholder (a prefilled value would be reported as the user's)
     S.sim = t.simulators[0]; S.corners = [t.corners[0]];
   }
-  $('tech').value = S.tech; $('vdd').value = S.vdd; $('pdk').value = S.pdk; $('temps').value = S.temps;
+  $('tech').value = S.tech; $('vdd').value = S.vdd; $('vdd').placeholder = 'PDK: ' + t.vdd + ' V (boş bırakın)'; $('pdk').value = S.pdk; $('temps').value = S.temps;
   const sim = $('sim'); sim.textContent = '';
   t.simulators.forEach(s => sim.add(new Option(s, s))); if (!t.simulators.includes(S.sim)) S.sim = t.simulators[0]; sim.value = S.sim;
   const cr = $('corners'); cr.textContent = '';
@@ -662,7 +662,7 @@ function renderSummary() {
   const on = C.analyses.filter(a => (S.analyses[a.id] || {}).on).map(a => a.label);
   const t = C.topologies.find(x => x.id === S.topology), L = S.llm;
   const rows = [['Proje', S.name || '—'], ['Devre', S.circuit ? S.circuit.name : '—'], ['Topoloji', t ? t.label : '—'],
-    ['Teknoloji', techObj() ? techObj().label + ' · ' + S.sim + ' · ' + S.vdd + ' V' : '— seçilmedi —'], ['Köşeler', S.corners.join(', ') || '—'],
+    ['Teknoloji', techObj() ? techObj().label + ' · ' + S.sim + ' · ' + (S.vdd !== '' ? S.vdd + ' V (kullanıcı)' : 'VDD: PDK varsayılanı') : '— seçilmedi —'], ['Köşeler', S.corners.join(', ') || '—'],
     ['Analizler', on.length ? on.join(', ') : '—'], ['LLM', (C.backends.find(b => b.id === L.backend) || {}).label + (L.same && L.sameModel ? ' · ' + L.sameModel : '')]];
   if (parseInt(S.nCand || '1', 10) > 1) rows.push(['Oylama', S.nCand + ' aday: ' + (L.voters || []).join(', ')]);
   $('sum').innerHTML = rows.map(r => '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>').join('');
@@ -674,7 +674,7 @@ $('save').onclick = async () => {
   if (w.length && !confirm('Eksikler var:\n' + w.join('\n') + '\n\nYine de kaydedilsin mi?')) return;
   if (S.circuit && S.circuit.srcTech && S.circuit.srcTech !== S.tech && !(S.circuit.adapted && S.circuit.adapted.tech === S.tech)) await doAdapt();
   const L = S.llm;
-  const job = {name:S.name || 'devre', topology:S.topology, technology:{id:S.tech, simulator:S.sim, vdd:S.vdd, pdk:S.pdk, temps:S.temps, corners:S.corners},
+  const job = {name:S.name || 'devre', topology:S.topology, technology:Object.assign({id:S.tech, simulator:S.sim, pdk:S.pdk, temps:S.temps, corners:S.corners}, String(S.vdd).trim() !== '' ? {vdd:String(S.vdd).trim()} : {}),   // only a typed VDD is sent
     circuit:S.circuit ? {path:S.circuit.path, name:S.circuit.name, parsed:S.circuit.parsed} : null,
     netlist_text:S.circuit ? S.circuit.text : '', netlist_original:S.circuit && S.circuit.wrap ? S.circuit.wrapOrig : (S.circuit && S.circuit.orig ? S.circuit.orig : ''),
     adaptation:S.circuit && S.circuit.adapted ? S.circuit.adapted : null,

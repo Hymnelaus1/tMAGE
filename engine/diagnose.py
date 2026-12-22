@@ -834,7 +834,7 @@ def from_run(run, cand=None):
     card = json.loads((run / "card.json").read_text()) if (run / "card.json").exists() else {}
     rerr = []
     if not res and (run / "report.md").exists():
-        m = re.search(r"## (?:Run stopped by the DUT precheck|Run error)\n\n(.*?)(?:\n\n##|\Z)", (run / "report.md").read_text(), re.S)
+        m = re.search(r"## (?:Run stopped by the DUT precheck|Run error|0\. Koşu durdu: (?:DUT ön kontrolü|çalışma hatası))\n\n(.*?)(?:\n\n##|\Z)", (run / "report.md").read_text(), re.S)
         rerr = [m.group(1).strip()] if m else []
     return {"tests": res.get("tests") or {}, "card": card, "run_errors": rerr, "measured": bool(res.get("tests")), **scan_run(run),
             "vdd": (card.get("bias") or {}).get("vdd"), "vss": (card.get("bias") or {}).get("vss")}

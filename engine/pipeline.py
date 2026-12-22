@@ -1349,7 +1349,7 @@ class Pipeline:
             self.lg.warn(f"diagnosis skipped: {e}")
             return None
 
-    def write_report(self, ver, cands, win, summary):
+    def write_report(self, ver, cands, win, summary, stopped=None):
         """docs/67: report_data.json from the run state, report.md rendered from it; the LLM only adds the comment fields. -> markdown."""
         import report as RP
         import decisions as DC
@@ -1373,24 +1373,25 @@ class Pipeline:
         smode = self.script_mode()
         meta = {"name": self.job.get("name"), "time": time.strftime("%Y-%m-%d %H:%M:%S"), "version": ver_s, "run": str(self.run),
                 "llm": f"{RP.SYSTEM_LABEL} ({smode})" if smode else (f"{models[0]}@{self.url}" if (used_llm and models) else RP.SYSTEM_LABEL), "systematic_label": provenance.SYSTEMATIC_LABEL}
-        inputs = [{"name": "VDD", "value": f"{b.get('vdd')} V", "source": card.get("vdd_source") or techmod.supply_source(rec, self.tech.get("vdd"))},
-                  {"name": "VSS", "value": f"{b.get('vss', 0.0)} V", "source": techmod.supply_source(rec, self.tech.get("vss"), "vss")},
-                  {"name": "Sıcaklık", "value": f"{b.get('temp')} °C", "source": "kullanıcı" if card.get("temp_source") == "user" else f"PDK varsayılanı (config/tech/{rec.get('id')}.json temp_nom)"},
+        nocard = "belirlenmedi (koşu durdu)", "koşu, devre kartı kurulmadan durdu"
+        inputs = [{"name": "VDD", "value": f"{b.get('vdd')} V", "source": card.get("vdd_source") or techmod.supply_source(rec, self.tech.get("vdd"))} if b.get("vdd") is not None else {"name": "VDD", "value": nocard[0], "source": nocard[1]},
+                  {"name": "VSS", "value": f"{b.get('vss', 0.0)} V", "source": techmod.supply_source(rec, self.tech.get("vss"), "vss")} if b else {"name": "VSS", "value": nocard[0], "source": nocard[1]},
+                  {"name": "Sıcaklık", "value": f"{b.get('temp')} °C" if b else nocard[0], "source": ("kullanıcı" if card.get("temp_source") == "user" else f"PDK varsayılanı (config/tech/{rec.get('id')}.json temp_nom)") if b else nocard[1]},
                   {"name": "Köşe", "value": self.corner, "source": "kullanıcı (iş tanımı)"}, {"name": "PDK / tech id", "value": f"{self.tech.get('id')} ({self.tech.get('label')})", "source": "kullanıcı"},
                   {"name": "Simülatör", "value": self.tech.get("simulator"), "source": f"PDK varsayılanı (config/tech/{rec.get('id')}.json)"},
                   {"name": "DUT alt devresi", "value": self.circ.get("subckt"), "source": "kullanıcı"},
-                  {"name": "Pin rolleri", "value": ", ".join(f"{p}={r}" for p, r in (card.get("roles") or {}).items()), "source": "kullanıcı (pin haritası)" if (self.job.get("pin_map") or {}).get("pins") else "script (kart)"},
-                  {"name": "VCM", "value": f"{b.get('vcm')} V", "source": "kullanıcı" if vsrc == "user" else ("LLM seçimi (menü %s, script doğruladı)" % picked["D5"]["final_id"] if picked.get("D5", {}).get("provenance") == "llm_pick"
-                                                                         else f"script kuralı (kart VCM araması: {vsrc})")}]
+                  {"name": "Pin rolleri", "value": ", ".join(f"{p}={r}" for p, r in (card.get("roles") or {}).items()) or ", ".join(f"{r}={p}" for r, p in ((self.job.get("pin_map") or {}).get("pins") or {}).items()) or "belirlenmedi", "source": "kullanıcı (pin haritası)" if (self.job.get("pin_map") or {}).get("pins") else "script (kart)"},
+                  {"name": "VCM", "value": f"{b.get('vcm')} V" if b.get("vcm") is not None else nocard[0], "source": nocard[1] if not b else ("kullanıcı" if vsrc == "user" else ("LLM seçimi (menü %s, script doğruladı)" % picked["D5"]["final_id"] if picked.get("D5", {}).get("provenance") == "llm_pick"
+                                                                         else f"script kuralı (kart VCM araması: {vsrc})"))}]
         for p, src in (card.get("bias_source") or {}).items():
             v = M_bias_text(card, p)
             dd = picked.get("D2:" + p)
             inputs.append({"name": f"Bias {p}", "value": v, "source": "kullanıcı" if src == "user" else ("LLM seçimi (menü %s, script doğruladı)" % dd["final_id"] if dd and dd.get("provenance") == "llm_pick" else "script araması")})
-        inputs.append({"name": "CL", "value": RP.si(b.get("cl"), "F"), "source": "kullanıcı (iş tanımı)" if b.get("cl") else "script"})
+        inputs.append({"name": "CL", "value": RP.si(b.get("cl"), "F") if b.get("cl") else (nocard[0] if stopped else "—"), "source": "kullanıcı (iş tanımı)" if b.get("cl") else (nocard[1] if stopped else "script")})
         d3 = picked.get("D3")
         fv = next((m.get("values") for m in (d3 or {}).get("menu") or [] if m["id"] == (d3 or {}).get("final_id")), None)
-        inputs.append({"name": "Slew adım seviyeleri", "value": f"{fv['vl']} … {fv['vh']} V" if fv else "script kuralı; deck'te (tran_slew)",
-                       "source": ("LLM seçimi (menü %s, script doğruladı)" % d3["final_id"]) if d3 and d3.get("provenance") == "llm_pick" else "script kuralı (methods.slew_bounds)"})
+        inputs.append({"name": "Slew adım seviyeleri", "value": f"{fv['vl']} … {fv['vh']} V" if fv else ("uygulanmadı (koşu durdu)" if stopped else "script kuralı; deck'te (tran_slew)"),
+                       "source": nocard[1] if stopped else ("LLM seçimi (menü %s, script doğruladı)" % d3["final_id"]) if d3 and d3.get("provenance") == "llm_pick" else "script kuralı (methods.slew_bounds)"})
         import diagnose as DG
         res = getattr(self, "_diag_res", None) or {"diagnoses": [], "observations": []}
         diag = []
@@ -1405,7 +1406,7 @@ class Pipeline:
         obs = [{"text": o["text_tr"], "value": f"{o['value']} {o.get('unit', '')}".strip(), "threshold": o["threshold"], "source": o["source"]} for o in res["observations"]]
         auto = card.get("auto") or {}
         safe = M_safe_range(card)
-        card_lines = [("Topoloji", f"{self.topology_label()} (güven {((auto.get('confidence') or {}).get('overall'))})"), ("ICMR (tarama)", f"{card.get('icmr')} V"),
+        card_lines = [] if (stopped and not self.card) else [("Topoloji", f"{self.topology_label()} (güven {((auto.get('confidence') or {}).get('overall'))})"), ("ICMR (tarama)", f"{card.get('icmr')} V"),
                       ("Güvenli VCM aralığı", f"{safe} V (ICMR kenarlardan %10 içeride; A&H 2e Sec. 5.2 p.186; %10 deneysel)"), ("Çıkış aralığı", f"{card.get('out_range')} V" if card.get("out_range") else "ölçülmedi"),
                       ("Pasifler", "; ".join(f"{x.get('name')}={x.get('value')}" for x in (auto.get("passives") or [])[:6]) or "yok"), ("Bias nasıl bulundu", (card.get("bias_how") or "")[:200] or "—")]
         checks = {"margins": [{"device": dv, "mV": v["margin_mV"], "status": "FAIL" if v["margin_mV"] < DG.MARGIN_MIN_MV else ("WARN" if v["margin_mV"] < DG.MARGIN_GRAY_MV else "ok"), "where": "kart VCM"}
@@ -1424,6 +1425,8 @@ class Pipeline:
                "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "flags": ver.get("flags"), "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
                "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None,
                "files": ["work/cand*/*.sp, *.lis (deck'ler ve HSPICE çıktıları)", "diagnostics.json", "decisions.json" if decs else "decisions.json (karar alanı kapalı)", "report_data.json", "report_legacy.md (eski biçim)", "logs/llm (istem ve yanıtlar)"]}
+        if stopped:
+            inp["stopped"] = stopped
         data = RP.build(inp)
         data["script_mode"] = smode
         data["techbrief_md"] = "\n".join(self.decision_lines())
@@ -1437,6 +1440,16 @@ class Pipeline:
         atomic_json(self.run / "report_data.json", data)
         md = RP.render(data)
         return md
+
+    def write_stop_report(self, kind, text, diag, legacy):
+        """Pre-check stop and run error: the same docs/67 renderer as a finished run; sections that do not apply say 'uygulanmadı'. The old short text is the fallback when the renderer fails."""
+        try:
+            (self.run / "report_legacy.md").write_text(legacy)
+            md = self.write_report({"spec": None, "flags": []}, [], None, {"analyses": []}, stopped={"kind": kind, "text": text})
+        except Exception as e:   # noqa: BLE001  never lose the report
+            self.lg.warn(f"stop report (docs/67) failed, short text used: {e}")
+            md = legacy
+        (self.run / "report.md").write_text(md)
 
     def script_mode(self):
         """Reason text when the decision field switched this run to script mode (failed LLM preflight or mid-run switch), else None. Runs the cached preflight when it has not run yet."""
@@ -1624,7 +1637,7 @@ class Pipeline:
         except PrecheckError as e:
             self.lg.error(str(e))
             dg = self.diagnose(None, extra_errors=[str(e)])
-            (self.run / "report.md").write_text(f"# tMAGE report: {self.job.get('name')}\n\n## Run stopped by the DUT precheck\n\n{e}\n\n" + "\n".join(self.vcm_warning_lines() + (dg[0] if dg else [])) + "\n")
+            self.write_stop_report("DUT ön kontrolü", str(e), dg, legacy=f"# tMAGE report: {self.job.get('name')}\n\n## Run stopped by the DUT precheck\n\n{e}\n\n" + "\n".join(self.vcm_warning_lines() + (dg[0] if dg else [])) + "\n")
             self.lg.status("failed", error=str(e)[:300], finished=time.strftime("%Y-%m-%d %H:%M:%S"))
             return False
         except Exception as e:
@@ -1632,7 +1645,7 @@ class Pipeline:
             if not (self.run / "report.md").exists():
                 dg = self.diagnose(None, extra_errors=[str(e)])
                 if dg:
-                    (self.run / "report.md").write_text(f"# tMAGE report: {self.job.get('name')}\n\n## Run error\n\n{str(e)[:600]}\n\n" + "\n".join(self.vcm_warning_lines() + dg[0]) + "\n")
+                    self.write_stop_report("çalışma hatası", str(e)[:600], dg, legacy=f"# tMAGE report: {self.job.get('name')}\n\n## Run error\n\n{str(e)[:600]}\n\n" + "\n".join(self.vcm_warning_lines() + dg[0]) + "\n")
             self.lg.status("failed", error=str(e), finished=time.strftime("%Y-%m-%d %H:%M:%S"))
             return False
 
