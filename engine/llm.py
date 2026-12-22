@@ -117,12 +117,12 @@ def tools_schema(skills):
     return [{"type": "function", "function": {"name": s["name"], "description": s["description"], "parameters": s["parameters"]}} for s in skills]
 
 
-def chat_message(url, model, messages, tools=None, temperature=0.2, timeout=600, fmt=None, num_predict=None, num_ctx=8192):
+def chat_message(url, model, messages, tools=None, temperature=0.2, timeout=600, fmt=None, num_predict=None, num_ctx=8192, think=False):
     """One /api/chat call that returns the whole message (content and tool_calls). `fmt` is "json" or a JSON schema (not combined with tools).
     -> {"text", "tool_calls": [{"name", "args"}], "ms", "prompt_tokens", "output_tokens", "done_reason"}.
     HTTP 400 mentioning tools raises ToolsUnsupported so that the caller can switch to the text protocol."""
     base = re.sub(r"/v1/?$", "", url.rstrip("/"))
-    body = {"model": model, "messages": messages, "stream": False, "think": False, "options": {"temperature": temperature, "num_ctx": num_ctx}}
+    body = {"model": model, "messages": messages, "stream": False, "think": bool(think), "options": {"temperature": temperature, "num_ctx": num_ctx}}
     if tools:
         body["tools"] = tools
     elif fmt:
