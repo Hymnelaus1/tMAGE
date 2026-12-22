@@ -38,7 +38,7 @@ FLOW = (
     "3) For each of the 6 tests (ac_loop, cmrr, psrr, tran_slew, offset, power_area) the script builds the HSPICE deck from method + parameters; a DC servo is used when the plain gain is high or the plain DC output sits on a rail. "
     "4) HSPICE runs; the script measures and checks: saturation margin VDS-VDSAT (50 mV fail, 100 mV warn), slew ratio band 0.90-1.20 against the topology's I/C limit, pair steering, sign checks; a user VCM outside the safe range gets a warning and a second run at the script VCM. "
     "5) A failed test goes to diagnosis (script-ranked causes) and to the fallback table. "
-    "6) The report shows the user's results, warnings, design observations and the decisions with provenance. "
+    "6) The report shows the user's results, warnings, design observations and the decisions with provenance; every value in it comes from the script, your only role in the report is the comment fields. "
     "You are called only at these decision points: D1 topology (card unsure), D2 bias (user gave none), D3 slew step, D4 failed-check class + fallback, D5 VCM (user gave none), and the tech brief. "
     "At each point: read the evidence, call the matching skill(s), pick a menu id or ask_user, cite fields/lesson ids, never write a new number, never change a user value. The script re-checks your pick and may reject it.")
 SKILL_LIST = (
