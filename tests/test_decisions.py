@@ -86,6 +86,11 @@ class Validation(TestCase):
             self.assertTrue(self.v({"pick": "b", "cites": [c], "why": "x"}, calls)[0], c)
         self.assertFalse(self.v({"pick": "b", "cites": ["diagnose_rank.nothing[0]"], "why": "x"}, calls)[0])
 
+    def test_flag_name_as_last_segment_is_a_value_of_the_result(self):
+        calls = [{"name": "diagnose_rank", "args": {}, "result": {"message_flags": [{"flag": "negative_margin"}], "class_support": ["real_circuit_property"]}}]
+        self.assertTrue(self.v({"pick": "b", "cites": ["diagnose_rank.message_flags.negative_margin"], "why": "x"}, calls)[0])
+        self.assertFalse(self.v({"pick": "b", "cites": ["diagnose_rank.message_flags.invented_flag"], "why": "x"}, calls)[0])
+
     def test_normalize_cite(self):
         self.assertEqual(DC.normalize_cite("skills.diagnose_rank.message_flags[0].supports[0]"), "diagnose_rank.message_flags.supports")
         self.assertEqual(DC.normalize_cite("evidence.skills.diagnose_rank.class_support"), "diagnose_rank.class_support")

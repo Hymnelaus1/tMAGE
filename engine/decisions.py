@@ -91,6 +91,20 @@ def _numbers(obj, acc):
     return acc
 
 
+def _strings(obj):
+    """All string leaves of a nested result (a flag name such as 'negative_margin' is a value, not a key)."""
+    out = set()
+    if isinstance(obj, dict):
+        for v in obj.values():
+            out |= _strings(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            out |= _strings(v)
+    elif isinstance(obj, str):
+        out.add(obj)
+    return out
+
+
 def _fields(obj, prefix=""):
     """All key names of a nested result (for the cite check)."""
     out = set()
@@ -176,7 +190,8 @@ def validate_answer(ans, menu, evidence, lessons, calls, extra_numbers=()):
                 bad.append(c)
         elif "." in c:
             sk, _, fld = c.partition(".")
-            if sk not in called or fld.rsplit(".", 1)[-1] not in _fields(called[sk]):   # 'skill.values.vcm': the last segment must be a field of the result
+            last = fld.rsplit(".", 1)[-1]
+            if sk not in called or not (last in _fields(called[sk]) or last in _strings(called[sk])):   # 'skill.values.vcm': the last segment must be a field or a value (flag name) of the result
                 bad.append(c)
         else:
             bad.append(c)
