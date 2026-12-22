@@ -76,7 +76,7 @@ def build_context(job: dict, catalog: dict) -> dict:
         tech = {"id": rec.get("id"), "label": rec.get("label"), "supply": {"vss": rec.get("vss")}, "devices": rec.get("devices", {}), "notes": [rec["scale_note"]] if rec.get("scale_note") else []}
     corners = jt.get("corners")
     if not corners:   # laneb: the corner is the user's pick, there is no silent TT
-        raise ValueError("Problem: köşe (corner) seçilmedi. Neden: köşeyi kullanıcı seçer. Çözüm: teknoloji adımında en az bir köşe işaretleyin.")
+        raise ValueError("Problem: no corner was selected. Cause: the user selects the corner. What to do: tick at least one corner in the technology step.")
     circ = job.get("circuit") or {}
     parsed = circ.get("parsed") or {}
     subs = parsed.get("subckts") or [{}]
@@ -86,11 +86,11 @@ def build_context(job: dict, catalog: dict) -> dict:
         if sub is None:
             raise ValueError("pin map: sub-circuit '%s' is not in the netlist (found: %s)" % (want, ", ".join(str(x.get("name")) for x in subs if x.get("name")) or "none"))
     elif len([x for x in subs if x.get("name")]) > 1:   # laneb: no guess among several sub-circuits; the user picks the DUT in the pin panel
-        raise ValueError("Problem: netlistte birden çok subckt var (%s) ve DUT seçilmedi. Neden: DUT'u kullanıcı seçer, araç ilkini varsaymaz. "
-                         "Çözüm: pin panelinde DUT subckt'ı seçin (pin_map.subckt)." % ", ".join(str(x.get("name")) for x in subs if x.get("name")))
+        raise ValueError("Problem: the netlist has several subckts (%s) and no DUT was selected. Cause: the user selects the DUT, the tool does not assume the first. "
+                         "What to do: select the DUT subckt in the pin panel (pin_map.subckt)." % ", ".join(str(x.get("name")) for x in subs if x.get("name")))
     elif parsed and parsed.get("subckts") == []:
-        raise ValueError("Problem: netlistte .subckt yok (düz netlist). Neden: DUT bir alt devre olmalıdır. "
-                         "Çözüm: 'subckt olarak sar' ile portları seçip sarmalayıcı üretin ya da netlisti .subckt içine alın.")
+        raise ValueError("Problem: the netlist has no .subckt (flat netlist). Cause: the DUT must be a subcircuit. "
+                         "What to do: use 'Wrap as subckt' to select the ports and generate a wrapper, or put the netlist inside a .subckt.")
     else:
         sub = subs[0]
     ports = sub.get("ports", [])

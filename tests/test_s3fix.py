@@ -264,7 +264,7 @@ class PinMapSubckt(TestCase):
     def test_several_subckts_without_pin_map_is_error(self):   # laneb: no guess of the first sub-circuit
         with self.assertRaises(ValueError) as cm:
             self.ctx(None)
-        self.assertIn("DUT seçilmedi", str(cm.exception))
+        self.assertIn("no DUT was selected", str(cm.exception))
 
     def test_pin_map_subckt_wins(self):
         c = self.ctx({"subckt": "amp"})

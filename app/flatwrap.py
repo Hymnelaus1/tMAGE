@@ -7,7 +7,7 @@ wrap_flat(text, name, ports) -> {"ok", "text", "subckt", "ports", "dropped", "ke
 """
 import re
 
-SCHEM_MSG = "netlist gerekli, şematikten SPICE netlist çıkarın (xschem: Netlist)"
+SCHEM_MSG = "a netlist is required; export a SPICE netlist from the schematic (xschem: Netlist)"
 _ELEM = re.compile(r"^[A-Za-z][\w$.#:\[\]<>/\-]*\s+\S+")
 _NAME = re.compile(r"^[A-Za-z_][\w$]*$")
 _DROP_DOT = {".ac", ".dc", ".tran", ".noise", ".op", ".tf", ".pz", ".print", ".plot", ".probe", ".meas", ".measure", ".save", ".alter",
@@ -112,21 +112,21 @@ def top_nets(text):
 def wrap_flat(text, name, ports):
     err = lambda m: {"ok": False, "error": m}
     if has_subckt(text):
-        return err("Problem: netlist zaten .subckt içeriyor. Neden: sarmalama yalnızca düz (flat) netlist içindir. Çözüm: DUT'u listeden seçin.")
+        return err("Problem: the netlist already contains a .subckt. Cause: wrapping is only for flat netlists. What to do: choose the DUT from the list.")
     name = (name or "").strip()
     if not _NAME.match(name):
-        return err("Problem: sarmalayıcı subckt adı verilmedi ya da geçersiz. Neden: ad kullanıcıdan gelir, araç uydurmaz. Çözüm: harfle başlayan bir ad yazın (örn. dut).")
+        return err("Problem: the wrapper subckt name is missing or invalid. Cause: the name comes from the user, the tool does not invent it. What to do: type a name that starts with a letter (e.g. dut).")
     ports = [str(p).strip() for p in (ports or []) if str(p).strip()]
     if not ports:
-        return err("Problem: port netleri seçilmedi. Neden: düz netlistte hangi netlerin devre portu olduğunu yalnızca kullanıcı bilir. "
-                   "Çözüm: üst düzey netlerden portları seçin ya da pin eşlemesini doldurun.")
+        return err("Problem: no port nets were selected. Cause: in a flat netlist only the user knows which nets are circuit ports. "
+                   "What to do: select the ports from the top-level nets or fill in the pin mapping.")
     nets = top_nets(text)
     low = {n.lower(): n for n in nets}
     bad = [p for p in ports if p.lower() not in low]
     if bad:
-        return err("Problem: port olarak verilen net(ler) netlistte yok: " + ", ".join(bad[:5]) + ". Neden: ad yazım hatası ya da toprak ('0') seçilmiş olabilir. Çözüm: listeden seçin.")
+        return err("Problem: the net(s) given as ports are not in the netlist: " + ", ".join(bad[:5]) + ". Cause: a typo, or ground ('0') may have been selected. What to do: choose from the list.")
     if len({p.lower() for p in ports}) != len(ports):
-        return err("Problem: aynı net iki kez port seçildi. Çözüm: her neti bir kez seçin.")
+        return err("Problem: the same net was selected as a port twice. What to do: select each net once.")
     pset = {p.lower() for p in ports}
     head, body, dropped, kept_src = [], [], [], []
     for s in _toplevel(text):
@@ -145,6 +145,6 @@ def wrap_flat(text, name, ports):
                 continue
             kept_src.append(s[:80])
         body.append(s)
-    pad = ["* tMAGE: düz netlist sarmalandı (özgün dosya değiştirilmedi); portlar kullanıcı seçimi: " + " ".join(ports)]
+    pad = ["* tMAGE: the flat netlist was wrapped (the original file was not changed); ports chosen by the user: " + " ".join(ports)]
     out = pad + head + [".subckt %s %s" % (name, " ".join(ports))] + body + [".ends %s" % name, ""]
     return {"ok": True, "text": "\n".join(out), "subckt": name, "ports": ports, "dropped": dropped, "kept_sources": kept_src, "error": None}

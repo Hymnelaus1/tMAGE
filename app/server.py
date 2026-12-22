@@ -204,14 +204,14 @@ def tech_list():
 def job_missing(job: dict):
     """Turkish stop text for a value the user must give (technology, DUT subckt, pin map consistency); None when complete."""
     if not (job.get("technology") or {}).get("id"):
-        return ("Problem: teknoloji (PDK) seçilmedi. Neden: teknolojiyi kullanıcı seçer, araç netlistten tahmin etmez ve varsayılanı yoktur. "
-                "Çözüm: teknoloji listesinden bir PDK seçin ve tekrar kaydedin.")
+        return ("Problem: no technology (PDK) was selected. Cause: the user selects the technology; the tool does not guess it from the netlist and has no default. "
+                "What to do: choose a PDK from the technology list and save again.")
     pm = job.get("pin_map")
     if pm is not None and not str(pm.get("subckt") or "").strip():
-        return ("Problem: DUT subckt seçilmedi. Neden: pin panelinde DUT'u kullanıcı seçer, araç ilk subckt'ı varsaymaz. "
-                "Çözüm: pin panelindeki DUT listesinden alt devreyi seçin.")
+        return ("Problem: no DUT subckt was selected. Cause: the user selects the DUT in the pin panel; the tool does not assume the first subckt. "
+                "What to do: choose the subcircuit from the DUT list in the pin panel.")
     if job.get("wrap") and not (job["wrap"].get("name") and job["wrap"].get("ports") and job["wrap"].get("source")):
-        return "Problem: düz netlist için sarmalayıcı adı ya da port netleri eksik. Çözüm: 'Subckt olarak sar' adımında adı yazın ve portları seçin."
+        return "Problem: the wrapper name or the port nets are missing for the flat netlist. What to do: type the name and select the ports in the 'Wrap as subckt' step."
     return None
 
 
@@ -282,7 +282,7 @@ def adapt_netlist(text: str, dst_id: str, pdk: str = "", corner: str = "TT"):
     techs = {t["id"]: t for t in load_catalog()["technologies"]}
     src_id, dst = detect_tech(text), techs[dst_id]
     if src_id is None:
-        return {"ok": False, "error": "Kaynak teknoloji anlaşılamadı (model adı bulunamadı)."}
+        return {"ok": False, "error": "The source technology could not be determined (no model name found)."}
     if src_id == dst_id:
         return {"ok": True, "text": text, "source": src_id, "report": ["Netlist zaten bu teknolojide."], "changed": 0}
     src, report, changed, xfix = techs[src_id], [], 0, 0
@@ -316,27 +316,27 @@ def adapt_netlist(text: str, dst_id: str, pdk: str = "", corner: str = "TT"):
     if dst_id == "saed90":
         lib = (pdk or dst["pdk"]).rstrip("/") + "/" + dst["lib_file"]
         sec = dst["lib_section"].format(corner=corner.upper())
-        header = f"* tMAGE: {src_id} -> saed90 uyarlaması\n.lib '{lib}' {sec}\n"
+        header = f"* tMAGE: {src_id} -> saed90 adaptation\n.lib '{lib}' {sec}\n"
         if corner.upper() != "TT" and re.search(r"(?im)^\s*q\w*\s", res):
             header += f".lib '{lib}' BJT_12\n"
-            report.append("Köşe TT değil ve BJT var: BJT_12 ayrıca eklendi (yalnızca TT_12 içinde hazır gelir).")
+            report.append("The corner is not TT and there is a BJT: BJT_12 was added separately (it only comes ready inside TT_12).")
         res = header + res
-        report.append(f"Model kütüphanesi: .lib '{lib}' {sec}")
+        report.append(f"Model library: .lib '{lib}' {sec}")
     else:
-        res = f"* tMAGE: {src_id} -> {dst_id} uyarlaması (model dosyasını elle ekle)\n" + res
-        report.append("Hedef teknolojinin model dosyası otomatik eklenmedi.")
-    report.insert(0, f"{changed} model adı değişti: " + ", ".join(f"{a} → {b}" for a, b in pairs))
+        res = f"* tMAGE: {src_id} -> {dst_id} adaptation (add the model file by hand)\n" + res
+        report.append("The model file of the target technology was not added automatically.")
+    report.insert(0, f"{changed} model name(s) changed: " + ", ".join(f"{a} → {b}" for a, b in pairs))
     if removed:
-        report.append(f"{len(removed)} eski .inc satırı kaldırıldı.")
+        report.append(f"{len(removed)} old .inc line(s) removed.")
     if xfix:
-        report.append(f"{xfix} transistör satırı XM... → M... olarak düzeltildi (SKY130 alt devre, SAED90 doğrudan model).")
+        report.append(f"{xfix} transistor line(s) changed XM... → M... (SKY130 subcircuit, SAED90 direct model).")
     ssup, dsup = src.get("supply", {}), dst.get("supply", {})
     if ssup.get("mode") != dsup.get("mode") or ssup.get("vss") != dsup.get("vss"):
-        report.append(f"UYARI: besleme düzeni farklı ({ssup.get('mode')} VSS={ssup.get('vss')} → {dsup.get('mode')} VSS={dsup.get('vss')}). "
-                      "pVSS/pVDD .param ve kaynak satırlarını gözden geçir.")
+        report.append(f"WARNING: the supply scheme differs ({ssup.get('mode')} VSS={ssup.get('vss')} → {dsup.get('mode')} VSS={dsup.get('vss')}). "
+                      "review the pVSS/pVDD .param and source lines.")
     if re.search(r"(?i)\.param\s+lcm\w*\s*=", res):
-        report.append(f"UYARI: .param Lcmd/Lcm değeri {src.get('lmin')} civarı; hedef Lmin {dst.get('lmin')}. Boyutlar yeniden ayarlanmalı.")
-    report.append("UYARI: W/L ve .param boyut dosyaları (param_*.cir) eski teknolojiye göre; testbench ölçümleri çalışır, değerler yeniden boyutlandırılmalı.")
+        report.append(f"WARNING: the .param Lcmd/Lcm value is about {src.get('lmin')}; the target Lmin is {dst.get('lmin')}. The sizes must be adjusted.")
+    report.append("WARNING: the W/L and the .param size files (param_*.cir) are for the old technology; the testbench measurements run, but the values must be resized.")
     return {"ok": True, "text": res, "source": src_id, "report": report, "changed": changed}
 
 
@@ -418,7 +418,7 @@ class H(BaseHTTPRequestHandler):
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
         if n > 8 * 1024 * 1024:
-            raise ValueError("istek çok büyük")
+            raise ValueError("request too large")
         return json.loads(self.rfile.read(n) or b"{}")
 
     def do_GET(self):
@@ -498,7 +498,7 @@ class H(BaseHTTPRequestHandler):
             elif u.path == "/api/fs":
                 p = Path(q.get("path", [str(Path.home())])[0]).expanduser()
                 if not allowed(p) or not p.is_dir():
-                    return self._json({"error": "Klasör erişilemez"}, 403)
+                    return self._json({"error": "Folder not accessible"}, 403)
                 items = []
                 for e in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
                     if e.name.startswith("."):
@@ -514,7 +514,7 @@ class H(BaseHTTPRequestHandler):
                 if not allowed(p) or not p.is_file() or p.suffix.lower() not in TEXT_EXT:
                     return self._json({"error": "Dosya okunamaz"}, 403)
                 if p.stat().st_size > MAX_FILE:
-                    return self._json({"error": "Dosya 2 MB'tan büyük"}, 413)
+                    return self._json({"error": "File larger than 2 MB"}, 413)
                 text = p.read_text(errors="replace")
                 bad = flatwrap.check_spice(text, p.name)
                 if bad:
@@ -525,7 +525,7 @@ class H(BaseHTTPRequestHandler):
                 url = q.get("url", [""])[0].rstrip("/")
                 url = re.sub(r"/v1$", "", url)
                 if not host_is_private(url):
-                    return self._json({"ok": False, "error": "Yalnızca yerel/özel ağ/Tailscale adresleri"}, 400)
+                    return self._json({"ok": False, "error": "Only local/private-network/Tailscale addresses"}, 400)
                 t0 = time.time()
                 try:
                     with urllib.request.urlopen(url + "/api/tags", timeout=5) as r:
@@ -540,12 +540,12 @@ class H(BaseHTTPRequestHandler):
                     for m in d.get("models", []):
                         det, gb = m.get("details", {}), round(m.get("size", 0) / 1e9, 1)
                         # 4B altı model kullanılmaz; ~9 GB üstü Orin Nano belleğine sığmaz (Ollama çöker)
-                        why = "4B altı" if pb(det.get("parameter_size")) < 3.9 else ("bellek yetersiz" if gb > 9 else "")
+                        why = "under 4B" if pb(det.get("parameter_size")) < 3.9 else ("not enough memory" if gb > 9 else "")
                         models.append({"name": m["name"], "size_gb": gb, "params": det.get("parameter_size", ""),
                                        "quant": det.get("quantization_level", ""), "ok": not why, "why": why})
                     self._json({"ok": True, "ms": int((time.time() - t0) * 1000), "models": models})
                 except Exception as e:
-                    self._json({"ok": False, "error": f"Bağlanılamadı: {e}"})
+                    self._json({"ok": False, "error": f"Could not connect: {e}"})
             elif u.path == "/api/run/log":
                 d = RUNS / Path(q.get("dir", [""])[0]).name
                 logf = d / "logs" / "run.log"
@@ -559,7 +559,7 @@ class H(BaseHTTPRequestHandler):
             elif u.path == "/api/run":
                 d = RUNS / Path(q.get("dir", [""])[0]).name
                 if not (d / "context.json").exists():
-                    return self._json({"error": "koşu bulunamadı"}, 404)
+                    return self._json({"error": "run not found"}, 404)
                 self._json({"dir": d.name, "context": json.loads((d / "context.json").read_text()), "stages": handoff.status(d)})
             elif u.path == "/api/run/trace":
                 d = run_dir(q.get("dir", [""])[0])
@@ -594,7 +594,7 @@ class H(BaseHTTPRequestHandler):
                         pass
                 self._json({"jobs": jobs})
             else:
-                self._json({"error": "bulunamadı"}, 404)
+                self._json({"error": "not found"}, 404)
         except Exception as e:
             self._json({"error": str(e)}, 500)
 
@@ -605,7 +605,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/run/start":
                 d = RUNS / Path(body.get("dir", "")).name
                 if not (d / "context.json").exists():
-                    return self._json({"ok": False, "error": "koşu bulunamadı"}, 404)
+                    return self._json({"ok": False, "error": "run not found"}, 404)
                 self._json(start_run(d, resume=body.get("resume") is True))
             elif u.path == "/api/run/cancel":
                 d = run_dir(body.get("dir"))
@@ -682,7 +682,7 @@ class H(BaseHTTPRequestHandler):
                 glog(f"job saved: {d.name} ({body.get('topology')}, {len(body.get('analyses', []))} analyses)")
                 self._json({"ok": True, "dir": str(d), "stages": handoff.status(d)})
             else:
-                self._json({"error": "bulunamadı"}, 404)
+                self._json({"error": "not found"}, 404)
         except Exception as e:
             self._json({"error": str(e)}, 500)
 
@@ -690,7 +690,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     RUNS.mkdir(exist_ok=True)
     srv = ThreadingHTTPServer((HOST, PORT), H)
-    print(f"tMAGE arayüzü: http://{HOST}:{PORT}  (durdurmak için Ctrl+C)")
+    print(f"tMAGE UI: http://{HOST}:{PORT}  (stop with Ctrl+C)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

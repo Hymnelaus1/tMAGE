@@ -68,7 +68,7 @@ class Schematic(TestCase):
         self.assertEqual(flatwrap.check_spice("v {xschem version=3.4.5 file_version=1.2}\nG {}\n", "a.sch"), flatwrap.SCHEM_MSG)
 
     def test_sch_by_content(self):
-        self.assertIn("netlist gerekli", flatwrap.check_spice("v {xschem version=3.4.5}\nC {devices/ipin.sym} 0 0 0 0 {name=p1}\n", "x.txt"))
+        self.assertIn("a netlist is required", flatwrap.check_spice("v {xschem version=3.4.5}\nC {devices/ipin.sym} 0 0 0 0 {name=p1}\n", "x.txt"))
 
     def test_not_spice_text(self):
         self.assertIsNotNone(flatwrap.check_spice("hello world, nothing\n", "x.txt"))
@@ -78,7 +78,7 @@ class Schematic(TestCase):
         self.assertIsNone(flatwrap.check_spice("* c\n.subckt a b c\nM1 a b c c n12\n.ends\n", "f.sp"))
 
     def test_message_text(self):
-        self.assertEqual(flatwrap.SCHEM_MSG, "netlist gerekli, şematikten SPICE netlist çıkarın (xschem: Netlist)")
+        self.assertEqual(flatwrap.SCHEM_MSG, "a netlist is required; export a SPICE netlist from the schematic (xschem: Netlist)")
 
 
 class Flat(TestCase):
@@ -128,7 +128,7 @@ class Flat(TestCase):
         j = job(circuit={"name": "f.sp", "parsed": server.parse_netlist(FLAT)}, netlist_text=FLAT)
         with self.assertRaises(ValueError) as cm:
             handoff.build_context(j, CAT)
-        self.assertIn("sar", str(cm.exception))
+        self.assertIn("Wrap as subckt", str(cm.exception))
 
     def test_handoff_wrapped_ok(self):
         w = flatwrap.wrap_flat(FLAT, "dut", ["inp", "inn", "outn", "vdd", "vb"])
@@ -140,24 +140,24 @@ class Flat(TestCase):
 class Stops(TestCase):
     def test_no_tech(self):
         m = server.job_missing(job(technology={}))
-        self.assertIn("teknoloji (PDK) seçilmedi", m)
+        self.assertIn("no technology (PDK) was selected", m)
 
     def test_no_dut_in_pin_map(self):
-        self.assertIn("DUT subckt seçilmedi", server.job_missing(job(pin_map={"pins": {"vinp": "p"}})))
+        self.assertIn("no DUT subckt was selected", server.job_missing(job(pin_map={"pins": {"vinp": "p"}})))
 
     def test_complete(self):
         self.assertIsNone(server.job_missing(job(pin_map={"subckt": "amp", "pins": {}})))
         self.assertIsNone(server.job_missing(job()))
 
     def test_wrap_incomplete(self):
-        self.assertIn("sarmalayıcı", server.job_missing(job(wrap={"name": "d"})))
+        self.assertIn("wrapper", server.job_missing(job(wrap={"name": "d"})))
 
     def test_no_corner(self):
         j = job()
         j["technology"]["corners"] = []
         with self.assertRaises(ValueError) as cm:
             handoff.build_context(j, CAT)
-        self.assertIn("köşe", str(cm.exception))
+        self.assertIn("no corner", str(cm.exception))
 
     def test_ui_has_no_silent_fallbacks(self):
         html = (ROOT / "app/static/index.html").read_text()
