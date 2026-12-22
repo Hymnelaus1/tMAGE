@@ -105,7 +105,7 @@ def _rank(menu):
     required evidence is false."""
     idx = {c["id"]: i for i, c in enumerate(menu)}
     grp = lambda c: 0 if c["eligible"] and c["id"] != "other" else 1 if c["id"] == "other" else 2
-    first = lambda c: 0 if c["id"] == "vcm_outside_safe_range" and c["eligible"] else 1   # M-20: an out-of-range user VCM explains the failures best
+    first = lambda c: 0 if c["id"] == "vcm_outside_safe_range" and c["eligible"] else 1 if c["id"] == "systematic_offset_sizing" and c["eligible"] else 2   # M-20: an out-of-range user VCM explains the failures best; M-26: then a large systematic offset
     return [c["id"] for c in sorted(menu, key=lambda c: (first(c), grp(c), -c["score"], idx[c["id"]]))]
 
 
@@ -386,6 +386,10 @@ def _groups_of(ctx, tid, t):
         out.append(("sat", "fail"))
     elif any(isw(w) for w in map(str, t.get("warnings") or [])):
         out.append(("sat", "warn"))
+    elif tid == "offset" and errs and m.get("vos") is not None and abs(m["vos"]) * 1e3 > VOS_SYS_MV:   # M-26: failed offset test, no margin message: the systematic-offset cause may still apply
+        so = _sysoff_cause(ctx, {tid: t})
+        if so is not None and so["eligible"]:
+            out.append(("sat", "fail"))
     if tid == "tran_slew" and (any(re.search(r"slew rate|output swing|fully switched", e) for e in errs) ):
         out.append(("slew", "fail"))
     elif t.get("unmeasurable"):
@@ -402,6 +406,41 @@ def _groups_of(ctx, tid, t):
     if any(re.search(r"HSPICE error|HSPICE exited|measurement missing|failed \.meas|\.lis\) was not created|\*\*error\*\*|no measurement|include|bias (?:voltage|current) value", e, re.I) for e in errs):
         out.append(("hspice", "fail"))
     return out
+
+
+VOS_SYS_MV = 10.0   # M-26: |vos| above this at an all-saturated measured point reads as a systematic (sizing) offset; the 10 mV offset limit of the report, deneysel for this use
+SRC_SYSOFF = ("Allen & Holberg, CMOS Analog Circuit Design 2e, Sec. 6.3: Eq. 6.3-18 p.272 (Vsg4 = Vsg6 mirror balance, S6 = S4 gm6/gm4) and Eq. 6.3-21 p.273 "
+              "(S7 balance); the term 'systematic offset' is used in Sec. 6.6 p.312; the 10 mV limit is deneysel")
+
+
+def _sysoff_cause(ctx, tests):
+    """M-26: every signal device is saturated at the measured point AND |vos| > VOS_SYS_MV: the circuit balances itself with a large input offset, so a sizing /
+    mirror-ratio fault (zero-systematic-offset condition broken) explains it better than VCM or margin. None when vos was not measured."""
+    card = ctx.get("card") or {}
+    vos, ot = None, None
+    for tid, t in tests.items():
+        v = (t.get("measures") or {}).get("vos")
+        if v is not None:
+            vos, ot = float(v), t
+            break
+    if vos is None:
+        return None
+    cd = _card_dev(card)
+    marg = _margins_mv(ot, card)
+    sig = {d: m for d, m in marg.items() if (cd.get(d) or {}).get("cls", "signal") == "signal"}
+    cs = {d for d, v in cd.items() if v.get("cls") == "signal"}   # the card's signal devices: all of them must have a measured margin (a partial table proves nothing)
+    allsat = bool(cs) and cs <= set(sig) and min(sig.values()) >= 0 and not any((cd.get(d) or {}).get("off") for d in sig)
+    big = abs(vos) * 1e3 > VOS_SYS_MV
+    dev, worst = min(sig.items(), key=lambda kv: kv[1]) if sig else (None, None)
+    ev = {"vos_mV": _r(vos * 1e3), "limit_mV": VOS_SYS_MV, "n_signal_devices": len(sig), "device": dev, "min_margin_mV": _r(worst)}
+    return _cause("systematic_offset_sizing", "Large systematic offset with every signal device saturated (mirror / load ratio or stage-2 current ratio)",
+                  [_chk("all_saturated", allsat, "every signal device has a non-negative margin at the measured point"),
+                   _chk("large_offset", big, "|vos| above %g mV (deneysel)" % VOS_SYS_MV)],
+                  ["all_saturated", "large_offset"], ev,
+                  ["Check the mirror and load W/L ratios against the zero-systematic-offset condition.", "Check the second-stage current ratio (W/L of the second-stage devices against the first-stage mirror).",
+                   "If the offset is intended, ignore this cause."], SRC_SYSOFF,
+                  "All {n_signal_devices} signal devices are saturated (smallest margin {min_margin_mV} mV at {device}) but the input offset is {vos_mV} mV (limit {limit_mV} mV): "
+                  "the circuit balances itself with a large systematic offset, which points to a sizing or mirror-ratio fault, not to the operating point.")
 
 
 def _vcm_cause(ctx, tests):
@@ -436,9 +475,12 @@ def build_menus(ctx):
     """[{group, kind, problem_tr, tests, trigger, menu, ranking}] with identical group+evidence merged over the tests."""
     blocks = {}
     vc = _vcm_cause(ctx, ctx.get("tests") or {})
+    so = _sysoff_cause(ctx, ctx.get("tests") or {})   # M-26
     for tid, t in (ctx.get("tests") or {}).items():
         for grp, kind in _groups_of(ctx, tid, t):
             menu = _trim(GROUPS[grp](ctx, tid, t))
+            if so is not None and so["eligible"] and grp == "sat":
+                menu = _trim([so] + menu, 5)   # M-26: outranks sat_wrong_vcm / sat_thin_margin (see _rank)
             if vc is not None:
                 menu = _trim([vc] + menu, 5)   # M-20: first in the catalogue, score 1.0 when eligible, so the ranking puts it first
             key = (grp, json.dumps([[c["id"], {k: v for k, v in c["evidence"].items() if k != "first_error"}] for c in menu], sort_keys=True, default=str))
