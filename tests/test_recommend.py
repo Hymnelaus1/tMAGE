@@ -125,7 +125,7 @@ class Validate(TestCase):
         self.assertEqual(n["choice"], "0.7")
         ok, _, n = REC.validate_pick(dict(p, choice=""), self.m, self.nums, self.blob)
         self.assertEqual(n["choice"], "0.5")
-        ok, why, _ = REC.validate_pick(dict(p, choice="0.5"), self.m, self.nums, self.blob, seen={("G2", "choose_vcm_in_safe_range")})
+        ok, why, _ = REC.validate_pick(dict(p, choice="0.5"), self.m, self.nums, self.blob, seen={("vcm_outside_safe_range", "choose_vcm_in_safe_range")})
         self.assertTrue(why.startswith("duplicate"))
 
 
@@ -202,6 +202,12 @@ class Decide(TestCase):
         sec = REC.decide_recommendations(None, self.m, self.d)
         self.assertEqual(sec["selection"], "script_default")
         self.assertEqual(len(sec["shown"]), 2)
+
+    def test_same_cause_items_give_one_default(self):
+        d = json.loads(json.dumps(DIAG))
+        d[1].update(cause_id="systematic_offset_sizing", cause_evidence=d[0]["cause_evidence"])
+        m = data(d)["recommendations"]["menu"]
+        self.assertEqual([p["item_id"] for p in REC.default_list(m)], ["G1"])
 
     def test_check_shown_catches_tampering(self):
         sec = REC.script_section(self.m)

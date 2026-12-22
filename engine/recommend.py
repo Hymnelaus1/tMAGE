@@ -247,7 +247,13 @@ def fix_candidates(menu, item_id):
 # ================================================================== script default, rendering data
 def default_list(menu):
     """The script default: the first applicable fix of each item (items ordered FAIL first), at most MAX_REC. -> [{item_id, fix_id, choice}]"""
-    return [{"item_id": it["item_id"], "fix_id": it["fixes"][0]["fix_id"], "choice": it["fixes"][0]["default_choice"]} for it in menu["items"]][:MAX_REC]
+    out, seen = [], set()
+    for it in menu["items"]:   # two items with the same cause (e.g. G1 and G2 of one root cause) give one recommendation, not two copies
+        k = (it["cause_id"], it["fixes"][0]["fix_id"])
+        if k not in seen:
+            seen.add(k)
+            out.append({"item_id": it["item_id"], "fix_id": it["fixes"][0]["fix_id"], "choice": it["fixes"][0]["default_choice"]})
+    return out[:MAX_REC]
 
 
 def shown_row(menu, pick, origin, rationale=None):
@@ -354,8 +360,8 @@ def validate_pick(pick, menu, nums, blob, seen=()):
                 return False, f"choice_not_in_menu: {ch!r} is not one of {ids}", None
     elif ch is not None:
         return False, f"choice_not_allowed: fix {fid} has no choice", None
-    if (iid, fid) in seen:
-        return False, "duplicate: the same item and fix was picked twice", None
+    if (it["cause_id"], fid) in seen:
+        return False, "duplicate: the same fix for the same cause was picked twice", None
     if not isinstance(why, str) or not why.strip():
         return False, "rationale_missing", None
     if TURKISH.search(why):
@@ -474,7 +480,7 @@ def decide_recommendations(dec, menu, data):
             ok, reason = False, "limit: more than 3 valid picks"
         if ok:
             good.append(norm)
-            seen.add((norm["item_id"], norm["fix_id"]))
+            seen.add((item_of(menu, norm["item_id"])["cause_id"], norm["fix_id"]))
         else:
             dropped.append({"item_id": str(p.get("item_id")) if isinstance(p, dict) else "?", "fix_id": str(p.get("fix_id")) if isinstance(p, dict) else "?", "reason": reason})
     base["cites"] = [f"{g['item_id']}:{g['fix_id']}" for g in good]
