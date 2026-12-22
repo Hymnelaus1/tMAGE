@@ -318,11 +318,11 @@ def render_lines(d):
 
 
 # ================================================================== validation of an LLM pick
-def _nums_blob(menu, data):
+def _nums_blob(menu, data, extra=None):
     import diagnose as D
     nums = []
-    D._flat([menu, [m.get("raw") for m in data.get("measurements") or []], [(w["text"]) for w in data.get("warnings") or []], data.get("summary"), data.get("diagnosis")], nums)
-    blob = json.dumps([menu, data.get("warnings"), data.get("diagnosis"), data.get("measurements")], ensure_ascii=False, default=str)
+    D._flat([menu, [m.get("raw") for m in data.get("measurements") or []], [(w["text"]) for w in data.get("warnings") or []], data.get("summary"), data.get("diagnosis"), extra], nums)
+    blob = json.dumps([menu, data.get("warnings"), data.get("diagnosis"), data.get("measurements"), extra], ensure_ascii=False, default=str)
     return nums, blob
 
 
@@ -429,11 +429,20 @@ def decide_recommendations(dec, menu, data):
         r = SK.call(dec.env, "fix_candidates", {"item_id": it["item_id"]})
         base["skill_calls"].append({"name": "fix_candidates", "args": {"item_id": it["item_id"]}, "ok": "error" not in r, "upfront": True})
         up[it["item_id"]] = {k: v for k, v in r.items() if k not in ("item_id", "source", "evidence")}
+    sim = {}   # Part B memory: similar old runs per item (script-ranked, hold-out switches inside skills.similar_runs_result); empty results add nothing
+    for it in menu["items"]:
+        try:
+            r = SK.similar_runs_result(dec.env, (it["tests"] or [None])[0], it["cause_id"])
+        except Exception:   # noqa: BLE001  the memory never blocks the recommendations
+            r = {"cases": []}
+        if r.get("cases"):
+            sim[it["item_id"]] = [{"case_id": c["case_id"], "line": c["line"]} for c in r["cases"]]
+            base["skill_calls"].append({"name": "similar_runs", "args": {"check": (it["tests"] or [None])[0], "cause": it["cause_id"]}, "ok": True, "upfront": True})
     lessons = SK.retrieve(" ".join(it["title"] + " " + str(it["cause_id"]) for it in menu["items"]), dec.env.topology, dec.env.tech) if dec.use_lessons else []
     base["lessons_offered"] = [x["id"] for x in lessons]
     env_json = {"decision": "R1", "question": base["question"],
                 "items": [{"item_id": it["item_id"], "severity": it["severity"], "tests": it["tests"], "cause_id": it["cause_id"], "problem": it["title"][:100], "evidence": it["evidence"]} for it in menu["items"]],
-                "evidence": {"skills": {"fix_candidates": up}}, "lessons": lessons}
+                "evidence": {"skills": dict({"fix_candidates": up}, **({"similar_runs": sim} if sim else {}))}, "lessons": lessons}
     if dec.brief_short:
         env_json["tech_brief_short"] = dec.brief_short
     user_msg = json.dumps(env_json, ensure_ascii=False, separators=(",", ":"), default=SK.rnd)
@@ -457,7 +466,7 @@ def decide_recommendations(dec, menu, data):
     if not isinstance(picks, list):
         base["why"] = None
         return fallback("llm_rejected", "the answer has no list of picks")
-    nums, blob = _nums_blob(menu, data)
+    nums, blob = _nums_blob(menu, data, sim)
     good, dropped, seen = [], [], set()
     for p in picks:
         ok, reason, norm = validate_pick(p, menu, nums, blob, seen)

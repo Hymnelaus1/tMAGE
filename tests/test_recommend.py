@@ -186,6 +186,18 @@ class Decide(TestCase):
         sec, rec = self.run_r1({"picks": "x"})
         self.assertEqual(rec["provenance"], "llm_rejected")
 
+    def test_similar_runs_go_into_the_evidence(self):
+        seen = []
+        orig = SK.similar_runs_result
+        SK.similar_runs_result = lambda env, check, cause=None, **k: {"cases": [{"case_id": "K1a2b3c", "score": 3, "line": "old run same cause"}]}
+        try:
+            dec = FakeDec({"picks": []})
+            dec.chat = lambda url, model, msgs, **k: (seen.append(msgs[1]["content"]), {"text": '{"picks": []}'})[1]
+            REC.decide_recommendations(dec, self.m, self.d)
+        finally:
+            SK.similar_runs_result = orig
+        self.assertIn("K1a2b3c", seen[0])
+
     def test_no_decider_gives_script_default_without_record(self):
         sec = REC.decide_recommendations(None, self.m, self.d)
         self.assertEqual(sec["selection"], "script_default")
