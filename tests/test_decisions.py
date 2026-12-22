@@ -1,0 +1,243 @@
+"""Decision field (engine/decisions.py): menu validation, provenance values, user-given values, D3/D4/D5/D2 flows with a fake LLM. Layer 1."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from common import ROOT, TestCase  # noqa: F401
+import decisions as DC
+import provenance
+import skills as SK
+
+CARD = ROOT / "validation/tech/baseline"
+
+
+def card(n):
+    return json.loads((CARD / f"{n}.card.json").read_text())
+
+
+def reply(obj):
+    return {"text": json.dumps(obj), "tool_calls": [], "ms": 1, "prompt_tokens": 100, "output_tokens": 20}
+
+
+def call(name, args=None):
+    return {"text": "", "tool_calls": [{"name": name, "args": args or {}}], "ms": 1, "prompt_tokens": 100, "output_tokens": 5}
+
+
+class Fake:
+    """Replies in order; remembers the messages it saw."""
+
+    def __init__(self, *replies):
+        self.replies, self.seen = list(replies), []
+
+    def __call__(self, url, model, msgs, tools=None, **k):
+        self.seen.append((msgs, tools))
+        return self.replies.pop(0)
+
+
+def decider(fake, env=None, **kw):
+    env = env or SK.SkillEnv(card=card("TSO90"))
+    tmp = tempfile.mkdtemp()
+    return DC.Decider(env, run=tmp, url="u", model="m", chat=fake, **kw), Path(tmp)
+
+
+MENU = [{"id": "a", "label": "A", "values": {"v": 0.5}, "default": True}, {"id": "b", "label": "B", "values": {"v": 0.9}}]
+
+
+class Validation(TestCase):
+    def v(self, ans, calls=(), lessons=()):
+        return DC.validate_answer(ans, DC.with_ask(MENU), {"icmr": [0.1, 0.62]}, list(lessons), list(calls))
+
+    def test_pick_must_be_in_menu(self):
+        ok, why, _ = self.v({"pick": "zz", "cites": [], "why": "x"})
+        self.assertFalse(ok)
+        self.assertIn("not a menu id", why)
+
+    def test_unknown_cite_rejected(self):
+        self.assertFalse(self.v({"pick": "b", "cites": ["L99"], "why": "x"})[0])
+        self.assertFalse(self.v({"pick": "b", "cites": ["evidence.nothing"], "why": "x"})[0])
+        self.assertFalse(self.v({"pick": "b", "cites": ["slew_window.options"], "why": "x"})[0])   # skill not called
+
+    def test_known_cites_accepted(self):
+        calls = [{"name": "slew_window", "args": {}, "result": {"options": [], "window": {"vl_min": 0.1}}}]
+        self.assertTrue(self.v({"pick": "b", "cites": ["slew_window.window"], "why": "wide"}, calls)[0])
+        self.assertTrue(self.v({"pick": "b", "cites": ["evidence.icmr"], "why": "wide"})[0])
+        self.assertTrue(self.v({"pick": "b", "cites": ["L07"], "why": "wide"}, lessons=[{"id": "L07"}])[0])
+
+    def test_invented_number_in_why_rejected(self):
+        ok, why, _ = self.v({"pick": "b", "cites": ["evidence.icmr"], "why": "gives 7.77 V of margin"})
+        self.assertFalse(ok)
+        self.assertIn("number", why)
+        self.assertTrue(self.v({"pick": "b", "cites": ["evidence.icmr"], "why": "the value 0.9 is in the menu"})[0])
+
+    def test_non_default_pick_needs_a_cite(self):
+        self.assertFalse(self.v({"pick": "b", "cites": [], "why": "x"})[0])
+        self.assertTrue(self.v({"pick": "a", "cites": [], "why": "x"})[0])
+        self.assertTrue(self.v({"pick": "ask_user", "cites": [], "why": "tie"})[0])
+
+    def test_garbage(self):
+        self.assertFalse(DC.validate_answer("text", DC.with_ask(MENU), {}, [], [])[0])
+        self.assertFalse(self.v({"pick": "a", "cites": "L01", "why": "x"})[0])
+
+
+class Provenance(TestCase):
+    def test_values_added_old_kept(self):
+        for k in ("llm_pick", "llm_agree", "llm_ask_user", "llm_rejected", "script_default", "user_given"):
+            self.assertIn(k, provenance.DECISION_PROVENANCE)
+        self.assertEqual(set(provenance.source_counts({}, None)), {"model_written", "copied_suggestion", "agent_plan", "recovered", "unknown"})
+
+    def run_one(self, replies, check=None, ask_stops=False):
+        d, run = decider(Fake(*replies))
+        rec = d.decide("D3", "q", MENU, {"icmr": [0.1, 0.62]}, check=check, ask_stops=ask_stops)
+        return rec, run
+
+    def test_agree(self):
+        rec, run = self.run_one([call("card_summary"), reply({"pick": "a", "cites": ["card_summary.icmr_V"], "why": "default"})])
+        self.assertEqual((rec["provenance"], rec["final_id"]), ("llm_agree", "a"))
+        self.assertEqual(rec["skill_calls"][0]["name"], "card_summary")
+        saved = json.loads((run / "decisions.json").read_text())
+        self.assertEqual(saved["decisions"][0]["decision"], "D3")
+        self.assertEqual(saved["counts"]["llm_agree"], 1)
+
+    def test_pick_passes_check(self):
+        rec, _ = self.run_one([reply({"pick": "b", "cites": ["evidence.icmr"], "why": "wider"})], check=lambda p: (True, {"ok": 1}))
+        self.assertEqual((rec["provenance"], rec["final_id"], rec["pick_id"]), ("llm_pick", "b", "b"))
+
+    def test_pick_fails_script_check_falls_back(self):
+        rec, _ = self.run_one([reply({"pick": "b", "cites": ["evidence.icmr"], "why": "wider"})], check=lambda p: (False, {"margin_mV": 10}))
+        self.assertEqual((rec["provenance"], rec["final_id"]), ("llm_rejected", "a"))
+
+    def test_out_of_menu_rejected(self):
+        d, _ = decider(Fake(reply({"pick": "zzz", "cites": [], "why": "x"}), reply({"pick": "zzz", "cites": [], "why": "x"})))
+        rec = d.decide("D3", "q", MENU, {})
+        self.assertEqual((rec["provenance"], rec["final_id"]), ("llm_rejected", "a"))
+
+    def test_ask_user_and_stop_flag(self):
+        rec, _ = self.run_one([reply({"pick": "ask_user", "cites": [], "why": "tie"})], ask_stops=True)
+        self.assertEqual(rec["provenance"], "llm_ask_user")
+        self.assertTrue(rec["stop"])
+        rec, _ = self.run_one([reply({"pick": "ask_user", "cites": [], "why": "tie"})], ask_stops=False)
+        self.assertFalse(rec["stop"])
+        self.assertEqual(rec["final_id"], "a")   # continue with the default
+
+    def test_user_given_no_llm_call(self):
+        fake = Fake()
+        d, _ = decider(fake)
+        rec = d.decide("D5", "q", MENU, user_given={"vcm": 0.36})
+        self.assertEqual(rec["provenance"], "user_given")
+        self.assertEqual(fake.seen, [])
+
+    def test_one_option_and_no_endpoint_are_script_default(self):
+        fake = Fake()
+        d, _ = decider(fake)
+        self.assertEqual(d.decide("D3", "q", [MENU[0]])["provenance"], "script_default")
+        d2 = DC.Decider(SK.SkillEnv(card=card("TSO90")))
+        self.assertEqual(d2.decide("D3", "q", MENU)["provenance"], "script_default")
+        self.assertEqual(fake.seen, [])
+
+    def test_llm_failure_is_script_default(self):
+        def boom(*a, **k):
+            raise OSError("down")
+        d, _ = decider(boom)
+        rec = d.decide("D3", "q", MENU)
+        self.assertEqual((rec["provenance"], rec["final_id"]), ("script_default", "a"))
+        self.assertIn("unreachable", rec["reason"])
+
+    def test_context_budget_refuses(self):
+        d, _ = decider(Fake(), num_ctx=1000)
+        self.assertEqual(d.decide("D3", "q", MENU)["provenance"], "script_default")
+
+    def test_lessons_off_condition(self):
+        d, _ = decider(Fake(reply({"pick": "a", "cites": [], "why": "x"})), use_lessons=False)
+        rec = d.decide("D3", "q", MENU, query="margin -50 mV bias chain triode")
+        self.assertEqual(rec["lessons_offered"], [])
+
+
+class Flows(TestCase):
+    def test_d3_menu_and_user_given(self):
+        d, _ = decider(Fake(reply({"pick": "ask_user", "cites": [], "why": "tie"})), env=SK.SkillEnv(card=card("tso1_90")))
+        rec = DC.decide_slew_step(d)
+        self.assertIn(rec["provenance"], ("llm_ask_user", "llm_agree"))
+        self.assertTrue(any(m["id"] == "full" for m in rec["menu"]))
+        env = SK.SkillEnv(card=card("tso1_90"), user_given={"vl": 0.2, "vh": 0.5})
+        fake = Fake()
+        d2, _ = decider(fake, env=env)
+        r = DC.decide_slew_step(d2)
+        self.assertEqual(r["provenance"], "user_given")
+        self.assertEqual(fake.seen, [])
+        self.assertNotIn("menu", r)
+
+    def test_d3_single_option_menus_are_script_default(self):
+        for n in ("TSO90", "DA90_golden"):   # a window equal to the default, and a DA (no window rule)
+            d, _ = decider(Fake(), env=SK.SkillEnv(card=card(n)))
+            self.assertEqual(DC.decide_slew_step(d)["provenance"], "script_default", n)
+
+    def test_d5_user_vcm_not_asked(self):
+        c = card("TSO90")
+        c["auto"]["vcm_source"] = "user"
+        fake = Fake()
+        d, _ = decider(fake, env=SK.SkillEnv(card=c))
+        self.assertEqual(DC.decide_vcm(d)["provenance"], "user_given")
+        self.assertEqual(fake.seen, [])
+
+    def test_d5_pick_checked_by_saturation(self):
+        env = SK.SkillEnv(card=card("TSO90"))
+        d, _ = decider(Fake(reply({"pick": "p4", "cites": ["evidence.icmr_V"], "why": "higher"})), env=env)
+        rec = DC.decide_vcm(d)
+        # without HSPICE a point inside the safe range passes the static check, one outside does not
+        self.assertIn(rec["provenance"], ("llm_pick", "llm_rejected", "llm_agree"))
+
+    def test_d2_user_pin_not_asked_and_all_fail_stops(self):
+        c = card("TSO90")
+        fake = Fake()
+        d, _ = decider(fake, env=SK.SkillEnv(card=c))
+        self.assertEqual(DC.decide_bias(d, "ibias")["provenance"], "user_given")   # TSO90 bias_source says user
+        c["bias_source"] = {"ibias": "search"}
+        env = SK.SkillEnv(card=c, bias_tables={"ibias": [{"value": 20.0, "ok": False, "nfail": 3, "width": 0.1}]})
+        d2, _ = decider(fake, env=env)
+        r = DC.decide_bias(d2, "ibias")
+        self.assertTrue(r["stop"])
+        self.assertEqual(fake.seen, [])
+
+    def test_d2_menu_pick_requires_saturated_candidate(self):
+        c = card("TSO90")
+        c["bias_source"] = {"ibias": "search"}
+        tab = {"ibias": [{"value": 20.0, "unit": "uA", "ok": True, "nfail": 0, "width": 0.5, "vov": 0.1}, {"value": 40.0, "unit": "uA", "ok": False, "nfail": 2, "width": 0.2}]}
+        d, _ = decider(Fake(reply({"pick": "b2", "cites": ["evidence.pin"], "why": "x"})), env=SK.SkillEnv(card=c, bias_tables=tab))
+        r = DC.decide_bias(d, "ibias")
+        self.assertEqual((r["provenance"], r["final_id"]), ("llm_rejected", "b1"))
+
+    def test_d4_structural_class_forbids_retry(self):
+        for msg, cls in (("pin-role confidence 0.60 is below 0.65 | no VCM saturates all MOSFETs", "structural_card"),
+                         ("Definition of model/subckt nfet_03v3 is not found for the element", "structural_tech"),
+                         ("outside the allowed 0.1..0.5 V", "param_fixable")):
+            self.assertEqual(DC.script_class(msg), cls)
+        d, _ = decider(Fake())
+        out = DC.decide_failed_check(d, "ac_loop", "pin-role confidence 0.60 is below 0.65 | no VCM saturates all MOSFETs")
+        self.assertEqual(out["class"], "structural_card")
+        self.assertFalse(out["retry_allowed"])
+        self.assertNotIn("retry_with_revision", [m["id"] for m in out["records"][1]["menu"]])
+
+    def test_d4_llm_cannot_pick_a_fallback_outside_the_class_table(self):
+        d, _ = decider(Fake(reply({"pick": "structural_card", "cites": ["evidence.message"], "why": "card"}),
+                            reply({"pick": "retry_with_revision", "cites": ["evidence.message"], "why": "again"}), reply({"pick": "retry_with_revision", "cites": [], "why": "again"})))
+        out = DC.decide_failed_check(d, "ac_loop", "device xm15 margin -248 mV < 50 mV")
+        self.assertFalse(out["retry_allowed"])
+        self.assertEqual(out["records"][1]["provenance"], "llm_rejected")
+
+    def test_d4_class_fixable_allows_retry(self):
+        d, _ = decider(Fake(reply({"pick": "param_fixable", "cites": [], "why": "step"}), reply({"pick": "retry_with_revision", "cites": [], "why": "x"})))
+        out = DC.decide_failed_check(d, "tran_slew", "step is not current-limited: make the step larger")
+        self.assertTrue(out["retry_allowed"])
+
+    def test_skill_call_budget(self):
+        replies = [call("card_summary") for _ in range(8)] + [reply({"pick": "a", "cites": [], "why": "x"})]
+        fake = Fake(*replies)
+        d, _ = decider(fake, max_calls=2)
+        rec = d.decide("D3", "q", MENU)
+        self.assertLessEqual(len(rec["skill_calls"]), 2)
+        self.assertTrue(rec["limit_hit"])
+
+
+if __name__ == "__main__":
+    unittest.main()

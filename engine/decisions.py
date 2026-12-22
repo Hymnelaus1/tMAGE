@@ -1,0 +1,399 @@
+"""Decision field (docs/62 (c)): the script builds a menu, the LLM picks an id (after calling skills for evidence), the script re-checks and keeps the provenance.
+
+Rules (user decisions 2026-12-22, docs/62 (a)):
+  * a value the user gave is final: provenance `user_given`, no LLM call, never a menu (decide(user_given=...));
+  * the LLM never sends a number the script uses; it answers {"pick": id, "cites": [...], "why": "..."}; numbers in `why` must be in the menu / evidence / skill results;
+  * the script re-checks every pick (`check` callback: saturation/.op, guards, slew band, pair_steer) and falls back to the script default with provenance `llm_rejected`;
+  * every decision is written to <run>/decisions.json with its skill calls.
+Provenance: llm_pick, llm_agree, llm_ask_user, llm_rejected, script_default, user_given (engine/provenance.py).
+D1 topology, D2 bias, D3 slew step, D4 class of a failed check and fallback, D5 VCM; the builders of D2/D3/D5 menus live in engine/skills.py (shared with the skills).
+"""
+import hashlib
+import json
+import math
+import os
+import re
+import time
+from pathlib import Path
+
+import llm
+import provenance
+import skills as SK
+
+MAX_CALLS = 4            # skill calls per decision (docs/62 design A)
+TIME_BUDGET_S = 150      # seconds of LLM + skills per decision; deneysel (Jetson: one menu answer ~5-10 s, HSPICE skill ~20-60 s)
+NUM_CTX = 8192
+NUM_PREDICT = 400
+CTX_FRACTION = 0.85      # prompt + num_predict at most this share of num_ctx (docs/62 (d))
+PROMPT_HARD_CAP = 5000   # tokens (docs/62 (d)); chars/3.5 estimate
+ASK = "ask_user"
+
+SYSTEM = (
+    "You are the decision assistant of tMAGE, a tool that verifies analog circuits with a script. The script has built a MENU of options; every number in it is the script's. "
+    "Rules: (1) Values the user gave are final; never question or change them. (2) You never write numbers: you answer with a menu id. "
+    "(3) You have SKILLS (tool calls) that return the script's evidence: card_summary (circuit facts), vcm_candidates (VCM points with gain and saturation), slew_window (step window and options), "
+    "saturation_check (VDS-VDSAT of one candidate), bias_candidates (bias values the user did not give), diagnose_rank (ranked causes of a failure), lessons_lookup (past lessons), tech_brief (technology facts and checks). "
+    "Call the relevant skill BEFORE you pick; do not guess. Cite the skill fields or lesson ids you used. "
+    "(4) If the evidence is a tie, contradicts itself or is missing, pick ask_user. "
+    "Final answer: ONE JSON object only: {\"pick\": \"<menu id>\", \"cites\": [\"<skill>.<field>\" or \"L07\" or \"evidence.<field>\"], \"why\": \"<one short sentence>\"}.")
+
+
+# ================================================================== helpers
+def est_tokens(text):
+    return math.ceil(len(text) / 3.5)
+
+
+def enabled(ctx=None):
+    """Decision field switched on: job ctx llm.decisions true, or TMAGE_DECISIONS=1 in the environment (harnesses)."""
+    if os.environ.get("TMAGE_DECISIONS") == "1":
+        return True
+    return bool(((ctx or {}).get("llm") or {}).get("decisions"))
+
+
+def menu_hash(menu):
+    return hashlib.sha256(json.dumps(menu, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
+def _numbers(obj, acc):
+    """Every number in a nested structure (strings are scanned for numbers too)."""
+    import diagnose as D
+    D._flat(obj, acc)
+    return acc
+
+
+def _fields(obj, prefix=""):
+    """All key names of a nested result (for the cite check)."""
+    out = set()
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            out.add(str(k))
+            out |= _fields(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            out |= _fields(v)
+    return out
+
+
+def with_ask(menu, default_id=None):
+    """Menu rows plus the always-present ask_user. Exactly one row is the default (the first when none says so)."""
+    rows = [dict(r) for r in menu if r["id"] != ASK]
+    if rows and not any(r.get("default") for r in rows):
+        idx = [r["id"] for r in rows].index(default_id) if default_id in [r["id"] for r in rows] else 0
+        rows[idx]["default"] = True
+    rows.append({"id": ASK, "label": "ask the user (the evidence does not decide)"})
+    return rows
+
+
+def default_of(menu):
+    for r in menu:
+        if r.get("default"):
+            return r["id"]
+    return ASK
+
+
+def validate_answer(ans, menu, evidence, lessons, calls, extra_numbers=()):
+    """-> (ok, reason, pick). Rules of docs/62 (c): pick in menu; cites exist (offered lesson ids, evidence fields, fields of skills that were called); `why` has no number that is
+    not in menu / evidence / lessons / skill results; a pick different from the default needs at least one valid cite."""
+    import diagnose as D
+    if not isinstance(ans, dict):
+        return False, "answer is not a JSON object", None
+    ids = [r["id"] for r in menu]
+    pick = ans.get("pick")
+    if pick not in ids:
+        return False, f"pick {pick!r} is not a menu id {ids}", None
+    cites = ans.get("cites")
+    if not isinstance(cites, list) or not all(isinstance(c, str) for c in cites):
+        return False, "cites must be a list of strings", pick
+    lesson_ids = {l["id"] for l in lessons}
+    for c in calls:
+        if c["name"] == "lessons_lookup" and isinstance(c["result"], dict):
+            lesson_ids |= {l["id"] for l in c["result"].get("lessons", [])}
+    called = {c["name"]: c["result"] for c in calls}
+    bad = []
+    for c in cites:
+        if re.fullmatch(r"L\d+", c):
+            if c not in lesson_ids:
+                bad.append(c)
+        elif c.startswith("evidence."):
+            if c[9:] not in (evidence or {}):
+                bad.append(c)
+        elif "." in c:
+            sk, _, fld = c.partition(".")
+            if sk not in called or fld not in _fields(called[sk]):
+                bad.append(c)
+        else:
+            bad.append(c)
+    if bad:
+        return False, f"unknown cites {bad}", pick
+    default = default_of(menu)
+    if pick not in (default, ASK) and not cites:
+        return False, "a pick different from the default needs at least one cite", pick
+    why = ans.get("why", "")
+    if not isinstance(why, str) or not why.strip():
+        return False, "why is missing", pick
+    nums = list(extra_numbers)
+    _numbers([menu, evidence, lessons, [c["result"] for c in calls]], nums)
+    ok, reason = D.numbers_ok(why, nums)
+    if not ok:
+        return False, "why: " + reason, pick
+    return True, "", pick
+
+
+def answer_schema(menu):
+    return {"type": "object", "properties": {"pick": {"type": "string", "enum": [r["id"] for r in menu]},
+                                             "cites": {"type": "array", "items": {"type": "string"}, "maxItems": 6},
+                                             "why": {"type": "string", "maxLength": 220}}, "required": ["pick", "cites", "why"]}
+
+
+# ================================================================== the decider
+class Decider:
+    """env: skills.SkillEnv; run: run folder (decisions.json is written there); url/model: Ollama endpoint, None = no LLM (every decision is script_default);
+    chat: injectable chat_message-compatible function (tests); use_skills / use_lessons switch the evaluation conditions (C1 = no lessons)."""
+
+    def __init__(self, env, run=None, url=None, model=None, chat=None, use_skills=True, use_lessons=True, max_calls=MAX_CALLS, time_budget_s=TIME_BUDGET_S,
+                 num_ctx=NUM_CTX, protocol="auto", brief_short=None, log=None):
+        self.env, self.run = env, Path(run) if run else None
+        self.url, self.model, self.chat = url, model, chat
+        self.use_skills, self.use_lessons = use_skills, use_lessons
+        self.max_calls, self.time_budget_s, self.num_ctx, self.protocol = max_calls, time_budget_s, num_ctx, protocol
+        self.brief_short = brief_short
+        self.log = log
+        self.records = []
+
+    # ---- persistence
+    def _save(self):
+        if self.run:
+            provenance.atomic_json(self.run / "decisions.json", {"schema_version": 1, "counts": provenance.decision_counts(self.records), "decisions": self.records})
+
+    def _note(self, text, level="info"):
+        if self.log is not None:
+            getattr(self.log, level)(text, stage="decision")
+
+    def _record(self, rec):
+        self.records.append(rec)
+        self._save()
+        return rec
+
+    # ---- the decision
+    def decide(self, did, question, menu, evidence=None, query="", check=None, user_given=None, ask_stops=False, label=None):
+        """menu: [{id, label, values, default}] (ask_user is added). check(pick_id) -> (ok: bool, detail: dict) is the script's re-check of a pick that is not the default.
+        user_given: when not None the decision is `user_given` and the LLM is not asked. -> record dict; record["final_id"] is the id the script uses;
+        record["stop"] is True when the answer was ask_user and ask_stops is set (D1/D2: the run shows the question and stops)."""
+        t0 = time.time()
+        base = {"decision": did, "label": label or did, "question": question, "evidence_keys": sorted((evidence or {}).keys()), "skill_calls": [], "lessons_offered": [],
+                "tokens": {}, "checks": {}, "cites": [], "why": None, "llm_pick_id": None, "stop": False}
+        if user_given is not None:
+            return self._record(dict(base, menu_hash=None, default_id=None, pick_id=None, final_id=None, provenance="user_given", reason="the user gave this value; it is final and the LLM was not asked",
+                                     user_value=user_given, seconds=0.0))
+        rows = with_ask(menu)
+        base.update(menu_hash=menu_hash(rows), default_id=default_of(rows), menu=[{"id": r["id"], "label": r.get("label"), "values": r.get("values")} for r in rows])
+        d = base["default_id"]
+        real = [r for r in rows if r["id"] != ASK]
+
+        def finish(prov, reason, final=None, pick=None, **kw):
+            rec = dict(base, provenance=prov, reason=reason, final_id=final if final is not None else d, pick_id=pick, seconds=round(time.time() - t0, 1), **kw)
+            self._note(f"decision {did}: {prov} ({reason[:120]}) default={d} final={rec['final_id']}")
+            return self._record(rec)
+
+        if len(real) <= 1:
+            return finish("script_default", "the menu has one option")
+        if not (self.url and self.model) and self.chat is None:
+            return finish("script_default", "no LLM endpoint configured")
+        lessons = SK.retrieve(query + " " + " ".join(self.env.messages), self.env.topology, self.env.tech) if self.use_lessons else []
+        base["lessons_offered"] = [l["id"] for l in lessons]
+        env_json = {"decision": did, "question": question, "menu": [{k: r[k] for k in ("id", "label", "values", "default") if k in r} for r in rows],
+                    "evidence": evidence or {}, "lessons": lessons}
+        if self.brief_short:
+            env_json["tech_brief_short"] = self.brief_short
+        user_msg = json.dumps(env_json, ensure_ascii=False, separators=(",", ":"), default=SK.rnd)
+        msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user_msg}]
+        est = est_tokens(SYSTEM + user_msg)
+        if est > PROMPT_HARD_CAP or est + NUM_PREDICT > CTX_FRACTION * self.num_ctx:
+            return finish("script_default", f"context budget: prompt ~{est} tokens (cap {PROMPT_HARD_CAP}, 85 % of num_ctx {self.num_ctx})")
+        names = SK.DECISION_SKILLS.get(did.split(":")[0], ()) if self.use_skills else ()
+        sk = SK.specs(names)
+        used_hspice = [0]
+
+        def run_skill(name, args):
+            if name not in names:
+                return {"error": f"skill {name!r} is not available for {did}; available: {list(names)}"}
+            if time.time() - t0 > self.time_budget_s:
+                return {"error": "time budget of this decision is used up; answer now"}
+            r = SK.call(self.env, name, args)
+            used_hspice[0] += 1 if SK.SKILLS[name]["hspice"] else 0
+            return r
+
+        try:
+            if sk:
+                out = llm.run_tool_loop(self.url, self.model, msgs, sk, run_skill, max_calls=self.max_calls, protocol=self.protocol, chat=self.chat, num_ctx=self.num_ctx,
+                                        num_predict=NUM_PREDICT, final_schema=answer_schema(rows), time_budget_s=self.time_budget_s)
+            else:
+                chat = self.chat or llm.chat_message
+                r = chat(self.url, self.model, msgs, tools=None, fmt=answer_schema(rows), num_predict=NUM_PREDICT, num_ctx=self.num_ctx)
+                out = {"text": r["text"], "calls": [], "protocol": "none", "limit_hit": False, "ms": r.get("ms"), "rounds": 1,
+                       "tokens": {"prompt": r.get("prompt_tokens") or 0, "output": r.get("output_tokens") or 0}}
+        except Exception as e:
+            return finish("script_default", f"LLM unreachable or failed: {type(e).__name__}: {e}"[:200])
+        base["skill_calls"] = [{"name": c["name"], "args": c["args"], "ok": not (isinstance(c["result"], dict) and "error" in c["result"])} for c in out["calls"]]
+        base["tokens"] = out["tokens"]
+        base["protocol"] = out["protocol"]
+        base["limit_hit"] = out["limit_hit"]
+        try:
+            ans = llm.parse_json(out["text"])
+        except Exception:
+            ans = None
+            try:   # one repair ask without tools, JSON schema enforced
+                chat = self.chat or llm.chat_message
+                r = chat(self.url, self.model, msgs + [{"role": "user", "content": "Reply with the final JSON answer only."}], tools=None, fmt=answer_schema(rows),
+                         num_predict=NUM_PREDICT, num_ctx=self.num_ctx)
+                ans = llm.parse_json(r["text"])
+            except Exception:
+                ans = None
+        ok, why, pick = validate_answer(ans, rows, evidence or {}, lessons, out["calls"])
+        if isinstance(ans, dict):
+            base["cites"], base["why"] = ans.get("cites"), ans.get("why")
+        base["llm_pick_id"] = pick
+        if not ok:
+            return finish("llm_rejected", why)
+        if pick == ASK:
+            return finish("llm_ask_user", "the LLM asked the user", pick=pick, stop=bool(ask_stops))
+        if pick == d:
+            return finish("llm_agree", "the LLM chose the script default", pick=pick)
+        chk_ok, detail = (True, {}) if check is None else check(pick)
+        base["checks"] = detail
+        if not chk_ok:
+            return finish("llm_rejected", "the script re-check of the pick failed", pick=pick)
+        return finish("llm_pick", "the LLM chose a non-default id and the script check passed", final=pick, pick=pick)
+
+
+# ================================================================== D4: class of a failed check and the fallback (docs/62 D4)
+CLASSES = ("param_fixable", "structural_card", "structural_pin_or_bias", "structural_tech", "real_circuit_property", "tool_limit_known")
+CLASS_LABEL = {"param_fixable": "a parameter the model can change fixes it (step, vcm range, number format)",
+               "structural_card": "the card, ICMR, dummy or bias-chain devices, VCM or time-scale probe is the cause",
+               "structural_pin_or_bias": "a pin role or a bias value is the cause",
+               "structural_tech": "model names, PDK or parser is the cause",
+               "real_circuit_property": "the measurement is right; the circuit has this property",
+               "tool_limit_known": "a known limit of the tool (parser, PSP table, name cutting)"}
+# message regex -> default class; first match wins; the order puts specific tool limits before generic margin text. deneysel: derived from the lessons L05-L33 triggers, no book source.
+CLASS_RULES = (
+    ("tool_limit_known", r"-10\d\d mV|PSP|official .* Operation Point|second block|0 subckts|\.sch\b"),
+    ("structural_tech", r"not found for the element|model/subckt|inner MOSFET name|Definition of model|mosfets = 0|detect_tech|not unique in the model"),
+    ("structural_pin_or_bias", r"bias_current|list index out of range|gate and drain on that pin|bias pin|has no bias"),
+    ("structural_card", r"pin-role confidence|no VCM saturates|no usable input common-mode|dummy|appears twice|margin unavailable|time scales: not derived|no input pair|first sub-?circuit|multi-finger|not derived"),
+    ("param_fixable", r"outside the allowed|must be ONE plain number|vh - vl must|make the step larger|plateau check|is only .* the step is not current-limited|missing from your plans"),
+    ("real_circuit_property", r"margin -?\d+ mV|< 50 mV|not fully switched|off-side|fold balance|faster than physically|slew rate .* is"),
+)
+# class -> allowed fallbacks, first = script default. A structural class never allows retry_with_revision (saves the 35 s rounds of F23). exclude_listed_devices only with a device list.
+FALLBACKS = {"param_fixable": ("retry_with_revision", "use_script_default_and_flag", "stop_and_ask_user"),
+             "structural_card": ("use_script_default_and_flag", "skip_test_report_reason", "stop_and_ask_user"),
+             "structural_pin_or_bias": ("stop_and_ask_user", "use_script_default_and_flag"),
+             "structural_tech": ("stop_and_ask_user", "use_script_default_and_flag"),
+             "real_circuit_property": ("use_script_default_and_flag", "exclude_listed_devices", "skip_test_report_reason"),
+             "tool_limit_known": ("use_script_default_and_flag", "skip_test_report_reason")}
+FALLBACK_LABEL = {"retry_with_revision": "ask the planner for one more revised plan round", "use_script_default_and_flag": "use the script default and flag the finding in the report",
+                  "exclude_listed_devices": "exclude the devices the script lists from the margin rule", "skip_test_report_reason": "do not repeat the test; the report keeps it as failed with the reason",
+                  "stop_and_ask_user": "stop this test and ask the user"}
+
+
+def script_class(message):
+    """The script's default class from the message regex family (docs/62 D4); `ask_user` when no family matches."""
+    for cls, rx in CLASS_RULES:
+        if re.search(rx, message or "", re.I):
+            return cls
+    return ASK
+
+
+def fallback_menu(cls, devices=()):
+    allowed = [f for f in FALLBACKS.get(cls, ("stop_and_ask_user",)) if f != "exclude_listed_devices" or devices]
+    return [{"id": f, "label": FALLBACK_LABEL[f], "default": i == 0} for i, f in enumerate(allowed)]
+
+
+def decide_failed_check(dec, test_id, message, evidence=None, devices=()):
+    """D4: two decisions, the class (menu A) and the fallback restricted by the script table (menu B). -> {"class", "fallback", "retry_allowed", "records"}.
+    `retry_allowed` is False for every structural class and for any fallback other than retry_with_revision. The run verdict is set by the script (L27), never here."""
+    cls0 = script_class(message)
+    menu = [{"id": c, "label": CLASS_LABEL[c], "default": c == cls0} for c in CLASSES]
+    ev = dict(evidence or {}, test=test_id, message=(message or "")[:280])
+    ra = dec.decide(f"D4:{test_id}:class", "What kind of problem is this failed check?", menu, ev, query=message or "", label="D4 class")
+    cls = ra["final_id"] if ra["final_id"] in CLASSES else cls0
+    if ra["final_id"] == ASK:
+        cls = ASK
+    fb_rows = fallback_menu(cls, devices) if cls in FALLBACKS else [{"id": "stop_and_ask_user", "label": FALLBACK_LABEL["stop_and_ask_user"], "default": True}]
+    rb = dec.decide(f"D4:{test_id}:fallback", "Which fallback for this class?", fb_rows, dict(ev, problem_class=cls), query=message or "", label="D4 fallback")
+    fb = rb["final_id"] if rb["final_id"] in {r["id"] for r in fb_rows} else fb_rows[0]["id"]
+    return {"class": cls, "fallback": fb, "retry_allowed": fb == "retry_with_revision" and cls == "param_fixable", "records": [ra, rb]}
+
+
+# ================================================================== D3 / D5 / D2 / D1 menu builders on top of the skills' builders
+def decide_slew_step(dec, check=True):
+    """D3: the slew step. User-given vl/vh -> user_given. The pick is re-checked with the whole tran_slew evaluation (guards, ratio band 0.90-1.20, pair_steer, saturation)."""
+    env = dec.env
+    ug = {k: env.user_given[k] for k in ("vl", "vh") if k in env.user_given}
+    if ug:
+        return dec.decide("D3", "Slew step", [], user_given=ug, label="D3 slew step")
+    rows, sb = SK.slew_options(env)
+    menu = [{"id": r["id"], "label": f"step {r['vl']:g}..{r['vh']:g} V", "values": {"vl": r["vl"], "vh": r["vh"], "step_V": r["step_V"], "limit_V_per_us": r["limit_V_per_us"]},
+             "default": bool(r.get("default"))} for r in rows]
+    ev = {"window_V": None if sb is None else [sb["vl_min"], sb["vh_max"]], "icmr_V": env.card.get("icmr"), "out_range_V": env.card.get("out_range"), "topology": env.card.get("topology")}
+
+    def chk(pick):
+        p = env.cands["D3"][pick]
+        if env.agent is None or env.wd is None:
+            return True, {"note": "no HSPICE runner: the engine's own guards re-check the step in the test"}
+        r = SK.call(env, "saturation_check", {"decision": "D3", "candidate": pick})
+        return bool(r.get("ok")), r
+
+    return dec.decide("D3", "Which slew step inside the window?", menu, ev, query="slew step swing " + str(env.card.get("topology")), check=chk if check else None, label="D3 slew step")
+
+
+def decide_vcm(dec, check=True):
+    """D5: VCM among the plateau points, only when the user gave none. The pick must be saturated (>= 50 mV) in the script's scan."""
+    env = dec.env
+    uv = SK.vcm_given(env.card, env.user_given)
+    if uv is not None:
+        return dec.decide("D5", "VCM", [], user_given={"vcm": uv}, label="D5 vcm")
+    pts = SK.vcm_points(env)
+    menu = [{"id": p["id"], "label": f"VCM {p['vcm']:g} V", "values": {k: p.get(k) for k in ("vcm", "icmr_pos", "inside_safe_range", "gain_db", "worst_margin_mV", "saturated")},
+             "default": p["default"]} for p in pts]
+    ev = {"icmr_V": env.card.get("icmr"), "safe_range_V": list(__import__("methods")._vcm_script_range(env.card)), "topology": env.card.get("topology")}
+
+    def chk(pick):
+        row = next(p for p in pts if p["id"] == pick)
+        ok = row.get("saturated") is True or (row.get("saturated") is None and row["inside_safe_range"])
+        return bool(ok), {"vcm": row["vcm"], "saturated": row.get("saturated"), "worst_margin_mV": row.get("worst_margin_mV"), "inside_safe_range": row["inside_safe_range"]}
+
+    return dec.decide("D5", "Which VCM among the saturated plateau points?", menu, ev, query="vcm plateau gain depends on vcm", check=chk if check else None, label="D5 vcm")
+
+
+def decide_bias(dec, pin, ask_stops=True):
+    """D2: bias value of a pin the user did not give; menu = up to 3 script candidates (card search). All candidates failing saturation -> ask the user (as today)."""
+    env = dec.env
+    if pin in env.user_given or (env.card.get("bias_source") or {}).get(pin) == "user":
+        return dec.decide(f"D2:{pin}", "Bias", [], user_given={pin: env.user_given.get(pin)}, label="D2 bias")
+    rows = SK.bias_rows(env, pin)
+    if not rows or not any(r["saturated_ok"] for r in rows):
+        return _all_fail(dec, pin)
+    menu = [{"id": r["id"], "label": f"{pin} = {r['value']:g} {r['unit']}", "values": {k: r[k] for k in ("value", "unit", "saturated_ok", "n_fail", "icmr_width_V", "vov_V")}, "default": r["default"]} for r in rows]
+
+    def chk(pick):
+        r = next(x for x in rows if x["id"] == pick)
+        return bool(r["saturated_ok"]), {"saturated_ok": r["saturated_ok"], "n_fail": r["n_fail"]}
+
+    return dec.decide(f"D2:{pin}", f"Which bias value for pin {pin}? (the user gave none)", menu, {"pin": pin, "topology": env.card.get("topology")}, query="bias_current source-side no diode device bias",
+                      check=chk, ask_stops=ask_stops, label="D2 bias")
+
+
+def _all_fail(dec, pin):
+    rec = {"decision": f"D2:{pin}", "label": "D2 bias", "question": "Which bias value?", "provenance": "script_default", "default_id": None,
+           "pick_id": None, "final_id": None, "stop": True, "menu_hash": None, "skill_calls": [], "lessons_offered": [], "tokens": {}, "checks": {}, "cites": [], "why": None,
+           "llm_pick_id": None, "reason": "no candidate keeps every signal device saturated: the user is asked for the value (Problem / Cause / options in the report)", "seconds": 0.0}
+    return dec._record(rec)
+
+
+def decide_topology(dec, scores, user_roles_note=None):
+    """D1: topology when the card generator is unsure. scores = {"da": s, "tso": s, ...} from the script's structural classifier (>0 = plausible).
+    Pick must be in the menu; the script re-runs topo.classify with the constraint (checked by the caller via `check`). ask_user stops the run."""
+    rows = sorted(((k, v) for k, v in scores.items() if v and v > 0), key=lambda kv: -kv[1])
+    menu = [{"id": k, "label": k, "values": {"score": round(v, 3)}, "default": i == 0} for i, (k, v) in enumerate(rows)]
+    return dec.decide("D1", "Which topology is this circuit?", menu, {"scores": scores, "pin_roles_note": user_roles_note}, query="topology guess_topology pair not found multi-finger dummy",
+                      ask_stops=True, label="D1 topology")
