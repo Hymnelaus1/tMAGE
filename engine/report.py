@@ -23,6 +23,12 @@ CODE_TEST = {"gain": "ac_loop", "ugf": "ac_loop", "phase_margin": "ac_loop", "bw
 PREFIX = ((1e9, "G"), (1e6, "M"), (1e3, "k"), (1.0, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p"), (1e-15, "f"))
 
 
+def _plain(x, digits=4):
+    """Number text without an exponent (the report never shows 2.176e+07)."""
+    t = f"{x:.{digits}g}"
+    return f"{x:.0f}" if "e" in t else t
+
+
 def si(v, unit, digits=4):
     """SI-prefixed text of a raw SI value: 2.176e7 V/s -> '21.76 V/µs', 4.153e7 Hz -> '41.53 MHz', 1.728e-5 V -> '17.28 µV'. dB, deg, ratios are plain."""
     if v is None or isinstance(v, bool):
@@ -39,12 +45,12 @@ def si(v, unit, digits=4):
         return f"0 {unit}"
     base, per = (unit, None)
     if unit == "V/s":   # slew is shown per microsecond
-        return f"{v / 1e6:.{digits}g} V/µs"
+        return _plain(v / 1e6, digits) + " V/µs"
     a = abs(v)
     for f, p in PREFIX:
         if a >= f * 0.9995:
-            return f"{v / f:.{digits}g} {p}{base}"
-    return f"{v / 1e-15:.{digits}g} f{base}"
+            return _plain(v / f, digits) + f" {p}{base}"
+    return _plain(v / 1e-15, digits) + f" f{base}"
 
 
 def cell(s):
