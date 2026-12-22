@@ -215,7 +215,7 @@ class Agent:
         why, rng = None, None
         try:
             b = card.get("bias") or {}
-            vdd, vss = float(b.get("vdd", 1.2)), float(b.get("vss", 0.0))
+            vdd, vss = M.card_vdd(self.card), float(b.get("vss", 0.0))
             vcm = float(b.get("vcm", 0.5 * (vdd + vss)))
             (body, meas), p0 = M.build("tran_slew", card, self.subckt, {"vl": vcm, "vh": vcm})
             name = "out_range_sweep"

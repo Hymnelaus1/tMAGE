@@ -106,8 +106,17 @@ def _bias_v(card, pin):
 _LOGGED = set()
 
 
+def card_vdd(card):
+    """R1: the card's supply. No hidden 1.2 V default: a card without vdd stops with Problem / Cause / What to do (the PDK record value is put on the card by autocard)."""
+    v = (card.get("bias") or {}).get("vdd")
+    if v is None:
+        raise ValueError("Problem: the circuit card has no supply voltage (bias.vdd). | Cause: the user gave no VDD and the card was not filled from the technology record "
+                         "(config/tech/<id>.json vdd). | What to do: (a) give VDD in the job, (b) add vdd to the technology record, (c) rebuild the card with the technology id set.")
+    return float(v)
+
+
 def _vdd(card):
-    return float((card.get("bias") or {}).get("vdd", 1.2))
+    return card_vdd(card)
 
 
 def min_step(card_or_vdd):
@@ -132,7 +141,7 @@ def slew_bounds(card):
     if ty not in _T.WINDOW_TYPES:
         return None
     b, (lo, hi) = card.get("bias") or {}, card.get("icmr") or [0.0, 0.0]
-    vdd, vss = float(b.get("vdd", 1.2)), float(b.get("vss", 0.0))
+    vdd, vss = card_vdd(card), float(b.get("vss", 0.0))
     vcm = float(b.get("vcm", (lo + hi) / 2))
     orng = out_range(card)
     if orng is not None:   # window: ICMR ^ output range ^ rails
@@ -175,7 +184,7 @@ def slew_bounds(card):
 def suggestions(card):
     """Starting values the model sees as hints; every value is derived from the card (icmr, bias), not from golden numbers."""
     b, (lo, hi) = card.get("bias") or {}, card.get("icmr") or [0.0, 0.0]
-    vdd = float(b.get("vdd", 1.2))
+    vdd = card_vdd(card)
     vcm = float(b.get("vcm", (lo + hi) / 2))
     # slew step rule (docs/47): the largest step inside the input range, so the input pair is switched fully to one side;
     # the measurement itself checks that (pair_steer) and compares the slope with the tail current limit I_tail / C_L
@@ -201,7 +210,7 @@ def user_vcm(card):
 
 
 def _vcm_script_range(card):
-    lo, hi = card.get("icmr") or [0.0, float((card.get("bias") or {}).get("vdd", 1.2))]
+    lo, hi = card.get("icmr") or [0.0, card_vdd(card)]
     m = VCM_MARGIN * (hi - lo)
     return round(lo + m, 3), round(hi - m, 3)
 
@@ -257,8 +266,8 @@ def safe_card(card):
 
 
 def ranges(card):
-    lo, hi = card.get("icmr") or [0.0, float((card.get("bias") or {}).get("vdd", 1.2))]
-    vdd = float((card.get("bias") or {}).get("vdd", 1.2))
+    lo, hi = card.get("icmr") or [0.0, card_vdd(card)]
+    vdd = card_vdd(card)
     m = VCM_MARGIN * (hi - lo)
     cl = float((card.get("bias") or {}).get("cl", 1e-12))
     r = {"vcm": (round(lo + m, 3), round(hi - m, 3)), "cl": (cl, cl), "flo": (0.1, FLO_MAX), "vl": (0.0, vdd), "vh": (0.0, vdd)}
@@ -692,7 +701,7 @@ def build(test_id, card, subckt, params, ts=None):
 # ---------------------------------------------------------------- result validation
 def rail_fraction(dc_out, card):
     b = card.get("bias") or {}
-    vss, vdd = float(b.get("vss", 0.0)), float(b.get("vdd", 1.2))
+    vss, vdd = float(b.get("vss", 0.0)), card_vdd(card)
     return (dc_out - vss) / (vdd - vss) if vdd > vss else 0.5
 
 

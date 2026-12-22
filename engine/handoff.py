@@ -102,7 +102,7 @@ def build_context(job: dict, catalog: dict) -> dict:
                    if gref else None)
     ctx = {
         "job_id": job.get("name"), "created": job.get("created"),
-        "technology": {"id": tech.get("id"), "label": tech_en.get(tech.get("id"), tech.get("label")), "simulator": jt.get("simulator"), "vdd": jt.get("vdd"),
+        "technology": {"id": tech.get("id"), "label": tech_en.get(tech.get("id"), tech.get("label")), "simulator": jt.get("simulator"), "vdd": jt.get("vdd"), "vss": jt.get("vss"),
                        "supply_mode": tech.get("supply", {}).get("mode"), "vss": tech.get("supply", {}).get("vss"),
                        "pdk": jt.get("pdk"), "corners": corners, "temps": jt.get("temps"),
                        "lib_lines": {c: lib_line({"id": jt["id"], "pdk": jt.get("pdk") or tech.get("pdk", "")}, c) for c in corners},

@@ -261,7 +261,24 @@ def vdd_of(rec, user=None):
                 return float(v)
         except (TypeError, ValueError):
             pass
-    raise TechError("VDD is not given: set it in the job or in the technology record (vdd)")
+    raise TechError("Problem: VDD is not given. | Cause: the user gave no VDD and the technology record has no vdd. | What to do: (a) give VDD in the job, (b) add vdd to config/tech/<id>.json, (c) pick another technology record.")
+
+
+def vss_of(rec, user=None):
+    """R1: VSS: the user's value first (0 is a valid value), else the record's `vss`. No hidden default: raises TechError when neither exists."""
+    for v in (user, (rec or {}).get("vss")):
+        try:
+            if v not in (None, ""):
+                return float(v)
+        except (TypeError, ValueError):
+            pass
+    raise TechError("Problem: VSS is not given. | Cause: the user gave no VSS and the technology record has no vss. | What to do: (a) give VSS in the job (0 for a grounded rail), (b) add vss to config/tech/<id>.json, (c) pick another technology record.")
+
+
+def supply_source(rec, user, key="vdd"):
+    """R1: report wording of where a supply value came from."""
+    given = user not in (None, "") and not (key == "vdd" and user in (0, "0"))
+    return "kullanıcı" if given else "PDK varsayılanı (config/tech/%s.json)" % (rec or {}).get("id", "?")
 
 
 def role_of_model(rec, model):

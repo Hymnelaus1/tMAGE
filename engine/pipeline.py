@@ -1317,7 +1317,8 @@ class Pipeline:
             b = (self.card or {}).get("bias") or {}
             ctx = {"tests": (win or {}).get("tests") or getattr(self, "_vcm_fail_tests", None) or {}, "card": self.card or {}, "run_errors": list(extra_errors), "measured": bool(win),
                    "vcm_safe": getattr(self, "safe_run", None),
-                   "vdd": b.get("vdd", self.tech.get("vdd") or 1.2), "vss": b.get("vss", 0.0)}
+                   "vdd": b["vdd"] if b.get("vdd") is not None else techmod.vdd_of(self.tech_rec, self.tech.get("vdd")),
+                   "vss": b["vss"] if b.get("vss") is not None else techmod.vss_of(self.tech_rec, self.tech.get("vss"))}
             ctx.update(diagnose.scan_run(self.run))
             url = (self.ctx.get("llm") or {}).get("url")
             try:

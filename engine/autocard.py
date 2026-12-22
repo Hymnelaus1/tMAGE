@@ -173,6 +173,7 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
         if not techmod.lib_lines(rec, corner, tech.get("pdk") or None):
             raise techmod.TechError("technology '%s' has no library line for corner '%s' (config/tech/%s.json lib_lines)" % (rec["id"], corner, rec["id"]))
         vdd = techmod.vdd_of(rec, _num(tech.get("vdd")))
+        vss = techmod.vss_of(rec, tech.get("vss"))   # R1: the user's VSS, else the technology record's (0 is valid)
     except techmod.TechError as e:
         raise CardError(str(e))
     wd = run_dir / "work" / "autocard"
@@ -195,7 +196,7 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
         if dec is not None:   # decision field D2: the LLM may pick among the script's bias candidates for pins the user did not give
             cardgen.BIAS_DECIDER = decisions.bias_decider(dec, lg)
         card = cardgen.generate_card(str(run_dir / "circuit.sp"), subckt=(ctx.get("circuit") or {}).get("subckt"), user_roles=roles,
-                                 vdd=vdd, tech_rec=rec, corner=corner, pdk=tech.get("pdk") or None, cl=cl * 1e-12 if cl else 1e-12,
+                                 vdd=vdd, vss=vss, tech_rec=rec, corner=corner, pdk=tech.get("pdk") or None, cl=cl * 1e-12 if cl else 1e-12,
                                      ibias=ibias * 1e-6 if ibias else None, card_id="AUTO", work=str(wd), out_dir=str(wd),
                                      vbias_user=vbias_user, vcm_user=user_vcm(pin_map, job_vcm), temp=temp_user)
     except ValueError as e:

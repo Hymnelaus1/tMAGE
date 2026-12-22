@@ -64,7 +64,7 @@ def _num(tok):
 
 def defaults(card):
     b = card.get("bias") or {}
-    vdd = float(b.get("vdd", 1.2))
+    vdd = M.card_vdd(card)
     return {"vdd": vdd, "vcm": float(b.get("vcm", 0.9)), "vbias": float(b.get("vbias", 0.5)), "cl": float(b.get("cl", 1e-12)),
             "vl": round(vdd / 2 + 0.05, 2), "vh": round(vdd - 0.25, 2)}
 

@@ -60,7 +60,10 @@ def _card_dev(card):
 
 def _vss_vdd(ctx):
     b = (ctx.get("card") or {}).get("bias") or {}
-    return float(b.get("vss", ctx.get("vss", 0.0)) or 0.0), float(b.get("vdd", ctx.get("vdd", 1.2)) or 1.2)
+    vdd = b.get("vdd", ctx.get("vdd"))
+    if vdd is None:
+        raise ValueError("Problem: no supply voltage in the card or the context. | Cause: VDD neither given by the user nor taken from the technology record. | What to do: give VDD or set vdd in config/tech/<id>.json.")
+    return float(b.get("vss", ctx.get("vss", 0.0)) or 0.0), float(vdd)
 
 
 def _rail_frac(v, ctx):
@@ -834,7 +837,7 @@ def from_run(run, cand=None):
         m = re.search(r"## (?:Run stopped by the DUT precheck|Run error)\n\n(.*?)(?:\n\n##|\Z)", (run / "report.md").read_text(), re.S)
         rerr = [m.group(1).strip()] if m else []
     return {"tests": res.get("tests") or {}, "card": card, "run_errors": rerr, "measured": bool(res.get("tests")), **scan_run(run),
-            "vdd": (card.get("bias") or {}).get("vdd", 1.2), "vss": (card.get("bias") or {}).get("vss", 0.0)}
+            "vdd": (card.get("bias") or {}).get("vdd"), "vss": (card.get("bias") or {}).get("vss")}
 
 
 if __name__ == "__main__":
