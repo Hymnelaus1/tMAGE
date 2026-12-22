@@ -218,13 +218,13 @@ def short(brief):
 
 # ---------------------------------------------------------------- LLM part: schema, validation, page
 REPLY_SCHEMA = {"type": "object", "properties": {
-    "implications": {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {"test": {"type": "string", "enum": list(TESTS)}, "statement": {"type": "string", "maxLength": 240},
+    "implications": {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {"test": {"type": "string", "enum": list(TESTS)}, "statement": {"type": "string", "maxLength": 240, "description": "Türkçe cümle (Turkish sentence)"},
                      "cites": {"type": "array", "items": {"type": "string"}}}, "required": ["test", "statement", "cites"]}},
-    "inconsistencies": {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {"check_id": {"type": ["string", "null"]}, "statement": {"type": "string", "maxLength": 240},
+    "inconsistencies": {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {"check_id": {"type": ["string", "null"]}, "statement": {"type": "string", "maxLength": 240, "description": "Türkçe cümle (Turkish sentence)"},
                         "cites": {"type": "array", "items": {"type": "string"}}, "severity": {"type": "string", "enum": ["error", "warn"]}}, "required": ["check_id", "statement", "cites", "severity"]}},
     "unknown": {"type": "array", "maxItems": 4, "items": {"type": "object", "properties": {"what": {"type": "string"}, "needs": {"type": "string"}}, "required": ["what", "needs"]}},
-    "ask_user": {"type": "array", "maxItems": 3, "items": {"type": "object", "properties": {"question": {"type": "string", "maxLength": 240}, "cites": {"type": "array", "items": {"type": "string"}}}, "required": ["question", "cites"]}},
-    "summary": {"type": "string", "maxLength": 500}}, "required": ["implications", "inconsistencies", "unknown", "ask_user", "summary"]}
+    "ask_user": {"type": "array", "maxItems": 3, "items": {"type": "object", "properties": {"question": {"type": "string", "maxLength": 240, "description": "Türkçe soru (Turkish)"}, "cites": {"type": "array", "items": {"type": "string"}}}, "required": ["question", "cites"]}},
+    "summary": {"type": "string", "maxLength": 500, "description": "Türkçe özet (Turkish summary)"}}, "required": ["implications", "inconsistencies", "unknown", "ask_user", "summary"]}
 PDK_CHANGE = re.compile(r"\b(use|switch(?:ing)?|change|changing|move|moving)\b[^.]{0,40}\bto\b[^.]{0,20}\b(saed90|gf180|ihp|sky130|ptm130|gtu130)\b", re.I)
 import decisions as _DC
 import commentcheck as CC
@@ -377,7 +377,8 @@ def llm_brief(brief, url, model, chat=None, env=None, use_skills=True, max_calls
     from decisions import est_tokens
     env = env or SK.SkillEnv(card={}, brief=brief, tech=brief["tech_id"])
     env.brief = brief
-    user = json.dumps({k: brief[k] for k in ("task", "tech_id", "facts", "checks", "tests", "lessons")}, ensure_ascii=False, separators=(",", ":"))
+    user = json.dumps(dict({k: brief[k] for k in ("task", "tech_id", "facts", "checks", "tests", "lessons")}, language="Türkçe: write every statement, question and the summary in Turkish (Türkçe yaz, İngilizce değil)"),
+                      ensure_ascii=False, separators=(",", ":"))
     msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
     if est_tokens(SYSTEM + user) + 1500 > 0.85 * num_ctx:
         return {"clean": None, "dropped": [], "added": [c["id"] for c in brief["checks"] if c["status"] == "error"], "provenance": "script", "reason": "context budget", "calls": [], "ms": 0, "tokens": {}}
