@@ -94,7 +94,7 @@ def build_context(job: dict, catalog: dict) -> dict:
     else:
         sub = subs[0]
     ports = sub.get("ports", [])
-    vdd_f = techmod.vdd_of(rec, jt.get("vdd"))
+    vdd_f = techmod.default_vdd(rec, job.get("netlist_text", ""), jt.get("vdd"))[0]
     gref = ground_referenced_sources(job.get("netlist_text", ""), sub.get("name"))
     supply_hint = ({"mode": "symmetric", "vpos": round(vdd_f / 2, 4), "vneg": -round(vdd_f / 2, 4), "vcm": 0.0,
                     "reason": "The subcircuit contains voltage sources referenced to ground (" + "; ".join(gref[:2]) + "): its internal bias is centred on ground, "

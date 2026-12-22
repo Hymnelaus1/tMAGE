@@ -114,6 +114,23 @@ class StageError(RuntimeError):
         super().__init__(f"{code}: {message}")
 
 
+def M_bias_text(card, p):
+    import methods as _M
+    if (card.get("roles") or {}).get(p) == "bias_current":
+        v = _M.ibias_of(card, p)
+        return "%.4g µA" % (v * 1e6) if isinstance(v, (int, float)) else "?"
+    v = _M._bias_v(card, p)
+    return "%.4g V" % v if isinstance(v, (int, float)) else "?"
+
+
+def M_safe_range(card):
+    import methods as _M
+    try:
+        return list(_M._vcm_script_range(card))
+    except Exception:
+        return None
+
+
 class Pipeline:
     def __init__(self, run_dir):
         self.run = Path(run_dir).resolve()
@@ -1317,15 +1334,12 @@ class Pipeline:
             b = (self.card or {}).get("bias") or {}
             ctx = {"tests": (win or {}).get("tests") or getattr(self, "_vcm_fail_tests", None) or {}, "card": self.card or {}, "run_errors": list(extra_errors), "measured": bool(win),
                    "vcm_safe": getattr(self, "safe_run", None),
-                   "vdd": b["vdd"] if b.get("vdd") is not None else techmod.vdd_of(self.tech_rec, self.tech.get("vdd")),
+                   "vdd": b["vdd"] if b.get("vdd") is not None else techmod.default_vdd(self.tech_rec, None, self.tech.get("vdd"))[0],
                    "vss": b["vss"] if b.get("vss") is not None else techmod.vss_of(self.tech_rec, self.tech.get("vss"))}
             ctx.update(diagnose.scan_run(self.run))
             url = (self.ctx.get("llm") or {}).get("url")
-            try:
-                llm_cfg = (url, self.model_for("judge")) if url else None
-            except RuntimeError:
-                llm_cfg = None
-            res = diagnose.analyze(ctx, llm=llm_cfg)
+            res = diagnose.analyze(ctx, llm=None)   # docs/67: cause and observation sentences are the script's templates; the LLM writes only the comment fields
+            self._diag_res = res
             if write:
                 atomic_json(self.run / "diagnosis.json", res)
             n = len(res["diagnoses"])
@@ -1334,6 +1348,88 @@ class Pipeline:
         except Exception as e:   # noqa: BLE001  the report must never fail because of the diagnosis
             self.lg.warn(f"diagnosis skipped: {e}")
             return None
+
+    def write_report(self, ver, cands, win, summary):
+        """docs/67: report_data.json from the run state, report.md rendered from it; the LLM only adds the comment fields. -> markdown."""
+        import report as RP
+        import decisions as DC
+        import subprocess
+        card = self.card or {}
+        b = card.get("bias") or {}
+        rec = self.tech_rec
+        vsrc = card.get("auto", {}).get("vcm_source")
+        try:
+            ver_s = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=str(Path(__file__).resolve().parent), capture_output=True, text=True, timeout=5).stdout.strip() or "bilinmiyor"
+        except Exception:
+            ver_s = "bilinmiyor"
+        decs = []
+        dj = self.run / "decisions.json"
+        if dj.exists():
+            decs = json.loads(dj.read_text()).get("decisions", [])
+        picked = {r["decision"]: r for r in decs}
+        models = [v for v in self.agents.values() if v]
+        tests = (win or {}).get("tests") or {}
+        used_llm = bool(decs) or any(str(x.get("source")) == "agent_plan" for x in tests.values())
+        meta = {"name": self.job.get("name"), "time": time.strftime("%Y-%m-%d %H:%M:%S"), "version": ver_s, "run": str(self.run),
+                "llm": f"{models[0]}@{self.url}" if (used_llm and models) else RP.SYSTEM_LABEL, "systematic_label": provenance.SYSTEMATIC_LABEL}
+        inputs = [{"name": "VDD", "value": f"{b.get('vdd')} V", "source": card.get("vdd_source") or techmod.supply_source(rec, self.tech.get("vdd"))},
+                  {"name": "VSS", "value": f"{b.get('vss', 0.0)} V", "source": techmod.supply_source(rec, self.tech.get("vss"), "vss")},
+                  {"name": "Sıcaklık", "value": f"{b.get('temp')} °C", "source": "kullanıcı" if card.get("temp_source") == "user" else f"PDK varsayılanı (config/tech/{rec.get('id')}.json temp_nom)"},
+                  {"name": "Köşe", "value": self.corner, "source": "kullanıcı (iş tanımı)"}, {"name": "PDK / tech id", "value": f"{self.tech.get('id')} ({self.tech.get('label')})", "source": "kullanıcı"},
+                  {"name": "Simülatör", "value": self.tech.get("simulator"), "source": f"PDK varsayılanı (config/tech/{rec.get('id')}.json)"},
+                  {"name": "DUT alt devresi", "value": self.circ.get("subckt"), "source": "kullanıcı"},
+                  {"name": "Pin rolleri", "value": ", ".join(f"{p}={r}" for p, r in (card.get("roles") or {}).items()), "source": "kullanıcı (pin haritası)" if (self.job.get("pin_map") or {}).get("pins") else "script (kart)"},
+                  {"name": "VCM", "value": f"{b.get('vcm')} V", "source": "kullanıcı" if vsrc == "user" else ("LLM seçimi (menü %s, script doğruladı)" % picked["D5"]["final_id"] if picked.get("D5", {}).get("provenance") == "llm_pick"
+                                                                         else f"script kuralı (kart VCM araması: {vsrc})")}]
+        for p, src in (card.get("bias_source") or {}).items():
+            v = M_bias_text(card, p)
+            dd = picked.get("D2:" + p)
+            inputs.append({"name": f"Bias {p}", "value": v, "source": "kullanıcı" if src == "user" else ("LLM seçimi (menü %s, script doğruladı)" % dd["final_id"] if dd and dd.get("provenance") == "llm_pick" else "script araması")})
+        inputs.append({"name": "CL", "value": RP.si(b.get("cl"), "F"), "source": "kullanıcı (iş tanımı)" if b.get("cl") else "script"})
+        d3 = picked.get("D3")
+        fv = next((m.get("values") for m in (d3 or {}).get("menu") or [] if m["id"] == (d3 or {}).get("final_id")), None)
+        inputs.append({"name": "Slew adım seviyeleri", "value": f"{fv['vl']} … {fv['vh']} V" if fv else "script kuralı; deck'te (tran_slew)",
+                       "source": ("LLM seçimi (menü %s, script doğruladı)" % d3["final_id"]) if d3 and d3.get("provenance") == "llm_pick" else "script kuralı (methods.slew_bounds)"})
+        import diagnose as DG
+        res = getattr(self, "_diag_res", None) or {"diagnoses": [], "observations": []}
+        diag = []
+        for g in res["diagnoses"]:
+            by = {c["id"]: c for c in g["menu"]}
+            top = by[g.get("script_top1") or g["chosen"]]
+            d4 = [r for r in decs if r["decision"].startswith("D4:") and r["decision"].split(":")[1] in g["tests"]]
+            diag.append({"title": g["problem_tr"], "tests": g["tests"], "kind": "FAIL" if g["kind"] == "fail" else ("ÖLÇÜLEMEZ (N)" if g["kind"] == "unmeasurable" else "uyarı"),
+                         "problem": "; ".join(g["trigger"][:2])[:400], "cause": f"{top['id']} {top['title_tr']}: {top['text_tr']}", "options": top["remedies"], "source": top["source"],
+                         "evidence": ", ".join(f"{k}={('%.4g' % v) if isinstance(v, float) else v}" for k, v in top["evidence"].items()),
+                         "llm_choice": "; ".join(f"{r['decision']}: {r.get('final_id')} ({r['provenance']})" for r in d4) or None})
+        obs = [{"text": o["text_tr"], "value": f"{o['value']} {o.get('unit', '')}".strip(), "threshold": o["threshold"], "source": o["source"]} for o in res["observations"]]
+        auto = card.get("auto") or {}
+        safe = M_safe_range(card)
+        card_lines = [("Topoloji", f"{self.topology_label()} (güven {((auto.get('confidence') or {}).get('overall'))})"), ("ICMR (tarama)", f"{card.get('icmr')} V"),
+                      ("Güvenli VCM aralığı", f"{safe} V (ICMR kenarlardan %10 içeride; A&H 2e Sec. 5.2 p.186; %10 deneysel)"), ("Çıkış aralığı", f"{card.get('out_range')} V" if card.get("out_range") else "ölçülmedi"),
+                      ("Pasifler", "; ".join(f"{x.get('name')}={x.get('value')}" for x in (auto.get("passives") or [])[:6]) or "yok"), ("Bias nasıl bulundu", (card.get("bias_how") or "")[:200] or "—")]
+        checks = {"margins": [{"device": dv, "mV": v["margin_mV"], "status": "FAIL" if v["margin_mV"] < DG.MARGIN_MIN_MV else ("WARN" if v["margin_mV"] < DG.MARGIN_GRAY_MV else "ok"), "where": "kart VCM"}
+                              for dv, v in sorted(DG._card_dev(card).items(), key=lambda kv: kv[1].get("margin_mV", 1e9))[:3] if v.get("cls") == "signal" and v.get("margin_mV") is not None]}
+        ms = (tests.get("tran_slew") or {}).get("measures") or {}
+        if ms.get("slewrate"):
+            try:
+                import topo as T
+                formula = T.limit_text(T.classify(card))
+            except Exception:
+                formula = "I/C_out,tot (A&H 2e Sec. 5.2 p.193 Eq. 5.2-36)"
+            checks["slew"] = {"formula": formula, "lines": [("I_tail", RP.si(ms.get("itail"), "A")), ("C_out,tot", RP.si(ms.get("cout_tot"), "F")), ("SR oranı yükselen/düşen", f"{RP.si(ms.get('sr_ratio_rise'), '')} / {RP.si(ms.get('sr_ratio_fall'), '')}"),
+                                                           ("Bant", "0.90 … 1.20"), ("pair steering", RP.si(ms.get("pair_steer"), ""))]}
+        sec = [l[2:] for l in self.vcm_safe_lines(win or (cands[0] if cands else None)) if l.startswith("- ")]
+        inp = {"meta": meta, "inputs": inputs, "card": {"lines": card_lines}, "tests": tests, "metrics": (win or {}).get("metrics") or {}, "analyses": [r for r in summary["analyses"] if not win or r["candidate"] == win["candidate"]],
+               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "flags": ver.get("flags"), "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
+               "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None,
+               "files": ["work/cand*/*.sp, *.lis (deck'ler ve HSPICE çıktıları)", "diagnostics.json", "decisions.json" if decs else "decisions.json (karar alanı kapalı)", "report_data.json", "report_legacy.md (eski biçim)", "logs/llm (istem ve yanıtlar)"]}
+        data = RP.build(inp)
+        data["techbrief_md"] = "\n".join(self.decision_lines())
+        if used_llm and models and self.url and DC.enabled(self.ctx):
+            data["comments"] = RP.llm_comments(data, self.url, models[0])
+        atomic_json(self.run / "report_data.json", data)
+        md = RP.render(data)
+        return md
 
     def decision_lines(self):
         """Decision field (docs/62): Task 1 tech brief page and the decisions table; [] (nothing changes in the report) unless ctx llm.decisions / TMAGE_DECISIONS=1. Never raises."""
@@ -1351,13 +1447,6 @@ class Pipeline:
                 res = {"clean": None, "dropped": [], "added": [c["id"] for c in brief["checks"] if c["status"] == "error"], "provenance": "script"}
             atomic_json(self.run / "techbrief.json", {"brief": brief, "result": res})
             L = TB.page_md(brief, res.get("clean"), res.get("dropped"), res.get("added"), res.get("provenance", "script")).splitlines() + [""]
-            d = self.run / "decisions.json"
-            if d.exists():
-                recs = json.loads(d.read_text())["decisions"]
-                L += ["## Kararlar (karar alanı)", "", "| karar | köken | seçilen | betik varsayılanı | beceri çağrısı | neden |", "|---|---|---|---|---|---|"]
-                for r in recs:
-                    L.append(f"| {r['decision']} | {r['provenance']} | {r.get('final_id')} | {r.get('default_id')} | {len(r.get('skill_calls') or [])} | {str(r.get('reason') or '')[:90]} |")
-                L.append("")
             return L
         except Exception as e:   # noqa: BLE001  the report must never fail because of the decision field
             self.lg.warn(f"decision section skipped: {e}")
@@ -1437,7 +1526,6 @@ class Pipeline:
         diag = self.diagnose(win, extra_errors=[] if win else [i for c in cands for i in c["issues"]])
         if diag:
             L += diag[0]
-        L += self.decision_lines()
         if win and win["stimulus"]["testbenches"]:
             n_tb = len(win["stimulus"]["testbenches"])
             fs, fm = win.get("filled", {}).get("stimulus", []), win.get("filled", {}).get("measure", [])
@@ -1453,7 +1541,13 @@ class Pipeline:
         L.append("")
         if diag:
             L += diag[1]   # "Tasarım gözlemleri" is the last section of the report
-        md = "\n".join(L)
+        legacy = "\n".join(L)
+        (self.run / "report_legacy.md").write_text(legacy)   # the report format before docs/67, kept for tools that parse it
+        try:
+            md = self.write_report(ver, cands, win, summary)
+        except Exception as e:   # noqa: BLE001  never lose the report: fall back to the old text
+            self.lg.warn(f"report (docs/67) failed, legacy text used: {e}")
+            md = legacy
         (self.run / "report.md").write_text(md)
         handoff.save_stage(self.run, "report", {"markdown": md}, "script")
         self.lg.info("report written: report.md")

@@ -43,5 +43,45 @@ class Supply(TestCase):
             self.assertIsNotNone(rec.get("vss"), i)
 
 
+NL = {"saed90": "m1 a b c d n12 w=1u l=1u\nm2 a b c d p12 w=1u l=1u\n", "sky130": "xm1 a b c d sky130_fd_pr__nfet_01v8 w=1 l=1\n", "gf180": "xm1 a b c d nfet_03v3 w=1u l=1u\n",
+      "ptm130": "xm1 a b c d nmos3v3 w=1u l=1u\n", "ihp": "xm1 a b c d sg13_lv_nmos w=1u l=1u\n"}
+VDD = {"saed90": 1.2, "sky130": 1.8, "gf180": 3.3, "ptm130": 3.3, "ihp": 1.5}
+
+
+class Family(TestCase):
+    def test_each_pdk_from_its_devices(self):
+        for t, nl in NL.items():
+            v, src = T.default_vdd(T.require(t), nl, None)
+            self.assertEqual(v, VDD[t], t)
+            self.assertIn("PDK varsayılanı:", src)
+            self.assertIn("→ %g V (config/tech/%s.json)" % (VDD[t], t), src)
+
+    def test_gf180_6v_family(self):
+        v, src = T.default_vdd(T.require("gf180"), "xm1 a b c d nfet_06v0 w=1u l=1u\n", None)
+        self.assertEqual(v, 6.0)
+
+    def test_user_wins(self):
+        v, src = T.default_vdd(T.require("gf180"), NL["gf180"], 1.8)
+        self.assertEqual((v, src), (1.8, "kullanıcı"))
+
+    def test_mixed_families_stop(self):
+        with self.assertRaises(T.TechError) as c:
+            T.default_vdd(T.require("gf180"), NL["gf180"] + "xm2 a b c d nfet_06v0 w=1u l=1u\n", None)
+        self.assertTrue(all(w in str(c.exception) for w in ("Problem:", "Cause:", "What to do:")))
+        v, _ = T.default_vdd(T.require("gf180"), NL["gf180"] + "xm2 a b c d nfet_06v0 w=1u l=1u\n", 3.3)   # the user's value still wins
+        self.assertEqual(v, 3.3)
+
+    def test_unknown_family_falls_back_to_record_vdd(self):
+        v, src = T.default_vdd(T.require("saed90"), "xm1 a b c d weird w=1u\n", None)
+        self.assertEqual(v, 1.2)
+        self.assertIn("kayıt vdd", src)
+
+    def test_every_record_map_has_source(self):
+        for i in T.ids():
+            for k, e in (T.require(i).get("vdd_by_device") or {}).items():
+                self.assertIn("source", e, (i, k))
+                self.assertIn(k, T.require(i)["devices"])
+
+
 if __name__ == "__main__":
     unittest.main()

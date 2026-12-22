@@ -56,7 +56,10 @@
   {
    "id": "saed90_res",
    "kind": "R",
-   "terminals": [0, 1],
+   "terminals": [
+    0,
+    1
+   ],
    "rx": "^(rppoly_wos|rnpoly_wos|hrnpoly|hrppoly|rndiff|rpdiff|rppoly|rnpoly)$",
    "defined_in": [
     "{pdk}/hspice/SAED90nm.lib"
@@ -82,7 +85,10 @@
   {
    "id": "saed90_cap",
    "kind": "C",
-   "terminals": [0, 1],
+   "terminals": [
+    0,
+    1
+   ],
    "rx": "^(ccap|nvar|pvar)$",
    "defined_in": [
     "{pdk}/hspice/SAED90nm.lib"
@@ -113,7 +119,10 @@
   {
    "id": "saed90_ind",
    "kind": "L",
-   "terminals": [0, 1],
+   "terminals": [
+    0,
+    1
+   ],
    "rx": "^spiind$",
    "defined_in": [
     "{pdk}/hspice/SAED90nm.lib"
@@ -142,5 +151,31 @@
    }
   }
  ],
- "passive_hint_rx": "^(r[np]poly|hr[np]poly|r[np]diff|ccap|[np]var|spiind)"
+ "passive_hint_rx": "^(r[np]poly|hr[np]poly|r[np]diff|ccap|[np]var|spiind)",
+ "vdd_by_device": {
+  "nmos": {
+   "vdd": 1.2,
+   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+  },
+  "pmos": {
+   "vdd": 1.2,
+   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+  },
+  "nmos_lvt": {
+   "vdd": 1.2,
+   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+  },
+  "pmos_lvt": {
+   "vdd": 1.2,
+   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+  },
+  "nmos_hvt": {
+   "vdd": 1.2,
+   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+  },
+  "pmos_hvt": {
+   "vdd": 1.2,
+   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+  }
+ }
 }

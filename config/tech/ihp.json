@@ -31,5 +31,15 @@
  "device_style": "x",
  "inner_element": "^msg13_lv_[np]mos$",
  "scale_note": "PSP 103.6 as HSPICE LEVEL=69. The hspice_copy is made by validation/r6_pdk/ihp/make_ihp_hspice.py from the shipped files. The shipped models (ihp/repo) are for ngspice+OSDI: HSPICE reads them without an error but creates no transistor (# mosfets = 0); tMAGE stops such a run.",
- "mismatch": null
+ "mismatch": null,
+ "vdd_by_device": {
+  "nmos": {
+   "vdd": 1.5,
+   "source": "model adı sg13_lv_* (doğrulanmadı)"
+  },
+  "pmos": {
+   "vdd": 1.5,
+   "source": "model adı sg13_lv_* (doğrulanmadı)"
+  }
+ }
 }

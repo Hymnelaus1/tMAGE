@@ -43,7 +43,10 @@
   {
    "id": "gf180_res",
    "kind": "R",
-   "terminals": [0, 1],
+   "terminals": [
+    0,
+    1
+   ],
    "rx": "^(ppolyf_[us](_[123]k)?(_6p0)?|npolyf_[us]|nplus_[us]|pplus_[us]|rm[123]|tm(6|9|11|30)k)$",
    "defined_in": [
     "{pdk}/sm141064.ngspice"
@@ -69,7 +72,10 @@
   {
    "id": "gf180_mim",
    "kind": "C",
-   "terminals": [0, 1],
+   "terminals": [
+    0,
+    1
+   ],
    "rx": "^mim_(1p0|1p5|2p0)ff$",
    "defined_in": [
     "{pdk}/sm141064.ngspice"
@@ -95,7 +101,10 @@
   {
    "id": "gf180_moscap",
    "kind": "C",
-   "terminals": [0, 1],
+   "terminals": [
+    0,
+    1
+   ],
    "rx": "^[np]moscap_(3p3|6p0)(_b)?$",
    "defined_in": [
     "{pdk}/sm141064.ngspice"
@@ -119,5 +128,23 @@
    }
   }
  ],
- "passive_hint_rx": "^(cap_|mim|ppoly|npoly|nplus|pplus|rm\\d|tm\\d|res_|[np]moscap)"
+ "passive_hint_rx": "^(cap_|mim|ppoly|npoly|nplus|pplus|rm\\d|tm\\d|res_|[np]moscap)",
+ "vdd_by_device": {
+  "nmos": {
+   "vdd": 3.3,
+   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice satır 18, 25: 3.3V NMOS/PMOS (nmos_3p3, pmos_3p3)"
+  },
+  "pmos": {
+   "vdd": 3.3,
+   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice satır 18, 25: 3.3V NMOS/PMOS (nmos_3p3, pmos_3p3)"
+  },
+  "nmos_hvt": {
+   "vdd": 6.0,
+   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice satır 18, 25: 6.0V NMOS/PMOS (nmos_6p0, pmos_6p0)"
+  },
+  "pmos_hvt": {
+   "vdd": 6.0,
+   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice satır 18, 25: 6.0V NMOS/PMOS (nmos_6p0, pmos_6p0)"
+  }
+ }
 }

@@ -172,7 +172,7 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
         corner = (tech.get("corners") or ["TT"])[0]
         if not techmod.lib_lines(rec, corner, tech.get("pdk") or None):
             raise techmod.TechError("technology '%s' has no library line for corner '%s' (config/tech/%s.json lib_lines)" % (rec["id"], corner, rec["id"]))
-        vdd = techmod.vdd_of(rec, _num(tech.get("vdd")))
+        vdd, vdd_source = techmod.default_vdd(rec, (run_dir / "circuit.sp").read_text(errors="replace") if (run_dir / "circuit.sp").exists() else "", _num(tech.get("vdd")))
         vss = techmod.vss_of(rec, tech.get("vss"))   # R1: the user's VSS, else the technology record's (0 is valid)
     except techmod.TechError as e:
         raise CardError(str(e))
@@ -204,6 +204,7 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
     finally:
         cardgen.BIAS_DECIDER = None
     card["vss_ground"] = vss_is_ground(card)   # M-13
+    card["vdd_source"] = vdd_source   # R1: where VDD came from (report input table)
     devs = (card.get("auto") or {}).get("devices") or []
     for pin, role in card["roles"].items():
         if role == "bias_current":

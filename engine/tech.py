@@ -264,6 +264,48 @@ def vdd_of(rec, user=None):
     raise TechError("Problem: VDD is not given. | Cause: the user gave no VDD and the technology record has no vdd. | What to do: (a) give VDD in the job, (b) add vdd to config/tech/<id>.json, (c) pick another technology record.")
 
 
+def device_models(dut_text):
+    """Lower-case model names of the M elements (5th positional token) and X elements (last positional token) of a SPICE text."""
+    out = set()
+    for ln in _logical(dut_text):
+        t = re.sub(r"\s*=\s*", "=", ln.split("$")[0]).split()
+        if not t:
+            continue
+        pos = [x for x in t[1:] if "=" not in x]
+        if t[0][0].lower() == "m" and len(pos) >= 5:
+            out.add(pos[4].lower())
+        elif t[0][0].lower() == "x" and len(pos) >= 2:
+            out.add(pos[-1].lower())
+    return out
+
+
+def default_vdd(rec, dut_text=None, user=None):
+    """R1 (refined): -> (vdd, source text). The user's VDD wins. Else the nominal VDD of the device family the netlist's transistors use (record `vdd_by_device`,
+    keyed by device role; models found with the record's regexes); one family -> its VDD; two families with different VDD -> stop (Problem / Cause / options),
+    never a guess; no family known -> the record's `vdd` (fallback only). Source text: 'PDK varsayılanı: <model> → <V> V (config/tech/<id>.json)'."""
+    rid = (rec or {}).get("id", "?")
+    for v in (user,):
+        try:
+            if v not in (None, "", 0, "0"):
+                return float(v), "kullanıcı"
+        except (TypeError, ValueError):
+            pass
+    by = (rec or {}).get("vdd_by_device") or {}
+    found = {}
+    for m in sorted(device_models(dut_text or "")):
+        role = role_of_model(rec, m)
+        if role in by:
+            found.setdefault(float(by[role]["vdd"]), []).append(m)
+    if len(found) > 1:
+        raise TechError("Problem: the netlist uses transistor families with different nominal VDD (%s). | Cause: the technology record config/tech/%s.json lists %s; one run has one supply and "
+                        "tMAGE does not guess. | What to do: (a) give VDD in the job, (b) keep one device family in the DUT, (c) split the circuit by supply domain." %
+                        ("; ".join("%g V: %s" % (v, ", ".join(ms)) for v, ms in sorted(found.items())), rid, ", ".join(sorted(by))))
+    if found:
+        (v, ms), = found.items()
+        return v, "PDK varsayılanı: %s → %g V (config/tech/%s.json)" % (ms[0], v, rid)
+    return vdd_of(rec, None), "PDK varsayılanı (config/tech/%s.json; cihaz ailesi bilinmiyor, kayıt vdd'si)" % rid
+
+
 def vss_of(rec, user=None):
     """R1: VSS: the user's value first (0 is a valid value), else the record's `vss`. No hidden default: raises TechError when neither exists."""
     for v in (user, (rec or {}).get("vss")):
