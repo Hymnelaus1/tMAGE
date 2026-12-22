@@ -177,6 +177,8 @@ def fixes_for(cause_id, ev):
 
 
 def _stop_cause(text):
+    if re.search(r"bias value of pin '?\S+'? is not given", text or ""):   # the D2 stop text (engine/decisions.py bias_decider); diagnose._ERR_CLASS has no regex for it
+        return "missing_bias_source"
     for cid, rx, _ in DG._ERR_CLASS:
         if re.search(rx, text or "", re.I):
             return cid
@@ -211,7 +213,10 @@ def build_menu(data, card=None):
             causes.add(cid)
 
     for g in data.get("diagnosis") or []:
-        add(g["id"], "diagnosis", g.get("kind") or "warning", g.get("tests") or [], g.get("title") or "", g.get("cause_id"), g.get("cause_evidence") or {})
+        cid = g.get("cause_id")
+        if cid in (None, "other") and (g.get("tests") or []) == ["run"]:   # a run-level stop the diagnosis could not name: the stop text may still match a class
+            cid = _stop_cause(g.get("problem")) or cid
+        add(g["id"], "diagnosis", g.get("kind") or "warning", g.get("tests") or [], g.get("title") or "", cid, g.get("cause_evidence") or {})
     nw = 0
     for w in data.get("warnings") or []:
         wc = _warning_cause(w["text"])
@@ -385,7 +390,7 @@ def validate_pick(pick, menu, nums, blob, seen=()):
 R1_SYSTEM = ("You are the recommendation reviewer of tMAGE. The script built, for each open item of a circuit-measurement report, a list of fix candidates from its catalogue; every number in it is the script's. "
              "Pick at most 3 recommendations, most useful first, as JSON {\"picks\": [{\"item_id\": \"<id>\", \"fix_id\": \"<fix id of that item>\", \"choice\": \"<choice id or empty>\", \"rationale\": \"<one English sentence>\"}]}. "
              "item_id, fix_id and choice must come from evidence.skills.fix_candidates (the skill fix_candidates(item_id) returns the same). The rationale must name the item id (for example G1) and say why this fix helps "
-             "(its cause or consequence) using only numbers and names in the evidence. FAIL items before warnings. The script default is the first fix of each item: keep it unless an evidence field contradicts it. "
+             "(its cause or consequence) using only numbers and names in the evidence. FAIL items before warnings. Prefer picks for different items; give several fixes of one item only when it is the only open item. The script default is the first fix of each item: keep it unless an evidence field contradicts it. "
              "Never write a new number, never change a value the user gave, never propose a PDK change. Recommendations are advice; nothing is applied.")
 R1_SCHEMA = {"type": "object", "properties": {"picks": {"type": "array", "maxItems": MAX_REC, "items": {"type": "object", "properties": {
     "item_id": {"type": "string"}, "fix_id": {"type": "string"}, "choice": {"type": "string"}, "rationale": {"type": "string", "maxLength": 300}},

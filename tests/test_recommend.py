@@ -65,6 +65,12 @@ class Menu(TestCase):
         d[0]["cause_id"] = "sat_thin_margin"
         self.assertNotIn("W1", [i["item_id"] for i in data(d, warn=True)["recommendations"]["menu"]["items"]])
 
+    def test_run_level_other_is_mapped_from_the_stop_text(self):
+        d = json.loads(json.dumps(DIAG[:1]))
+        d[0].update(cause_id="other", tests=["run"], problem="Problem: the bias value of pin 'ibias' is not given and the script's candidates do not decide it")
+        it = data(d)["recommendations"]["menu"]["items"][0]
+        self.assertEqual(it["cause_id"], "missing_bias_source")
+
     def test_stop_item(self):
         inp = json.loads(json.dumps(INP))
         inp["stopped"] = {"kind": "run error", "text": "Problem: .include file not found: can't open model.lib"}
