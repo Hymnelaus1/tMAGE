@@ -187,13 +187,21 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
     if roles:
         (run_dir / "pin_map.json").write_text(json.dumps(pin_map, ensure_ascii=False, indent=1))
         lg.info("autocard: pin roles from the user's pin map (pin_map.json), checked in HSPICE", stage="spec")
+    dec = None
     try:
+        if os.environ.get("TMAGE_DECISIONS") == "1" or (ctx.get("llm") or {}).get("decisions"):   # off: the module is not even imported
+            import decisions
+            dec = decisions.for_ctx(ctx, run_dir, lg, card={"roles": roles or {}, "bias_source": {}})
+        if dec is not None:   # decision field D2: the LLM may pick among the script's bias candidates for pins the user did not give
+            cardgen.BIAS_DECIDER = decisions.bias_decider(dec, lg)
         card = cardgen.generate_card(str(run_dir / "circuit.sp"), subckt=(ctx.get("circuit") or {}).get("subckt"), user_roles=roles,
                                  vdd=vdd, tech_rec=rec, corner=corner, pdk=tech.get("pdk") or None, cl=cl * 1e-12 if cl else 1e-12,
                                      ibias=ibias * 1e-6 if ibias else None, card_id="AUTO", work=str(wd), out_dir=str(wd),
                                      vbias_user=vbias_user, vcm_user=user_vcm(pin_map, job_vcm), temp=temp_user)
     except ValueError as e:
         raise CardError(str(e))
+    finally:
+        cardgen.BIAS_DECIDER = None
     card["vss_ground"] = vss_is_ground(card)   # M-13
     devs = (card.get("auto") or {}).get("devices") or []
     for pin, role in card["roles"].items():

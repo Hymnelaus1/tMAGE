@@ -1311,6 +1311,9 @@ def current_pin_diodes(mos, pas, pin):
     return [m for m in mos if m.g == m.d and m.g in nodes]
 
 
+BIAS_DECIDER = None   # decision field D2: set by autocard.build only when the decision field is on; callable(pin, rows) -> chosen value or None
+
+
 def bias_candidates(lo, hi, step):
     n = int(round((hi - lo) / step))
     return [round(lo + i * step, 4) for i in range(n + 1)]
@@ -1362,6 +1365,9 @@ def search_bias(S, A, devs, mos_by_name, log, fixed=None):
         wmax = max(t["width"] for t in pool)
         near = [t for t in pool if t["width"] >= wmax - 0.04]
         near.sort(key=lambda t: abs((t["vov"] if t["vov"] is not None else 0.12) - 0.12))
+        if BIAS_DECIDER is not None:   # decision field D2 (engine/decisions.py): the LLM may pick among the script's own top rows; None = keep the script pick
+            v = BIAS_DECIDER(p, [{"value": t["v"], "unit": "V", "ok": t["ok"], "nfail": t["nfail"], "width": t["width"], "vov": t["vov"]} for t in near[:3]])
+            near = sorted(near, key=lambda t: abs(t["v"] - v) > 1e-9) if v is not None else near
         S.vbias[p] = near[0]["v"]
         log.append("bias_voltage %s: scanned %d values, chose %.3f V (ICMR width %.2f V, bias-device Vov %s)" % (
             p, len(table), near[0]["v"], near[0]["width"],
@@ -1450,6 +1456,9 @@ def search_ibias(S, A, devs, mos_by_name, log):
         wmax = max(t["width"] for t in pool)
         near = [t for t in pool if t["width"] >= wmax - 0.04]
         near.sort(key=lambda t: abs(abs(t["vov"] if t["vov"] is not None else 0.12) - 0.12))
+        if BIAS_DECIDER is not None:   # decision field D2, see search_bias
+            v = BIAS_DECIDER(p, [{"value": t["i"] * 1e6, "unit": "uA", "ok": t["ok"], "nfail": t["nfail"], "width": t["width"], "vov": t["vov"]} for t in near[:3]])
+            near = sorted(near, key=lambda t: abs(t["i"] * 1e6 - v) > 1e-9 * max(1.0, abs(v))) if v is not None else near
         S.ibias[p] = (direction, near[0]["i"])
         log.append("bias_current %s: scanned %d values, chose %g uA (ICMR width %.2f V, diode Vov %s)" % (
             p, len(table), near[0]["i"] * 1e6, near[0]["width"], "n/a" if near[0]["vov"] is None else "%.0f mV" % (near[0]["vov"] * 1000)))
