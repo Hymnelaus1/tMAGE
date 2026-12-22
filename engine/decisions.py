@@ -125,6 +125,9 @@ def validate_answer(ans, menu, evidence, lessons, calls, extra_numbers=()):
     called = {c["name"]: c["result"] for c in calls}
     bad = []
     for c in cites:
+        m = re.fullmatch(r"(?:\w+\.)?(L\d+)", c)   # 'lessons_lookup.L05' is read as the lesson id L05 (seen with qwen3:8b)
+        if m:
+            c = m.group(1)
         if re.fullmatch(r"L\d+", c):
             if c not in lesson_ids:
                 bad.append(c)
@@ -251,6 +254,18 @@ class Decider:
                        "tokens": {"prompt": r.get("prompt_tokens") or 0, "output": r.get("output_tokens") or 0}}
         except Exception as e:
             return finish("script_default", f"LLM unreachable or failed: {type(e).__name__}: {e}"[:200])
+        if sk and not out["calls"] and not out["limit_hit"]:   # the system prompt says: call the relevant skill BEFORE you pick; one reminder, then the answer stands
+            msgs2 = msgs + [{"role": "assistant", "content": out["text"][:400]},
+                            {"role": "user", "content": "You have not called a skill. Call the relevant skill now to read the script's evidence, then give the final JSON answer."}]
+            try:
+                out2 = llm.run_tool_loop(self.url, self.model, msgs2, sk, run_skill, max_calls=self.max_calls, protocol=self.protocol, chat=self.chat, num_ctx=self.num_ctx,
+                                         num_predict=NUM_PREDICT, final_schema=answer_schema(rows), time_budget_s=self.time_budget_s)
+                out2["tokens"] = {k: out["tokens"].get(k, 0) + out2["tokens"].get(k, 0) for k in ("prompt", "output")}
+                out2["ms"] = (out.get("ms") or 0) + (out2.get("ms") or 0)
+                out = out2
+                base["reminded"] = True
+            except Exception:
+                pass
         base["skill_calls"] = [{"name": c["name"], "args": c["args"], "ok": not (isinstance(c["result"], dict) and "error" in c["result"])} for c in out["calls"]]
         base["tokens"] = out["tokens"]
         base["protocol"] = out["protocol"]

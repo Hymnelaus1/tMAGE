@@ -36,6 +36,7 @@ class Fake:
 
 
 def decider(fake, env=None, **kw):
+    kw.setdefault("use_skills", False)   # most tests answer directly; skill behaviour is tested separately
     env = env or SK.SkillEnv(card=card("TSO90"))
     tmp = tempfile.mkdtemp()
     return DC.Decider(env, run=tmp, url="u", model="m", chat=fake, **kw), Path(tmp)
@@ -87,7 +88,7 @@ class Provenance(TestCase):
         self.assertEqual(set(provenance.source_counts({}, None)), {"model_written", "copied_suggestion", "agent_plan", "recovered", "unknown"})
 
     def run_one(self, replies, check=None, ask_stops=False):
-        d, run = decider(Fake(*replies))
+        d, run = decider(Fake(*replies), use_skills=True)
         rec = d.decide("D3", "q", MENU, {"icmr": [0.1, 0.62]}, check=check, ask_stops=ask_stops)
         return rec, run
 
@@ -151,6 +152,20 @@ class Provenance(TestCase):
         d, _ = decider(Fake(reply({"pick": "a", "cites": [], "why": "x"})), use_lessons=False)
         rec = d.decide("D3", "q", MENU, query="margin -50 mV bias chain triode")
         self.assertEqual(rec["lessons_offered"], [])
+
+
+class Reminder(TestCase):
+    def test_no_skill_call_gets_one_reminder_then_calls(self):
+        fake = Fake(reply({"pick": "a", "cites": [], "why": "x"}), call("card_summary"), reply({"pick": "a", "cites": ["card_summary.icmr_V"], "why": "default"}))
+        d, _ = decider(fake, use_skills=True)
+        rec = d.decide("D3", "q", MENU)
+        self.assertTrue(rec["reminded"])
+        self.assertEqual([c["name"] for c in rec["skill_calls"]], ["card_summary"])
+        self.assertEqual(rec["provenance"], "llm_agree")
+
+    def test_lesson_cite_with_skill_prefix_is_read_as_lesson_id(self):
+        ok, _, _ = DC.validate_answer({"pick": "b", "cites": ["lessons_lookup.L05"], "why": "x"}, DC.with_ask(MENU), {}, [{"id": "L05"}], [])
+        self.assertTrue(ok)
 
 
 class Flows(TestCase):
@@ -233,7 +248,7 @@ class Flows(TestCase):
     def test_skill_call_budget(self):
         replies = [call("card_summary") for _ in range(8)] + [reply({"pick": "a", "cites": [], "why": "x"})]
         fake = Fake(*replies)
-        d, _ = decider(fake, max_calls=2)
+        d, _ = decider(fake, max_calls=2, use_skills=True)
         rec = d.decide("D3", "q", MENU)
         self.assertLessEqual(len(rec["skill_calls"]), 2)
         self.assertTrue(rec["limit_hit"])
