@@ -183,3 +183,23 @@ def analysis_summary(run, candidates):
                            'rules_passed': c.get('rules_passed', False)} for c in candidates]}
     atomic_json(run / 'diagnostics.json', out)
     return out
+
+
+# ---------------------------------------------------------------- decision field (docs/62 (a)); the old values above are unchanged
+DECISION_PROVENANCE = ("llm_pick", "llm_agree", "llm_ask_user", "llm_rejected", "script_default", "user_given")
+DECISION_PROVENANCE_TEXT = {
+    "llm_pick": "the LLM chose an id different from the script default and the script check passed",
+    "llm_agree": "the LLM chose the script default",
+    "llm_ask_user": "the LLM answered 'ask the user'",
+    "llm_rejected": "the LLM answer broke a validation rule or the script check failed; the script default is used",
+    "script_default": "no LLM call (disabled, one option, budget exceeded or LLM unreachable); the script default is used",
+    "user_given": "the user gave this value; it is final and the LLM was not asked"}
+
+
+def decision_counts(decisions):
+    """{provenance: n} over a list of decision records (decisions.json 'decisions')."""
+    out = {k: 0 for k in DECISION_PROVENANCE}
+    for d in decisions or []:
+        k = d.get("provenance")
+        out[k] = out.get(k, 0) + 1
+    return out
