@@ -260,22 +260,40 @@ def bias_rows(env, pin):
     return rows
 
 
+def d4_evidence(env, tid):
+    """D4 evidence the script computes (engine/d4tables.py): regex default class, message flags, top cause and its class, supported classes. Same dict for the skill and the D4 envelope."""
+    import decisions as DC
+    import d4tables as T
+    msg = " | ".join(env.messages)
+    ranking = []
+    ctx = env.diag_ctx
+    if ctx is not None:
+        import diagnose as D
+        blocks = [b for b in D.build_menus(ctx) if tid in b["tests"] or (tid in (None, "run") and "run" in b["tests"])]
+        if blocks:
+            ranking = list(blocks[0]["ranking"][:4])
+    return T.evidence(msg, DC.script_class(msg), ranking)
+
+
 def _diagnose_rank(env, a):
     tid = a.get("test_id")
     ctx = env.diag_ctx
+    ev = d4_evidence(env, tid)
+    note = "class_by_cause and message_flags are the script's mapping to the D4 classes; script_class is the regex default; class_support lists the classes that have script evidence. Do not translate causes yourself."
     if ctx is None:
-        return {"error": "no run data for diagnosis in this context"}
+        return dict(ev, test_id=tid, blocks=[], note="no run data for a cause ranking in this context; the message flags and the regex default class are all the script has. " + note)
     import diagnose as D
+    import d4tables as T
     blocks = [b for b in D.build_menus(ctx) if tid in b["tests"] or (tid in (None, "run") and "run" in b["tests"])]
     if not blocks:
-        return {"test_id": tid, "blocks": [], "note": "the script found no failure group for this test"}
+        return dict(ev, test_id=tid, blocks=[], note="the script found no failure group for this test. " + note)
     out = []
     for b in blocks[:2]:
         by = {c["id"]: c for c in b["menu"]}
         out.append({"group": b["group"], "kind": b["kind"], "tests": b["tests"],
-                    "ranking": [{"cause": cid, "title": by[cid].get("title"), "eligible": by[cid]["eligible"], "evidence": {k: v for k, v in by[cid]["evidence"].items() if k != "first_error"},
-                                 "source": by[cid].get("source")} for cid in b["ranking"][:4]]})
-    return {"test_id": tid, "blocks": out, "source": "engine/diagnose.py script ranking"}
+                    "ranking": [{"cause": cid, "class": T.CAUSE_CLASS.get(cid), "title": by[cid].get("title"), "eligible": by[cid]["eligible"],
+                                 "evidence": {k: v for k, v in by[cid]["evidence"].items() if k != "first_error"}, "source": by[cid].get("source")} for cid in b["ranking"][:4]]})
+    return dict(ev, test_id=tid, blocks=out, source="engine/diagnose.py script ranking; cause -> class table engine/d4tables.py (deneysel)", note=note)
 
 
 def _lessons_lookup(env, a):
@@ -315,7 +333,7 @@ _reg("bias_candidates", "For a bias pin the USER DID NOT GIVE: up to 3 candidate
      "Value ranges are empirical (deneysel). If the user gave the pin, the result says user_given and nothing is to be chosen. Pick an id from the candidates only; if no candidate has saturated_ok, answer ask_user.",
      {"pin": {"type": "string", "description": "bias pin name from card_summary"}}, _bias_candidates)
 _reg("diagnose_rank", "The script's ranked causes for a failed or warned test, each with the evidence numbers the script computed (margins, ratios, ranges) and a source. Use it to decide the CLASS of a failure. "
-     "The ranking is the script's; you may agree or choose another eligible cause, never invent one.", {"test_id": {"type": "string"}}, _diagnose_rank)
+     "Each cause comes with its D4 class from the script's table, plus the regex default class (script_class) and whether they agree. Do not translate causes into classes yourself; cite class_support / class_by_cause / message_flags fields to deviate from the default.", {"test_id": {"type": "string"}}, _diagnose_rank)
 _reg("lessons_lookup", "Past lessons of this project that match the situation (keyword retrieval by the script, at most 3, with trigger, action and source). Cite lesson ids you use. "
      "Lessons are advice from earlier runs, not facts about this circuit.", {"symptom": {"type": "string", "optional": True, "description": "a phrase copied from the message, optional"},
                                                                          "decision": {"type": "string", "optional": True}}, _lessons_lookup)

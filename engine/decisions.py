@@ -8,6 +8,7 @@ Rules (user decisions 2026-12-22, docs/62 (a)):
 Provenance: llm_pick, llm_agree, llm_ask_user, llm_rejected, script_default, user_given (engine/provenance.py).
 D1 topology, D2 bias, D3 slew step, D4 class of a failed check and fallback, D5 VCM; the builders of D2/D3/D5 menus live in engine/skills.py (shared with the skills).
 """
+import functools
 import hashlib
 import json
 import math
@@ -19,11 +20,14 @@ from pathlib import Path
 import llm
 import provenance
 import skills as SK
+import d4tables as T4
 
 MAX_CALLS = 4            # skill calls per decision (docs/62 design A)
 TIME_BUDGET_S = 150      # seconds of LLM + skills per decision; deneysel (Jetson: one menu answer ~5-10 s, HSPICE skill ~20-60 s)
 NUM_CTX = 8192
 NUM_PREDICT = 400
+THINK_NUM_PREDICT = 2000   # with think=true the thinking tokens count against num_predict (D4 only); deneysel
+D4_THINK = os.environ.get("TMAGE_D4_THINK", "0") == "1"   # decisions config flag: model thinking for D4 only (user decision 2026-12-22 (d)); default off
 CTX_FRACTION = 0.85      # prompt + num_predict at most this share of num_ctx (docs/62 (d))
 PROMPT_HARD_CAP = 5000   # tokens (docs/62 (d)); chars/3.5 estimate
 ASK = "ask_user"
@@ -40,13 +44,14 @@ FLOW = (
     "5) A failed test goes to diagnosis (script-ranked causes) and to the fallback table. "
     "6) The report shows the user's results, warnings, design observations and the decisions with provenance; every value in it comes from the script, your only role in the report is the comment fields. "
     "You are called only at these decision points: D1 topology (card unsure), D2 bias (user gave none), D3 slew step, D4 failed-check class + fallback, D5 VCM (user gave none), and the tech brief. "
-    "At each point: read the evidence, call the matching skill(s), pick a menu id or ask_user, cite fields/lesson ids, never write a new number, never change a user value. The script re-checks your pick and may reject it.")
+    "At each point: read the evidence, call the matching skill(s), pick a menu id or ask_user, cite fields/lesson ids, never write a new number, never change a user value. The script re-checks your pick and may reject it. "
+    "D4: the script maps causes and message flags to classes (script_class, class_support); keep the script_class unless a cited class_support field supports another class, else the script rejects the pick.")
 SKILL_LIST = (
-    "The script has ALREADY run the skill matching your decision; its result is in evidence.skills.<name>. You may call other skills: card_summary (circuit facts), vcm_candidates (VCM points), "
-    "slew_window (step options), saturation_check (VDS-VDSAT of a candidate), bias_candidates (bias values), diagnose_rank (ranked causes), lessons_lookup (past lessons), tech_brief (technology facts and checks).")
+    "The script has ALREADY run the skill matching your decision (evidence.skills.<name>); you may call others: card_summary (circuit facts), vcm_candidates (VCM points), "
+    "slew_window (step options), saturation_check (VDS-VDSAT of a candidate), bias_candidates (bias values), diagnose_rank (ranked causes), lessons_lookup (past lessons), tech_brief (technology facts, checks).")
 SYSTEM_TOKEN_BUDGET = 800   # tokens (chars/3.5); docs/62 (d) planned 450 for the system prompt, the flow adds the rest; the whole prompt stays under PROMPT_HARD_CAP
-ROLE = ("The script's default is the normal answer. You are a reviewer, not the planner. Keep the default unless an evidence field in the envelope contradicts it; then cite that field. "
-        "If unsure, keep the default; answer ask_user only when the evidence itself is contradictory or a user value is missing. "
+ROLE = ("The script's default is the normal answer. You are a reviewer, not the planner. Keep the default unless an evidence field contradicts it; then cite that field. "
+        "If unsure, keep the default; ask_user only when the evidence itself is contradictory or a user value is missing. "
         "Never change a user value, never write a new number; you have no role except the decision points and the report comment fields.")
 SYSTEM = (
     "You are the decision assistant of tMAGE. The script built a MENU of options; every number in it is the script's. " + FLOW + " " + SKILL_LIST + " " + ROLE +
@@ -104,7 +109,10 @@ def _path_ok(path, evidence):
     first, _, rest = path.partition(".")
     if first not in evidence:
         return False
-    return not rest or rest.rsplit(".", 1)[-1] in _fields(evidence[first]) or rest in _fields(evidence[first])
+    v = evidence[first]
+    if not rest or rest.rsplit(".", 1)[-1] in _fields(v) or rest in _fields(v):
+        return True
+    return not isinstance(v, dict) and not (isinstance(v, list) and any(isinstance(x, dict) for x in v))   # 'message_flags.x': the cite names an element of a plain list/scalar evidence value -> evidence.message_flags
 
 
 def with_ask(menu, default_id=None):
@@ -291,13 +299,14 @@ class Decider:
     chat: injectable chat_message-compatible function (tests); use_skills / use_lessons switch the evaluation conditions (C1 = no lessons)."""
 
     def __init__(self, env, run=None, url=None, model=None, chat=None, use_skills=True, use_lessons=True, max_calls=MAX_CALLS, time_budget_s=TIME_BUDGET_S,
-                 num_ctx=NUM_CTX, protocol="auto", brief_short=None, log=None, preflight=False):
+                 num_ctx=NUM_CTX, protocol="auto", brief_short=None, log=None, preflight=False, think_d4=None):
         self.preflight = preflight
         self.env, self.run = env, Path(run) if run else None
         self.url, self.model, self.chat = url, model, chat
         self.use_skills, self.use_lessons = use_skills, use_lessons
         self.max_calls, self.time_budget_s, self.num_ctx, self.protocol = max_calls, time_budget_s, num_ctx, protocol
         self.brief_short = brief_short
+        self.think_d4 = D4_THINK if think_d4 is None else think_d4
         self.log = log
         self.records = _RECORDS.setdefault(str(self.run), []) if self.run else []   # one list per run folder: several deciders (card search, agent) write one decisions.json
 
@@ -329,10 +338,11 @@ class Decider:
         return isinstance(a, dict) and not a.get("cites")
 
     # ---- the decision
-    def decide(self, did, question, menu, evidence=None, query="", check=None, user_given=None, ask_stops=False, label=None):
+    def decide(self, did, question, menu, evidence=None, query="", check=None, user_given=None, ask_stops=False, label=None, deviation_check=None):
         """menu: [{id, label, values, default}] (ask_user is added). check(pick_id) -> (ok: bool, detail: dict) is the script's re-check of a pick that is not the default.
         user_given: when not None the decision is `user_given` and the LLM is not asked. -> record dict; record["final_id"] is the id the script uses;
-        record["stop"] is True when the answer was ask_user and ask_stops is set (D1/D2: the run shows the question and stops)."""
+        record["stop"] is True when the answer was ask_user and ask_stops is set (D1/D2: the run shows the question and stops).
+        deviation_check(pick, cites) -> (ok, reason): evidence rule for a pick different from the default (D4); a failure is llm_rejected with that reason."""
         t0 = time.time()
         base = {"decision": did, "label": label or did, "question": question, "evidence_keys": sorted((evidence or {}).keys()), "skill_calls": [], "lessons_offered": [],
                 "tokens": {}, "checks": {}, "cites": [], "why": None, "llm_pick_id": None, "stop": False}
@@ -380,8 +390,11 @@ class Decider:
             env_json["tech_brief_short"] = self.brief_short
         user_msg = json.dumps(env_json, ensure_ascii=False, separators=(",", ":"), default=SK.rnd)
         msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user_msg}]
+        think = bool(self.think_d4 and did.startswith("D4"))
+        npred = THINK_NUM_PREDICT if think else NUM_PREDICT
+        chat_fn = self.chat or (functools.partial(llm.chat_message, think=True) if think else llm.chat_message)
         est = est_tokens(SYSTEM + user_msg)
-        if est > PROMPT_HARD_CAP or est + NUM_PREDICT > CTX_FRACTION * self.num_ctx:
+        if est > PROMPT_HARD_CAP or est + npred > CTX_FRACTION * self.num_ctx:
             return finish("script_default", f"context budget: prompt ~{est} tokens (cap {PROMPT_HARD_CAP}, 85 % of num_ctx {self.num_ctx})")
         names = SK.DECISION_SKILLS.get(did.split(":")[0], ()) if self.use_skills else ()
         sk = SK.specs(names)
@@ -398,11 +411,10 @@ class Decider:
 
         try:
             if sk:
-                out = llm.run_tool_loop(self.url, self.model, msgs, sk, run_skill, max_calls=self.max_calls, protocol=self.protocol, chat=self.chat, num_ctx=self.num_ctx,
-                                        num_predict=NUM_PREDICT, final_schema=answer_schema(rows), time_budget_s=self.time_budget_s)
+                out = llm.run_tool_loop(self.url, self.model, msgs, sk, run_skill, max_calls=self.max_calls, protocol=self.protocol, chat=chat_fn, num_ctx=self.num_ctx,
+                                        num_predict=npred, final_schema=answer_schema(rows), time_budget_s=self.time_budget_s)
             else:
-                chat = self.chat or llm.chat_message
-                r = chat(self.url, self.model, msgs, tools=None, fmt=answer_schema(rows), num_predict=NUM_PREDICT, num_ctx=self.num_ctx)
+                r = chat_fn(self.url, self.model, msgs, tools=None, fmt=answer_schema(rows), num_predict=npred, num_ctx=self.num_ctx)
                 out = {"text": r["text"], "calls": [], "protocol": "none", "limit_hit": False, "ms": r.get("ms"), "rounds": 1,
                        "tokens": {"prompt": r.get("prompt_tokens") or 0, "output": r.get("output_tokens") or 0}}
         except Exception as e:
@@ -411,8 +423,8 @@ class Decider:
             msgs2 = msgs + [{"role": "assistant", "content": out["text"][:400]},
                             {"role": "user", "content": "Your answer cites nothing. Cite the evidence fields you used (evidence.<field>, <skill>.<field>, lesson ids) and give the final JSON answer."}]
             try:
-                out2 = llm.run_tool_loop(self.url, self.model, msgs2, sk, run_skill, max_calls=self.max_calls, protocol=self.protocol, chat=self.chat, num_ctx=self.num_ctx,
-                                         num_predict=NUM_PREDICT, final_schema=answer_schema(rows), time_budget_s=self.time_budget_s)
+                out2 = llm.run_tool_loop(self.url, self.model, msgs2, sk, run_skill, max_calls=self.max_calls, protocol=self.protocol, chat=chat_fn, num_ctx=self.num_ctx,
+                                         num_predict=npred, final_schema=answer_schema(rows), time_budget_s=self.time_budget_s)
                 out2["tokens"] = {k: out["tokens"].get(k, 0) + out2["tokens"].get(k, 0) for k in ("prompt", "output")}
                 out2["ms"] = (out.get("ms") or 0) + (out2.get("ms") or 0)
                 out = out2
@@ -424,15 +436,15 @@ class Decider:
                                for c in all_calls]
         base["tokens"] = out["tokens"]
         base["protocol"] = out["protocol"]
+        base["think"] = think
         base["limit_hit"] = out["limit_hit"]
         try:
             ans = llm.parse_json(out["text"])
         except Exception:
             ans = None
             try:   # one repair ask without tools, JSON schema enforced
-                chat = self.chat or llm.chat_message
-                r = chat(self.url, self.model, msgs + [{"role": "user", "content": "Reply with the final JSON answer only."}], tools=None, fmt=answer_schema(rows),
-                         num_predict=NUM_PREDICT, num_ctx=self.num_ctx)
+                r = chat_fn(self.url, self.model, msgs + [{"role": "user", "content": "Reply with the final JSON answer only."}], tools=None, fmt=answer_schema(rows),
+                            num_predict=npred, num_ctx=self.num_ctx)
                 ans = llm.parse_json(r["text"])
             except Exception:
                 ans = None
@@ -446,6 +458,10 @@ class Decider:
             return finish("llm_ask_user", "the LLM asked the user", pick=pick, stop=bool(ask_stops))
         if pick == d:
             return finish("llm_agree", "the LLM chose the script default", pick=pick)
+        if deviation_check is not None:
+            dev_ok, dev_reason = deviation_check(pick, ans.get("cites") or [])
+            if not dev_ok:
+                return finish("llm_rejected", dev_reason, pick=pick)
         chk_ok, detail = (True, {}) if check is None else check(pick)
         base["checks"] = detail
         if not chk_ok:
@@ -455,12 +471,12 @@ class Decider:
 
 # ================================================================== D4: class of a failed check and the fallback (docs/62 D4)
 CLASSES = ("param_fixable", "structural_card", "structural_pin_or_bias", "structural_tech", "real_circuit_property", "tool_limit_known")
-CLASS_LABEL = {"param_fixable": "a parameter the model can change fixes it (step, vcm range, number format)",
-               "structural_card": "the card, ICMR, dummy or bias-chain devices, VCM or time-scale probe is the cause",
-               "structural_pin_or_bias": "a pin role or a bias value is the cause",
-               "structural_tech": "model names, PDK or parser is the cause",
-               "real_circuit_property": "the measurement is right; the circuit has this property",
-               "tool_limit_known": "a known limit of the tool (parser, PSP table, name cutting)"}
+CLASS_LABEL = {"param_fixable": "a number of the plan fixes it: step size, vcm range, number format (example: 'make the step larger', 'must be ONE plain number')",
+               "structural_card": "the circuit card or its probes is wrong: topology, ICMR scan, VCM scan, dummy devices, time-scale probe (example: 'time scales: not derived', 'no VCM saturates')",
+               "structural_pin_or_bias": "a pin role or a bias value, bias pin or bias chain is wrong (example: 'ibias pin is the source of a PMOS diode', bias value out of range)",
+               "structural_tech": "model names, PDK or technology id is wrong (example: 'Definition of model/subckt is not found')",
+               "real_circuit_property": "the measurement is right and the design has this property: thin or negative margins, slew not switched by design (example: 'margin -248 mV < 50 mV')",
+               "tool_limit_known": "a known limit of the tool: parser, PSP table, name cutting, spikes (example: '.op table says Saturation but the margin is negative')"}
 # message regex -> default class; first match wins; the order puts specific tool limits before generic margin text. deneysel: derived from the lessons L05-L33 triggers, no book source.
 CLASS_RULES = (
     ("tool_limit_known", r"-10\d\d mV|PSP|official .* Operation Point|second block|0 subckts|\.sch\b"),
@@ -500,8 +516,13 @@ def decide_failed_check(dec, test_id, message, evidence=None, devices=()):
     `retry_allowed` is False for every structural class and for any fallback other than retry_with_revision. The run verdict is set by the script (L27), never here."""
     cls0 = script_class(message)
     menu = [{"id": c, "label": CLASS_LABEL[c], "default": c == cls0} for c in CLASSES]
-    ev = dict(evidence or {}, test=test_id, message=(message or "")[:280])
-    ra = dec.decide(f"D4:{test_id}:class", "What kind of problem is this failed check?", menu, ev, query=message or "", label="D4 class")
+    d4 = SK.d4_evidence(dec.env, test_id)   # engine/d4tables.py: the script maps causes and message flags to classes; the LLM does not translate
+    ev = dict(evidence or {}, test=test_id, message=(message or "")[:280], script_class=d4["script_class"], message_flags=[f["flag"] for f in d4["message_flags"]],
+              class_support=d4["class_support"])
+    if "top_cause_class" in d4:
+        ev["top_cause_class"] = d4["top_cause_class"]
+    ra = dec.decide(f"D4:{test_id}:class", "What kind of problem is this failed check? Pick the script default unless a class-bearing evidence field supports another class.", menu, ev,
+                    query=message or "", label="D4 class", deviation_check=lambda pick, cites: T4.deviation_check(pick, cls0, cites, d4))
     cls = ra["final_id"] if ra["final_id"] in CLASSES else cls0
     if ra["final_id"] == ASK:
         cls = ASK

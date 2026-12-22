@@ -74,6 +74,11 @@ class Validation(TestCase):
         self.assertTrue(f("evidence.default_check"))
         self.assertFalse(f("evidence.default_check.invented"))
         self.assertFalse(f("evidence.nothing.worst_margin_mV"))
+        ev2 = {"message_flags": ["device_margin"], "script_class": "x"}   # 'message_flags.device_margin' -> evidence.message_flags (broke think-mode picks)
+        g = lambda c: DC.validate_answer({"pick": "b", "cites": [c], "why": "x"}, DC.with_ask(MENU), ev2, [], [])[0]
+        self.assertTrue(g("message_flags.device_margin"))
+        self.assertTrue(g("evidence.message_flags.device_margin"))
+        self.assertTrue(g("evidence.script_class"))
 
     def test_invented_number_in_why_rejected(self):
         ok, why, _ = self.v({"pick": "b", "cites": ["evidence.icmr"], "why": "gives 7.77 V of margin"})
@@ -193,7 +198,7 @@ class Upfront(TestCase):
         self.assertEqual(DC.upfront_args("D4:tran_slew:class", "diagnose_rank"), {"test_id": "tran_slew"})
         fake = Fake(reply({"pick": "a", "cites": ["evidence.icmr"], "why": "x"}))
         d, _ = decider(fake, use_skills=True)
-        rec = d.decide("D4:tran_slew:class", "q", MENU, {"icmr": [0.1, 0.6]})   # diag_ctx is None: the skill returns an error, it is recorded but not shown
+        rec = d.decide("D2:nopin", "q", MENU, {"icmr": [0.1, 0.6]})   # not a bias pin: the skill returns an error, it is recorded but not shown
         self.assertNotIn("skills", json.loads(fake.seen[0][0][1]["content"])["evidence"])
         self.assertFalse(rec["skill_calls"][0]["ok"])
 
