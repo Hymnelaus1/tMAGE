@@ -91,6 +91,11 @@ class Validation(TestCase):
         self.assertTrue(self.v({"pick": "b", "cites": ["diagnose_rank.message_flags.negative_margin"], "why": "x"}, calls)[0])
         self.assertFalse(self.v({"pick": "b", "cites": ["diagnose_rank.message_flags.invented_flag"], "why": "x"}, calls)[0])
 
+    def test_error_result_of_a_later_call_does_not_hide_the_upfront_result(self):
+        calls = [{"name": "diagnose_rank", "args": {"test_id": "ac_loop"}, "result": {"class_support": ["x"]}, "upfront": True},
+                 {"name": "diagnose_rank", "args": {}, "result": {"error": "missing argument 'test_id'"}}]
+        self.assertTrue(self.v({"pick": "b", "cites": ["diagnose_rank.class_support"], "why": "x"}, calls)[0])
+
     def test_normalize_cite(self):
         self.assertEqual(DC.normalize_cite("skills.diagnose_rank.message_flags[0].supports[0]"), "diagnose_rank.message_flags.supports")
         self.assertEqual(DC.normalize_cite("evidence.skills.diagnose_rank.class_support"), "diagnose_rank.class_support")

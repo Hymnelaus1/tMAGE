@@ -173,7 +173,11 @@ def validate_answer(ans, menu, evidence, lessons, calls, extra_numbers=()):
     for c in calls:
         if c["name"] == "lessons_lookup" and isinstance(c["result"], dict):
             lesson_ids |= {l["id"] for l in c["result"].get("lessons", [])}
-    called = {c["name"]: c["result"] for c in calls}
+    called = {}
+    for c in calls:   # a later call that returned an error (bad arguments) must not hide an earlier good result of the same skill (up-front call), seen with qwen2.5:14b
+        bad_r = isinstance(c["result"], dict) and "error" in c["result"]
+        if not (bad_r and c["name"] in called):
+            called[c["name"]] = c["result"]
     bad = []
     for c in cites:
         c = re.sub(r"\[\d+\]", "", c)               # 'message_flags[0].supports[0]' -> 'message_flags.supports' (list index syntax, seen with qwen3:8b)
