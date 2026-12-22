@@ -2,7 +2,7 @@
  "id": "tso90",
  "order": 2,
  "pdk_label": "SAED90",
- "title": "İki katlı Miller OTA (TSO)",
+ "title": "Two-stage Miller OTA (TSO)",
  "tech": "saed90",
  "topo": "TSO90",
  "subckt": "tso",
@@ -21,7 +21,7 @@
  "vdd": "1.2",
  "cl_pf": 1.0,
  "pdk": "",
- "talking_point_tr": "Aynı akış iki katlı opamp için: kompanzasyon ve faz payı otomatik ölçülür.",
+ "talking_point_tr": "The same flow for a two-stage op-amp: compensation and phase margin are measured automatically.",
  "status": "denenmedi",
- "status_reason_tr": "Bu sahne için bu oturumda deneme koşusu yapılmadı; sistem testinde (Part A) 6/6 ölçüldü."
+ "status_reason_tr": "No trial run was made for this scene in this session; in the system test (Part A) 6/6 were measured."
 }

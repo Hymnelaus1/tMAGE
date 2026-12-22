@@ -2,7 +2,7 @@
  "id": "da90_golden",
  "order": 1,
  "pdk_label": "SAED90",
- "title": "Fark yükselteci, 5 transistör (DA)",
+ "title": "Differential amplifier, 5 transistors (DA)",
  "tech": "saed90",
  "topo": "DA90",
  "subckt": "diffamp_basic",
@@ -21,9 +21,9 @@
  "vdd": "1.2",
  "cl_pf": 1.0,
  "pdk": "",
- "talking_point_tr": "Kullanıcı pinleri ve DUT'u verir; sayıları betik ölçer, LLM yalnızca betiğin sunduğu aralıkta seçer.",
+ "talking_point_tr": "The user gives the pins and the DUT; the script measures the numbers, the LLM only chooses inside the range the script offers.",
  "status": "hazir",
- "status_reason_tr": "2026-12-18 provası: 6/6 test ölçüldü, yaklaşık 2 dk 8 s.",
+ "status_reason_tr": "Rehearsal of 2026-12-18: 6/6 tests measured, about 2 min 8 s.",
  "expected": {
   "seconds": 128,
   "summary": {

@@ -156,7 +156,7 @@ def results(a, run, diag):
     n = sum(1 for pv, _ in prov.values() if pv == "copied_suggestion")
     print("  -> %d of %d plans copied the script suggestion" % (n, len(prov)))
     print("\nRun folder: %s/runs/%s   (report.md, diagnostics.json, work/ = testbenches)" % (ROOT, run))
-    print("UI view  : %s  (select the run under 'Son isler' / Koşu)" % a.url)
+    print("UI view  : %s  (select the run under 'Recent runs' / Run)" % a.url)
 
 
 if __name__ == "__main__":

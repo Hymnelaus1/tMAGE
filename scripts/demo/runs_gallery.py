@@ -9,14 +9,14 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "runs/gallery"; OUT.mkdir(parents=True, exist_ok=True)
 ASSETS = ROOT / "runs/demo_assets"
 TESTS = ["ac_loop", "cmrr", "psrr", "tran_slew", "offset", "power_area"]
-TNAME = {"ac_loop": "AC çevrim", "cmrr": "CMRR", "psrr": "PSRR", "tran_slew": "Slew", "offset": "Offset", "power_area": "Güç"}
+TNAME = {"ac_loop": "AC loop", "cmrr": "CMRR", "psrr": "PSRR", "tran_slew": "Slew", "offset": "Offset", "power_area": "Power"}
 PDK = {"sky130": ("SKY130", "#7b3fa0"), "gf180": ("GF180", "#b8621b"), "ihp": ("IHP SG13G2", "#1f6fb8"), "ptm130": ("PTM130", "#2f7d4f")}
 CIRC = {"kburp": ("kburp folded cascode", "sky130", "kburp_sky130"), "lpcas": ("LPCAS folded cascode", "gf180", "lpcas_gf180"),
         "jku5t": ("JKU 5T DA", "ihp", "jku5t_ihp"), "baico": ("BAIcO folded cascode", "ptm130", "baico_fc_ptm130")}
 PUB = {"lpcas": {"gain": 79.8, "ugf": 381e3, "phase_margin": 89.3, "psrr": 78.1, "power": 61.9e-6}, "kburp": {"gain": 60.2}}
-KEY = {"ac_loop": [("gain", "kazanç", "dB", 1), ("ugf", "UGF", "Hz", 1), ("phase_margin", "PM", "°", 1)], "cmrr": [("cmrr", "CMRR", "dB", 1)],
-       "psrr": [("psrr", "PSRR", "dB", 1)], "tran_slew": [("sr_rise", "SR↑", "V/µs", 1e-6), ("sr_fall", "SR↓", "V/µs", 1e-6), ("sr_ratio_rise", "oran↑", "", 1), ("sr_ratio_fall", "oran↓", "", 1)],
-       "offset": [("vos", "V_os", "mV", 1e3)], "power_area": [("power", "güç", "µW", 1e6)]}
+KEY = {"ac_loop": [("gain", "gain", "dB", 1), ("ugf", "UGF", "Hz", 1), ("phase_margin", "PM", "°", 1)], "cmrr": [("cmrr", "CMRR", "dB", 1)],
+       "psrr": [("psrr", "PSRR", "dB", 1)], "tran_slew": [("sr_rise", "SR↑", "V/µs", 1e-6), ("sr_fall", "SR↓", "V/µs", 1e-6), ("sr_ratio_rise", "ratio↑", "", 1), ("sr_ratio_fall", "ratio↓", "", 1)],
+       "offset": [("vos", "V_os", "mV", 1e3)], "power_area": [("power", "power", "µW", 1e6)]}
 
 
 def circuit_of(name):
@@ -54,7 +54,7 @@ def read_run(folder, source, engine, when, llm, forced):
         errs = [l for l in log.read_text(errors="replace").splitlines() if "ERROR" in l or "error" in l.lower()]
         d["stop"] = "\n".join(errs[-3:])[:900] or "rapor yok"
     if not d["tests"] and not d["stop"]:
-        d["stop"] = "koşu tamamlanmadı (rapor yok)"
+        d["stop"] = "run not completed (no report)"
     return d
 
 
@@ -65,23 +65,23 @@ for f in sorted(pb.iterdir()) if pb.exists() else []:
     k = circuit_of(f.name)
     if not k: continue
     rec = json.loads((f / "partB_record.json").read_text()) if (f / "partB_record.json").exists() else {}
-    r = read_run(f, "Sistem testi", "tech-S3c0 (düzeltmeler öncesi)", "18.12 sabah", "nollm" not in f.name, "forced" in f.name)
+    r = read_run(f, "System test", "tech-S3c0 (before the fixes)", "18.12 morning", "nollm" not in f.name, "forced" in f.name)
     r["variant"] = f.name; r["circuit"] = k; r["seconds"] = rec.get("seconds")
     runs.append(r)
 for f in sorted((ROOT / "runs").glob("*_demo_*")):
     k = circuit_of(f.name)
     if not k or not f.is_dir(): continue
     job = json.loads((f / "job.json").read_text()) if (f / "job.json").exists() else {}
-    r = read_run(f, "Demo sayfası", "tech-S3fix (düzeltmeler sonrası)", f"{f.name[6:8]}.{f.name[4:6]} {f.name[9:11]}:{f.name[11:13]}", True, bool(job.get("golden_card")))
+    r = read_run(f, "Demo page", "tech-S3fix (after the fixes)", f"{f.name[6:8]}.{f.name[4:6]} {f.name[9:11]}:{f.name[11:13]}", True, bool(job.get("golden_card")))
     r["variant"] = f.name; r["circuit"] = k; r["seconds"] = None
     runs.append(r)
 
 
 def cell(tid, t):
-    if not t: return '<td class="nr">koşmadı</td>'
+    if not t: return '<td class="nr">not run</td>'
     st, src = t["status"], t["source"]
     cls = "ok" if st == "measured" and src != "agent_default" else ("warn" if st == "measured" else "bad")
-    lab = {"ok": "ölçüldü", "warn": "ölçüldü (yedek)", "bad": "FAIL"}[cls]
+    lab = {"ok": "measured", "warn": "measured (fallback)", "bad": "FAIL"}[cls]
     vals = []
     for key, nm, unit, sc in KEY[tid]:
         v = t["measures"].get(key)
@@ -99,8 +99,8 @@ def pubrow(r):
     out = []
     for k, v in p.items():
         if m.get(k) is not None:
-            out.append(f"{k}: ölçülen/yayınlanan = {m[k]/v:.3f}")
-    return ('<div class="pub">Yayınlanan değerlere göre: ' + " · ".join(out) + "</div>") if out else ""
+            out.append(f"{k}: measured/published = {m[k]/v:.3f}")
+    return ('<div class="pub">Against the published values: ' + " · ".join(out) + "</div>") if out else ""
 
 
 parts = []
@@ -112,24 +112,24 @@ for k, (title, tech, aid) in CIRC.items():
     if not rs: continue
     lab, col = PDK[tech]
     svg = ASSETS / aid / "circuit.svg"
-    svgtxt = svg.read_text() if svg.exists() else "<p>şema yok</p>"
+    svgtxt = svg.read_text() if svg.exists() else "<p>no schematic</p>"
     rows = []
     for r in rs:
-        flags = [r["source"], r["engine"], r["when"], "LLM" if r["llm"] else "LLM yok", "kart elle onaylı" if r["forced"] else "otomatik kart"]
+        flags = [r["source"], r["engine"], r["when"], "LLM" if r["llm"] else "no LLM", "card confirmed by hand" if r["forced"] else "automatic card"]
         if r["seconds"]: flags.append(f"{r['seconds']:.0f} s")
         if r["tests"]:
             cells = "".join(cell(t, r["tests"].get(t)) for t in TESTS)
             msgs = [f"<li><b>{TNAME[t]}:</b> {html.escape(m[:260])}</li>" for t in TESTS for m in (r["tests"].get(t) or {}).get("msgs", [])[:2]]
-            body = f'<table><tr>{"".join(f"<th>{TNAME[t]}</th>" for t in TESTS)}</tr><tr>{cells}</tr></table>' + pubrow(r) + (f'<details><summary>Hata / uyarı mesajları ({len(msgs)})</summary><ul>{"".join(msgs)}</ul></details>' if msgs else "")
+            body = f'<table><tr>{"".join(f"<th>{TNAME[t]}</th>" for t in TESTS)}</tr><tr>{cells}</tr></table>' + pubrow(r) + (f'<details><summary>Error / warning messages ({len(msgs)})</summary><ul>{"".join(msgs)}</ul></details>' if msgs else "")
         else:
-            body = f'<div class="stop"><b>Koşu durdu, hiçbir test ölçülmedi.</b><pre>{html.escape(r["stop"] or "")}</pre></div>'
-        rows.append(f'<div class="run{" best" if r.get("best") else ""}">{"<div class=bestlab>EN İYİ KOŞU</div>" if r.get("best") else ""}<div class="flags">{" · ".join(html.escape(x) for x in flags)}</div><div class="var">{html.escape(r["variant"])}</div>{body}</div>')
+            body = f'<div class="stop"><b>The run stopped, no test was measured.</b><pre>{html.escape(r["stop"] or "")}</pre></div>'
+        rows.append(f'<div class="run{" best" if r.get("best") else ""}">{"<div class=bestlab>BEST RUN</div>" if r.get("best") else ""}<div class="flags">{" · ".join(html.escape(x) for x in flags)}</div><div class="var">{html.escape(r["variant"])}</div>{body}</div>')
     parts.append(f'''<section><h2><span class="pdk" style="background:{col}">{lab}</span> {html.escape(title)}</h2>
 <div class="grid"><div class="svg">{svgtxt}</div><div>{"".join(rows)}</div></div></section>''')
 
 n_meas = sum(1 for r in runs for t in r["tests"].values() if t["status"] == "measured")
 n_all = sum(len(r["tests"]) for r in runs)
-page = f'''<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>tMAGE: farklı PDK koşuları</title>
+page = f'''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>tMAGE: runs on different PDKs</title>
 <style>
 body{{font-family:Calibri,Arial,sans-serif;margin:24px auto;max-width:1400px;color:#12355b;padding:0 16px}}
 h1{{margin-bottom:2px}} .sub{{color:#5b6475;margin-bottom:18px}}
@@ -143,10 +143,10 @@ td span{{color:#44506a;font-size:12px}} td.ok{{background:#e6f5ea}} td.warn{{bac
 .pub{{font-size:13px;background:#eef2f8;border-radius:6px;padding:5px 8px;margin:4px 0}} details{{font-size:12.5px;margin-top:4px}} li{{margin:3px 0}}
 .legend span{{display:inline-block;padding:2px 8px;border-radius:6px;margin-right:6px;font-size:13px}}
 </style></head><body>
-<h1>Farklı PDK'larda yapılmış koşular</h1>
-<div class="sub">Yeni koşu yapılmadı; mevcut koşular toplandı. {len(runs)} koşu, {n_meas}/{n_all} test ölçüldü.
-Sistem testi koşuları düzeltmelerden önceki motorla, demo sayfası koşuları düzeltmelerden sonraki motorla yapıldı.</div>
-<div class="legend"><span style="background:#e6f5ea">ölçüldü</span><span style="background:#fff3d6">ölçüldü (yedek: LLM planı kontrolden geçmedi, script varsayılanı)</span><span style="background:#f9dede">FAIL / durdu</span></div>
+<h1>Runs made on different PDKs</h1>
+<div class="sub">No new run was made; the existing runs were collected. {len(runs)} runs, {n_meas}/{n_all} tests measured.
+The system-test runs were made with the engine before the fixes, the demo-page runs with the engine after the fixes.</div>
+<div class="legend"><span style="background:#e6f5ea">measured</span><span style="background:#fff3d6">measured (fallback: the LLM plan failed the check, script default)</span><span style="background:#f9dede">FAIL / stopped</span></div>
 {"".join(parts)}
 </body></html>'''
 (OUT / "index.html").write_text(page)

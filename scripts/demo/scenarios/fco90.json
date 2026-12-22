@@ -2,7 +2,7 @@
  "id": "fco90",
  "order": 3,
  "pdk_label": "SAED90",
- "title": "Katlanmış kaskod OTA (FCO)",
+ "title": "Folded-cascode OTA (FCO)",
  "tech": "saed90",
  "topo": "FCO90",
  "subckt": "fco_sedra",
@@ -18,7 +18,7 @@
  "vdd": "1.2",
  "cl_pf": 1.0,
  "pdk": "",
- "talking_point_tr": "Katlanmış kaskod: kendi yükü için ayrı yükselme ve düşme eğim sınırı hesaplanır.",
+ "talking_point_tr": "Folded cascode: separate rising and falling slew limits are computed for its own load.",
  "status": "denenmedi",
- "status_reason_tr": "Bu sahne için bu oturumda deneme koşusu yapılmadı; sistem testinde (Part A) 6/6 ölçüldü."
+ "status_reason_tr": "No trial run was made for this scene in this session; in the system test (Part A) 6/6 were measured."
 }

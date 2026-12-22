@@ -35,7 +35,7 @@ else
 fi
 [ $bad -ne 0 ] && { echo "FAIL [checks] fix the lines above, then run again"; exit 1; }
 echo; echo "Open in the browser:  $URL"
-echo "  (UI screens: 01 Devre, 02 Topoloji, 03 Teknoloji, 04 Analizler, 05 LLM, Ozet, Kosu)"
+echo "  (UI screens: 01 Circuit, 02 Topology, 03 Technology, 04 Analyses, 05 LLM, Summary, Run)"
 [ $RUN -eq 0 ] && exit 0
 echo; echo "== headless run through the UI API path: $CIRCUIT =="
 $PY -I scripts/demo/run_headless.py "$CIRCUIT" --url "$URL" --llm-url "$JETSON" --model "$MODEL"
