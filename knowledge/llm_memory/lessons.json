@@ -9,7 +9,12 @@
   "meaning": "the limit divided by C_L only. The output node also carries device capacitance. On fcpml_90 that was 0.19 pF: the drain of a 99 µm wide m16 plus the gate of the input device, which follows the output in a follower.",
   "action": "use the limit I / C_out,tot, with C_out,tot from HSPICE `.option captab` at the follower's mid-step `.op`. The engine does this since S0c (`methods.cout_probe_deck`, `topo.slew_limit_ctot`).",
   "source": "Allen & Holberg 2e, Sec. 5.2, p.193, Eq. 5.2-36: \"Slew rate = Iss/C\", where C is the capacitance from the output node to ac ground. Razavi, Design 2e, Example 9.22. Measurement: `validation/fcpml_slew`.",
-  "breaks_when": "C_out is strongly voltage dependent; on fcpml it is 0.18 pF at the 20 % point and 0.63 pF at the 80 % point, when a device enters triode. A peak slope matches the mid-swing capacitance; an average slope sees more capacitance."
+  "breaks_when": "C_out is strongly voltage dependent; on fcpml it is 0.18 pF at the 20 % point and 0.63 pF at the 80 % point, when a device enters triode. A peak slope matches the mid-swing capacitance; an average slope sees more capacitance.",
+  "keys": [
+   "slew ratio",
+   "C_out",
+   "ratio below"
+  ]
  },
  {
   "id": "L02",
@@ -22,7 +27,13 @@
   "meaning": "this is real circuit behaviour. It is not a measurement error and not a bad step. On LPCAS (GF180), the PMOS output cascode cuts off during the fall. Only a small sink of 1.2 µA discharges the 50 pF load, which gives 0.024 V/µs. KCL at the output closes.",
   "action": "Report SR per edge (S3b). Compare each edge with its own limit: the current the output branch can actually deliver on that edge, divided by C_out,tot. Do not \"fix\" it by changing the step. Published SR figures are often the rising edge only; check which edge a reference means.",
   "source": "Allen & Holberg 2e, Example 6.6-1, p.319–321: positive SR 10 V/µs, negative −6.7 V/µs, \"limited current available to discharge the 10 pF load\", (95 − 20) µA. Razavi, Design 2e, Sec. 10.6, p.434, Example 10.8. Measurement: `validation/lpcas_fall`.",
-  "breaks_when": "the output branch currents are not readable, e.g. in an unresolved hierarchy (MosPathError). Then report the edges and say the limit is unknown."
+  "breaks_when": "the output branch currents are not readable, e.g. in an unresolved hierarchy (MosPathError). Then report the edges and say the limit is unknown.",
+  "keys": [
+   "sr_fall",
+   "sr_rise",
+   "one edge",
+   "not fully switched"
+  ]
  },
  {
   "id": "L03",
@@ -33,7 +44,10 @@
   "trigger": "pair_steer is above 0.2 on the slow edge.",
   "meaning": "this can be a consequence of an internal node collapsing, not a cause of the slow edge. On LPCAS the source node of the pair is held low.",
   "action": "read the device currents during that edge before blaming the step.",
-  "source": "measurement, `validation/lpcas_fall`."
+  "source": "measurement, `validation/lpcas_fall`.",
+  "keys": [
+   "pair_steer"
+  ]
  },
  {
   "id": "L04",
@@ -44,7 +58,11 @@
   "trigger": "devices at |Vds| − |Vdsat| < 0 at the follower's step levels.",
   "meaning": "this is expected. A slew step drives the output to its swing edges on purpose (large signal).",
   "action": "The follower margin is measure-only (user decision, docs/58 item 6). Apply the 50 mV guard only to the small-signal tests: ac_loop, cmrr, psrr and power.",
-  "source": "W21 measurement: blocking would reject 14 of 15 good plans. Razavi p.354: \"some margin must be included\", with no number. Gray 4e p.483 uses 100 mV. The 50 mV value has no source; it is decided in S3d."
+  "source": "W21 measurement: blocking would reject 14 of 15 good plans. Razavi p.354: \"some margin must be included\", with no number. Gray 4e p.483 uses 100 mV. The 50 mV value has no source; it is decided in S3d.",
+  "keys": [
+   "margin",
+   "step ends"
+  ]
  },
  {
   "id": "L05",
@@ -56,7 +74,12 @@
   "trigger": "a few small devices in the bias generator show large negative margins. On LPCAS these are xm15, xm17, xm19 and xm20, at −250 to −144 mV. Every other metric matches the published values.",
   "meaning": "this can be the design's own choice, e.g. self-biased low-voltage cascode bias. A margin rule meant for signal-path devices does not fit them.",
   "action": "decide which devices the saturation criterion applies to (S3d). Do not reject the circuit on bias-chain devices alone.",
-  "source": "S2 and S3a measurements on LPCAS."
+  "source": "S2 and S3a measurements on LPCAS.",
+  "keys": [
+   "margin -",
+   "bias chain",
+   "triode"
+  ]
  },
  {
   "id": "L06",
@@ -68,7 +91,12 @@
   "meaning": "the fixed SAED90 pulse of 20–100 ns is far too short.",
   "action": "`timescale.py` derives PW = t_slew + ln(1000)·τ, with t_slew = dv / (0.9·SR_pred) and τ = 1/(2π·UGF_pred). If the measured SR is slower than predicted, pass 2 rebuilds the deck.",
   "source": "Allen & Holberg 2e, Sec. 6.1, p.248, Fig. 6.1-7: settle \"to within a few tenths of a percent\". Allen & Holberg 2e, Sec. 6.6, p.317, Fig. 6.6-14.",
-  "breaks_when": "the slope shrinks near the end of the edge, so the first-window slope overestimates the rest; the probe is implausible (gm/ID > q/kT); then the old constants are used."
+  "breaks_when": "the slope shrinks near the end of the edge, so the first-window slope overestimates the rest; the probe is implausible (gm/ID > q/kT); then the old constants are used.",
+  "keys": [
+   "pulse shorter",
+   "does not move",
+   "time scales"
+  ]
  },
  {
   "id": "L07",
@@ -79,7 +107,13 @@
   "trigger": "the planned step goes beyond the output swing. On LPCAS the step was 0.67–3.3 V while the output swing is 0.42–3.21 V.",
   "meaning": "in a unity follower, input = output, so the step must lie inside BOTH the ICMR and the output range.",
   "action": "use the S3b step window from the card's ICMR and output range. Two-stage: h = 3.54·max(Vov_in, 0.075 V), clipped to the window.",
-  "source": "Razavi, Design 2e, Eq. 4.14, p.108: full switching at √2 times the equilibrium overdrive. Allen & Holberg 2e, p.316–317: a step that is too small does not slew. The factors 0.4 and 3.54 have no source."
+  "source": "Razavi, Design 2e, Eq. 4.14, p.108: full switching at √2 times the equilibrium overdrive. Allen & Holberg 2e, p.316–317: a step that is too small does not slew. The factors 0.4 and 3.54 have no source.",
+  "keys": [
+   "swing",
+   "step is",
+   "below the step",
+   "outside the allowed"
+  ]
  },
  {
   "id": "L08",
@@ -91,7 +125,12 @@
   "trigger": "the gain depends on vcm, and the plateau probe shows the best saturated vcm is elsewhere.",
   "meaning": "no fixed fraction of the input range works for every circuit. Measured references sat at 0.46–0.62 of the range (E14); FCO90 was off by +1.87 dB and fcpml by +2.37 dB.",
   "action": "This is a real LLM decision area. Use the plateau probe (`guards.probe_points`): the script computes the points, the LLM picks among saturated ones and explains why.",
-  "source": "E14; the rules collected in `validation/r6_research/README.md`."
+  "source": "E14; the rules collected in `validation/r6_research/README.md`.",
+  "keys": [
+   "vcm",
+   "plateau",
+   "gain depends on vcm"
+  ]
  },
  {
   "id": "L09",
@@ -103,7 +142,11 @@
   "trigger": "the `.lis` shows `# mosfets = 0` although the netlist has transistors; Idd is around 0; the results look like leakage.",
   "meaning": "the PDK models are not in HSPICE format, e.g. ngspice/OSDI models (IHP as shipped).",
   "action": "the engine stops with the \"no MOSFET\" error. Use the HSPICE-converted copy named in `config/tech/<id>.json`.",
-  "source": "W24 and S1 measurement."
+  "source": "W24 and S1 measurement.",
+  "keys": [
+   "mosfets = 0",
+   "no mosfet"
+  ]
  },
  {
   "id": "L10",
@@ -114,7 +157,11 @@
   "trigger": "the transistor count in the `.op` table is less than in the netlist.",
   "meaning": "HSPICE drops dummy devices whose four terminals sit on one node. On LPCAS that is 13 of 33.",
   "action": "count them as accounted (`auto.shorted_devices`). This is not an error.",
-  "source": "S2 measurement."
+  "source": "S2 measurement.",
+  "keys": [
+   "shorted_devices",
+   "fewer devices"
+  ]
  },
  {
   "id": "L11",
@@ -127,7 +174,13 @@
   "trigger": "the device path is not `xdut.m2` but `xdut.xm2.m0`; HSPICE cuts long names in the table.",
   "meaning": "the PDK wraps each transistor in a subcircuit.",
   "action": "`mospath.resolve` finds the real path from the `.op` table plus the tech record's `inner_element`. Never match table rows by netlist order: the table order differs from the netlist order.",
-  "source": "S2."
+  "source": "S2.",
+  "keys": [
+   "xm2.m0",
+   "appears twice",
+   "not unique",
+   "cut names"
+  ]
  },
  {
   "id": "L12",
@@ -138,7 +191,10 @@
   "trigger": "a before/after table shows big changes on circuits that pass in the real runs.",
   "meaning": "the table was built with default parameters, not the parameters actually executed. In S0c this showed DAX90 at 0.449 while its real run gave 1.054.",
   "action": "Rebuild comparisons from the executed run's own params (`validation/tech/S0c/run_slew.py --runs`). Check that the old values reproduce the stored ones before reading the new ones.",
-  "source": "S0c review."
+  "source": "S0c review.",
+  "keys": [
+   "before/after"
+  ]
  },
  {
   "id": "L13",
@@ -149,7 +205,10 @@
   "trigger": "`gate.sh` says 0 differences, but the engine with HSPICE probe data builds different decks.",
   "meaning": "builders that depend on measured circuit data (time scales, C_out) emit the old constants when there is no data.",
   "action": "for data-dependent changes, also check the engine path with probes on all 15 circuits.",
-  "source": "S3a."
+  "source": "S3a.",
+  "keys": [
+   "gate.sh"
+  ]
  },
  {
   "id": "L14",
@@ -160,7 +219,12 @@
   "trigger": "the provenance shows copied_suggestion or agent_plan equal to the suggestion on every test.",
   "meaning": "the LLM made no independent decision in any run so far, so majority voting would only count copies.",
   "action": "Give the LLM real decisions: vcm among plateau points (L08), which edge or limit applies (L02), and whether a rule's assumptions hold (L04, L05). The script still computes every number.",
-  "source": "docs/55, 56, 58 provenance counts."
+  "source": "docs/55, 56, 58 provenance counts.",
+  "keys": [
+   "copied_suggestion",
+   "recovered",
+   "agent_default"
+  ]
  },
  {
   "id": "L15",
@@ -171,7 +235,11 @@
   "trigger": "a slope that is too high by 15–31 % against an independent reference.",
   "meaning": "a 1 fF current sensor under trapezoidal integration inflated the derivative (E21/E22).",
   "action": "measure deriv(v(out)) with `.option method=gear`, and compare against an independent reference before trusting a new method.",
-  "source": "W15; slew now within 2.2 % of the reference on 15 circuits."
+  "source": "W15; slew now within 2.2 % of the reference on 15 circuits.",
+  "keys": [
+   "slope too high",
+   "spike"
+  ]
  },
  {
   "id": "L16",
@@ -186,7 +254,9 @@
   "meaning": "-a stages the worker's half-done engine edits under an unrelated message (2026-12-18, S3-fix edits landed in two log commits)",
   "action": "commit only named paths; engine workers use their own worktree when the planner keeps committing",
   "source": "process lesson, no textbook",
-  "breaks_when": "never"
+  "breaks_when": "never",
+  "keys": [],
+  "llm": false
  },
  {
   "id": "L17",
@@ -202,7 +272,12 @@
   "meaning": "the HSPICE listing of PSP models prints a second block headed `PSP official released Operation Point Output Information`. A parser that keeps reading takes vds (positive, block 2) with vdsat (negative, block 1). The circuit was fine (true margin +405 mV).",
   "action": "Treat an identical, implausible sign on all devices of one polarity as a parser symptom first, not a circuit property. The script reads only the first table of each column group (S3-fix N1, `scripts/score_golden.py parse_op`, `mospath.rows`). If the symptom reappears on a new PDK, ask the script for the raw `.op` rows and compare with the region column; do not let the model reason about the margin number.",
   "source": "no source / tool behaviour (validation/system_1218 F14, N1; validation/tech/S3fix item 2). Sign convention of PMOS Vds/Vdsat: textbook page to be checked.",
-  "breaks_when": "the PDK prints a different second block (not 'PSP official'); then the parser needs a new header rule and a test on a saved listing."
+  "breaks_when": "the PDK prints a different second block (not 'PSP official'); then the parser needs a new header rule and a test on a saved listing.",
+  "keys": [
+   "margin -10",
+   "psp",
+   "-1048"
+  ]
  },
  {
   "id": "L18",
@@ -221,7 +296,12 @@
   "meaning": "the saturation criterion for the VCM search counts every transistor: tied-off dummies (all pins on a rail, multi-finger layouts) and self-biased bias-chain devices that are in triode by design (see L05). The 0.60 is a fixed value returned whenever this open question exists, not a measured confidence about the pin roles.",
   "action": "Separate the two questions: (1) pin-role confidence, (2) bias saturation of the signal path. The decision menu in docs/62 offers: `accept_card_with_warning`, `exclude_listed_devices` (only devices the script lists as dummy or bias-chain) or `ask_user`. The LLM may not widen the exclusion list beyond the script's candidates. Open script item: S3d.",
   "source": "no source / tool behaviour (validation/system_1218 F3, F9, F20, N3); related L05, L10. Why a bias chain may sit in triode: textbook page to be checked.",
-  "breaks_when": "the excluded device really is in the signal path (a mirror leg, an input device); then excluding it hides a bad bias point."
+  "breaks_when": "the excluded device really is in the signal path (a mirror leg, an input device); then excluding it hides a bad bias point.",
+  "keys": [
+   "no vcm saturates all",
+   "confidence 0.60",
+   "dummy"
+  ]
  },
  {
   "id": "L19",
@@ -238,7 +318,12 @@
   "meaning": "the ICMR / VCM search holds the output at mid-supply. A circuit with a systematic offset (the output sits away from mid-supply at the right input voltage) is in saturation only at an accidental point of that sweep. The search finds a wrong VCM and everything measured there is real but meaningless.",
   "action": "Menu: `use_card_vcm`, `use_user_vcm` (the user gives VCM in the pin panel, provenance 'VCM from user'), `servo_sweep` (script re-runs the sweep with a servo), `ask_user`. Evidence the script shows: VCM, ICMR width, open-loop Vout at VCM, gain at VCM, and the designer's value if the netlist testbench has one. The model never computes a VCM.",
   "source": "Allen & Holberg 2e (knowledge/books_extra/allen_holberg_2e.txt), printed page 186 (ICMR defined by the input voltage at which a device leaves saturation); Gray, Hurst, Lewis, Meyer 4e (knowledge/books_extra/gray_hurst_4e.txt), printed page 428 (Sec. 6.3, systematic offset results from the design and is present with perfectly matched devices). Evidence: validation/system_1218 F11, N4.",
-  "breaks_when": "the circuit has no systematic offset; then a mid-supply output hold is fine."
+  "breaks_when": "the circuit has no systematic offset; then a mid-supply output hold is fine.",
+  "keys": [
+   "vcm",
+   "plateau",
+   "no usable input common-mode range"
+  ]
  },
  {
   "id": "L20",
@@ -254,7 +339,12 @@
   "meaning": "the card generator needs the diode node (gate = drain) to inject the bias current. A source-side pin is a current source feeding a diode from the other side; it is not supported by the engine.",
   "action": "The engine now stops with Problem / Cause / What to do (S3-fix N2). Offer the user: (a) put the current source inside the circuit and drop the pin, or (b) mark the pin `bias_voltage` and give its value. The LLM may explain which option fits; it may not change the pin role itself (pins come from the user).",
   "source": "Allen & Holberg 2e (knowledge/books_extra/allen_holberg_2e.txt), printed page 134 (Sec. 4.4, current mirror: the input device is diode-connected, Fig. 4.4-1); evidence validation/system_1218 F8, N2; validation/tech/S3fix G5.",
-  "breaks_when": "source-side pins get supported (S5 candidate); then (b) becomes automatic."
+  "breaks_when": "source-side pins get supported (S5 candidate); then (b) becomes automatic.",
+  "keys": [
+   "bias_current",
+   "list index out of range",
+   "gate and drain on that pin"
+  ]
  },
  {
   "id": "L21",
@@ -270,7 +360,12 @@
   "meaning": "the first `**error**` line of the .op run was `Definition of model/subckt \"nfet_03v3\" is not found for the element \"xdut.xm9\"`. The later message is a consequence. (GF180 defines nmos_3p3/pmos_3p3; the netlist used the xschem names.)",
   "action": "Read the first `**error**` line of the listing before any derived message. The engine now puts it first (S3-fix N6c, `cardgen.discover_paths`). In the tech brief check (docs/62 Task 1) compare the netlist model names with the record's `devices` patterns before any run.",
   "source": "no source / tool behaviour (validation/system_1218 F2, N6c). Checked on a mocked listing only; the real LPCAS file was not rerun.",
-  "breaks_when": "HSPICE prints the first error in a form the script does not match; then the first `**error**` rule needs the new pattern."
+  "breaks_when": "HSPICE prints the first error in a form the script does not match; then the first `**error**` rule needs the new pattern.",
+  "keys": [
+   "not found for the element",
+   "model/subckt",
+   "inner mosfet name"
+  ]
  },
  {
   "id": "L22",
@@ -286,7 +381,11 @@
   "meaning": "xschem files hold placements and attributes, not a SPICE netlist. Words inside attributes are not model names. Without an exported netlist the engine has nothing to simulate.",
   "action": "Stop with a clear message: export a netlist (xschem/ngspice not installed here) or give a flat netlist. Never transcribe a schematic by hand inside the run. `detect_tech` counts only M/X element model names, `.model` cards and `.lib/.inc` lines (S3-fix N6a). The LLM does not guess a netlist.",
   "source": "no source / tool behaviour (validation/system_1218 F16, F17, N6a).",
-  "breaks_when": "an xschem netlist export becomes part of the tool chain (S5)."
+  "breaks_when": "an xschem netlist export becomes part of the tool chain (S5).",
+  "keys": [
+   ".sch",
+   "0 subckts"
+  ]
  },
  {
   "id": "L23",
@@ -302,7 +401,11 @@
   "meaning": "the pipeline used the first `.subckt` as the DUT and ignored `pin_map[\"subckt\"]`.",
   "action": "The DUT is the sub-circuit the user names in the pin map (case-insensitive); an unknown name stops the run and lists the sub-circuits (S3-fix N6b). Without a name the first one is used, and the report must say so. The LLM never picks the DUT.",
   "source": "no source / tool behaviour (validation/system_1218 F19, N6b).",
-  "breaks_when": "the UI does not send the chosen sub-circuit (it sends the first one today)."
+  "breaks_when": "the UI does not send the chosen sub-circuit (it sends the first one today).",
+  "keys": [
+   "subckt",
+   "first sub-circuit"
+  ]
  },
  {
   "id": "L24",
@@ -320,7 +423,12 @@
   "meaning": "`topo.classify` needs exactly two input devices sharing a source. A magic-extracted netlist splits each device into fingers, so the pair appears as 2N devices and the topology guess is wrong.",
   "action": "Group fingers by (gate, drain, source, model) before classifying (open item S2/S3a follow-up). Until then the old time constants are used and the report says so (S3-fix F24 visibility). Topology is a menu decision (docs/62 section c): the script offers the candidates with evidence, the LLM or the user picks, 'ask the user' is valid.",
   "source": "no source / tool behaviour (validation/system_1218 F19, F21; S3-fix open item 2). Textbook on matched finger layout: page to be checked.",
-  "breaks_when": "fingers have different drain nodes (not merged parallel devices); then grouping would merge unequal devices."
+  "breaks_when": "fingers have different drain nodes (not merged parallel devices); then grouping would merge unequal devices.",
+  "keys": [
+   "no input pair",
+   "multi-finger",
+   "fingers"
+  ]
  },
  {
   "id": "L25",
@@ -336,7 +444,13 @@
   "meaning": "HSPICE cuts long hierarchical names in the table; two devices of a nested wrapper get the same short name, and `mospath.keyed()` cannot tell them apart. Related to L11 (wrapped devices).",
   "action": "Do not guess which row belongs to which device. Options: flatten the user's wrapper before the run, or print by element path with `.print` (S2 follow-up). Until then the guard is unavailable and the report says so; a missing margin is not a pass.",
   "source": "no source / tool behaviour (validation/system_1218 F13; S3-fix open item 3); L11.",
-  "breaks_when": "the hierarchy is shallow enough that names are not cut."
+  "breaks_when": "the hierarchy is shallow enough that names are not cut.",
+  "keys": [
+   "xm2.m0",
+   "appears twice",
+   "not unique",
+   "cut names"
+  ]
  },
  {
   "id": "L26",
@@ -353,7 +467,11 @@
   "meaning": "the slew step is the ICMR; a larger step ends at another input level and another tail current. Same sizes, same C_out,tot (1.0206 pF), same pulse. This is a card difference, not a method bug.",
   "action": "Compare results only between runs that used the same card. When the card source differs, report both ICMR windows and say which card each number used. Offer the user: accept, make the DA-lab card use the autocard ICMR, or run the matrix through the UI card.",
   "source": "Allen & Holberg 2e (knowledge/books_extra/allen_holberg_2e.txt), printed page 186 (ICMR is defined by saturation limits, so its edges depend on the search resolution); evidence validation/tech/S3fix, 'Extra check from the coordinator'. See also L12.",
-  "breaks_when": "both paths use one ICMR routine."
+  "breaks_when": "both paths use one ICMR routine.",
+  "keys": [
+   "icmr",
+   "two cards"
+  ]
  },
  {
   "id": "L27",
@@ -369,7 +487,11 @@
   "meaning": "'agent_default result kept with open findings' is the design (the run delivers its best numbers). The headline word does not reflect how many analyses passed the guard.",
   "action": "Never read the headline. Read the per-test status and source (agent_plan, copied_suggestion, agent_default). In the decision menu for a failed check the LLM states what the failure means; the script counts failed tests and sets the run verdict. Open: S6 criteria (not approved).",
   "source": "no source / tool behaviour (validation/system_1218 F6, N6d).",
-  "breaks_when": "the run verdict is changed to count failed tests (S6)."
+  "breaks_when": "the run verdict is changed to count failed tests (S6).",
+  "keys": [
+   "success",
+   "open findings"
+  ]
  },
  {
   "id": "L28",
@@ -386,7 +508,12 @@
   "meaning": "the failures were not parameter problems (card, margin, bias), so no parameter change could fix them; three rounds of about 35 s bought nothing. Extends L14 (copying).",
   "action": "Classify a failed check before retrying: `param_fixable` (the model may revise) or `structural` (card, margin of dummies, missing pin, tech mismatch). For `structural` skip the rounds and show the user the menu answer. Count decisions with the provenance fields.",
   "source": "no source / tool behaviour (validation/system_1218 F23); L14.",
-  "breaks_when": "a structural failure can be changed by a parameter (e.g. VCM); then the class is wrong."
+  "breaks_when": "a structural failure can be changed by a parameter (e.g. VCM); then the class is wrong.",
+  "keys": [
+   "copied_suggestion",
+   "recovered",
+   "agent_default"
+  ]
  },
  {
   "id": "L29",
@@ -405,7 +532,12 @@
   "meaning": "model-name evidence in the netlist is a hint. The user's PDK decides the record, libs and corners. A silent default hides a wrong PDK until the numbers look odd.",
   "action": "A missing id stops the run; evidence for another technology gives a warning (S3-fix N6a). In the tech brief (docs/62 Task 1) the script lists every netlist model name against the record; the LLM explains what the mismatch means. It never switches the PDK.",
   "source": "no source / tool behaviour (validation/system_1218 N6a; docs/recommendations_log.md 2026-12-18 11:40). Three engine places still default to saed90 (S3-fix open item 4).",
-  "breaks_when": "the netlist uses names the record does not know yet (a new PDK variant); then the record is extended, not the detection."
+  "breaks_when": "the netlist uses names the record does not know yet (a new PDK variant); then the record is extended, not the detection.",
+  "keys": [
+   "detect_tech",
+   "technology",
+   "tech_warning"
+  ]
  },
  {
   "id": "L30",
@@ -422,7 +554,12 @@
   "meaning": "the tool-set record says which names the PDK defines; `scale_note` may say a rename is needed. HSPICE will fail with 'model not found' (L21), or silently create no MOSFET (L09).",
   "action": "Check names against the record before any run (script). The LLM explains the consequence for the six tests and points to the brief field; the fix (rename, other PDK) is the user's decision.",
   "source": "no source / tool behaviour (validation/system_1218 F2; config/tech/gf180.json scale_note; L09, L21).",
-  "breaks_when": "the PDK defines an alias for the name."
+  "breaks_when": "the PDK defines an alias for the name.",
+  "keys": [
+   "not found for the element",
+   "model/subckt",
+   "inner mosfet name"
+  ]
  },
  {
   "id": "L31",
@@ -437,7 +574,10 @@
   "meaning": "the DA-lab card has no `auto.devices`, so the pair list was empty and `timescale.predict` found no pair. The table was complete.",
   "action": "Fixed: the pair comes from `topo.classify(card)` when its tail equals the textbook tail (S3-fix F24). The reason is now in `diagnostics.json` and in report.md ('Time scales not derived'). A WARN about derived constants must name the missing piece, not the table.",
   "source": "no source / tool behaviour (validation/system_1218 F24, N5; validation/tech/S3fix item 1).",
-  "breaks_when": "the card's own tail differs from the textbook tail; then the old constants are used on purpose."
+  "breaks_when": "the card's own tail differs from the textbook tail; then the old constants are used on purpose.",
+  "keys": [
+   "tail/pair rows missing"
+  ]
  },
  {
   "id": "L32",
@@ -452,7 +592,11 @@
   "meaning": "the collector read the old C_L-based keys `sr_lim`, `sr_ratio`; the engine now writes `sr_limit_rise/fall` and `sr_ratio_rise/fall`.",
   "action": "When a tool table disagrees with the engine report, compare the keys the tool reads before suspecting the engine (S3-fix F25). Related to L12 (compare like with like).",
   "source": "no source / tool behaviour (validation/system_1218 F25).",
-  "breaks_when": "keys are renamed again."
+  "breaks_when": "keys are renamed again.",
+  "keys": [
+   "sr_lim",
+   "sr_ratio"
+  ]
  },
  {
   "id": "L33",
@@ -467,6 +611,9 @@
   "meaning": "an HSPICE run in the card search returned no data once; the search fell back to a worse point. Cause unknown, not repeated.",
   "action": "Treat a one-off difference in a search-derived value as a flake candidate: rerun once before drawing a conclusion, and keep both logs. Do not let the LLM interpret a single run as a trend.",
   "source": "no source / tool behaviour (validation/tech/S3fix G1, open item 6).",
-  "breaks_when": "the difference repeats; then it is a real bug."
+  "breaks_when": "the difference repeats; then it is a real bug.",
+  "keys": [
+   "no sweep data"
+  ]
  }
 ]

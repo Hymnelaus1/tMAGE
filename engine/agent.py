@@ -468,6 +468,37 @@ class Agent:
             out["problems"] += [f"textbook check: slew rate (rail step) {r['measured']:.4g} V/us vs {r['predicted']:.4g} V/us (band {r['band']})" for r in rows if not r["ok"]]
         return out
 
+    # ---- helpers for the skills of engine/skills.py (decision field); the measurement paths above and below do not call them
+    def vcm_scan(self, wd, vcm, flo=10.0, servo=False):
+        """D5 evidence: the 5-point ac_loop probe of guards.probe_points(vcm) INCLUDING the planned point, each with gain, worst signal margin (mV) and saturated
+        (>= 50 mV). Same decks and margin rule as guard_plateau. -> [{vcm, gain, margin_mV, saturated}]. Cached by the caller."""
+        out = []
+        for k, v in enumerate(G.probe_points(vcm, self.card)):
+            name = f"vcmscan_{k}"
+            gain, m = None, None
+            try:
+                (body, meas), q = M.build("ac_loop", self.card, self.subckt, {"vcm": v, "flo": flo, "servo": servo}, ts=self.scales(wd, v))
+                (wd / f"{name}.sp").write_text(self.pl.assemble("ac_loop", body, meas))
+                sim.run_hspice(wd, f"{name}.sp")
+                gain = sim.read_measures(wd, name).get("gain")
+                marg = self._margins((wd / f"{name}.lis").read_text(errors="replace"))
+                m = G.worst(marg)[1]
+            except Exception as e:
+                self.pl.lg.warn(f"agent vcm_scan: point {v} failed ({e})", stage="agent", test="ac_loop")
+            out.append({"vcm": v, "gain": None if gain is None else _round(gain), "margin_mV": None if m is None else round(m * 1e3, 1),
+                        "saturated": m is not None and m >= G.MARGIN_MIN})
+        return out
+
+    def step_check(self, wd, vl, vh):
+        """D3 check: the whole tran_slew evaluation (guards, per-edge limit ratio, pair_steer) at the step vl..vh. -> summary dict; ok = no problem and both ratios inside the band."""
+        res = self.evaluate(wd, "tran_slew", {"vl": vl, "vh": vh})
+        v, mg = res["vals"], (res["obs"].get("margin") if isinstance(res["obs"].get("margin"), dict) else {})
+        q = [v.get("sr_ratio_rise"), v.get("sr_ratio_fall")]
+        band = all(x is not None and M.SR_BOUND[0] <= x <= M.SR_BOUND[1] for x in q)
+        return {"vl_V": vl, "vh_V": vh, "worst_margin_mV": mg.get("worst_mV"), "worst_device": mg.get("worst_device"), "pair_steer": v.get("pair_steer"),
+                "ratio_rise": q[0], "ratio_fall": q[1], "ratio_in_band": band, "problems": [x[:160] for x in res["problems"][:3]],
+                "ok": (not res["problems"]) and band}
+
     def probe(self, wd, tid, p):
         """Plain (no servo) copy D: open-loop gain and DC output, the observation behind the servo decision."""
         pl, name = self.pl, f"{tid}_probe"
