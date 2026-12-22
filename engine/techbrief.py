@@ -218,20 +218,20 @@ def short(brief):
 
 # ---------------------------------------------------------------- LLM part: schema, validation, page
 REPLY_SCHEMA = {"type": "object", "properties": {
-    "implications": {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {"test": {"type": "string", "enum": list(TESTS)}, "statement": {"type": "string", "maxLength": 240, "description": "Türkçe cümle (Turkish sentence)"},
+    "implications": {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {"test": {"type": "string", "enum": list(TESTS)}, "statement": {"type": "string", "maxLength": 240, "description": "one short English sentence"},
                      "cites": {"type": "array", "items": {"type": "string"}}}, "required": ["test", "statement", "cites"]}},
-    "inconsistencies": {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {"check_id": {"type": ["string", "null"]}, "statement": {"type": "string", "maxLength": 240, "description": "Türkçe cümle (Turkish sentence)"},
+    "inconsistencies": {"type": "array", "maxItems": 6, "items": {"type": "object", "properties": {"check_id": {"type": ["string", "null"]}, "statement": {"type": "string", "maxLength": 240, "description": "one short English sentence"},
                         "cites": {"type": "array", "items": {"type": "string"}}, "severity": {"type": "string", "enum": ["error", "warn"]}}, "required": ["check_id", "statement", "cites", "severity"]}},
     "unknown": {"type": "array", "maxItems": 4, "items": {"type": "object", "properties": {"what": {"type": "string"}, "needs": {"type": "string"}}, "required": ["what", "needs"]}},
-    "ask_user": {"type": "array", "maxItems": 3, "items": {"type": "object", "properties": {"question": {"type": "string", "maxLength": 240, "description": "Türkçe soru (Turkish)"}, "cites": {"type": "array", "items": {"type": "string"}}}, "required": ["question", "cites"]}},
-    "summary": {"type": "string", "maxLength": 500, "description": "Türkçe özet (Turkish summary)"}}, "required": ["implications", "inconsistencies", "unknown", "ask_user", "summary"]}
+    "ask_user": {"type": "array", "maxItems": 3, "items": {"type": "object", "properties": {"question": {"type": "string", "maxLength": 240, "description": "one short English question"}, "cites": {"type": "array", "items": {"type": "string"}}}, "required": ["question", "cites"]}},
+    "summary": {"type": "string", "maxLength": 500, "description": "short English summary"}}, "required": ["implications", "inconsistencies", "unknown", "ask_user", "summary"]}
 PDK_CHANGE = re.compile(r"\b(use|switch(?:ing)?|change|changing|move|moving)\b[^.]{0,40}\bto\b[^.]{0,20}\b(saed90|gf180|ihp|sky130|ptm130|gtu130)\b", re.I)
 import decisions as _DC
 import commentcheck as CC
 SYSTEM = _DC.FLOW + " " + (
     "You analyse the technology brief of tMAGE, an analog-circuit verification tool. The brief has FACTS and CHECKS, each with an id. "
     "Rules: the technology and the netlist are the user's; you never change them or advise another technology. You write no number that is not in the brief and do no arithmetic. "
-    "Every sentence cites fact ids or check ids that support it. Write every sentence in TURKISH. Say which checks are not ok and why; an implication for a test is allowed only when a check that is not ok touches that test, it must cite that check id and say its cause or consequence (no plain restating of a value; a clean brief has no implications); say what is unknown (null facts) and what to ask the user. "
+    "Every sentence cites fact ids or check ids that support it. Write every sentence as a short English sentence. Say which checks are not ok and why; an implication for a test is allowed only when a check that is not ok touches that test, it must cite that check id and say its cause or consequence (no plain restating of a value; a clean brief has no implications); say what is unknown (null facts) and what to ask the user. "
     "You may call the skills tech_brief (facts and checks) and lessons_lookup (past lessons). Answer ONE JSON object: "
     "{\"implications\":[{\"test\",\"statement\",\"cites\"}],\"inconsistencies\":[{\"check_id\"|null,\"statement\",\"cites\",\"severity\"}],\"unknown\":[{\"what\",\"needs\"}],\"ask_user\":[{\"question\",\"cites\"}],\"summary\"}.")
 
@@ -280,8 +280,6 @@ def validate_reply(rep, brief):
             dropped.append({"part": part, "text": text[:80], "reason": why}); return False
         if PDK_CHANGE.search(text):
             dropped.append({"part": part, "text": text[:80], "reason": "advises another technology (the PDK is the user's)"}); return False
-        if not CC.is_turkish(text):   # Task 2 (b): the brief sentences are Turkish
-            dropped.append({"part": part, "text": text[:80], "reason": CC.REASONS["not_turkish"], "code": "not_turkish"}); return False
         return True
 
     if isinstance(rep, dict):
@@ -342,30 +340,30 @@ def validate_reply(rep, brief):
 
 def page_md(brief, clean=None, dropped=None, added=None, provenance="script"):
     """Markdown page for the report. Script facts and checks are always shown; accepted LLM sentences are labelled; script warnings are never hidden."""
-    L = [f"## Teknoloji özeti ({brief['tech_id']}) — kaynak: {provenance}", "", "| kontrol | durum | ayrıntı |", "|---|---|---|"]
+    L = [f"## Technology brief ({brief['tech_id']}) — source: {provenance}", "", "| check | status | detail |", "|---|---|---|"]
     for c in brief["checks"]:
         L.append(f"| {c['id']} {c['name']} | {c['status']} | {c['detail']} |")
     if clean:
-        L += ["", "**Model cümleleri (betik doğruladı):**", ""]
+        L += ["", "**LLM comments (written by the model, checked by the script):**", ""]
         for it in clean["implications"]:
             L.append(f"- [{it['test']}] {it['statement']} ({', '.join(it['cites'])})")
         for it in clean["inconsistencies"]:
             L.append(f"- [{it['severity']}, {it['label']}] {it['statement']} ({', '.join(it['cites'])})")
         for it in clean["unknown"]:
-            L.append(f"- bilinmiyor: {it['what']} (gerekli: {it['needs']})")
+            L.append(f"- unknown: {it['what']} (needed: {it['needs']})")
         for it in clean["ask_user"]:
-            L.append(f"- kullanıcıya soru: {it['question']}")
+            L.append(f"- question to the user: {it['question']}")
         if clean["summary"]:
             L += ["", clean["summary"]]
     for cid in added or []:
         c = next(x for x in brief["checks"] if x["id"] == cid)
-        L.append(f"- [betik uyarısı, model anmadı] {c['id']} {c['name']}: {c['detail']}")
+        L.append(f"- [script warning, not named by the model] {c['id']} {c['name']}: {c['detail']}")
     if dropped:
         by = {}
         for x in dropped:
             k = x.get("code")
-            by[CC.REASONS.get(k, "diğer doğrulama kuralı") if k else "diğer doğrulama kuralı"] = by.get(CC.REASONS.get(k, "diğer doğrulama kuralı") if k else "diğer doğrulama kuralı", 0) + 1
-        L += ["", f"_Doğrulamada elenen model cümleleri: {len(dropped)} (" + "; ".join(f"{k}: {v}" for k, v in sorted(by.items())) + ")_"]
+            by[CC.REASONS.get(k, "other check rule") if k else "other check rule"] = by.get(CC.REASONS.get(k, "other check rule") if k else "other check rule", 0) + 1
+        L += ["", f"_Model sentences dropped by the check: {len(dropped)} (" + "; ".join(f"{k}: {v}" for k, v in sorted(by.items())) + ")_"]
     return "\n".join(L) + "\n"
 
 
@@ -377,7 +375,7 @@ def llm_brief(brief, url, model, chat=None, env=None, use_skills=True, max_calls
     from decisions import est_tokens
     env = env or SK.SkillEnv(card={}, brief=brief, tech=brief["tech_id"])
     env.brief = brief
-    user = json.dumps(dict({k: brief[k] for k in ("task", "tech_id", "facts", "checks", "tests", "lessons")}, language="Türkçe: write every statement, question and the summary in Turkish (Türkçe yaz, İngilizce değil)"),
+    user = json.dumps(dict({k: brief[k] for k in ("task", "tech_id", "facts", "checks", "tests", "lessons")}, language="English: write every statement, question and the summary as short English sentences"),
                       ensure_ascii=False, separators=(",", ":"))
     msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
     if est_tokens(SYSTEM + user) + 1500 > 0.85 * num_ctx:

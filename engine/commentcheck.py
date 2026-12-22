@@ -1,33 +1,17 @@
-"""Script checks for LLM-written sentences in the report and the tech brief (Task 2, user decision 2026-12-22). All three heuristics are DENEYSEL: no book source.
-Rule (b) Turkish: a sentence needs at least 2 Turkish markers (Turkish letters c-cedilla, g-breve, dotless i, o-umlaut, s-cedilla, u-umlaut, or a word of TR_WORDS) and more Turkish than English function words (EN_WORDS).
-Rule (c) cause or consequence: the sentence must contain a stem of CAUSE_STEMS (a sentence that only restates a value, with no reason or consequence, is dropped).
+"""Script checks for LLM-written sentences in the report and the tech brief (Task 2, user decision 2026-12-22; language rule removed 2026-12-22: the LLM writes ENGLISH, small local models write poor Turkish). Both heuristics are DENEYSEL: no book source.
+Rule (c) cause or consequence: the sentence must contain a stem of CAUSE_STEMS (English; a sentence that only restates a value, with no reason or consequence, is dropped).
 Rule (a) item: the sentence must cite an item id that exists in the report data (warning W#, observation O#, diagnosis G#, second run V1, failed/unmeasurable test id, non-ok tech check c#).
 Drop reasons are counted by the callers under the keys of REASONS."""
 import re
 
-TR_CHARS = set("çğıöşüÇĞİÖŞÜ")
-TR_WORDS = {"ve", "bir", "bu", "için", "ile", "olarak", "değil", "daha", "çok", "ama", "veya", "olan", "gibi", "kadar", "göre", "var", "yok", "de", "da", "ki", "her", "ise",
-            "olduğu", "olabilir", "sonra", "önce", "nedeniyle", "çünkü", "ancak", "yani", "ayrıca", "hem", "mi", "mı", "ne", "den", "dan"}
-EN_WORDS = {"the", "of", "is", "are", "and", "to", "with", "for", "this", "that", "which", "may", "can", "be", "because", "not", "in", "on", "by", "at", "it", "as", "was", "has", "have", "but", "or"}
-CAUSE_STEMS = ("çünkü", "nedeniyle", "neden", "yüzünden", "dolayı", "sonucu", "sonucunda", "olduğundan", "olduğu için", "bu yüzden", "yüzden", "etkile", "bozar", "bozul", "yol açar", "yol aç",
-               "azalt", "artır", "düşür", "yükselt", "sınırla", "gerektir", "risk", "kaynaklan", "sebep", "önler", "engelle", "güvenilmez", "güvenilir değil", "geçersiz", "yanlış", "sapma", "olabilir", "olur ")
-REASONS = {"not_turkish": "Türkçe değil", "no_item": "belirli bir maddeye (kimlik) bağlı değil", "item_not_for_test": "madde bu teste ait değil (düz ok ölçüm yorumu)",
-           "restates_value": "yalnız değeri tekrarlıyor (neden/sonuç yok)", "number": "sayı ya da isim veride yok", "limit": "cümle sınırı aşıldı"}
-
-
-def _lower(s):
-    return s.replace("İ", "i").replace("I", "ı").lower()
-
-
-def is_turkish(s):
-    words = re.findall(r"[A-Za-zçğıöşüÇĞİÖŞÜ]+", s)
-    tr = sum(1 for w in words if _lower(w) in TR_WORDS or any(c in TR_CHARS for c in w))
-    en = sum(1 for w in words if w.lower() in EN_WORDS)
-    return tr >= 2 and tr > en
+CAUSE_STEMS = ("because", "due to", "caused", "cause", "therefore", "so that", "as a result", "result in", "results in", "consequence", "leads to", "lead to", "since ", "affect", "degrad", "reduc", "increas", "lower", "limit",
+               "risk", "unreliable", "not reliable", "invalid", "wrong", "deviat", "shift", "may ", "might", "could", "prevent", "violat", "distort", "error", "bias", "drift", "explain", "mean that", "means that", "why")
+REASONS = {"no_item": "not tied to a specific item (id)", "item_not_for_test": "the item does not belong to this test (comment on a plain ok metric)",
+           "restates_value": "only restates the value (no cause/consequence)", "number": "number or name not in the data", "limit": "sentence limit exceeded"}
 
 
 def has_cause(s):
-    t = _lower(s) + " "
+    t = s.lower() + " "
     return any(k in t for k in CAUSE_STEMS)
 
 
