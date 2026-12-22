@@ -1370,8 +1370,9 @@ class Pipeline:
         models = [v for v in self.agents.values() if v]
         tests = (win or {}).get("tests") or {}
         used_llm = bool(decs) or any(str(x.get("source")) == "agent_plan" for x in tests.values())
+        smode = self.script_mode()
         meta = {"name": self.job.get("name"), "time": time.strftime("%Y-%m-%d %H:%M:%S"), "version": ver_s, "run": str(self.run),
-                "llm": f"{models[0]}@{self.url}" if (used_llm and models) else RP.SYSTEM_LABEL, "systematic_label": provenance.SYSTEMATIC_LABEL}
+                "llm": f"{RP.SYSTEM_LABEL} ({smode})" if smode else (f"{models[0]}@{self.url}" if (used_llm and models) else RP.SYSTEM_LABEL), "systematic_label": provenance.SYSTEMATIC_LABEL}
         inputs = [{"name": "VDD", "value": f"{b.get('vdd')} V", "source": card.get("vdd_source") or techmod.supply_source(rec, self.tech.get("vdd"))},
                   {"name": "VSS", "value": f"{b.get('vss', 0.0)} V", "source": techmod.supply_source(rec, self.tech.get("vss"), "vss")},
                   {"name": "Sıcaklık", "value": f"{b.get('temp')} °C", "source": "kullanıcı" if card.get("temp_source") == "user" else f"PDK varsayılanı (config/tech/{rec.get('id')}.json temp_nom)"},
@@ -1424,18 +1425,31 @@ class Pipeline:
                "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None,
                "files": ["work/cand*/*.sp, *.lis (deck'ler ve HSPICE çıktıları)", "diagnostics.json", "decisions.json" if decs else "decisions.json (karar alanı kapalı)", "report_data.json", "report_legacy.md (eski biçim)", "logs/llm (istem ve yanıtlar)"]}
         data = RP.build(inp)
+        data["script_mode"] = smode
         data["techbrief_md"] = "\n".join(self.decision_lines())
-        if used_llm and models and self.url and DC.enabled(self.ctx):
+        if used_llm and models and self.url and DC.enabled(self.ctx) and not smode:
             data["comments"] = RP.llm_comments(data, self.url, models[0])
         atomic_json(self.run / "report_data.json", data)
         md = RP.render(data)
         return md
 
+    def script_mode(self):
+        """Reason text when the decision field switched this run to script mode (failed LLM preflight or mid-run switch), else None. Runs the cached preflight when it has not run yet."""
+        try:
+            import decisions as DC
+            if not DC.enabled(self.ctx):
+                return None
+            if str(self.run) not in DC._MODE and self.url and self.model_for("judge"):
+                DC.start_run(self.run, self.url, self.model_for("judge"))
+            return DC.mode_of(self.run)
+        except Exception:   # noqa: BLE001
+            return None
+
     def decision_lines(self):
         """Decision field (docs/62): Task 1 tech brief page and the decisions table; [] (nothing changes in the report) unless ctx llm.decisions / TMAGE_DECISIONS=1. Never raises."""
         try:
             import decisions as DC
-            if not DC.enabled(self.ctx):
+            if not DC.enabled(self.ctx) or self.script_mode():
                 return []
             import techbrief as TB
             import skills as SK

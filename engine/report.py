@@ -184,6 +184,8 @@ def render(d):
             L.append(f"- LLM seçimi: {g['llm_choice']}")
         L.append("")
     L += ["## 8. Kararlar", ""]
+    if d.get("script_mode"):
+        L += [f"**Betik modu:** {d['script_mode']}. Karar alanı, teknoloji özeti ve LLM yorumları kapatıldı; tüm değerler betiğin varsayılanıdır.", ""]
     if not d["decisions"]:
         L += ["Karar alanı kapalı ya da karar yok.", ""]
     else:

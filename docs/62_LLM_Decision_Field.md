@@ -318,3 +318,8 @@ qwen3:8b karardan önce beceri çağırmıyordu (D5 örneği: vcm_candidates'i �
 LLM'ye çağrı yapılmaz. LLM yine de başka beceri çağırabilir (karar başına en çok 4). Önden çağrı bu sınıra sayılmaz; `decisions.json`'da `upfront: true` ile yazılır.
 Hata veren önden çağrı kanıta girmez. "Beceri çağır" hatırlatması kalktı; yerine, cevap hiç alıntı içermiyorsa tek hatırlatma: "kullandığın kanıt alanlarını alıntıla".
 Sistem istemi (FLOW değişmedi) beceri bölümünde bunu söyler; istem 718 token (chars/3.5, sınır 800).
+
+### Kullanıcı eklemesi 2026-12-22: rol sınırı ve ön kontrol
+- Sistem istemi `ROLE` satırı: betiğin varsayılanı normal cevaptır; LLM gözden geçiricidir, planlayıcı değil; varsayılanı, ancak zarftaki bir kanıt alanı çelişirse değiştirir ve o alanı alıntılar; emin değilse varsayılan kalır, `ask_user` yalnız kanıt kendi içinde çelişirse ya da kullanıcı değeri eksikse. İstem 751 token (sınır 800).
+- Ön kontrol (`decisions.preflight`, `start_run`): LLM açık her koşunun başında, ilk karardan önce 3 sabit kanarya karar (varsayılan doğru / kanıt varsayılanı çürütüyor / biçim). Uç nokta yanıt vermezse, cevap bir onarımdan sonra geçerli JSON değilse ya da kanarya yanlışsa koşunun tamamı betik moduna geçer: karar alanı, teknoloji özeti ve yorum alanları kapalı, köken `script_default`, neden "LLM ön kontrolü geçemedi: <neden>"; rapor başlığı ve Bölüm 8 bunu yazar (`decisions.json`: `script_mode`, `preflight`; `llm_mode.json`). Sonuç uç nokta+model başına süreç içinde önbelleklenir.
+- Koşu ortasında: ilk 4 LLM kararının yarısından fazlası `llm_rejected` ise (4'te 3) koşunun kalanı betik modunda (eşik deneysel).

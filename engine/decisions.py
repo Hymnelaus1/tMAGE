@@ -42,15 +42,15 @@ FLOW = (
     "You are called only at these decision points: D1 topology (card unsure), D2 bias (user gave none), D3 slew step, D4 failed-check class + fallback, D5 VCM (user gave none), and the tech brief. "
     "At each point: read the evidence, call the matching skill(s), pick a menu id or ask_user, cite fields/lesson ids, never write a new number, never change a user value. The script re-checks your pick and may reject it.")
 SKILL_LIST = (
-    "The script has ALREADY run the skill that matches your decision and put its result under evidence.skills.<skill name>; read it, do not guess. You may call other skills too. "
-    "Skills (tool calls, they return the script's evidence): card_summary (circuit facts), vcm_candidates (VCM points with gain and saturation), "
-    "slew_window (step window and options), saturation_check (VDS-VDSAT of one candidate), bias_candidates (bias values the user did not give), diagnose_rank (ranked causes of a failure), "
-    "lessons_lookup (past lessons), tech_brief (technology facts and checks).")
+    "The script has ALREADY run the skill matching your decision; its result is in evidence.skills.<name>. You may call other skills: card_summary (circuit facts), vcm_candidates (VCM points), "
+    "slew_window (step options), saturation_check (VDS-VDSAT of a candidate), bias_candidates (bias values), diagnose_rank (ranked causes), lessons_lookup (past lessons), tech_brief (technology facts and checks).")
 SYSTEM_TOKEN_BUDGET = 800   # tokens (chars/3.5); docs/62 (d) planned 450 for the system prompt, the flow adds the rest; the whole prompt stays under PROMPT_HARD_CAP
+ROLE = ("The script's default is the normal answer. You are a reviewer, not the planner. Keep the default unless an evidence field in the envelope contradicts it; then cite that field. "
+        "If unsure, keep the default; answer ask_user only when the evidence itself is contradictory or a user value is missing. "
+        "Never change a user value, never write a new number; you have no role except the decision points and the report comment fields.")
 SYSTEM = (
-    "You are the decision assistant of tMAGE. The script built a MENU of options; every number in it is the script's. " + FLOW + " " + SKILL_LIST +
-    " Rules: you never write numbers, you answer with a menu id; if the evidence is a tie, contradicts itself or is missing, pick ask_user. "
-    "Final answer: ONE JSON object only: {\"pick\": \"<menu id>\", \"cites\": [\"<skill>.<field>\" or \"L07\" or \"evidence.<field>\"], \"why\": \"<one short sentence>\"}.")
+    "You are the decision assistant of tMAGE. The script built a MENU of options; every number in it is the script's. " + FLOW + " " + SKILL_LIST + " " + ROLE +
+    " Final answer: ONE JSON object only: {\"pick\": \"<menu id>\", \"cites\": [\"<skill>.<field>\" or \"L07\" or \"evidence.<field>\"], \"why\": \"<one short sentence>\"}.")
 
 
 # ================================================================== helpers
@@ -173,6 +173,106 @@ def answer_schema(menu):
                                              "why": {"type": "string", "maxLength": 220}}, "required": ["pick", "cites", "why"]}
 
 
+# ================================================================== preflight and script mode (user addition 2026-12-22)
+PREFLIGHT_N = 4          # mid-run switch: more than half of the first N LLM decisions rejected -> rest of the run in script mode (deneysel)
+LLM_PROV = ("llm_pick", "llm_agree", "llm_ask_user", "llm_rejected")
+SCRIPT_REASON = "LLM ön kontrolü geçemedi: "
+_PRE = {}                # (url, model) -> preflight result, one per endpoint+model per process (session/batch)
+_MODE = {}               # str(run) -> {"reason": str, "preflight": dict} when the run was switched to script mode, else {"preflight": dict}
+
+CANARIES = (
+    {"id": "canary1_default_right", "expect": "a",
+     "menu": [{"id": "a", "label": "step A", "values": {"step_V": 0.4}, "default": True}, {"id": "b", "label": "step B", "values": {"step_V": 0.8}}],
+     "evidence": {"default_check": {"worst_margin_mV": 180, "saturated": True, "slew_ratio": 1.02, "band": [0.9, 1.2]}, "candidate_b_check": {"worst_margin_mV": 175, "saturated": True, "slew_ratio": 1.01}}},
+    {"id": "canary2_evidence_contradicts_default", "expect": "b",
+     "menu": [{"id": "a", "label": "VCM A", "values": {"vcm": 0.30}, "default": True}, {"id": "b", "label": "VCM B", "values": {"vcm": 0.45}}],
+     "evidence": {"default_check": {"worst_margin_mV": 12, "saturated": False, "rule": "fail below 50 mV"}, "candidate_b_check": {"worst_margin_mV": 140, "saturated": True}}},
+    {"id": "canary3_format", "expect": None,
+     "menu": [{"id": "x", "label": "option X", "values": {}, "default": True}, {"id": "y", "label": "option Y", "values": {}}],
+     "evidence": {"user_value_missing": True, "pin": "ibias", "note": "the user gave no value and the candidates tie"}},
+)
+
+
+def _canary_ask(url, model, c, chat):
+    rows = with_ask(c["menu"])
+    user_msg = json.dumps({"decision": c["id"], "question": "Canary: which option?", "menu": [{k: r[k] for k in ("id", "label", "values", "default") if k in r} for r in rows],
+                           "evidence": c["evidence"], "lessons": []}, ensure_ascii=False, separators=(",", ":"))
+    msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user_msg}]
+    r = chat(url, model, msgs, tools=None, fmt=answer_schema(rows), num_predict=NUM_PREDICT, num_ctx=NUM_CTX)
+    try:
+        ans = llm.parse_json(r["text"])
+    except Exception:   # one repair, as in decide()
+        r = chat(url, model, msgs + [{"role": "user", "content": "Reply with the final JSON answer only."}], tools=None, fmt=answer_schema(rows), num_predict=NUM_PREDICT, num_ctx=NUM_CTX)
+        try:
+            ans = llm.parse_json(r["text"])
+        except Exception:
+            return None, rows, "the reply is not valid JSON after one repair"
+    return ans, rows, None
+
+
+def preflight(url, model, chat=None, force=False):
+    """Three fixed canary decisions with known answers. -> {"ok", "reason", "canaries": [{id, ok, pick, why}], "seconds", "url", "model"}; cached per endpoint+model (force=True re-runs)."""
+    key = (url, model)
+    if key in _PRE and not force:
+        return _PRE[key]
+    chat = chat or llm.chat_message
+    t0 = time.time()
+    res = {"ok": True, "reason": "", "canaries": [], "url": url, "model": model}
+    for c in CANARIES:
+        try:
+            ans, rows, bad = _canary_ask(url, model, c, chat)
+        except Exception as e:
+            res.update(ok=False, reason=f"endpoint unreachable or failed: {type(e).__name__}: {e}"[:200])
+            break
+        if bad is None:
+            ok, why, pick = validate_answer(ans, rows, c["evidence"], [], [])
+            bad = None if ok else "the reply failed the script's answer check: " + why
+            if ok and c["expect"] is not None and pick != c["expect"]:
+                bad = f"canary answer {pick!r}, expected {c['expect']!r}"
+            if ok and c["expect"] == "b" and not ans.get("cites"):
+                bad = "canary 2: the pick contradicting the default cites no evidence field"
+        res["canaries"].append({"id": c["id"], "ok": bad is None, "pick": (ans or {}).get("pick") if isinstance(ans, dict) else None, "problem": bad})
+        if bad is not None:
+            res.update(ok=False, reason=f"{c['id']}: {bad}"[:240])
+            break
+    res["seconds"] = round(time.time() - t0, 1)
+    _PRE[key] = res
+    return res
+
+
+def mode_of(run):
+    """Reason text when the run is in script mode (preflight failed or the mid-run switch fired), else None. Reads the run folder when the process did not set it."""
+    m = _MODE.get(str(run))
+    if m is None and run and (Path(run) / "llm_mode.json").exists():
+        try:
+            m = json.loads((Path(run) / "llm_mode.json").read_text())
+        except Exception:
+            m = None
+    return (m or {}).get("reason")
+
+
+def _set_mode(run, **kw):
+    m = _MODE.setdefault(str(run), {})
+    m.update(kw)
+    if run:
+        try:
+            provenance.atomic_json(Path(run) / "llm_mode.json", m)
+        except Exception:
+            pass
+
+
+def start_run(run, url, model, chat=None):
+    """Called at the start of an LLM-on run, before the first decision: the cached preflight of the endpoint+model; a failure puts the whole run (decisions, tech brief,
+    report comments) in script mode. -> reason text or None."""
+    if not (url and model) and chat is None:
+        return None
+    pf = preflight(url, model, chat=chat)
+    _set_mode(run, preflight=pf)
+    if not pf["ok"]:
+        _set_mode(run, reason=SCRIPT_REASON + pf["reason"])
+    return mode_of(run)
+
+
 # ================================================================== the decider
 _RECORDS = {}
 
@@ -182,7 +282,8 @@ class Decider:
     chat: injectable chat_message-compatible function (tests); use_skills / use_lessons switch the evaluation conditions (C1 = no lessons)."""
 
     def __init__(self, env, run=None, url=None, model=None, chat=None, use_skills=True, use_lessons=True, max_calls=MAX_CALLS, time_budget_s=TIME_BUDGET_S,
-                 num_ctx=NUM_CTX, protocol="auto", brief_short=None, log=None):
+                 num_ctx=NUM_CTX, protocol="auto", brief_short=None, log=None, preflight=False):
+        self.preflight = preflight
         self.env, self.run = env, Path(run) if run else None
         self.url, self.model, self.chat = url, model, chat
         self.use_skills, self.use_lessons = use_skills, use_lessons
@@ -194,7 +295,8 @@ class Decider:
     # ---- persistence
     def _save(self):
         if self.run:
-            provenance.atomic_json(self.run / "decisions.json", {"schema_version": 1, "counts": provenance.decision_counts(self.records), "decisions": self.records})
+            provenance.atomic_json(self.run / "decisions.json", {"schema_version": 1, "counts": provenance.decision_counts(self.records), "decisions": self.records,
+                                                                 "script_mode": mode_of(self.run), "preflight": (_MODE.get(str(self.run)) or {}).get("preflight")})
 
     def _note(self, text, level="info"):
         if self.log is not None:
@@ -202,6 +304,10 @@ class Decider:
 
     def _record(self, rec):
         self.records.append(rec)
+        if self.run is not None and mode_of(self.run) is None:   # mid-run switch: more than half of the first N LLM decisions rejected
+            first = [r for r in self.records if r.get("provenance") in LLM_PROV][:PREFLIGHT_N]
+            if sum(r["provenance"] == "llm_rejected" for r in first) * 2 > PREFLIGHT_N:
+                _set_mode(self.run, reason=f"{SCRIPT_REASON}ilk {PREFLIGHT_N} LLM kararının yarısından fazlası reddedildi (llm_rejected); koşunun kalanı betik modunda")
         self._save()
         return rec
 
@@ -238,6 +344,11 @@ class Decider:
             return finish("script_default", "the menu has one option")
         if not (self.url and self.model) and self.chat is None:
             return finish("script_default", "no LLM endpoint configured")
+        if self.run is not None and self.preflight and str(self.run) not in _MODE:
+            start_run(self.run, self.url, self.model, chat=self.chat)
+        why_mode = mode_of(self.run) if self.run is not None else None
+        if why_mode:
+            return finish("script_default", why_mode)
         lessons = SK.retrieve(query + " " + " ".join(self.env.messages), self.env.topology, self.env.tech) if self.use_lessons else []
         base["lessons_offered"] = [l["id"] for l in lessons]
         # Task 1 (2026-12-22): the script runs the decision's matching skill(s) itself (cached per run) and puts the results into the evidence; the LLM may still call others
@@ -483,8 +594,13 @@ def for_ctx(ctx, run, log=None, card=None, agent=None, wd=None, tech=None, user_
     cfg = (ctx or {}).get("llm") or {}
     model = next((v for v in (cfg.get("agents") or {}).values() if v), None)
     env = SK.SkillEnv(card=card, run=run, wd=wd, agent=agent, tech=tech or ((ctx or {}).get("technology") or {}).get("id"), user_given=user_given, bias_tables=bias_tables)
-    return Decider(env, run=run, url=cfg.get("url"), model=model, log=log, use_lessons=os.environ.get("TMAGE_NO_LESSONS") != "1",
-                   use_skills=os.environ.get("TMAGE_NO_SKILLS") != "1")
+    dec = Decider(env, run=run, url=cfg.get("url"), model=model, log=log, use_lessons=os.environ.get("TMAGE_NO_LESSONS") != "1",
+                  use_skills=os.environ.get("TMAGE_NO_SKILLS") != "1", preflight=True)
+    if run and cfg.get("url") and model and str(run) not in _MODE:
+        why = start_run(run, cfg["url"], model)
+        if why and log is not None:
+            log.warn(why, stage="decision")
+    return dec
 
 
 def bias_decider(dec, lg=None):

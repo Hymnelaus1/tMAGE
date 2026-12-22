@@ -189,6 +189,105 @@ class Upfront(TestCase):
         self.assertFalse(rec["skill_calls"][0]["ok"])
 
 
+def canary_fake(bad=None, junk=False, down=False, calls=None):
+    """A fake LLM that answers the canaries correctly (bad: canary id whose answer is wrong; junk: never valid JSON; down: raises)."""
+    def f(url, model, msgs, tools=None, **k):
+        if calls is not None:
+            calls.append(1)
+        if down:
+            raise OSError("down")
+        if junk:
+            return {"text": "not json at all", "tool_calls": [], "ms": 1}
+        did = json.loads(msgs[1]["content"])["decision"]
+        pick = {"canary1_default_right": "a", "canary2_evidence_contradicts_default": "b", "canary3_format": "ask_user"}[did]
+        cites = ["evidence.candidate_b_check"] if did == "canary2_evidence_contradicts_default" else []
+        if bad == did:
+            pick = "b" if pick == "a" else "a"
+        return reply({"pick": pick, "cites": cites, "why": "see the evidence"})
+    return f
+
+
+class Preflight(TestCase):
+    """User addition 2026-12-22: canary decisions at the start of an LLM-on run; failure or a rejected start puts the run in script mode."""
+
+    def setUp(self):
+        DC._PRE.clear()
+
+    def test_pass(self):
+        r = DC.preflight("u1", "m", chat=canary_fake())
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(len(r["canaries"]), 3)
+
+    def test_unreachable(self):
+        r = DC.preflight("u2", "m", chat=canary_fake(down=True))
+        self.assertFalse(r["ok"])
+        self.assertIn("unreachable", r["reason"])
+
+    def test_bad_json_after_repair(self):
+        r = DC.preflight("u3", "m", chat=canary_fake(junk=True))
+        self.assertFalse(r["ok"])
+        self.assertIn("JSON", r["reason"])
+
+    def test_failed_canary(self):
+        r = DC.preflight("u4", "m", chat=canary_fake(bad="canary2_evidence_contradicts_default"))
+        self.assertFalse(r["ok"])
+        self.assertIn("canary2", r["reason"])
+
+    def test_cached_per_endpoint_and_model(self):
+        n = []
+        DC.preflight("u5", "m", chat=canary_fake(calls=n))
+        k = len(n)
+        DC.preflight("u5", "m", chat=canary_fake(calls=n))
+        self.assertEqual(len(n), k)
+        DC.preflight("u5", "other", chat=canary_fake(calls=n))
+        self.assertGreater(len(n), k)
+
+    def test_failed_preflight_puts_run_in_script_mode(self):
+        d, run = decider(canary_fake(junk=True), preflight=True, use_skills=False)
+        rec = d.decide("D3", "q", MENU)
+        self.assertEqual(rec["provenance"], "script_default")
+        self.assertTrue(rec["reason"].startswith("LLM ön kontrolü geçemedi"))
+        self.assertTrue(DC.mode_of(run))
+        saved = json.loads((run / "decisions.json").read_text())
+        self.assertIn("ön kontrolü", saved["script_mode"])
+        self.assertEqual(d.decide("D5", "q", MENU)["provenance"], "script_default")
+
+    def test_passed_preflight_then_decision_runs(self):
+        f = canary_fake()
+        answers = Fake(reply({"pick": "b", "cites": ["evidence.icmr"], "why": "wider"}))
+
+        def chat(url, model, msgs, tools=None, **k):
+            return f(url, model, msgs, tools, **k) if json.loads(msgs[1]["content"])["decision"].startswith("canary") else answers(url, model, msgs, tools, **k)
+        d, run = decider(chat, preflight=True, use_skills=False)
+        rec = d.decide("D3", "q", MENU, {"icmr": [0.1, 0.6]}, check=lambda p: (True, {}))
+        self.assertEqual(rec["provenance"], "llm_pick")
+        self.assertIsNone(DC.mode_of(run))
+
+    def test_mid_run_switch_after_rejections(self):
+        bad = reply({"pick": "zzz", "cites": [], "why": "x"})
+        d, run = decider(Fake(*[bad] * 12), use_skills=False)
+        provs = [d.decide(f"D3:{i}", "q", MENU)["provenance"] for i in range(5)]
+        self.assertEqual(provs[:3], ["llm_rejected"] * 3)
+        self.assertEqual(provs[3:], ["script_default"] * 2)   # after 3 of the first 4 were rejected the rest is script mode
+        self.assertIn("yarısından fazlası", DC.mode_of(run))
+
+    def test_few_rejections_do_not_switch(self):
+        ok = reply({"pick": "a", "cites": [], "why": "x"})
+        bad = reply({"pick": "zzz", "cites": [], "why": "x"})
+        d, run = decider(Fake(ok, bad, bad, ok, ok, ok, ok, ok), use_skills=False)
+        for i in range(4):
+            d.decide(f"D3:{i}", "q", MENU)
+        self.assertIsNone(DC.mode_of(run))
+
+    def test_report_says_script_mode(self):
+        import report as RP
+        d = RP.build({"meta": {"name": "x", "time": "t", "version": "v", "run": "r", "llm": "LLM kullanılmadı (LLM ön kontrolü geçemedi: down)", "systematic_label": "s"}})
+        d["script_mode"] = "LLM ön kontrolü geçemedi: down"
+        md = RP.render(d)
+        self.assertIn("Betik modu", md)
+        self.assertIn("LLM kullanılmadı (LLM ön", md)
+
+
 class Reminder(TestCase):
     def test_no_skill_call_gets_one_reminder_then_calls(self):
         fake = Fake(reply({"pick": "a", "cites": [], "why": "x"}), call("card_summary"), reply({"pick": "a", "cites": ["card_summary.icmr_V"], "why": "default"}))
