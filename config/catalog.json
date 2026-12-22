@@ -2,64 +2,64 @@
  "topologies": [
   {
    "id": "DA",
-   "label": "Fark Yükselteci (DA)",
-   "desc": "Aktif yüklü diferansiyel çift. DC, AC kazanç/BW/PM, CMRR, PSRR.",
+   "label": "Differential amplifier (DA)",
+   "desc": "Diode-loaded differential pair: DC, AC gain/BW/PM, CMRR, PSRR.",
    "ports": "vinp vinn vout vdd vss",
    "label_en": "Differential amplifier (DA)",
    "desc_en": "Diode-loaded differential pair: DC, AC gain/BW/PM, CMRR, PSRR."
   },
   {
    "id": "FCO",
-   "label": "Katlanmış Kaskod OTA (FCO)",
-   "desc": "Yüksek kazançlı tek katlı OTA. Kazanç, GBW, faz payı, slew.",
+   "label": "Folded-cascode OTA (FCO)",
+   "desc": "High-gain single-stage OTA: gain, GBW, phase margin, slew.",
    "ports": "vinp vinn vout vdd vss",
    "label_en": "Folded-cascode OTA (FCO)",
    "desc_en": "High-gain single-stage OTA: gain, GBW, phase margin, slew."
   },
   {
    "id": "TSO",
-   "label": "İki Katlı Opamp (TSO)",
-   "desc": "Miller kompanzasyonlu iki katlı opamp. Kazanç, faz payı, slew rate.",
+   "label": "Two-stage op-amp (TSO)",
+   "desc": "Miller-compensated two-stage op-amp: gain, phase margin, slew rate.",
    "ports": "vinp vinn vout vdd vss",
    "label_en": "Two-stage op-amp (TSO)",
    "desc_en": "Miller-compensated two-stage op-amp: gain, phase margin, slew rate."
   },
   {
    "id": "BGR",
-   "label": "Bandgap Referans (BGR)",
-   "desc": "Sıcaklık süpürmesi, besleme hassasiyeti, PSRR, startup.",
+   "label": "Bandgap reference (BGR)",
+   "desc": "Temperature sweep, supply sensitivity, PSRR, startup.",
    "ports": "vdd vss vref",
    "label_en": "Bandgap reference (BGR)",
    "desc_en": "Temperature sweep, supply sensitivity, PSRR, startup."
   },
   {
    "id": "COMP",
-   "label": "Karşılaştırıcı (latch)",
-   "desc": "Yayılım gecikmesi, ofset, latch süresi, güç. Kitteki comparator.sp'den.",
+   "label": "Latched comparator (COMP)",
+   "desc": "Propagation delay, offset, latch time, power.",
    "ports": "in inn out vdd vss",
    "label_en": "Latched comparator (COMP)",
    "desc_en": "Propagation delay, offset, latch time, power."
   },
   {
    "id": "OSC",
-   "label": "CMOS osilatör",
-   "desc": "Salınım frekansı, faz gürültüsü, güç. Kitteki cmos_osc.sp'den (HB analizi).",
+   "label": "CMOS oscillator (OSC)",
+   "desc": "Oscillation frequency, phase noise, power (harmonic balance).",
    "ports": "vdd vss out",
    "label_en": "CMOS oscillator (OSC)",
    "desc_en": "Oscillation frequency, phase noise, power (harmonic balance)."
   },
   {
    "id": "LNA",
-   "label": "Düşük gürültülü yükselteç (LNA)",
-   "desc": "S11, S21, S12, gürültü figürü, güç. Kitteki lna.sp'den.",
+   "label": "Low-noise amplifier (LNA)",
+   "desc": "S11, S21, S12, noise figure, power.",
    "ports": "in out vdd",
    "label_en": "Low-noise amplifier (LNA)",
    "desc_en": "S11, S21, S12, noise figure, power."
   },
   {
    "id": "CUSTOM",
-   "label": "Özel / diğer",
-   "desc": "Topolojiyi kendin tanımla, analizleri elle seç.",
+   "label": "Custom / other",
+   "desc": "User-defined topology; analyses chosen manually.",
    "ports": "",
    "label_en": "Custom / other",
    "desc_en": "User-defined topology; analyses chosen manually."
@@ -67,7 +67,7 @@
   {
    "id": "DA90",
    "label": "Differential amplifier, 5T (Golden90)",
-   "desc": "Differential amplifier, 5T (Golden90)",
+   "desc": "Differential amplifier, 5T (Golden90), SAED90",
    "label_en": "Differential amplifier, 5T (Golden90)",
    "desc_en": "Differential amplifier, 5T (Golden90), SAED90",
    "ports": ""
@@ -75,7 +75,7 @@
   {
    "id": "TSO90",
    "label": "Two-stage Miller OTA (Golden90)",
-   "desc": "Two-stage Miller OTA (Golden90)",
+   "desc": "Two-stage Miller OTA (Golden90), SAED90",
    "label_en": "Two-stage Miller OTA (Golden90)",
    "desc_en": "Two-stage Miller OTA (Golden90), SAED90",
    "ports": ""
@@ -83,7 +83,7 @@
   {
    "id": "FCO90",
    "label": "Folded-cascode OTA (Golden90)",
-   "desc": "Folded-cascode OTA (Golden90)",
+   "desc": "Folded-cascode OTA (Golden90), SAED90",
    "label_en": "Folded-cascode OTA (Golden90)",
    "desc_en": "Folded-cascode OTA (Golden90), SAED90",
    "ports": ""
@@ -138,9 +138,9 @@
     "supply_sweep.vmax": 1.4
    },
    "notes": [
-    "Çekirdek 1.2 V; model adları n12/p12 (LVT: n12_lvt, HVT: n12_hvt).",
-    "BJT_12 (VPNP/LPNP) yalnızca TT_12 içinde hazır gelir; diğer köşelerde ayrıca .lib eklenir.",
-    "Lmin 0.09 µm. Eski devrelerdeki W/L değerleri yeniden boyutlandırılmalı (sizing kapsam dışı)."
+    "1.2 V core; model names n12/p12 (LVT: n12_lvt, HVT: n12_hvt).",
+    "BJT_12 (VPNP/LPNP) is only included in TT_12; for other corners add the .lib section separately.",
+    "Lmin 0.09 um. W/L values of older circuits must be re-sized (sizing is out of scope)."
    ],
    "notes_en": [
     "1.2 V core; model names n12/p12 (LVT: n12_lvt, HVT: n12_hvt).",
@@ -150,7 +150,7 @@
   },
   {
    "id": "sky130",
-   "label": "SKY130 (açık PDK, B planı)",
+   "label": "SKY130 (open PDK, plan B)",
    "vdd": 1.8,
    "lmin": "0.15u",
    "temp": [
@@ -185,7 +185,7 @@
     "supply_sweep.vmax": 2.2
    },
    "notes": [
-    "ngspice ile çalışır; X1 alt devre çağrısı (Xm ... model)."
+    "Runs with ngspice; subcircuit-style transistor instances (Xm ... model)."
    ],
    "notes_en": [
     "Runs with ngspice; subcircuit-style transistor instances (Xm ... model)."
@@ -193,7 +193,7 @@
   },
   {
    "id": "gtu130",
-   "label": "130 nm (referans, mevcut kit)",
+   "label": "130 nm (reference, existing kit)",
    "vdd": 1.2,
    "lmin": "0.13u",
    "temp": [
@@ -224,7 +224,7 @@
    },
    "param_defaults": {},
    "notes": [
-    "Kit referansı: ±1.2 V çift besleme, model dosyası 130nm.txt."
+    "Kit reference: +/-1.2 V dual supply, model file 130nm.txt."
    ],
    "notes_en": [
     "Kit reference: +/-1.2 V dual supply, model file 130nm.txt."
@@ -235,9 +235,9 @@
   {
    "id": "op",
    "group": "DC",
-   "label": "DC çalışma noktası",
+   "label": "DC operating point",
    "spice": ".op",
-   "desc": "Tüm transistörlerin bias akımı/gerilimi, doyum kontrolü.",
+   "desc": "Bias currents/voltages of all transistors, saturation check.",
    "metrics": [
     "gm",
     "gds",
@@ -260,9 +260,9 @@
   {
    "id": "ac_loop",
    "group": "AC",
-   "label": "Açık çevrim kazanç / BW / faz payı",
+   "label": "Open-loop gain / BW / phase margin",
    "spice": ".ac dec",
-   "desc": "DC kazanç, 3 dB bant genişliği, GBW, faz payı.",
+   "desc": "DC gain, 3 dB bandwidth, GBW, phase margin.",
    "metrics": [
     "gain",
     "BW_3dB",
@@ -272,25 +272,25 @@
    "params": [
     {
      "k": "fstart",
-     "l": "Başlangıç",
+     "l": "Start",
      "d": 1,
      "u": "Hz"
     },
     {
      "k": "fstop",
-     "l": "Bitiş",
+     "l": "Stop",
      "d": 1000000000.0,
      "u": "Hz"
     },
     {
      "k": "pts",
-     "l": "Nokta/dekat",
+     "l": "Points/decade",
      "d": 20,
      "u": ""
     },
     {
      "k": "cl",
-     "l": "Yük kapasitesi",
+     "l": "Load capacitance",
      "d": 0.5,
      "u": "pF"
     }
@@ -308,7 +308,7 @@
    "group": "AC",
    "label": "CMRR",
    "spice": ".ac dec",
-   "desc": "Ortak mod bastırma oranı (diferansiyel kazanç / ortak mod kazancı).",
+   "desc": "Common-mode rejection ratio (differential gain minus common-mode gain).",
    "metrics": [
     "gainCM",
     "cmrr"
@@ -316,13 +316,13 @@
    "params": [
     {
      "k": "fstart",
-     "l": "Başlangıç",
+     "l": "Start",
      "d": 1,
      "u": "Hz"
     },
     {
      "k": "fstop",
-     "l": "Bitiş",
+     "l": "Stop",
      "d": 1000000000.0,
      "u": "Hz"
     }
@@ -340,7 +340,7 @@
    "group": "AC",
    "label": "PSRR",
    "spice": ".ac dec",
-   "desc": "Besleme bastırma oranı, VDD ve VSS yolları.",
+   "desc": "Power-supply rejection ratio with the AC stimulus on the supply.",
    "metrics": [
     "gainPSRR",
     "psrr"
@@ -348,13 +348,13 @@
    "params": [
     {
      "k": "fstart",
-     "l": "Başlangıç",
+     "l": "Start",
      "d": 1,
      "u": "Hz"
     },
     {
      "k": "fstop",
-     "l": "Bitiş",
+     "l": "Stop",
      "d": 1000000000.0,
      "u": "Hz"
     }
@@ -371,9 +371,9 @@
   {
    "id": "noise",
    "group": "AC",
-   "label": "Gürültü",
+   "label": "Noise",
    "spice": ".noise",
-   "desc": "Girişe indirgenmiş toplam gürültü ve spektral yoğunluk.",
+   "desc": "Input-referred total noise and spectral density.",
    "metrics": [
     "tot_noise",
     "noise"
@@ -381,13 +381,13 @@
    "params": [
     {
      "k": "fstart",
-     "l": "Başlangıç",
+     "l": "Start",
      "d": 1,
      "u": "Hz"
     },
     {
      "k": "fstop",
-     "l": "Bitiş",
+     "l": "Stop",
      "d": 100000000.0,
      "u": "Hz"
     }
@@ -401,10 +401,10 @@
   },
   {
    "id": "tran_slew",
-   "group": "Geçici",
-   "label": "Slew rate / yerleşme süresi",
+   "group": "Transient",
+   "label": "Slew rate / settling time",
    "spice": ".tran",
-   "desc": "Birim kazançlı tamponda basamak yanıtı: slew rate (%20–%80) ve yerleşme süresi (son değerin ±tolerans bandına girmesi).",
+   "desc": "Unity-gain buffer step response: slew rate (20-80%) and settling time into a tolerance band of the final value.",
    "metrics": [
     "slewrate",
     "tsettle"
@@ -412,31 +412,31 @@
    "params": [
     {
      "k": "step",
-     "l": "Basamak",
+     "l": "Step size",
      "d": 0.2,
      "u": "V"
     },
     {
      "k": "vcm",
-     "l": "Ortak mod",
+     "l": "Common mode",
      "d": 0.6,
      "u": "V"
     },
     {
      "k": "tstop",
-     "l": "Süre",
+     "l": "Duration",
      "d": 6,
      "u": "µs"
     },
     {
      "k": "tol_pct",
-     "l": "Yerleşme bandı",
+     "l": "Settling band",
      "d": 1,
      "u": "%"
     },
     {
      "k": "cl",
-     "l": "Yük kapasitesi",
+     "l": "Load capacitance",
      "d": 0.5,
      "u": "pF"
     },
@@ -448,7 +448,7 @@
     },
     {
      "k": "ts_max",
-     "l": "Yerleşme max (spec)",
+     "l": "Settling max (spec)",
      "d": 0,
      "u": "µs"
     }
@@ -464,9 +464,9 @@
   {
    "id": "cl_gain",
    "group": "AC",
-   "label": "Kapalı çevrim kazanç kontrolü",
+   "label": "Closed-loop gain check",
    "spice": ".ac",
-   "desc": "Geri beslemeli yükselteç: ölçülen kazanç ideal değerle uyuşuyor mu (1 = birim kazanç tamponu, >1 = eviren olmayan, dirençli geri besleme).",
+   "desc": "Feedback amplifier: measured gain vs ideal (1 = unity-gain buffer, >1 = non-inverting with resistive feedback).",
    "metrics": [
     "cl_gain",
     "cl_gain_err",
@@ -475,43 +475,43 @@
    "params": [
     {
      "k": "gain_ideal",
-     "l": "İdeal kazanç (V/V)",
+     "l": "Ideal gain (V/V)",
      "d": 1,
      "u": ""
     },
     {
      "k": "vcm",
-     "l": "Ortak mod",
+     "l": "Common mode",
      "d": 0.6,
      "u": "V"
     },
     {
      "k": "fstart",
-     "l": "Başlangıç",
+     "l": "Start",
      "d": 1,
      "u": "Hz"
     },
     {
      "k": "fstop",
-     "l": "Bitiş",
+     "l": "Stop",
      "d": 1000000000.0,
      "u": "Hz"
     },
     {
      "k": "pts",
-     "l": "Nokta/dekat",
+     "l": "Points/decade",
      "d": 20,
      "u": ""
     },
     {
      "k": "cl",
-     "l": "Yük kapasitesi",
+     "l": "Load capacitance",
      "d": 0.5,
      "u": "pF"
     },
     {
      "k": "tol_db",
-     "l": "Kazanç hatası max (spec)",
+     "l": "Gain error max (spec)",
      "d": 1,
      "u": "dB"
     }
@@ -527,22 +527,22 @@
   {
    "id": "offset",
    "group": "DC",
-   "label": "Giriş ofset gerilimi",
+   "label": "Input offset voltage",
    "spice": ".dc",
-   "desc": "Birim kazançlı tamponda çıkış − giriş: ofset spesifikasyona uygun mu.",
+   "desc": "Unity-gain buffer output minus input: is the offset within the specification.",
    "metrics": [
     "vos"
    ],
    "params": [
     {
      "k": "vcm",
-     "l": "Ortak mod",
+     "l": "Common mode",
      "d": 0.6,
      "u": "V"
     },
     {
      "k": "vos_max",
-     "l": "Ofset max (spec)",
+     "l": "Offset max (spec)",
      "d": 10,
      "u": "mV"
     }
@@ -557,10 +557,10 @@
   },
   {
    "id": "vos_temp",
-   "group": "Süpürme",
-   "label": "Ofset sıcaklık süpürmesi (DC)",
+   "group": "Sweep",
+   "label": "Offset vs temperature (DC sweep)",
    "spice": ".dc temp",
-   "desc": "Sıcaklığa göre giriş ofseti: en küçük/en büyük değer ve sıcaklık kayması (µV/°C).",
+   "desc": "Input offset over temperature: min/max and drift in uV/degC.",
    "metrics": [
     "vos_min",
     "vos_max",
@@ -575,25 +575,25 @@
     },
     {
      "k": "tmax",
-     "l": "Maks",
+     "l": "Max",
      "d": 125,
      "u": "°C"
     },
     {
      "k": "tstep",
-     "l": "Adım",
+     "l": "Step",
      "d": 5,
      "u": "°C"
     },
     {
      "k": "vcm",
-     "l": "Ortak mod",
+     "l": "Common mode",
      "d": 0.6,
      "u": "V"
     },
     {
      "k": "drift_max",
-     "l": "Kayma max (spec)",
+     "l": "Drift max (spec)",
      "d": 0,
      "u": "µV/°C"
     }
@@ -608,15 +608,15 @@
   },
   {
    "id": "verilog_a",
-   "group": "Davranışsal",
-   "label": "Verilog-A modeli (.hdl)",
+   "group": "Behavioural",
+   "label": "Verilog-A model (.hdl)",
    "spice": ".hdl",
-   "desc": "Davranışsal (Verilog-A) bir bloğu testbench'e dahil et. HSPICE Verilog-A'yı C'ye derler; main-host'de gcc ve glibc-devel kurulu olmalı.",
+   "desc": "Include a behavioural Verilog-A block in the testbench (needs gcc and glibc-devel on the host).",
    "metrics": [],
    "params": [
     {
      "k": "file",
-     "l": "Verilog-A dosyası (.va)",
+     "l": "Verilog-A file (.va)",
      "d": "",
      "u": ""
     }
@@ -628,10 +628,10 @@
   },
   {
    "id": "tran_start",
-   "group": "Geçici",
-   "label": "Startup (açılış)",
+   "group": "Transient",
+   "label": "Startup",
    "spice": ".tran",
-   "desc": "Besleme rampasında referansın doğru duruma oturması (BGR için kritik).",
+   "desc": "Reference settles to the correct state after a supply ramp (critical for BGR).",
    "metrics": [
     "vref_final",
     "t_settle"
@@ -639,13 +639,13 @@
    "params": [
     {
      "k": "trise",
-     "l": "Rampa süresi",
+     "l": "Ramp time",
      "d": 10,
      "u": "µs"
     },
     {
      "k": "tstop",
-     "l": "Süre",
+     "l": "Duration",
      "d": 100,
      "u": "µs"
     }
@@ -658,10 +658,10 @@
   },
   {
    "id": "comp_tran",
-   "group": "Geçici",
-   "label": "Karşılaştırıcı gecikme / ofset",
+   "group": "Transient",
+   "label": "Comparator delay / offset",
    "spice": ".tran",
-   "desc": "Giriş rampasında yayılım gecikmesi, latch gecikmesi ve giriş ofseti (v(out) geçiş noktası).",
+   "desc": "Propagation delay, latch delay and input offset from a ramp input.",
    "metrics": [
     "tdlay",
     "tdlay_latch",
@@ -671,19 +671,19 @@
    "params": [
     {
      "k": "step",
-     "l": "Adım",
+     "l": "Step",
      "d": 2,
      "u": "ns"
     },
     {
      "k": "tstop",
-     "l": "Süre",
+     "l": "Duration",
      "d": 400,
      "u": "µs"
     },
     {
      "k": "clk",
-     "l": "Saat frekansı",
+     "l": "Clock frequency",
      "d": 10,
      "u": "MHz"
     }
@@ -697,9 +697,9 @@
   {
    "id": "osc_pn",
    "group": "RF",
-   "label": "Osilatör frekans / faz gürültüsü",
+   "label": "Oscillator frequency / phase noise",
    "spice": ".hb / .tran",
-   "desc": "Salınım frekansı, belirli ofsette faz gürültüsü, tepe genlik.",
+   "desc": "Oscillation frequency, phase noise at an offset, peak amplitude.",
    "metrics": [
     "freq",
     "phasenoise",
@@ -709,19 +709,19 @@
    "params": [
     {
      "k": "f0",
-     "l": "Hedef frekans",
+     "l": "Target frequency",
      "d": 5000,
      "u": "MHz"
     },
     {
      "k": "nharm",
-     "l": "Harmonik",
+     "l": "Harmonic",
      "d": 5,
      "u": ""
     },
     {
      "k": "offs",
-     "l": "Ofset",
+     "l": "Offset",
      "d": 1,
      "u": "MHz"
     }
@@ -735,9 +735,9 @@
   {
    "id": "rf_sparam",
    "group": "RF",
-   "label": "S-parametreleri / gürültü figürü",
+   "label": "S-parameters / noise figure",
    "spice": ".ac + .net",
-   "desc": "S11, S12, S21, S22 ve NF; hedef frekansta ve bant boyunca.",
+   "desc": "S11, S12, S21, S22 and NF at the target frequency and across the band.",
    "metrics": [
     "S11",
     "S12",
@@ -748,19 +748,19 @@
    "params": [
     {
      "k": "f0",
-     "l": "Merkez frekans",
+     "l": "Center frequency",
      "d": 5.5,
      "u": "GHz"
     },
     {
      "k": "fstart",
-     "l": "Başlangıç",
+     "l": "Start",
      "d": 1,
      "u": "GHz"
     },
     {
      "k": "fstop",
-     "l": "Bitiş",
+     "l": "Stop",
      "d": 10,
      "u": "GHz"
     }
@@ -774,9 +774,9 @@
   {
    "id": "dc_transfer",
    "group": "DC",
-   "label": "DC transfer / offset / salınım",
+   "label": "DC transfer / offset / swing",
    "spice": ".dc",
-   "desc": "Giriş süpürmesi: çıkış salınımı, giriş ofseti, ortak mod giriş aralığı.",
+   "desc": "Input sweep: output swing, input offset, common-mode input range.",
    "metrics": [
     "out_volt",
     "outn_volt",
@@ -786,19 +786,19 @@
    "params": [
     {
      "k": "vstart",
-     "l": "Başlangıç",
+     "l": "Start",
      "d": 0,
      "u": "V"
     },
     {
      "k": "vstop",
-     "l": "Bitiş",
+     "l": "Stop",
      "d": 1.2,
      "u": "V"
     },
     {
      "k": "vstep",
-     "l": "Adım",
+     "l": "Step",
      "d": 0.01,
      "u": "V"
     }
@@ -812,10 +812,10 @@
   },
   {
    "id": "temp_sweep",
-   "group": "Süpürme",
-   "label": "Sıcaklık süpürmesi",
+   "group": "Sweep",
+   "label": "Temperature sweep",
    "spice": ".dc temp",
-   "desc": "Referans gerilimin sıcaklık katsayısı (ppm/°C) ve eğrisi.",
+   "desc": "Reference voltage temperature coefficient (ppm/degC) and curve.",
    "metrics": [
     "vrefmax",
     "vrefmin",
@@ -830,13 +830,13 @@
     },
     {
      "k": "tmax",
-     "l": "Maks",
+     "l": "Max",
      "d": 125,
      "u": "°C"
     },
     {
      "k": "tstep",
-     "l": "Adım",
+     "l": "Step",
      "d": 5,
      "u": "°C"
     }
@@ -849,10 +849,10 @@
   },
   {
    "id": "supply_sweep",
-   "group": "Süpürme",
-   "label": "Besleme süpürmesi (line regulation)",
+   "group": "Sweep",
+   "label": "Supply sweep (line regulation)",
    "spice": ".dc vdd",
-   "desc": "Besleme değişirken çıkış değişimi: dif_vsup, minimum çalışma beslemesi.",
+   "desc": "Output change versus supply: dif_vsup, minimum operating supply.",
    "metrics": [
     "dif_vsup",
     "volt",
@@ -868,13 +868,13 @@
     },
     {
      "k": "vmax",
-     "l": "Maks",
+     "l": "Max",
      "d": 1.4,
      "u": "V"
     },
     {
      "k": "vstep",
-     "l": "Adım",
+     "l": "Step",
      "d": 0.02,
      "u": "V"
     }
@@ -887,10 +887,10 @@
   },
   {
    "id": "power_area",
-   "group": "Genel",
-   "label": "Güç ve alan tahmini",
+   "group": "General",
+   "label": "Power and area estimate",
    "spice": ".meas",
-   "desc": "Statik güç tüketimi ve toplam aktif alan.",
+   "desc": "Static power consumption and total active area.",
    "metrics": [
     "zPOWER",
     "zSAREA"
@@ -910,17 +910,17 @@
   },
   {
    "id": "corners",
-   "group": "Güvenilirlik",
-   "label": "PVT köşeleri",
+   "group": "Reliability",
+   "label": "PVT corners",
    "spice": ".lib / .temp",
-   "desc": "Seçili analizleri köşe × sıcaklık × besleme kombinasyonlarında tekrarla.",
+   "desc": "Repeat selected analyses over corner x temperature x supply combinations.",
    "metrics": [
     "worst_case"
    ],
    "params": [
     {
      "k": "vdd_tol",
-     "l": "Besleme toleransı",
+     "l": "Supply tolerance",
      "d": 10,
      "u": "%"
     }
@@ -931,10 +931,10 @@
   },
   {
    "id": "montecarlo",
-   "group": "Güvenilirlik",
+   "group": "Reliability",
    "label": "Monte Carlo",
    "spice": ".alter / mc",
-   "desc": "Uyumsuzluk (mismatch) etkisi: ofset ve kazanç dağılımı.",
+   "desc": "Mismatch effect: offset and gain distribution.",
    "metrics": [
     "mean",
     "sigma"
@@ -942,7 +942,7 @@
    "params": [
     {
      "k": "runs",
-     "l": "Koşu sayısı",
+     "l": "Number of runs",
      "d": 100,
      "u": ""
     }
@@ -955,28 +955,28 @@
  "agents": [
   {
    "id": "spec",
-   "label": "Spesifikasyon ajanı",
-   "desc": "Devreyi ve istenen özellikleri anlar."
+   "label": "Specification agent",
+   "desc": "Understands the circuit and the requested properties."
   },
   {
    "id": "scenario",
-   "label": "Test senaryosu ajanı",
-   "desc": "Hangi analizlerin nasıl yapılacağına karar verir."
+   "label": "Test scenario agent",
+   "desc": "Decides which analyses are run and how."
   },
   {
    "id": "stimulus",
-   "label": "Stimulus / netlist ajanı",
-   "desc": "Testbench ve kaynakları yazar."
+   "label": "Stimulus / netlist agent",
+   "desc": "Writes the testbench and the sources."
   },
   {
    "id": "measure",
-   "label": "Ölçüm ajanı",
+   "label": "Measurement agent",
    "desc": ".meas ifadelerini ve kontrolleri ekler."
   },
   {
    "id": "judge",
-   "label": "Hakem: rapor açıklaması",
-   "desc": "İsteğe bağlı. Karar oylama ve kurallarla verilir; bu model yalnızca sonucu anlatır."
+   "label": "Judge: report explanation",
+   "desc": "Optional. The decision is made by voting and rules; this model only explains the result."
   }
  ],
  "backends": [
@@ -987,7 +987,7 @@
   },
   {
    "id": "openai",
-   "label": "OpenAI uyumlu sunucu",
+   "label": "OpenAI-compatible server",
    "needs_url": true
   },
   {
@@ -1002,5 +1002,5 @@
    ]
   }
  ],
- "analyses_note": "Analiz komutları (.ac .tran .noise .dc .meas) teknolojiden bağımsızdır; teknolojiyle yalnızca model, besleme, köşe ve boyutlar değişir."
+ "analyses_note": "The analysis commands (.ac .tran .noise .dc .meas) are technology-independent; only the models, supply, corners and sizes change with the technology."
 }

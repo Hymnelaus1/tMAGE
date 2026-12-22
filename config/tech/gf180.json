@@ -132,19 +132,19 @@
  "vdd_by_device": {
   "nmos": {
    "vdd": 3.3,
-   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice satır 18, 25: 3.3V NMOS/PMOS (nmos_3p3, pmos_3p3)"
+   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice lines 18, 25: 3.3V NMOS/PMOS (nmos_3p3, pmos_3p3)"
   },
   "pmos": {
    "vdd": 3.3,
-   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice satır 18, 25: 3.3V NMOS/PMOS (nmos_3p3, pmos_3p3)"
+   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice lines 18, 25: 3.3V NMOS/PMOS (nmos_3p3, pmos_3p3)"
   },
   "nmos_hvt": {
    "vdd": 6.0,
-   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice satır 18, 25: 6.0V NMOS/PMOS (nmos_6p0, pmos_6p0)"
+   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice lines 18, 25: 6.0V NMOS/PMOS (nmos_6p0, pmos_6p0)"
   },
   "pmos_hvt": {
    "vdd": 6.0,
-   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice satır 18, 25: 6.0V NMOS/PMOS (nmos_6p0, pmos_6p0)"
+   "source": "~/pdks/gf180/pr/models/ngspice/sm141064.ngspice lines 18, 25: 6.0V NMOS/PMOS (nmos_6p0, pmos_6p0)"
   }
  }
 }

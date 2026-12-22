@@ -10,7 +10,7 @@
  "stages": {
   "spec": {
    "agent": "spec",
-   "label": "Spesifikasyon",
+   "label": "Specification",
    "needs": [],
    "goal": "Understand the circuit: extract the role of each port, a circuit summary and assumptions.",
    "output": {
@@ -22,7 +22,7 @@
   },
   "scenario": {
    "agent": "scenario",
-   "label": "Test senaryosu",
+   "label": "Test scenario",
    "needs": [
     "spec"
    ],
@@ -46,7 +46,7 @@
   },
   "measure": {
    "agent": "measure",
-   "label": "Ölçüm",
+   "label": "Measurement",
    "needs": [
     "spec",
     "scenario",
@@ -59,7 +59,7 @@
   },
   "verify": {
    "agent": "verify",
-   "label": "Doğrulama (oylama + kural)",
+   "label": "Verification (voting + rules)",
    "needs": [
     "scenario",
     "stimulus",
@@ -75,7 +75,7 @@
   },
   "report": {
    "agent": "report",
-   "label": "Rapor",
+   "label": "Report",
    "needs": [
     "spec",
     "scenario",

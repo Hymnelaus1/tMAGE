@@ -80,33 +80,33 @@
 </head>
 <body>
 <header>
-  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d3b36"/><stop offset="1" stop-color="#2a9d8f"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M5 17h5l3-9 5 16 3-7h6" fill="none" stroke="#bff0dc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>tMAGE<small>Analog devreler için çok ajanlı testbench üretim motoru</small></h1></div>
-  <span class="chip" id="chipSrv">sunucu</span>
-  <span class="chip" id="chipLlm">LLM: kontrol edilmedi</span>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d3b36"/><stop offset="1" stop-color="#2a9d8f"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M5 17h5l3-9 5 16 3-7h6" fill="none" stroke="#bff0dc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>tMAGE<small>Multi-agent testbench generation engine for analog circuits</small></h1></div>
+  <span class="chip" id="chipSrv">server</span>
+  <span class="chip" id="chipLlm">LLM: not checked</span>
 </header>
 <main>
 <div>
 
 <section class="card">
-  <h2><span class="n">01</span><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Devre</h2>
-  <p class="sub">Kendi devre netlistini ver: dosyadan seç ya da yapıştır.</p>
-  <div class="row"><label class="f">Proje adı<input type="text" id="name" placeholder="örn. da_deneme1"></label></div>
-  <div class="tabs"><button id="tabFile" class="on">Dosyadan seç</button><button id="tabPaste">Yapıştır</button></div>
+  <h2><span class="n">01</span><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Circuit</h2>
+  <p class="sub">Give your own circuit netlist: pick a file or paste it.</p>
+  <div class="row"><label class="f">Project name<input type="text" id="name" placeholder="e.g. da_test1"></label></div>
+  <div class="tabs"><button id="tabFile" class="on">Pick a file</button><button id="tabPaste">Paste</button></div>
   <div id="paneFile">
     <div class="fb">
       <div class="bar">
-        <button id="fbUp" title="Üst klasör">↑</button>
+        <button id="fbUp" title="Parent folder">↑</button>
         <input type="text" id="fbPath">
-        <button id="fbGo">Git</button>
-        <button id="fbHome">Ev</button><button id="fbKit">Kit örnekleri</button><button id="fbUsb">USB tb/inputs</button><button id="fbCirc">circuits</button>
+        <button id="fbGo">Go</button>
+        <button id="fbHome">Home</button><button id="fbKit">Kit examples</button><button id="fbUsb">USB tb/inputs</button><button id="fbCirc">circuits</button>
       </div>
       <div class="list" id="fbList"></div>
     </div>
-    <div class="hint" style="margin-top:6px">.sp .cir .txt .scs .inc dosyaları seçilebilir. USB takılı değilse klasör boş görünür.</div>
+    <div class="hint" style="margin-top:6px">.sp .cir .txt .scs .inc files can be selected. If no USB drive is plugged in the folder looks empty.</div>
   </div>
   <div id="panePaste" style="display:none">
-    <textarea id="paste" placeholder="* netlist buraya&#10;.subckt da vinp vinn vout vdd vss&#10;..."></textarea>
-    <div class="row" style="margin-top:8px"><button id="pasteGo" class="nofl">Çözümle</button></div>
+    <textarea id="paste" placeholder="* netlist here&#10;.subckt da vinp vinn vout vdd vss&#10;..."></textarea>
+    <div class="row" style="margin-top:8px"><button id="pasteGo" class="nofl">Parse</button></div>
   </div>
   <div id="circInfo" style="display:none">
     <div class="tags" id="circTags"></div>
@@ -116,65 +116,65 @@
 </section>
 
 <section class="card">
-  <h2><span class="n">02</span><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/></svg>Topoloji</h2>
-  <p class="sub">Testbench bu topolojiye göre kurulacak. Dosyadan tahmin varsa işaretlenir.</p>
+  <h2><span class="n">02</span><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.8l7.4-3.6M8.3 13.2l7.4 3.6"/></svg>Topology</h2>
+  <p class="sub">The testbench will be built for this topology. A guess from the file is marked if there is one.</p>
   <div class="topos" id="topos"></div>
   <div id="dutBox" style="display:none"></div>
   <div id="wrapBox" class="adapt" style="display:none"></div>
   <div id="pinBox" style="display:none">
-    <p class="sub" style="margin-top:14px">Pin eşleme: soldaki şemadaki standart adların karşısına kendi netlist'inizdeki port adını seçin. Boş bırakırsanız roller netlist'ten tahmin edilir.</p>
+    <p class="sub" style="margin-top:14px">Pin mapping: next to each standard name in the schematic on the left, choose the port name from your own netlist. If you leave it empty the roles are guessed from the netlist.</p>
     <div class="row" style="align-items:flex-start">
       <pre class="prev" id="pinSchem" style="flex:1;min-width:300px;max-height:none;line-height:1.25"></pre>
       <div style="flex:1;min-width:300px" id="pinRows"></div>
     </div>
     <div id="pinWarn"></div>
-    <div class="btns"><button id="pinSave" class="nofl">Eşlemeyi JSON olarak indir</button></div>
+    <div class="btns"><button id="pinSave" class="nofl">Download the mapping as JSON</button></div>
   </div>
 </section>
 
 <section class="card">
-  <h2><span class="n">03</span><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12.5l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>Teknoloji ve simülatör</h2>
-  <p class="sub">Teknoloji (PDK) kullanıcı seçimidir; varsayılan yoktur ve araç netlistten tahmin etmez.</p>
+  <h2><span class="n">03</span><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12.5l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>Technology and simulator</h2>
+  <p class="sub">The technology (PDK) is the user's choice; there is no default and the tool does not guess it from the netlist.</p>
   <div id="techInfo" class="hint"></div>
   <div id="techWarn"></div>
   <div class="row">
-    <label class="f">Teknoloji (zorunlu)<select id="tech"></select></label>
-    <label class="f">Simülatör<select id="sim"></select></label>
-    <label class="f">Besleme VDD (V)<input type="text" id="vdd"></label>
+    <label class="f">Technology (required)<select id="tech"></select></label>
+    <label class="f">Simulator<select id="sim"></select></label>
+    <label class="f">Supply VDD (V)<input type="text" id="vdd"></label>
   </div>
   <div class="row">
-    <label class="f">PDK klasörü<input type="text" id="pdk"></label>
-    <label class="f">Sıcaklıklar (°C, virgülle)<input type="text" id="temps"></label>
+    <label class="f">PDK folder<input type="text" id="pdk"></label>
+    <label class="f">Temperatures (°C, comma-separated)<input type="text" id="temps"></label>
   </div>
-  <div class="grp" style="margin-top:0">Köşeler</div>
+  <div class="grp" style="margin-top:0">Corners</div>
   <div class="corners" id="corners"></div>
 </section>
 
 <section class="card">
-  <h2><span class="n">04</span><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Analizler</h2>
-  <p class="sub">Hangi analizlerin testbench'e girmesini seç. Topolojiye göre önerilenler işaretlenir.</p>
-  <div class="row"><button id="anDef" class="nofl">Topoloji varsayılanları</button><button id="anNone" class="nofl">Hepsini kapat</button><span class="hint" id="anCount"></span></div>
+  <h2><span class="n">04</span><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Analyses</h2>
+  <p class="sub">Choose which analyses go into the testbench. The ones suggested for the topology are ticked.</p>
+  <div class="row"><button id="anDef" class="nofl">Topology defaults</button><button id="anNone" class="nofl">Turn all off</button><span class="hint" id="anCount"></span></div>
   <div id="analyses"></div>
 </section>
 
 <section class="card">
-  <h2><span class="n">05</span><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3.5"/><path d="M12 8V5"/><circle cx="12" cy="3.6" r="1.2"/><path d="M9 13h.01M15 13h.01M9.5 16.2h5"/></svg>LLM seçimi</h2>
-  <p class="sub">Her ajan için model seç. Jetson Orin Nano'daki Ollama modelleri canlı listelenir.</p>
+  <h2><span class="n">05</span><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3.5"/><path d="M12 8V5"/><circle cx="12" cy="3.6" r="1.2"/><path d="M9 13h.01M15 13h.01M9.5 16.2h5"/></svg>LLM selection</h2>
+  <p class="sub">Choose a model for each agent. The Ollama models on the Jetson Orin Nano are listed live.</p>
   <div class="row">
-    <label class="f">Sağlayıcı<select id="backend"></select></label>
-    <label class="f" id="urlWrap">Sunucu adresi<input type="text" id="llmUrl"></label>
-    <button id="fetchModels" class="nofl">Modelleri getir</button>
+    <label class="f">Provider<select id="backend"></select></label>
+    <label class="f" id="urlWrap">Server address<input type="text" id="llmUrl"></label>
+    <button id="fetchModels" class="nofl">Fetch models</button>
   </div>
   <div class="hint" id="modelInfo"></div>
-  <div class="row"><label class="f" style="max-width:260px">Aday sayısı (oylama)<select id="nCand"><option value="1">1 (hızlı, oylama yok)</option><option value="3">3 (oylama)</option><option value="5">5 (oylama, yavaş)</option></select></label>
-    <label class="f" style="max-width:200px">Tolerans (%)<input type="text" id="tolPct" value="5"></label></div>
-  <div class="ck" style="margin:10px 0"><input type="checkbox" id="agentMode"><label for="agentMode">v7 agent: devre kartını netlist'ten çıkar, model yöntemi seçsin, script kursun ve kontrol etsin (SAED90 differential amplifier)</label></div>
-  <div class="ck" style="margin:10px 0"><input type="checkbox" id="same"><label for="same">Tüm ajanlar aynı modeli kullansın</label>
+  <div class="row"><label class="f" style="max-width:260px">Number of candidates (voting)<select id="nCand"><option value="1">1 (fast, no voting)</option><option value="3">3 (voting)</option><option value="5">5 (voting, slow)</option></select></label>
+    <label class="f" style="max-width:200px">Tolerance (%)<input type="text" id="tolPct" value="5"></label></div>
+  <div class="ck" style="margin:10px 0"><input type="checkbox" id="agentMode"><label for="agentMode">v7 agent: extract the circuit card from the netlist, the model picks the method, the script builds and checks (SAED90 differential amplifier)</label></div>
+  <div class="ck" style="margin:10px 0"><input type="checkbox" id="same"><label for="same">All agents use the same model</label>
     <select id="sameModel" style="max-width:260px"></select></div>
   <table id="agents"></table>
   <div id="voteBox" style="display:none;margin-top:14px">
-    <div class="grp" style="margin-top:0">Hakem: oylama</div>
-    <div class="hint" style="margin-bottom:8px">Her aday testbench'i farklı bir modelle üretilir; sonuçlar toleransla kümelenir, çoğunluk kazanır. Farklı model aileleri seçmek daha güvenilirdir.</div>
+    <div class="grp" style="margin-top:0">Judge: voting</div>
+    <div class="hint" style="margin-bottom:8px">Each candidate testbench is produced by a different model; the results are clustered by tolerance and the majority wins. Choosing different model families is more reliable.</div>
     <div id="voters"></div>
   </div>
 </section>
@@ -182,19 +182,19 @@
 </div>
 <aside>
   <div class="card">
-    <h3><svg class="ic" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Özet</h3>
+    <h3><svg class="ic" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Summary</h3>
     <dl class="sum" id="sum"></dl>
     <div id="warns" style="margin-top:10px"></div>
-    <div style="margin-top:12px"><button class="primary" id="save" style="width:100%">İş tanımını kaydet</button></div>
-    <div class="hint" style="margin-top:6px">Kayıt: ~/tmage/runs/…/job.json. Testbench üretimi sonraki adımda bağlanacak.</div>
+    <div style="margin-top:12px"><button class="primary" id="save" style="width:100%">Save the job definition</button></div>
+    <div class="hint" style="margin-top:6px">Saved to ~/tmage/runs/…/job.json. Testbench generation is connected in the next step.</div>
     <div id="saveMsg" style="margin-top:6px"></div>
   </div>
-  <div class="card"><h3><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Son işler</h3><div id="jobs" class="hint">yok</div></div>
+  <div class="card"><h3><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Recent jobs</h3><div id="jobs" class="hint">none</div></div>
   <div class="card" id="runCard" style="display:none">
-    <h3><svg class="ic" viewBox="0 0 24 24"><path d="M7 4.5l12 7.5-12 7.5z"/></svg>Koşu <span id="runName" style="text-transform:none;letter-spacing:0;color:var(--ink)"></span></h3>
-    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span class="chip" id="runState">hazır</span><span class="hint" id="runStage"></span></div>
+    <h3><svg class="ic" viewBox="0 0 24 24"><path d="M7 4.5l12 7.5-12 7.5z"/></svg>Run <span id="runName" style="text-transform:none;letter-spacing:0;color:var(--ink)"></span></h3>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span class="chip" id="runState">ready</span><span class="hint" id="runStage"></span></div>
     <div class="stg" id="runStages"></div>
-    <button class="primary" id="runGo" style="width:100%;margin:8px 0">Koşuyu başlat</button>
+    <button class="primary" id="runGo" style="width:100%;margin:8px 0">Start the run</button>
     <div class="rtabs"><button id="rtLog" class="on">Terminal</button><button id="rtChat">LLM conversation</button><button id="rtFiles">Testbenches</button><button id="rtWide" class="nofl" style="margin-left:auto">Expand</button></div>
     <pre class="prev" id="runLog" style="height:260px;max-height:260px;font-size:11px;white-space:pre-wrap"></pre>
     <div id="runChat" style="display:none"></div>
@@ -206,7 +206,7 @@
 </main>
 
 <script>
-window.onerror = (m, src, l) => { const c = document.getElementById("chipSrv"); c.className = "chip bad"; c.textContent = "JS hata: " + m + " (satır " + l + ")"; };
+window.onerror = (m, src, l) => { const c = document.getElementById("chipSrv"); c.className = "chip bad"; c.textContent = "JS error: " + m + " (line " + l + ")"; };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let C = null;                      // katalog
@@ -231,7 +231,7 @@ async function fbLoad(path) {
   const list = $('fbList'); list.textContent = '';
   if (d.error) { list.innerHTML = '<div class="it">' + esc(d.error) + '</div>'; return; }
   fbCur = d.path; $('fbPath').value = d.path;
-  if (!d.items.length) list.innerHTML = '<div class="it"><span>(boş)</span></div>';
+  if (!d.items.length) list.innerHTML = '<div class="it"><span>(empty)</span></div>';
   for (const it of d.items) {
     const el = document.createElement('div'); el.className = 'it';
     if (S.circuit && S.circuit.path === d.path + '/' + it.name) el.classList.add('sel');
@@ -266,9 +266,9 @@ function renderCircuit() {
   const c = S.circuit; $('circInfo').style.display = c ? '' : 'none'; if (!c) return;
   const p = c.parsed, tags = $('circTags'); tags.textContent = '';
   const add = t => { const s = document.createElement('span'); s.className = 'tag'; s.textContent = t; tags.appendChild(s); };
-  add(c.name || 'yapıştırılan'); add(p.lines + ' satır');
+  add(c.name || 'pasted'); add(p.lines + ' lines');
   p.subckts.forEach(s => add('subckt ' + s.name + ' (' + s.ports.length + ' port)'));
-  if (p.flat) add('düz netlist (subckt yok)');
+  if (p.flat) add('flat netlist (no subckt)');
   if (p.params.length) add(p.params.length + ' .param');
   if (p.includes.length) add(p.includes.length + ' .inc/.lib');
   if (p.analyses.length) add('mevcut: ' + p.analyses.join(' '));
@@ -283,20 +283,20 @@ function renderAdapt() {
   if (!needs && !(c.adapted && c.adapted.tech === S.tech)) return;
   box.style.display = '';
   if (needs) {
-    box.innerHTML = '<b>Netlist ' + esc(techLabel(c.srcTech)) + ' için yazılmış, seçili teknoloji ' + esc(techLabel(S.tech)) + '.</b>' +
-      '<div class="hint">Model adları, kütüphane satırı ve besleme farkları otomatik uyarlanır. Orijinal korunur.</div>' +
-      '<div class="btns"><button class="primary" id="adaptGo">Seçili teknolojiye uyarla</button></div>';
+    box.innerHTML = '<b>The netlist was written for ' + esc(techLabel(c.srcTech)) + ', the selected technology is ' + esc(techLabel(S.tech)) + '.</b>' +
+      '<div class="hint">Model names, the library line and supply differences are adapted automatically. The original is kept.</div>' +
+      '<div class="btns"><button class="primary" id="adaptGo">Adapt to the selected technology</button></div>';
     $('adaptGo').onclick = doAdapt;
   } else {
     box.classList.add('done');
-    box.innerHTML = '<b>' + esc(techLabel(c.adapted.tech)) + ' için uyarlandı.</b><ul>' +
+    box.innerHTML = '<b>' + esc(techLabel(c.adapted.tech)) + ' adapted.</b><ul>' +
       c.adapted.report.map(r => '<li' + (r.startsWith('UYARI') ? ' class="w"' : '') + '>' + esc(r) + '</li>').join('') + '</ul>' +
-      '<div class="btns"><button id="adaptRev">Orijinale dön</button></div>';
+      '<div class="btns"><button id="adaptRev">Back to the original</button></div>';
     $('adaptRev').onclick = () => { c.text = c.orig; c.parsed = c.origParsed; c.tech = c.srcTech; c.adapted = null; renderCircuit(); persist(); };
   }
 }
 async function doAdapt() {
-  const c = S.circuit; if (c.wrap) { alert('Önce teknolojiye uyarlayın, sonra subckt olarak sarın (sarılı netlist uyarlanmaz).'); return; }
+  const c = S.circuit; if (c.wrap) { alert('Adapt to the technology first, then wrap as subckt (a wrapped netlist cannot be adapted).'); return; }
   const base = c.adapted ? c.orig : c.text;
   const d = await api('/api/adapt', {method:'POST', body:JSON.stringify({text:base, tech:S.tech, pdk:S.pdk, corner:S.corners[0] || 'TT'})});
   if (!d.ok) { alert(d.error); return; }
@@ -310,7 +310,7 @@ $('pasteGo').onclick = async () => {
   const text = $('paste').value; if (!text.trim()) return;
   const d = await api('/api/parse', {method:'POST', body:JSON.stringify({text, name:$('name').value, tech:S.tech})});
   if (d.error) { alert(d.error); return; }
-  setCircuit({path:'', name:'(yapıştırılan)', text, parsed:d.parsed, tech:d.tech, srcTech:d.tech}, d.guess); showTechWarn(d.tech_warning);
+  setCircuit({path:'', name:'(pasted)', text, parsed:d.parsed, tech:d.tech, srcTech:d.tech}, d.guess); showTechWarn(d.tech_warning);
 };
 $('fbGo').onclick = () => fbLoad($('fbPath').value);
 $('fbPath').onkeydown = e => { if (e.key === 'Enter') fbLoad($('fbPath').value); };
@@ -325,7 +325,7 @@ function renderTopos() {
   const box = $('topos'); box.textContent = '';
   for (const t of C.topologies) {
     const el = document.createElement('div'); el.className = 'topo' + (S.topology === t.id ? ' on' : '');
-    el.innerHTML = (guess === t.id ? '<em>önerilen</em>' : '') + '<b>' + esc(t.label) + '</b><span>' + esc(t.desc) + '</span>';
+    el.innerHTML = (guess === t.id ? '<em>suggested</em>' : '') + '<b>' + esc(t.label) + '</b><span>' + esc(t.desc) + '</span>';
     el.onclick = () => selectTopo(t.id);
     box.appendChild(el);
   }
@@ -337,16 +337,16 @@ function selectTopo(id, quiet) {
   persist();
 }
 
-/* ---------- Pin eşleme ---------- */
-const PIN_FIXED = [['vinp','non-inverting giriş',true], ['vinn','inverting giriş',true], ['vout','çıkış',true], ['vdd','pozitif besleme',true],
-                   ['vss','negatif besleme (boş, 0 veya gnd = toprak, pin yok)',false]];
-/* bias pin anahtarları: vbias, vbias2, vbias3, vbias4, ... (gerilim; değer anahtarı vbiasN_v) ve ibias, ibias2, ... (akım; ibiasN_ua). En az 4 gerilim yuvası. */
+/* ---------- Pin mapping ---------- */
+const PIN_FIXED = [['vinp','non-inverting input',true], ['vinn','inverting input',true], ['vout','output',true], ['vdd','positive supply',true],
+                   ['vss','negative supply (empty, 0 or gnd = ground, no pin)',false]];
+/* bias pin keys: vbias, vbias2, vbias3, vbias4, ... (voltage; value key vbiasN_v) and ibias, ibias2, ... (current; ibiasN_ua). At least 4 voltage slots. */
 const biasKey = (kind, i) => kind + (i > 1 ? i : '');
 const biasVal = (kind, i) => biasKey(kind, i) + (kind === 'vbias' ? '_v' : '_ua');
 function pinDefs() {
   const d = PIN_FIXED.slice(), nv = Math.max(4, S.nVb || 4), ni = Math.max(1, S.nIb || 1);
-  for (let i = 1; i <= nv; i++) d.push([biasKey('vbias', i), (i > 1 ? i + '. ' : '') + 'voltage bias (varsa)', false]);
-  for (let i = 1; i <= ni; i++) d.push([biasKey('ibias', i), (i > 1 ? i + '. ' : '') + 'current bias (varsa)', false]);
+  for (let i = 1; i <= nv; i++) d.push([biasKey('vbias', i), (i > 1 ? i + '. ' : '') + 'voltage bias (if any)', false]);
+  for (let i = 1; i <= ni; i++) d.push([biasKey('ibias', i), (i > 1 ? i + '. ' : '') + 'current bias (if any)', false]);
   return d;
 }
 const SCHEM = {
@@ -355,19 +355,19 @@ const SCHEM = {
                │          ├──────── vout
    vinp ───── M1          M2 ───── vinn
                └────┬─────┘         differential pair
-                    M0 ────── vbias   (veya ibias -> mirror)
+                    M0 ────── vbias   (or ibias -> mirror)
                     │
   VSS (vss) ────────┴──
-  (PMOS girişli devrede aynı yapı ters çevrilmiştir)`,
+  (for a PMOS-input circuit the same structure is flipped)`,
   TSO: `  VDD (vdd) ──┬─────────┬────────────┬──
-              M3 ◄──────  M4          M6        2. kat
-               │          ├──── Cc ───┤ (gate: 1. kat çıkışı)
+              M3 ◄──────  M4          M6        2nd stage
+               │          ├──── Cc ───┤ (gate: 1st-stage output)
                │          └───────────┤
    vinp/vinn ─ M1         M2 ─ vinn/vinp      ├──── vout
                └────┬─────┘           │
                     M5 ── bias ────── M7
   VSS (vss) ────────┴─────────────────┴──
-  vinp = çıkışı aynı yönde süren giriş`,
+  vinp = the input that drives the output in the same direction`,
   FCO: `  VDD (vdd) ──┬──────────────┬──────────┬──
             M9 (IB)        M10 (IB)
               ├── M3 cascode  ├── M4 cascode ──┬── vout
@@ -375,7 +375,7 @@ const SCHEM = {
    vinn ──── M2 ──────────────┘          M7/M8 mirror
               └── M11 tail
   VSS (vss) ────┴────────────────────────────┴──
-  bias dahili ise vbias/ibias boş kalır`};
+  if the bias is internal, vbias/ibias stay empty`};
 const pinFamily = id => !id ? null : id.startsWith('DA') ? 'DA' : id.startsWith('TSO') ? 'TSO' : id.startsWith('FCO') ? 'FCO' : null;
 function dutList() { return (S.circuit && S.circuit.parsed && S.circuit.parsed.subckts) || []; }
 function dutSel() { const l = dutList(); if (l.length === 1) S.dut = l[0].name; else if (!l.some(x => x.name === S.dut)) S.dut = ''; return l.find(x => x.name === S.dut) || null; }
@@ -403,13 +403,13 @@ function pinMap() {
 }
 function pinProblems() {
   const w = [], l = dutList();
-  if (S.circuit && S.circuit.parsed && S.circuit.parsed.flat && !S.circuit.wrap) w.push('Düz (flat) netlist: "Subckt olarak sar" ile port netlerini seçin.');
-  else if (l.length && !dutSel()) w.push('DUT subckt seçilmedi.');
+  if (S.circuit && S.circuit.parsed && S.circuit.parsed.flat && !S.circuit.wrap) w.push('Flat netlist: select the port nets with "Wrap as subckt".');
+  else if (l.length && !dutSel()) w.push('No DUT subckt selected.');
   const m = pinMap(); if (!m || !m.pins) return w;
   const vals = Object.values(m.pins), ports = pinPorts();
-  PIN_FIXED.filter(d => d[2] && !m.pins[d[0]]).forEach(d => w.push('Pin eşleme: ' + d[0] + ' boş.'));
-  vals.filter((v, i) => vals.indexOf(v) !== i).forEach(v => w.push('Pin eşleme: ' + v + ' iki kez seçildi.'));
-  ports.filter(p => !vals.includes(p)).forEach(p => w.push('Pin eşleme: ' + p + ' portunun rolü yok.'));
+  PIN_FIXED.filter(d => d[2] && !m.pins[d[0]]).forEach(d => w.push('Pin mapping: ' + d[0] + ' is empty.'));
+  vals.filter((v, i) => vals.indexOf(v) !== i).forEach(v => w.push('Pin mapping: ' + v + ' was selected twice.'));
+  ports.filter(p => !vals.includes(p)).forEach(p => w.push('Pin mapping: port ' + p + ' has no role.'));
   return w;
 }
 function renderDut() {
@@ -419,12 +419,12 @@ function renderDut() {
   const d = dutSel(), lab = document.createElement('label'); lab.className = 'f'; lab.style.cssText = 'display:flex;gap:8px;align-items:center;margin:8px 0';
   const t = document.createElement('span'); t.style.minWidth = '230px'; t.innerHTML = '<b>DUT subckt</b> test edilecek alt devre *';
   const sel = document.createElement('select'); sel.id = 'pinDut';
-  if (l.length > 1) sel.add(new Option('— seçin —', ''));
+  if (l.length > 1) sel.add(new Option('— select —', ''));
   l.forEach(x => sel.add(new Option(x.name + ' (' + x.ports.length + ' port)', x.name)));
   sel.value = d ? d.name : '';
   sel.onchange = () => { S.dut = sel.value; S.pins = {}; renderPins(); persist(); };
   lab.append(t, sel); box.appendChild(lab);
-  if (l.length === 1) { const h = document.createElement('div'); h.className = 'hint'; h.textContent = 'Tek subckt var, önceden seçildi.'; box.appendChild(h); }
+  if (l.length === 1) { const h = document.createElement('div'); h.className = 'hint'; h.textContent = 'There is only one subckt, it was preselected.'; box.appendChild(h); }
 }
 function renderPins() {
   renderDut(); renderWrap();
@@ -433,11 +433,11 @@ function renderPins() {
   S.pins = S.pins || {};
   $('pinSchem').textContent = SCHEM[fam];
   const box = $('pinRows'); box.textContent = '';
-  if (!ports.length) box.innerHTML = '<div class="hint">' + (S.circuit && S.circuit.parsed && S.circuit.parsed.flat ? 'Düz netlist: üst düzey netler listelenir.' : 'Önce DUT subckt seçin (netlist .subckt içermeli).') + '</div>';
+  if (!ports.length) box.innerHTML = '<div class="hint">' + (S.circuit && S.circuit.parsed && S.circuit.parsed.flat ? 'Flat netlist: the top-level nets are listed.' : 'Select the DUT subckt first (the netlist must contain a .subckt).') + '</div>';
   else for (const [k, label, req] of pinDefs()) {
     const l = document.createElement('label'); l.className = 'f'; l.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
     const t = document.createElement('span'); t.style.minWidth = '230px'; t.innerHTML = '<b>' + k + '</b> ' + esc(label) + (req ? ' *' : '');
-    const sel = document.createElement('select'); sel.add(new Option('— seçin —', ''));
+    const sel = document.createElement('select'); sel.add(new Option('— select —', ''));
     ports.forEach(p => sel.add(new Option(p, p)));
     sel.value = ports.includes(S.pins[k]) ? S.pins[k] : '';
     sel.onchange = () => { S.pins[k] = sel.value; renderPins(); persist(); };
@@ -448,8 +448,8 @@ function renderPins() {
     const mm = /^(vbias|ibias)(\d*)$/.exec(pin); if (!mm || !ports.includes(S.pins[pin])) continue;
     const kind = mm[1], i = parseInt(mm[2] || '1', 10), key = biasVal(kind, i), unit = kind === 'vbias' ? 'V' : 'µA';
     const l = document.createElement('label'); l.className = 'f'; l.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
-    const t = document.createElement('span'); t.style.minWidth = '230px'; t.innerHTML = '<b>' + pin + ' değeri</b> (' + unit + ')';
-    const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.min = '0'; inp.placeholder = 'boş = otomatik arama';
+    const t = document.createElement('span'); t.style.minWidth = '230px'; t.innerHTML = '<b>' + pin + ' value</b> (' + unit + ')';
+    const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.min = '0'; inp.placeholder = 'empty = automatic search';
     inp.value = S.biasVals[key] || '';
     inp.onchange = () => { S.biasVals[key] = inp.value; persist(); };
     l.append(t, inp); box.appendChild(l);
@@ -457,42 +457,42 @@ function renderPins() {
   const add = document.createElement('div'); add.className = 'btns'; add.style.margin = '6px 0';
   const bv = document.createElement('button'); bv.className = 'nofl'; bv.textContent = '+ bias gerilimi pini';
   bv.onclick = () => { S.nVb = Math.max(4, S.nVb || 4) + 1; renderPins(); persist(); };
-  const bi = document.createElement('button'); bi.className = 'nofl'; bi.textContent = '+ bias akımı pini';
+  const bi = document.createElement('button'); bi.className = 'nofl'; bi.textContent = '+ bias current pin';
   bi.onclick = () => { S.nIb = Math.max(1, S.nIb || 1) + 1; renderPins(); persist(); };
   add.append(bv, bi); box.appendChild(add);
   const lv = document.createElement('label'); lv.className = 'f'; lv.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
-  const tv = document.createElement('span'); tv.style.minWidth = '230px'; tv.innerHTML = '<b>VCM</b> giriş ortak modu (V, isteğe bağlı)';
-  const iv = document.createElement('input'); iv.type = 'number'; iv.step = 'any'; iv.id = 'vcmIn'; iv.placeholder = 'boş = kart aralığından';
+  const tv = document.createElement('span'); tv.style.minWidth = '230px'; tv.innerHTML = '<b>VCM</b> input common mode (V, optional)';
+  const iv = document.createElement('input'); iv.type = 'number'; iv.step = 'any'; iv.id = 'vcmIn'; iv.placeholder = 'empty = from the card range';
   iv.value = S.vcm || ''; iv.onchange = () => { S.vcm = iv.value; renderPins(); persist(); };
   lv.append(tv, iv); box.appendChild(lv);
   const lt = document.createElement('label'); lt.className = 'f'; lt.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
-  const tt = document.createElement('span'); tt.style.minWidth = '230px'; tt.innerHTML = '<b>Sıcaklık</b> (°C, −55…150, isteğe bağlı)';
-  const it = document.createElement('input'); it.type = 'number'; it.step = 'any'; it.min = '-55'; it.max = '150'; it.id = 'tempIn'; it.placeholder = 'boş = teknolojinin nominal sıcaklığı';
+  const tt = document.createElement('span'); tt.style.minWidth = '230px'; tt.innerHTML = '<b>Temperature</b> (°C, −55…150, optional)';
+  const it = document.createElement('input'); it.type = 'number'; it.step = 'any'; it.min = '-55'; it.max = '150'; it.id = 'tempIn'; it.placeholder = 'empty = the nominal temperature of the technology';
   it.value = S.tempC || ''; it.onchange = () => { S.tempC = it.value; persist(); };
   lt.append(tt, it); box.appendChild(lt);
   const w = pinProblems();
-  $('pinWarn').innerHTML = w.length ? w.map(x => '<div class="warn">• ' + esc(x) + '</div>').join('') : (pinMap() ? '<div class="okmsg">Eşleme tam.</div>' : '');
+  $('pinWarn').innerHTML = w.length ? w.map(x => '<div class="warn">• ' + esc(x) + '</div>').join('') : (pinMap() ? '<div class="okmsg">Mapping complete.</div>' : '');
 }
-/* düz netlist: port netlerini seç, sarmalayıcı subckt'ı sunucu üretir (özgün metin değişmez) */
+/* flat netlist: select the port nets, the server generates the wrapper subckt (the original text does not change) */
 function renderWrap() {
   const box = $('wrapBox'), c = S.circuit; box.textContent = '';
   if (!c || !c.parsed || !(c.parsed.flat || c.wrap)) { box.style.display = 'none'; return; }
   box.style.display = '';
   if (c.wrap) {
-    box.innerHTML = '<b>Subckt olarak sarıldı: ' + esc(c.wrap.name) + '</b> (' + esc(c.wrap.ports.join(' ')) + ')' +
-      (c.wrap.dropped.length ? '<div class="hint">Atılan satırlar (analiz / port netindeki kaynak): ' + esc(c.wrap.dropped.join(' | ')) + '</div>' : '') +
-      '<div class="btns"><button id="wrapRev">Orijinale dön</button></div>';
+    box.innerHTML = '<b>Wrapped as subckt: ' + esc(c.wrap.name) + '</b> (' + esc(c.wrap.ports.join(' ')) + ')' +
+      (c.wrap.dropped.length ? '<div class="hint">Dropped lines (analysis / source on a port net): ' + esc(c.wrap.dropped.join(' | ')) + '</div>' : '') +
+      '<div class="btns"><button id="wrapRev">Back to the original</button></div>';
     $('wrapRev').onclick = () => { c.text = c.wrapOrig; c.parsed = c.wrapOrigParsed; c.wrap = null; S.pins = {}; renderCircuit(); renderTopos(); persist(); };
     return;
   }
-  box.innerHTML = '<b>Netlistte .subckt yok (düz netlist).</b><div class="hint">Port olacak netleri seçin (pin panelinde seçtikleriniz önceden işaretlenir) ve alt devre adını yazın.</div>';
+  box.innerHTML = '<b>The netlist has no .subckt (flat netlist).</b><div class="hint">Select the nets that will be ports (the ones you chose in the pin panel are pre-ticked) and type the subcircuit name.</div>';
   const sel = new Set(Object.values(S.pins || {})), lst = document.createElement('div'); lst.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:6px 0';
   (c.parsed.nets || []).forEach(n => {
     const l = document.createElement('label'); l.className = 'ck'; const i = document.createElement('input'); i.type = 'checkbox'; i.value = n; i.checked = sel.has(n);
     l.append(i, n); lst.appendChild(l);
   });
-  const nm = document.createElement('input'); nm.id = 'wrapName'; nm.placeholder = 'subckt adı'; nm.style.marginRight = '8px';
-  const go = document.createElement('button'); go.className = 'primary'; go.textContent = 'Subckt olarak sar';
+  const nm = document.createElement('input'); nm.id = 'wrapName'; nm.placeholder = 'subckt name'; nm.style.marginRight = '8px';
+  const go = document.createElement('button'); go.className = 'primary'; go.textContent = 'Wrap as subckt';
   go.onclick = async () => {
     const ports = [...lst.querySelectorAll('input:checked')].map(i => i.value);
     const d = await api('/api/wrap', {method:'POST', body:JSON.stringify({text:c.text, name:nm.value, ports})});
@@ -505,7 +505,7 @@ function renderWrap() {
   box.append(lst, nm, go);
 }
 $('pinSave').onclick = () => {
-  const m = pinMap(); if (!m) { alert('Henüz DUT/pin seçilmedi.'); return; }
+  const m = pinMap(); if (!m) { alert('No DUT/pin selected yet.'); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(m, null, 1)], {type:'application/json'}));
   a.download = 'pin_map_' + m.subckt + '.json'; a.click();
 };
@@ -516,14 +516,14 @@ function renderTech(reset) {
   const t = techObj();
   if (!t) {   // no technology picked: nothing is filled in
     $('tech').value = ''; $('vdd').value = ''; $('vdd').placeholder = ''; $('pdk').value = ''; $('temps').value = ''; $('sim').textContent = ''; $('corners').textContent = '';
-    $('techInfo').textContent = 'Teknoloji seçilmedi.'; return;
+    $('techInfo').textContent = 'No technology selected.'; return;
   }
-  $('techInfo').innerHTML = '<b>VDD ' + esc(t.vdd) + ' V</b> · köşeler: ' + esc(t.corners.join(', ')) + (t.model_note ? ' · model notu: ' + esc(t.model_note) : '');
+  $('techInfo').innerHTML = '<b>VDD ' + esc(t.vdd) + ' V</b> · corners: ' + esc(t.corners.join(', ')) + (t.model_note ? ' · model note: ' + esc(t.model_note) : '');
   if (reset) {
     S.vdd = ''; S.pdk = t.pdk; S.temps = t.temp.join(', ');   // VDD stays empty: the PDK value is only the placeholder (a prefilled value would be reported as the user's)
     S.sim = t.simulators[0]; S.corners = [t.corners[0]];
   }
-  $('tech').value = S.tech; $('vdd').value = S.vdd; $('vdd').placeholder = 'PDK: ' + t.vdd + ' V (boş bırakın)'; $('pdk').value = S.pdk; $('temps').value = S.temps;
+  $('tech').value = S.tech; $('vdd').value = S.vdd; $('vdd').placeholder = 'PDK: ' + t.vdd + ' V (leave empty)'; $('pdk').value = S.pdk; $('temps').value = S.temps;
   const sim = $('sim'); sim.textContent = '';
   t.simulators.forEach(s => sim.add(new Option(s, s))); if (!t.simulators.includes(S.sim)) S.sim = t.simulators[0]; sim.value = S.sim;
   const cr = $('corners'); cr.textContent = '';
@@ -570,7 +570,7 @@ function renderAnalyses() {
   }
   updCount();
 }
-function updCount() { $('anCount').textContent = Object.values(S.analyses).filter(a => a.on).length + ' analiz seçili'; }
+function updCount() { $('anCount').textContent = Object.values(S.analyses).filter(a => a.on).length + ' analyses selected'; }
 $('anDef').onclick = () => { applyDefaults(); persist(); };
 $('anNone').onclick = () => { Object.values(S.analyses).forEach(a => a.on = false); renderAnalyses(); persist(); };
 
@@ -587,7 +587,7 @@ function renderLlm() {
   $('fetchModels').style.display = (L.backend === 'ollama') ? '' : 'none';
   $('llmUrl').value = L.url;
   const names = modelList();
-  const fill = (sel, cur) => { sel.textContent = ''; sel.add(new Option('(seç)', '')); names.forEach(n => sel.add(new Option(n, n)));
+  const fill = (sel, cur) => { sel.textContent = ''; sel.add(new Option('(select)', '')); names.forEach(n => sel.add(new Option(n, n)));
     if (cur && !names.includes(cur)) sel.add(new Option(cur, cur)); sel.value = cur || ''; };
   fill($('sameModel'), L.sameModel);
   $('same').checked = L.same; $('sameModel').style.display = L.same ? '' : 'none';
@@ -608,31 +608,31 @@ function renderVoters(names) {
   box.style.display = n > 1 ? '' : 'none'; if (n <= 1) return;
   L.voters = (L.voters || []).slice(0, n);
   const pref = PREFERRED_VOTERS.filter(m => names.includes(m));
-  // Kullanıcı elle seçmediyse varsayılanlar her çizimde güncel model listesinden (farklı ailelerden) yeniden hesaplanır
+  // If the user did not choose by hand, the defaults are recomputed at every draw from the current model list (different families)
   for (let i = 0; i < n; i++) if (!L.votersManual || !L.voters[i]) L.voters[i] = pref[i % Math.max(pref.length, 1)] || names[i % Math.max(names.length, 1)] || '';
   const w = $('voters'); w.textContent = '';
   for (let i = 0; i < n; i++) {
     const row = document.createElement('div'); row.className = 'row'; row.style.marginBottom = '6px';
     const lab = document.createElement('label'); lab.className = 'f'; lab.textContent = 'Oy ' + (i + 1) + '. model';
-    const sel = document.createElement('select'); sel.add(new Option('(seç)', ''));
+    const sel = document.createElement('select'); sel.add(new Option('(select)', ''));
     names.forEach(m => sel.add(new Option(m, m))); if (L.voters[i] && !names.includes(L.voters[i])) sel.add(new Option(L.voters[i], L.voters[i]));
     sel.value = L.voters[i] || ''; sel.onchange = () => { L.voters[i] = sel.value; L.votersManual = true; renderVoters(names); persist(); };
     lab.appendChild(sel); row.appendChild(lab); w.appendChild(row);
   }
   const fam = new Set(L.voters.map(m => (m || '').split(/[:\d.]/)[0]));
-  if (fam.size < Math.min(n, 2)) { const h = document.createElement('div'); h.className = 'warn'; h.textContent = 'Uyarı: aynı model ailesi seçili; ortak hatalar oylamada elenmez.'; w.appendChild(h); }
+  if (fam.size < Math.min(n, 2)) { const h = document.createElement('div'); h.className = 'warn'; h.textContent = 'Warning: the same model family is selected; common errors are not filtered out by the voting.'; w.appendChild(h); }
 }
 async function fetchModels() {
   const L = S.llm; if (!L.url) return;
-  $('modelInfo').textContent = 'Bağlanıyor…';
+  $('modelInfo').textContent = 'Connecting…';
   const d = await api('/api/models?url=' + encodeURIComponent(L.url));
   const chip = $('chipLlm');
   if (d.ok) {
-    const skipped = d.models.filter(m => m.ok === false); L.models = d.models.filter(m => m.ok !== false); chip.className = 'chip ok'; chip.textContent = 'Jetson: bağlı · ' + d.ms + ' ms';
-    $('modelInfo').textContent = L.models.length + ' kullanılabilir model: ' + L.models.map(m => m.name + ' (' + (m.params || m.size_gb + ' GB') + (m.quant ? ' ' + m.quant : '') + ')').join(', ') + (skipped.length ? ' · dışarıda: ' + skipped.map(m => m.name + ' (' + m.why + ')').join(', ') : '');
+    const skipped = d.models.filter(m => m.ok === false); L.models = d.models.filter(m => m.ok !== false); chip.className = 'chip ok'; chip.textContent = 'Jetson: connected · ' + d.ms + ' ms';
+    $('modelInfo').textContent = L.models.length + ' usable model(s): ' + L.models.map(m => m.name + ' (' + (m.params || m.size_gb + ' GB') + (m.quant ? ' ' + m.quant : '') + ')').join(', ') + (skipped.length ? ' · left out: ' + skipped.map(m => m.name + ' (' + m.why + ')').join(', ') : '');
   } else {
-    chip.className = 'chip bad'; chip.textContent = 'Jetson: erişilemiyor';
-    $('modelInfo').textContent = d.error + ' · Tailscale bağlı mı ve Jetson açık mı?';
+    chip.className = 'chip bad'; chip.textContent = 'Jetson: unreachable';
+    $('modelInfo').textContent = d.error + ' · Is Tailscale connected and is the Jetson on?';
   }
   renderLlm(); persist();
 }
@@ -644,17 +644,17 @@ $('tolPct').oninput = e => { S.tolPct = e.target.value; persist(); };
 $('same').onchange = e => { S.llm.same = e.target.checked; renderLlm(); persist(); };
 $('sameModel').onchange = e => { S.llm.sameModel = e.target.value; renderLlm(); persist(); };
 
-/* ---------- Özet ve kayıt ---------- */
+/* ---------- Summary and save ---------- */
 function problems() {
   const w = [], L = S.llm;
-  if (!S.circuit) w.push('Devre seçilmedi.');
-  if (!S.topology) w.push('Topoloji seçilmedi.');
-  if (!techObj()) w.push('Teknoloji (PDK) seçilmedi.');
+  if (!S.circuit) w.push('No circuit selected.');
+  if (!S.topology) w.push('No topology selected.');
+  if (!techObj()) w.push('No technology (PDK) selected.');
   w.push(...pinProblems());
-  if (!Object.values(S.analyses).some(a => a.on)) w.push('En az bir analiz seç.');
-  if (!S.corners.length) w.push('En az bir köşe seç.');
+  if (!Object.values(S.analyses).some(a => a.on)) w.push('Select at least one analysis.');
+  if (!S.corners.length) w.push('Select at least one corner.');
   const missing = C.agents.filter(a => !(L.same ? L.sameModel : L.agents[a.id]));
-  if (missing.length) w.push('Model seçilmeyen ajan: ' + missing.map(a => a.label.split(' ')[0]).join(', '));
+  if (missing.length) w.push('Agent(s) with no model: ' + missing.map(a => a.label.split(' ')[0]).join(', '));
   return w;
 }
 function renderSummary() {
@@ -662,12 +662,12 @@ function renderSummary() {
   const on = C.analyses.filter(a => (S.analyses[a.id] || {}).on).map(a => a.label);
   const t = C.topologies.find(x => x.id === S.topology), L = S.llm;
   const rows = [['Proje', S.name || '—'], ['Devre', S.circuit ? S.circuit.name : '—'], ['Topoloji', t ? t.label : '—'],
-    ['Teknoloji', techObj() ? techObj().label + ' · ' + S.sim + ' · ' + (S.vdd !== '' ? S.vdd + ' V (kullanıcı)' : 'VDD: PDK varsayılanı') : '— seçilmedi —'], ['Köşeler', S.corners.join(', ') || '—'],
+    ['Technology', techObj() ? techObj().label + ' · ' + S.sim + ' · ' + (S.vdd !== '' ? S.vdd + ' V (user)' : 'VDD: PDK default') : '— not selected —'], ['Corners', S.corners.join(', ') || '—'],
     ['Analizler', on.length ? on.join(', ') : '—'], ['LLM', (C.backends.find(b => b.id === L.backend) || {}).label + (L.same && L.sameModel ? ' · ' + L.sameModel : '')]];
   if (parseInt(S.nCand || '1', 10) > 1) rows.push(['Oylama', S.nCand + ' aday: ' + (L.voters || []).join(', ')]);
   $('sum').innerHTML = rows.map(r => '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>').join('');
   const w = problems();
-  $('warns').innerHTML = w.length ? w.map(x => '<div class="warn">• ' + esc(x) + '</div>').join('') : '<div class="okmsg">Hazır.</div>';
+  $('warns').innerHTML = w.length ? w.map(x => '<div class="warn">• ' + esc(x) + '</div>').join('') : '<div class="okmsg">Ready.</div>';
 }
 $('save').onclick = async () => {
   const w = problems(), msg = $('saveMsg');
@@ -687,19 +687,19 @@ $('save').onclick = async () => {
   if (S.tempC !== '' && S.tempC != null && !isNaN(parseFloat(S.tempC))) job.temp_c = parseFloat(S.tempC);   // user temperature (M-12); empty = temp_nom
   if ($('agentMode').checked) job.rag = {prompt:'v4', rag:'cards', loo:true, drafts:false, num_ctx:8192, detdecks:'agent'};
   const d = await api('/api/jobs', {method:'POST', body:JSON.stringify(job)});
-  msg.className = d.ok ? 'okmsg' : 'warn'; msg.textContent = d.ok ? 'Kaydedildi: ' + d.dir + ' · aşamalar: ' + d.stages.map(x => x.label).join(' → ') : 'Hata: ' + d.error;
+  msg.className = d.ok ? 'okmsg' : 'warn'; msg.textContent = d.ok ? 'Saved: ' + d.dir + ' · stages: ' + d.stages.map(x => x.label).join(' → ') : 'Error: ' + d.error;
   loadJobs(); if (d.ok) selectRun(d.dir.split('/').pop(), job.name);
 };
 async function loadJobs() {
   const d = await api('/api/jobs'), box = $('jobs'); box.textContent = '';
-  if (!d.jobs.length) { box.textContent = 'yok'; return; }
+  if (!d.jobs.length) { box.textContent = 'none'; return; }
   d.jobs.slice(0, 8).forEach(j => { const r = document.createElement('div'); r.className = 'job';
     r.innerHTML = '<div>' + esc(j.name) + ' <span>' + esc(j.topology || '') + '</span></div><span>' + esc((j.created || '').slice(5, 16)) + '</span>';
     if (j.dir === curRun) r.classList.add('sel');
     r.onclick = () => selectRun(j.dir, j.name); box.appendChild(r); });
 }
 
-/* ---------- Koşu ve log ---------- */
+/* ---------- Run and log ---------- */
 let curRun = '', logN = 0, pollT = null;
 function selectRun(dir, name) {
   curRun = dir; logN = 0; traceN = 0; filesKey = ''; $('runChat').innerHTML = ''; $('runFileView').style.display = 'none'; $('runCard').style.display = ''; $('runName').textContent = name || dir; $('runLog').textContent = ''; $('runReport').style.display = 'none';
@@ -712,12 +712,12 @@ async function pollRun() {
   const log = $('runLog'), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
   if (d.lines.length) { log.textContent += d.lines.join('\n') + '\n'; logN = d.total; if (atEnd) log.scrollTop = log.scrollHeight; }
   const st = d.status || {}, chip = $('runState');
-  chip.textContent = {running:'çalışıyor', done:'bitti', failed:'başarısız', hazir:'hazır'}[st.state] || st.state;
+  chip.textContent = {running:'running', done:'done', failed:'failed', hazir:'ready'}[st.state] || st.state;
   chip.className = 'chip ' + (st.state === 'done' ? 'ok' : st.state === 'failed' ? 'bad' : '');
-  $('runStage').textContent = st.state === 'running' ? (st.stage || '') : (st.seconds ? st.seconds + ' sn' : '');
+  $('runStage').textContent = st.state === 'running' ? (st.stage || '') : (st.seconds ? st.seconds + ' s' : '');
   resumeButton.disabled = st.state === 'running';
   cancelButton.disabled = st.state !== 'running';
-  $('runGo').disabled = st.state === 'running'; $('runGo').textContent = st.state === 'running' ? 'Çalışıyor…' : (logN ? 'Yeniden çalıştır' : 'Koşuyu başlat');
+  $('runGo').disabled = st.state === 'running'; $('runGo').textContent = st.state === 'running' ? 'Running…' : (logN ? 'Run again' : 'Start the run');
   $('runStages').innerHTML = (d.stages || []).map(x => '<span class="' + (x.done ? 'done' : '') + '">' + esc(x.label) + '</span>').join('');
   renderDiagnostics(d.diagnostics || {});
   if (d.report) { $('runReport').style.display = ''; $('runReport').textContent = d.report; }
@@ -805,17 +805,17 @@ cancelButton.onclick = async () => {
 };
 resumeButton.after(cancelButton);
 
-/* ---------- Başlangıç ---------- */
+/* ---------- Start ---------- */
 (async () => {
-  try { C = await api('/api/config'); $('chipSrv').className = 'chip ok'; $('chipSrv').textContent = 'sunucu çalışıyor'; }
-  catch (e) { $('chipSrv').className = 'chip bad'; $('chipSrv').textContent = 'sunucu yok'; return; }
+  try { C = await api('/api/config'); $('chipSrv').className = 'chip ok'; $('chipSrv').textContent = 'server running'; }
+  catch (e) { $('chipSrv').className = 'chip bad'; $('chipSrv').textContent = 'no server'; return; }
   const saved = await api('/api/state');
   if (saved && saved.tech !== undefined) S = Object.assign(S, saved, {llm:Object.assign(S.llm, saved.llm || {})});
   if (!C.technologies.some(t => t.id === S.tech)) S.tech = '';   // an old state naming a removed record picks nothing
   if (!S.llm.url) S.llm.url = C.env.ollama_url;
   if (!S.llm.models.length && C.env.ollama_models.length) S.llm.models = C.env.ollama_models.map(n => ({name:n}));
   if (!S.llm.sameModel && C.env.ollama_model) S.llm.sameModel = C.env.ollama_model;
-  $('tech').add(new Option('— teknoloji seçin —', ''));
+  $('tech').add(new Option('— select a technology —', ''));
   C.technologies.forEach(t => $('tech').add(new Option(t.label + ' · ' + t.vdd + ' V', t.id)));
   C.backends.forEach(b => $('backend').add(new Option(b.label, b.id)));
   $('name').value = S.name;

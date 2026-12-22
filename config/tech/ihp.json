@@ -35,11 +35,11 @@
  "vdd_by_device": {
   "nmos": {
    "vdd": 1.5,
-   "source": "model adı sg13_lv_* (doğrulanmadı)"
+   "source": "model name sg13_lv_* (not verified)"
   },
   "pmos": {
    "vdd": 1.5,
-   "source": "model adı sg13_lv_* (doğrulanmadı)"
+   "source": "model name sg13_lv_* (not verified)"
   }
  }
 }

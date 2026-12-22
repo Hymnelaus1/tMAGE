@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tMAGE gösterim</title>
+<title>tMAGE demo</title>
 <style>
 :root{--bg:#0f1720;--card:#18232f;--line:#2a3a4a;--tx:#e8eef4;--mu:#93a4b5;--ok:#2fb36d;--wa:#e0a525;--gr:#7b8794;--ac:#3b9cff;--bad:#e05252}
 *{box-sizing:border-box}
@@ -59,24 +59,24 @@ a{color:#7cc0ff}
 </style>
 </head>
 <body>
-<header><h1>tMAGE gösterim</h1><span>Kullanıcı pinleri, DUT'u ve teknolojiyi verir; sayıları betik ölçer, LLM yalnızca betiğin sunduğu aralıkta seçer.</span><span id="srv"></span></header>
+<header><h1>tMAGE demo</h1><span>The user gives the pins, the DUT and the technology; the script measures the numbers, the LLM only chooses inside the range the script offers.</span><span id="srv"></span></header>
 <main>
-<div id="groups">Yükleniyor…</div>
+<div id="groups">Loading…</div>
 <section id="detail">
   <h2 id="dt"></h2><div id="dsub" class="note"></div><div id="banner"></div>
   <div class="cols">
-    <div class="box"><h4>Devre şeması</h4><div id="circ"></div></div>
-    <div class="box"><h4>Aşamalar ve süreler</h4><ol class="st" id="stages"></ol><div class="note" id="tot"></div></div>
+    <div class="box"><h4>Circuit schematic</h4><div id="circ"></div></div>
+    <div class="box"><h4>Stages and times</h4><ol class="st" id="stages"></ol><div class="note" id="tot"></div></div>
   </div>
-  <div class="box" style="margin-top:14px"><h4>Test düzenekleri (testbench)</h4><div class="tabs" id="tbtabs"></div><div id="tbview"></div></div>
-  <div class="box" style="margin-top:14px"><h4>Sonuç tablosu</h4><div id="res" class="note">Koşu bitince burada görünür.</div></div>
-  <div class="box" style="margin-top:14px"><h4>Koşu günlüğü (son satırlar)</h4><div class="log" id="log"></div></div>
+  <div class="box" style="margin-top:14px"><h4>Test setups (testbench)</h4><div class="tabs" id="tbtabs"></div><div id="tbview"></div></div>
+  <div class="box" style="margin-top:14px"><h4>Result table</h4><div id="res" class="note">Shown here when the run ends.</div></div>
+  <div class="box" style="margin-top:14px"><h4>Run log (last lines)</h4><div class="log" id="log"></div></div>
 </section>
 </main>
 <script>
 const BADGE={"SAED90":"#1f7ae0","SKY130":"#a05bd0","IHP SG13G2":"#d0742b","GF180MCU":"#1d9a8a","PTM130":"#b0455f"};
-const ST={hazir:"hazır",kismen:"kısmen",gosterim:"gösterim amaçlı",kayitli:"kayıtlı sonuç",denenmedi:"denenmedi"};
-const TESTS=[["ac_loop","AC / kazanç"],["cmrr","CMRR"],["psrr","PSRR"],["tran_slew","Eğim (SR)"],["offset","Ofset"],["power_area","Güç"]];
+const ST={hazir:"ready",kismen:"partial",gosterim:"for demonstration",kayitli:"saved result",denenmedi:"not tried"};
+const TESTS=[["ac_loop","AC / gain"],["cmrr","CMRR"],["psrr","PSRR"],["tran_slew","Slew (SR)"],["offset","Offset"],["power_area","Power"]];
 const TN=Object.fromEntries(TESTS);
 let SC=[],cur=null,busy=false,timer=null,runDir=null,seen=0,logAll=[],saved=false;
 const $=id=>document.getElementById(id);
@@ -97,11 +97,11 @@ async function load(){
       <h3>${esc(s.title)}</h3>
       ${s.status_reason_tr?`<div class="why">${esc(s.status_reason_tr)}</div>`:""}
       <div class="tp">${esc(s.talking_point_tr||"")}</div>
-      ${s.forced?`<div class="forced">kart elle onaylandı: otomatik kart kontrolü bu devreyi reddediyor, sistem testindeki gibi kart kullanıcı onayıyla zorlanır.</div>`:""}
-      ${e.seconds?`<div class="note">Prova: ${Math.round(e.seconds)} s${e.summary&&e.summary.gain_db!=null?`, kazanç ${e.summary.gain_db} dB`:""}${e.summary?`, ${e.summary.measured}/${e.summary.n_tests} test ölçüldü`:""}</div>`:""}
+      ${s.forced?`<div class="forced">card confirmed by hand: the automatic card check rejects this circuit, so, as in the system test, the card is forced by user confirmation.</div>`:""}
+      ${e.seconds?`<div class="note">Rehearsal: ${Math.round(e.seconds)} s${e.summary&&e.summary.gain_db!=null?`, gain ${e.summary.gain_db} dB`:""}${e.summary?`, ${e.summary.measured}/${e.summary.n_tests} tests measured`:""}</div>`:""}
       <div class="pins">DUT ${esc(s.subckt)} · teknoloji ${esc(s.tech)} · VDD ${s.vdd} V · CL ${s.cl_pf} pF<br>pinler: ${esc(pins)}</div>
-      <div class="btns"><button class="big" ${live?"":"disabled"} onclick="run('${s.id}')">${live?"Çalıştır":"Canlı koşu yok"}</button>
-      <button class="sm" ${s.has_saved?"":"hidden"} onclick="showSaved('${s.id}')">kayıtlı sonucu göster</button></div></div>`;
+      <div class="btns"><button class="big" ${live?"":"disabled"} onclick="run('${s.id}')">${live?"Run":"No live run"}</button>
+      <button class="sm" ${s.has_saved?"":"hidden"} onclick="showSaved('${s.id}')">show the saved result</button></div></div>`;
     });
     h+="</div>";
   }
@@ -112,23 +112,23 @@ async function load(){
 function sel(id){cur=SC.find(s=>s.id===id);document.querySelectorAll(".sc").forEach(e=>e.classList.toggle("sel",e.id==="c_"+id));
   $("detail").style.display="block";$("dt").textContent=cur.title+" ("+cur.pdk_label+")";
   $("dsub").textContent="DUT "+cur.subckt+" · "+cur.tech+" · "+(cur.talking_point_tr||"");
-  $("res").innerHTML="Koşu bitince burada görünür.";$("stages").innerHTML="";$("tot").textContent="";$("log").textContent="";
+  $("res").innerHTML="Shown here when the run ends.";$("stages").innerHTML="";$("tot").textContent="";$("log").textContent="";
   $("banner").innerHTML="";drawCirc();drawTb();$("detail").scrollIntoView({behavior:"smooth"});}
-function img(id,name,label){return `<div class="svgbox"><img src="/api/demo/asset?id=${id}&name=${name}" alt="${label}" onerror="this.parentNode.outerHTML='<div class=ph>şema hazırlanıyor</div>'"></div>`;}
-function drawCirc(){$("circ").innerHTML=cur.assets.circuit?img(cur.id,"circuit","devre"):'<div class="ph">şema hazırlanıyor</div>';}
+function img(id,name,label){return `<div class="svgbox"><img src="/api/demo/asset?id=${id}&name=${name}" alt="${label}" onerror="this.parentNode.outerHTML='<div class=ph>schematic is being prepared</div>'"></div>`;}
+function drawCirc(){$("circ").innerHTML=cur.assets.circuit?img(cur.id,"circuit","circuit"):'<div class="ph">schematic is being prepared</div>';}
 let tbSel=null;
 function drawTb(){
   const have=new Set(cur.assets.testbenches||[]);
   $("tbtabs").innerHTML=TESTS.map(([k,n])=>`<span class="tab ${have.has(k)?"":"na"} ${tbSel===k?"on":""}" onclick="tbSel='${k}';drawTb()">${n}</span>`).join("");
-  if(!tbSel){$("tbview").innerHTML='<div class="note">Bir test seçin.</div>';return;}
-  $("tbview").innerHTML=have.has(tbSel)?img(cur.id,"testbench_"+tbSel,tbSel):'<div class="ph">şema hazırlanıyor</div>';
+  if(!tbSel){$("tbview").innerHTML='<div class="note">Choose a test.</div>';return;}
+  $("tbview").innerHTML=have.has(tbSel)?img(cur.id,"testbench_"+tbSel,tbSel):'<div class="ph">schematic is being prepared</div>';
 }
 /* ---- stages from the log ---- */
 const T=l=>{const m=l.match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/);return m?Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6])/1000:null;};
 function stagesFrom(lines,final){
-  const ev=[["Devre ve pin haritası alındı",null],["Kart çıkarma (HSPICE ile pin rolleri)",/spec \(card\)|autocard.*(rejected|reddedil)/],["Test senaryosu (betik)",/scenario \(script\)/],
-    ["LLM planı",/LLM reply: agent_plan|agent_plan.*(failed|error)/i],...TESTS.map(([k,n])=>["Test: "+n,new RegExp("agent "+k+" round \\d+: (ok)\\s*$")]),
-    ["Doğrulama",/verify:/],["Rapor yazıldı",/report written/]];
+  const ev=[["Circuit and pin map received",null],["Card extraction (pin roles with HSPICE)",/spec \(card\)|autocard.*(rejected|reddedil)/],["Test scenario (script)",/scenario \(script\)/],
+    ["LLM plan",/LLM reply: agent_plan|agent_plan.*(failed|error)/i],...TESTS.map(([k,n])=>["Test: "+n,new RegExp("agent "+k+" round \\d+: (ok)\\s*$")]),
+    ["Verification",/verify:/],["Report written",/report written/]];
   const ts=lines.map(T).filter(x=>x!=null);const t0=ts.length?ts[0]:null;let prev=t0;const out=[];let runningSet=false;
   ev.forEach(([n,re],i)=>{
     if(!re){out.push({n,st:"done",t:0});return;}
@@ -149,41 +149,41 @@ function results(diag,runRef,reportUrl,secs){
   const m={},st={};(diag.analyses||[]).forEach(a=>{m[a.test_id]=a.measures||{};st[a.test_id]=a});
   const g=(t,k)=>(m[t]||{})[k],f=(v,sc,d)=>v==null?"yok":(v*sc).toFixed(d);
   const ts=m.tran_slew||{};
-  const R=[["Kazanç","dB",f(g("ac_loop","gain"),1,2),"ac_loop"],["UGF","MHz",f(g("ac_loop","ugf"),1e-6,2),"ac_loop"],["Faz payı","derece",f(g("ac_loop","phase_margin"),1,1),"ac_loop"],
+  const R=[["Gain","dB",f(g("ac_loop","gain"),1,2),"ac_loop"],["UGF","MHz",f(g("ac_loop","ugf"),1e-6,2),"ac_loop"],["Phase margin","degrees",f(g("ac_loop","phase_margin"),1,1),"ac_loop"],
    ["CMRR","dB",f(g("cmrr","cmrr"),1,1),"cmrr"],["PSRR","dB",f(g("psrr","psrr"),1,1),"psrr"],
-   ["SR yükselen","V/µs",f(ts.sr_rise,1e-6,3)+" (sınıra oran "+f(ts.sr_ratio_rise,1,3)+")","tran_slew"],["SR düşen","V/µs",f(ts.sr_fall,1e-6,3)+" (sınıra oran "+f(ts.sr_ratio_fall,1,3)+")","tran_slew"],
-   ["Vos","mV",f(g("offset","vos"),1e3,2),"offset"],["Güç","µW",f(g("power_area","power"),1e6,2),"power_area"]];
-  let h="<table><tr><th>Ölçü</th><th>Birim</th><th style='text-align:right'>Değer</th><th>Test durumu</th></tr>";
+   ["SR rising","V/µs",f(ts.sr_rise,1e-6,3)+" (ratio to limit "+f(ts.sr_ratio_rise,1,3)+")","tran_slew"],["SR falling","V/µs",f(ts.sr_fall,1e-6,3)+" (ratio to limit "+f(ts.sr_ratio_fall,1,3)+")","tran_slew"],
+   ["Vos","mV",f(g("offset","vos"),1e3,2),"offset"],["Power","µW",f(g("power_area","power"),1e6,2),"power_area"]];
+  let h="<table><tr><th>Measure</th><th>Unit</th><th style='text-align:right'>Value</th><th>Test status</th></tr>";
   R.forEach(([n,u,v,t])=>{const a=st[t]||{};const bad=a.status&&a.status!=="measured";h+=`<tr><td>${n}</td><td>${u}</td><td class="v ${bad?"f":""}">${v}</td><td class="${bad?"f":""}">${a.status||"yok"}${a.provenance?" · "+a.provenance:""}</td></tr>`;});
   h+="</table>";
   const nm=(diag.analyses||[]).filter(a=>a.status==="measured").length;
-  h+=`<div class="note">${nm}/${(diag.analyses||[]).length} test ölçüldü${secs?" · süre "+secs+" s":""}. SR sınır oranı = ölçülen eğim / (I/C_çıkış). <a href="${reportUrl}" target="_blank">report.md</a></div>`;
+  h+=`<div class="note">${nm}/${(diag.analyses||[]).length} tests measured${secs?" · time "+secs+" s":""}. SR limit ratio = measured slope / (I/C_out). <a href="${reportUrl}" target="_blank">report.md</a></div>`;
   $("res").innerHTML=h;
 }
 /* ---- live run ---- */
 function setBusy(b){busy=b;document.querySelectorAll("button").forEach(x=>{if(b)x.dataset.d=x.disabled?1:"",x.disabled=true;else if(x.dataset.d!==undefined){x.disabled=x.dataset.d==="1";}});}
 async function run(id){
   if(busy)return;sel(id);saved=false;setBusy(true);logAll=[];seen=0;
-  $("banner").innerHTML='<div class="banner live">CANLI KOŞU: HSPICE ve Jetson üzerinde gerçekten çalışıyor</div>'+(cur.forced?'<div class="banner err" style="background:#3d3216;color:#f0cf7a">kart elle onaylandı (sistem testindeki gibi zorlanmış kart)</div>':"");
+  $("banner").innerHTML='<div class="banner live">LIVE RUN: it really runs on HSPICE and the Jetson</div>'+(cur.forced?'<div class="banner err" style="background:#3d3216;color:#f0cf7a">card confirmed by hand (forced card, as in the system test)</div>':"");
   const t0=Date.now();
   try{
-    const jb=await J("/api/demo/job?id="+id);if(!jb.job)throw new Error(jb.error||"iş kurulamadı");
-    const d=await J("/api/jobs",jb.job);if(!d.ok)throw new Error("iş kaydı: "+d.error);
+    const jb=await J("/api/demo/job?id="+id);if(!jb.job)throw new Error(jb.error||"the job could not be built");
+    const d=await J("/api/jobs",jb.job);if(!d.ok)throw new Error("saving the job: "+d.error);
     runDir=d.dir.split("/").pop();
-    const r=await J("/api/run/start",{dir:runDir});if(!r.ok)throw new Error("başlatma: "+r.error);
+    const r=await J("/api/run/start",{dir:runDir});if(!r.ok)throw new Error("start: "+r.error);
     poll(t0);
-  }catch(e){$("banner").innerHTML+=`<div class="banner err">Hata: ${esc(e.message)}. Kayıtlı sonucu gösterin.</div>`;setBusy(false);}
+  }catch(e){$("banner").innerHTML+=`<div class="banner err">Error: ${esc(e.message)}. Show the saved result.</div>`;setBusy(false);}
 }
 async function poll(t0){
   try{
     const L=await J("/api/run/log?dir="+runDir+"&since="+seen);seen=L.total;logAll=logAll.concat(L.lines);
     const state=(L.status||{}).state,fin=["done","error","failed","cancelled","stopped"].includes(state);
     drawStages(logAll,fin,fin?L.diagnostics:null);
-    $("tot").textContent="geçen süre "+Math.round((Date.now()-t0)/1000)+" s";
+    $("tot").textContent="elapsed time "+Math.round((Date.now()-t0)/1000)+" s";
     if(fin){
       setBusy(false);
       if(state==="done"){$("tot").textContent="bitti: "+((L.status||{}).seconds||Math.round((Date.now()-t0)/1000))+" s";results(L.diagnostics||{},runDir,"/api/demo/report?dir="+runDir,(L.status||{}).seconds);}
-      else{const er=logAll.filter(l=>l.includes("[ERROR]")).slice(-1)[0]||state;$("banner").innerHTML+=`<div class="banner err">Koşu durdu (${esc(state)}): ${esc(er.slice(20,300))}<br>Sorun: koşu tamamlanamadı. Çözümler: (1) kayıtlı sonucu göster, (2) VPN/Jetson kontrolü sonrası yeniden çalıştır.</div>`;}
+      else{const er=logAll.filter(l=>l.includes("[ERROR]")).slice(-1)[0]||state;$("banner").innerHTML+=`<div class="banner err">Run stopped (${esc(state)}): ${esc(er.slice(20,300))}<br>Problem: the run could not be completed. Options: (1) show the saved result, (2) check the VPN/Jetson and run again.</div>`;}
       return;
     }
   }catch(e){}
@@ -192,9 +192,9 @@ async function poll(t0){
 async function showSaved(id){
   if(busy)return;sel(id);saved=true;
   const d=await J("/api/demo/saved?id="+id);
-  if(d.error){$("banner").innerHTML='<div class="banner err">Kayıtlı sonuç yok</div>';return;}
-  $("banner").innerHTML='<div class="banner sav">KAYITLI SONUÇ: önceden yapılmış gerçek bir koşu (canlı değil)</div>'+(cur.forced?'<div class="banner err" style="background:#3d3216;color:#f0cf7a">kart elle onaylandı (sistem testindeki gibi zorlanmış kart)</div>':"");
-  drawStages(d.log,true,d.diagnostics);$("tot").textContent="kayıtlı koşu "+((d.status||{}).seconds||"?")+" s";
+  if(d.error){$("banner").innerHTML='<div class="banner err">No saved result</div>';return;}
+  $("banner").innerHTML='<div class="banner sav">SAVED RESULT: a real run made earlier (not live)</div>'+(cur.forced?'<div class="banner err" style="background:#3d3216;color:#f0cf7a">card confirmed by hand (forced card, as in the system test)</div>':"");
+  drawStages(d.log,true,d.diagnostics);$("tot").textContent="saved run "+((d.status||{}).seconds||"?")+" s";
   results(d.diagnostics,id,"/api/demo/saved?id="+id+"&file=report",(d.status||{}).seconds);
 }
 load();

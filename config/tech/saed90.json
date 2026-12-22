@@ -155,27 +155,27 @@
  "vdd_by_device": {
   "nmos": {
    "vdd": 1.2,
-   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+   "source": "model name n12/p12 (not verified; the SAED90nm databook v1.9 PDF was not read as text)"
   },
   "pmos": {
    "vdd": 1.2,
-   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+   "source": "model name n12/p12 (not verified; the SAED90nm databook v1.9 PDF was not read as text)"
   },
   "nmos_lvt": {
    "vdd": 1.2,
-   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+   "source": "model name n12/p12 (not verified; the SAED90nm databook v1.9 PDF was not read as text)"
   },
   "pmos_lvt": {
    "vdd": 1.2,
-   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+   "source": "model name n12/p12 (not verified; the SAED90nm databook v1.9 PDF was not read as text)"
   },
   "nmos_hvt": {
    "vdd": 1.2,
-   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+   "source": "model name n12/p12 (not verified; the SAED90nm databook v1.9 PDF was not read as text)"
   },
   "pmos_hvt": {
    "vdd": 1.2,
-   "source": "model adı n12/p12 (doğrulanmadı; SAED90nm databook v1.9 PDF'i metin olarak okunmadı)"
+   "source": "model name n12/p12 (not verified; the SAED90nm databook v1.9 PDF was not read as text)"
   }
  }
 }
