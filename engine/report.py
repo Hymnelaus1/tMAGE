@@ -53,6 +53,22 @@ def si(v, unit, digits=4):
     return _plain(v / 1e-15, digits) + f" f{base}"
 
 
+EXP = re.compile(r"(?<![\w.])(-?\d+(?:\.\d+)?[eE][+-]?\d+)(?:(\s?)(V/s|Hz|F|A|W|V|s|Ω|ohm))?(?![\w.])")
+
+
+def deexp(text):
+    """No exponent notation in the report (docs/67 rule 5): '3.7e+07 V/s' -> '37 V/µs', '5e-13 F' -> '500 fF'; a bare '5e-13' -> '0.0000000000005'."""
+    from decimal import Decimal
+
+    def f(m):
+        v, unit = float(m.group(1)), m.group(3)
+        if unit in ("V/s", "Hz", "F", "A", "W", "V", "s"):
+            return si(v, unit)
+        t = format(Decimal(m.group(1)), "f")
+        return t + (m.group(2) + unit if unit else "")
+    return EXP.sub(f, text)
+
+
 def cell(s):
     return str(s).replace("|", "/").replace("\n", " ")
 
@@ -239,7 +255,7 @@ def render(d):
         L += ["", f"{cm['dropped']} cümle kontrolden geçmedi ve atıldı" + (f" ({detail})" if detail else "") + ". Türkçe, madde kimliği ve neden/sonuç denetimleri deneyseldir (engine/commentcheck.py).", ""]
     L += ["## 11. Dosyalar", ""] + [f"- {f}" for f in d["files"]] + [""]
     L += ["_Bu rapor script tarafından üretildi; sayılar doğrudan HSPICE çıktısından alındı. LLM yalnız Bölüm 10'u ve 'LLM yorumu'/'Gerekçe' alanlarını yazdı._", ""]
-    return "\n".join(L)
+    return deexp("\n".join(L))
 
 
 # ================================================================== LLM comments (only role of the LLM in the report)

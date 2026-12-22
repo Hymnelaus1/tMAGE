@@ -49,6 +49,19 @@ class Render(TestCase):
 GOOD = "W1 uyarısı nedeniyle xm15 payı 61 mV ile sınıra yakındır."
 
 
+class NoExponent(TestCase):
+    def test_deexp(self):
+        self.assertEqual(RP.deexp("fall slew rate 3.7e+07 V/s is only 0.83x = 4.48e+07 V/s"), "fall slew rate 37 V/µs is only 0.83x = 44.8 V/µs")
+        self.assertEqual(RP.deexp("cc=5e-13 F; c=2.5E-12"), "cc=500 fF; c=0.0000000000025")
+        self.assertEqual(RP.deexp("run_1e5x, 12345"), "run_1e5x, 12345")
+
+    def test_free_text_of_a_diagnosis_has_no_exponent(self):
+        inp = dict(INP, diagnosis=[{"title": "t", "tests": ["tran_slew"], "kind": "FAIL", "problem": "rise slew rate 2.11e+07 V/s", "cause": "c", "options": ["o"], "source": "s", "evidence": "x=1e-9"}])
+        md = RP.render(RP.build(inp))
+        self.assertNotRegex(md, r"\d[eE][+-]?\d")
+        self.assertIn("21.1 V/µs", md)
+
+
 class StopReport(TestCase):
     """Task 3 (a): pre-check and run-error reports use the docs/67 renderer; sections that do not apply say 'uygulanmadı'."""
     def md(self):
