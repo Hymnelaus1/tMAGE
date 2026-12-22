@@ -48,7 +48,7 @@ FLOW = (
     "D4: the script maps causes and message flags to classes (script_class, class_support); keep the script_class unless a cited class_support field supports another class, else the script rejects the pick.")
 SKILL_LIST = (
     "The script has ALREADY run the skill matching your decision (evidence.skills.<name>); you may call others: card_summary (circuit facts), vcm_candidates (VCM points), "
-    "slew_window (step options), saturation_check (VDS-VDSAT of a candidate), bias_candidates (bias values), diagnose_rank (ranked causes), lessons_lookup (past lessons), tech_brief (technology facts, checks).")
+    "slew_window (step options), saturation_check (margin of a candidate), bias_candidates (bias values), diagnose_rank (causes), lessons_lookup (lessons), similar_runs (old runs, cite case_id), tech_brief (tech facts, checks).")
 SYSTEM_TOKEN_BUDGET = 800   # tokens (chars/3.5); docs/62 (d) planned 450 for the system prompt, the flow adds the rest; the whole prompt stays under PROMPT_HARD_CAP
 ROLE = ("The script's default is the normal answer. You are a reviewer, not the planner. Keep the default unless an evidence field contradicts it; then cite that field. "
         "If unsure, keep the default; ask_user only when the evidence itself is contradictory or a user value is missing. "
@@ -59,13 +59,15 @@ SYSTEM = (
 
 
 # ================================================================== helpers
-def upfront_args(did, name):
+def upfront_args(did, name, env=None):
     """Arguments of the up-front skill call of decision `did` (D2:<pin> -> pin, D4:<test>:<kind> -> test_id)."""
     parts = did.split(":")
     if name == "bias_candidates":
         return {"pin": parts[1]} if len(parts) > 1 else None
     if name == "diagnose_rank":
         return {"test_id": parts[1]} if len(parts) > 1 else None
+    if name == "similar_runs":
+        return {"check": parts[1]} if len(parts) > 1 else None
     return {}
 
 
@@ -173,6 +175,10 @@ def validate_answer(ans, menu, evidence, lessons, calls, extra_numbers=()):
     for c in calls:
         if c["name"] == "lessons_lookup" and isinstance(c["result"], dict):
             lesson_ids |= {l["id"] for l in c["result"].get("lessons", [])}
+    case_ids = set()
+    for c in calls:
+        if c["name"] == "similar_runs" and isinstance(c["result"], dict):
+            case_ids |= {x["case_id"] for x in c["result"].get("cases", [])}
     called = {}
     for c in calls:   # a later call that returned an error (bad arguments) must not hide an earlier good result of the same skill (up-front call), seen with qwen2.5:14b
         bad_r = isinstance(c["result"], dict) and "error" in c["result"]
@@ -182,6 +188,11 @@ def validate_answer(ans, menu, evidence, lessons, calls, extra_numbers=()):
     for c in cites:
         c = re.sub(r"\[\d+\]", "", c)               # 'message_flags[0].supports[0]' -> 'message_flags.supports' (list index syntax, seen with qwen3:8b)
         c = re.sub(r"^skills\.", "", c) if c.startswith("skills.") and c.split(".")[1] in called else c   # 'skills.diagnose_rank.x' = 'diagnose_rank.x'
+        m = re.fullmatch(r"(?:\w+\.)?(K[0-9a-f]{6})", c)   # a similar_runs case_id, bare or 'similar_runs.K1a2b3c'
+        if m:
+            if m.group(1) not in case_ids:
+                bad.append(c)
+            continue
         m = re.fullmatch(r"(?:\w+\.)?(L\d+)", c)   # 'lessons_lookup.L05' is read as the lesson id L05 (seen with qwen3:8b)
         if m:
             c = m.group(1)
@@ -404,14 +415,14 @@ class Decider:
         # Task 1 (2026-12-22): the script runs the decision's matching skill(s) itself (cached per run) and puts the results into the evidence; the LLM may still call others
         up_calls, up_ev = [], {}
         if self.use_skills:
-            for name in SK.UPFRONT.get(did.split(":")[0], ()):
-                args = upfront_args(did, name)
+            for name in SK.upfront_names(did.split(":")[0]):
+                args = upfront_args(did, name, self.env)
                 if args is None:
                     continue
                 r = SK.call(self.env, name, args)
                 bad = isinstance(r, dict) and "error" in r
                 up_calls.append({"name": name, "args": args, "result": r, "upfront": True})
-                if not bad:
+                if not bad and not (name == "similar_runs" and not r.get("cases")):   # an empty case base adds nothing to the evidence
                     up_ev[name] = r
         evidence = dict(evidence or {}, **({"skills": up_ev} if up_ev else {}))
         base["evidence_keys"] = sorted(evidence)
@@ -427,7 +438,7 @@ class Decider:
         est = est_tokens(SYSTEM + user_msg)
         if est > PROMPT_HARD_CAP or est + npred > CTX_FRACTION * self.num_ctx:
             return finish("script_default", f"context budget: prompt ~{est} tokens (cap {PROMPT_HARD_CAP}, 85 % of num_ctx {self.num_ctx})")
-        names = SK.DECISION_SKILLS.get(did.split(":")[0], ()) if self.use_skills else ()
+        names = SK.decision_skills(did.split(":")[0]) if self.use_skills else ()
         sk = SK.specs(names)
         used_hspice = [0]
 

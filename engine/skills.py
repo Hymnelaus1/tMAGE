@@ -12,6 +12,7 @@ import json
 import re
 from pathlib import Path
 
+import casebase as CB
 import guards as G
 import methods as M
 
@@ -302,6 +303,27 @@ def _lessons_lookup(env, a):
     return {"lessons": got, "note": "keyword retrieval by the script, at most 3; cite the lesson ids you use", "source": "knowledge/llm_memory/lessons.json"}
 
 
+def similar_runs_result(env, check, cause=None, topology=None, pdk=None):
+    """Old runs most like this situation (engine/casebase.py): top 3 by the script's structured match score, never the current circuit, never holdout rows when TMAGE_HOLDOUT=1.
+    -> {"cases": [{"case_id", "score", "line"}], "note", "source"}. Also the entry point of the R1 recommendations (same result, same hold-out). Switch: TMAGE_SIMRUNS=0 -> cases = []."""
+    src = "knowledge/llm_memory/cases.jsonl (built from old runs by engine/casebase.py; old runs are history, not facts about this circuit)"
+    if not CB.enabled():
+        return {"cases": [], "note": "similar_runs is switched off (TMAGE_SIMRUNS=0)", "source": src}
+    cur_id, cur_sha = CB.identity(env.run)
+    if cause is None and env.diag_ctx is not None and check:
+        try:
+            cause = (d4_evidence(env, check).get("class_by_cause") or [{}])[0].get("cause")
+        except Exception:
+            cause = None
+    got = CB.query(topology or env.topology, pdk or env.tech, check, cause, cur_id=cur_id, cur_sha=cur_sha)
+    return {"cases": [{"case_id": r["case_id"], "score": sc, "line": CB.line(sc, r)} for sc, r in got],
+            "note": "script-ranked by exact matches (topology, pdk, check, cause); cite the case_id you use in cites; an old case is advice, not proof, and does not change a user value or a menu", "source": src}
+
+
+def _similar_runs(env, a):
+    return similar_runs_result(env, a.get("check"), a.get("cause"), a.get("topology"), a.get("pdk"))
+
+
 def _tech_brief(env, a):
     if env.brief is None:
         return {"error": "no tech brief was built for this run"}
@@ -337,17 +359,29 @@ _reg("diagnose_rank", "The script's ranked causes for a failed or warned test, e
 _reg("lessons_lookup", "Past lessons of this project that match the situation (keyword retrieval by the script, at most 3, with trigger, action and source). Cite lesson ids you use. "
      "Lessons are advice from earlier runs, not facts about this circuit.", {"symptom": {"type": "string", "optional": True, "description": "a phrase copied from the message, optional"},
                                                                          "decision": {"type": "string", "optional": True}}, _lessons_lookup)
+_reg("similar_runs", "Old runs with the same kind of failed check on a similar circuit (script-ranked, at most 3, one line each with a case_id; none of the current circuit). "
+     "Cite the case_id you use.", {"check": {"type": "string", "description": "test id (tran_slew) or group (sat, slew, rail, hspice)"}, "topology": {"type": "string", "optional": True},
+                                  "pdk": {"type": "string", "optional": True}, "cause": {"type": "string", "optional": True, "description": "cause id from diagnose_rank"}}, _similar_runs)
 _reg("tech_brief", "The technology facts of the run (config/tech record values and netlist facts, each with an id) and the script checks c1-c8 with status ok/warn/error. Cite fact and check ids. "
      "A fact that is null is unknown; do not fill it. The checks use proposed thresholds with no book source (supply 10 %, temperature 10 C).", {}, _tech_brief)
 
-_ALL = ("card_summary", "vcm_candidates", "slew_window", "saturation_check", "bias_candidates", "diagnose_rank", "lessons_lookup", "tech_brief")
+_ALL = ("card_summary", "vcm_candidates", "slew_window", "saturation_check", "bias_candidates", "diagnose_rank", "lessons_lookup", "similar_runs", "tech_brief")
 DECISION_SKILLS = {"D1": ("card_summary", "lessons_lookup", "tech_brief"), "D2": ("card_summary", "bias_candidates", "lessons_lookup"),
-                   "D3": ("card_summary", "slew_window", "saturation_check", "lessons_lookup"), "D4": ("diagnose_rank", "lessons_lookup", "tech_brief"),
+                   "D3": ("card_summary", "slew_window", "saturation_check", "lessons_lookup"), "D4": ("diagnose_rank", "lessons_lookup", "similar_runs", "tech_brief"),
                    "D5": ("card_summary", "vcm_candidates", "saturation_check", "lessons_lookup"), "TECH": ("tech_brief", "lessons_lookup")}
 
 
 # Task 1: the skill(s) the script runs itself before the LLM call of each decision (same call the LLM would make); results go to evidence.skills
-UPFRONT = {"D1": ("card_summary",), "D2": ("bias_candidates",), "D3": ("slew_window",), "D4": ("diagnose_rank",), "D5": ("vcm_candidates",)}
+UPFRONT = {"D1": ("card_summary",), "D2": ("bias_candidates",), "D3": ("slew_window",), "D4": ("diagnose_rank", "similar_runs"), "D5": ("vcm_candidates",)}
+
+
+def upfront_names(did):
+    """Up-front skills of a decision; similar_runs drops out when TMAGE_SIMRUNS=0."""
+    return tuple(n for n in UPFRONT.get(did, ()) if n != "similar_runs" or CB.enabled())
+
+
+def decision_skills(did):
+    return tuple(n for n in DECISION_SKILLS.get(did, ()) if n != "similar_runs" or CB.enabled())
 
 
 def specs(names):

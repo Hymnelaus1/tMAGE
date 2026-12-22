@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-L1 = ["test_s0c", "test_s1", "test_s2", "test_s3a", "test_gate", "test_s3b", "test_s3fix", "test_laneb", "test_s3da", "test_s3db", "test_s3dc", "test_llm_retry", "test_pwr_servo", "test_diag", "test_docconds", "test_m12_14", "test_m11_llm8", "test_m19", "test_m20", "test_engB", "test_engA", "test_t1t4", "test_skills", "test_decisions", "test_d4", "test_techbrief", "test_r1", "test_report", "test_m26"]
+L1 = ["test_s0c", "test_s1", "test_s2", "test_s3a", "test_gate", "test_s3b", "test_s3fix", "test_laneb", "test_s3da", "test_s3db", "test_s3dc", "test_llm_retry", "test_pwr_servo", "test_diag", "test_docconds", "test_m12_14", "test_m11_llm8", "test_m19", "test_m20", "test_engB", "test_engA", "test_t1t4", "test_skills", "test_decisions", "test_d4", "test_techbrief", "test_r1", "test_casebase", "test_report", "test_m26"]
 L2 = ["test_hspice"]
 
 
