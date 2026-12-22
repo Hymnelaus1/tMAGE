@@ -1334,6 +1334,34 @@ class Pipeline:
             self.lg.warn(f"diagnosis skipped: {e}")
             return None
 
+    def decision_lines(self):
+        """Decision field (docs/62): Task 1 tech brief page and the decisions table; [] (nothing changes in the report) unless ctx llm.decisions / TMAGE_DECISIONS=1. Never raises."""
+        try:
+            import decisions as DC
+            if not DC.enabled(self.ctx):
+                return []
+            import techbrief as TB
+            import skills as SK
+            text = (self.run / "circuit.sp").read_text(errors="replace") if (self.run / "circuit.sp").exists() else None
+            brief = TB.build(self.tech["id"], text, self.corner)
+            try:
+                res = TB.llm_brief(brief, self.url, self.model_for("judge"), env=SK.SkillEnv(card=self.card or {}, run=self.run, tech=self.tech["id"], brief=brief))
+            except RuntimeError:
+                res = {"clean": None, "dropped": [], "added": [c["id"] for c in brief["checks"] if c["status"] == "error"], "provenance": "script"}
+            atomic_json(self.run / "techbrief.json", {"brief": brief, "result": res})
+            L = TB.page_md(brief, res.get("clean"), res.get("dropped"), res.get("added"), res.get("provenance", "script")).splitlines() + [""]
+            d = self.run / "decisions.json"
+            if d.exists():
+                recs = json.loads(d.read_text())["decisions"]
+                L += ["## Kararlar (karar alanı)", "", "| karar | köken | seçilen | betik varsayılanı | beceri çağrısı | neden |", "|---|---|---|---|---|---|"]
+                for r in recs:
+                    L.append(f"| {r['decision']} | {r['provenance']} | {r.get('final_id')} | {r.get('default_id')} | {len(r.get('skill_calls') or [])} | {str(r.get('reason') or '')[:90]} |")
+                L.append("")
+            return L
+        except Exception as e:   # noqa: BLE001  the report must never fail because of the decision field
+            self.lg.warn(f"decision section skipped: {e}")
+            return []
+
     def stage_report(self, ver, cands):
         from provenance import analysis_summary
         summary = analysis_summary(self.run, cands)
@@ -1408,6 +1436,7 @@ class Pipeline:
         diag = self.diagnose(win, extra_errors=[] if win else [i for c in cands for i in c["issues"]])
         if diag:
             L += diag[0]
+        L += self.decision_lines()
         if win and win["stimulus"]["testbenches"]:
             n_tb = len(win["stimulus"]["testbenches"])
             fs, fm = win.get("filled", {}).get("stimulus", []), win.get("filled", {}).get("measure", [])
