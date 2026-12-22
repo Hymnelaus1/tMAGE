@@ -1386,13 +1386,49 @@ def _best_margin(res):
     return max(key) if key else None
 
 
+def _best_margin_why(res):
+    """M-26: why a coarse point was rejected: (margin V, VCM V, worst device) of the VCM row with the largest worst signal-device margin, or None."""
+    try:
+        rows = [r for r in res if not math.isnan(r["worst"]) and r["worst"] < 1e8]
+        if not rows:
+            return None
+        r = max(rows, key=lambda q: q["worst"])
+        return (r["worst"], r["v"], r.get("wdev"))
+    except (TypeError, KeyError):   # the reason text is information only: never let it break the search
+        return None
+
+
+def _why_text(why):
+    """M-26: English reason text of a rejected coarse point (script facts only)."""
+    if not why:
+        return "no signal device had a valid margin at the coarse point"
+    m, v, d = why
+    if m < 0:
+        return "%s linear (margin %.0f mV) at best VCM %.2f V" % (d or "a signal device", m * 1e3, v)
+    return "%s margin %.0f mV (< %.0f mV) at best VCM %.2f V" % (d or "a signal device", m * 1e3, devclass.MARGIN_ACTIVE * 1e3, v)
+
+
+def _record_bias_move(S, pin, kind, coarse, final, by, why):
+    """M-26: a bias value that a fine pass moved away from the coarse pick is recorded in S.bias_moves (-> card['bias_moves'])."""
+    if coarse is None or final is None or coarse == 0 or abs(final - coarse) <= 1e-9 * abs(coarse):
+        return
+    if not hasattr(S, "bias_moves"):
+        S.bias_moves = []
+    S.bias_moves.append(dict(pin=pin, kind=kind, coarse=coarse, final=final, factor=final / coarse, moved_by=by, reason=_why_text(why)))
+
+
 def _fine_bias_pass(S, pins_v, devs, mos_by_name, log):
     """M-22: fine second pass (FINE_STEP, label "empirical"). Runs ONLY when the coarse pick leaves a signal device below the active margin
     (devclass.MARGIN_ACTIVE, 50 mV: no VCM gives every signal device that margin); then each bias pin in turn is moved on a FINE_STEP grid within
     +-FINE_SPAN of its coarse value to the point with the largest worst signal-device margin; the result is kept only when that margin is >= 0 (no device in triode). A circuit that already passes is never touched."""
+    why0 = {}
+
     def score(tag):
         try:
-            return _best_margin(run_vcm_sweep(S, tag, devs, mos_by_name, 0.05))
+            res = run_vcm_sweep(S, tag, devs, mos_by_name, 0.05)
+            if tag == "biasfine_base":
+                why0["w"] = _best_margin_why(res)
+            return _best_margin(res)
         except SimError as e:
             log.append("fine bias sweep %s failed: %s" % (tag, e))
             return None
@@ -1419,6 +1455,9 @@ def _fine_bias_pass(S, pins_v, devs, mos_by_name, log):
     if base < 0:   # the fine pass only counts when it takes every signal device out of triode (margin >= 0); a circuit that stays in triode keeps the coarse pick (e.g. DAX90, pin-swapped on purpose)
         S.vbias.update(start)
         log.append("bias fine pass (empirical): no point leaves every signal device saturated (best %.0f mV); coarse pick kept" % (base * 1e3))
+    else:
+        for p in pins_v:
+            _record_bias_move(S, p, "voltage", start[p], S.vbias[p], "fine voltage pass", why0.get("w"))
 
 
 IBIAS_GRID = (5e-6, 10e-6, 20e-6, 40e-6, 80e-6, 160e-6, 320e-6)
@@ -1482,12 +1521,17 @@ def _fine_ibias_pass(S, pins, devs, mos_by_name, log):
     FINE_I_RATIO^k around its coarse value (k = -4..4 = x0.5 .. x2); pins that interact (a mirror and a cascode bias, saed90 T4 ibn / ibp) are searched jointly (all
     grid combinations, at most two pins; with more pins one pin after the other). The move is kept only when every signal device ends up saturated (worst margin >= 0)
     with a better worst margin than the coarse pick; otherwise the coarse pick is restored. A circuit that already passes is never touched."""
+    why0 = {}
+
     def score(tag):
         # the margin as the tests see it: output at its own operating point (DC servo sweep, as the VCM search for folded cascode / two stage / telescopic uses).
         # The fixed-output sweep of the coarse scan holds the output at mid-supply: with unequal ibn / ibp it rates points the closed loop cannot reach (edge sky130 T4).
         for kw in (dict(servo=True), {}):
             try:
-                return _best_margin(run_vcm_sweep(S, tag, devs, mos_by_name, 0.05, **kw))
+                res = run_vcm_sweep(S, tag, devs, mos_by_name, 0.05, **kw)
+                if tag == "ibiasfine_base":
+                    why0["w"] = _best_margin_why(res)
+                return _best_margin(res)
             except SimError as e:
                 log.append("fine ibias sweep %s%s failed: %s" % (tag, " (servo)" if kw else "", e))
         return None
@@ -1530,6 +1574,7 @@ def _fine_ibias_pass(S, pins, devs, mos_by_name, log):
     if best_s >= 0 and best_s > base + 1e-4:
         for p in pins:
             S.ibias[p] = (start[p][0], best_i[p])
+            _record_bias_move(S, p, "current", start[p][1], best_i[p], "fine current pass", why0.get("w"))
         log.append("ibias fine pass (empirical): %s, worst signal margin %.0f mV (coarse pick %.0f mV)" % (
             ", ".join("%s %g uA" % (p, best_i[p] * 1e6) for p in pins), best_s * 1e3, base * 1e3))
     else:   # no point takes every signal device out of triode: the coarse pick is kept (same rule as _fine_bias_pass)
@@ -2073,6 +2118,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
         dut_file=rel(dut_file_rel), pins=pins, roles=roles, bias=bias, bias_source=bias_source,
         **(dict(bias_current_dirs=dict((p, d) for p, (d, v) in S.ibias.items())) if len(S.ibias) > 1 or any(not any(m.g == p and m.d == p for m in mos) for p in S.ibias) else {}),   # only when the single direct-diode rule is not enough (keeps the old cards identical)
         bias_how=" ".join(how), icmr=icmr, notes=facts, metrics={},
+        **(dict(bias_moves=list(S.bias_moves)) if getattr(S, "bias_moves", None) else {}),   # M-26: only when a fine pass moved a bias (keeps the old cards identical)
         **(dict(mos_paths=dict((d, p) for d, p in S.mos_paths.items() if p != d)) if S.mos_paths else {}),
         auto=dict(
             confidence=dict(overall=overall, pins=dict((p, round(A.conf.get(p, 0.0), 2)) for p in pins)),

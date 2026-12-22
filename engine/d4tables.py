@@ -16,6 +16,7 @@ CAUSE_CLASS = {
     "sat_step_level": "param_fixable",
     "sat_device_sizing": "real_circuit_property",
     "sat_thin_margin": "real_circuit_property",
+    "systematic_offset_sizing": "real_circuit_property",   # M-26: same class as sat_device_sizing (a sizing cause)
     "slew_not_current_limited": "param_fixable",
     "slew_window_small": "param_fixable",
     "slew_window_too_narrow": "real_circuit_property",

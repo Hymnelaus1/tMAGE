@@ -20,6 +20,7 @@ import socket  # noqa: E402
 from cardgen import parse_number
 from analysis_scope import AnalysisCheckpoint, AnalysisScope, atomic_json, digest, file_digest
 import handoff  # noqa: E402
+import biasmoves as BM  # noqa: E402
 import llm  # noqa: E402
 import rag  # noqa: E402
 import sim  # noqa: E402
@@ -1416,7 +1417,7 @@ class Pipeline:
         safe = M_safe_range(card)
         card_lines = [] if (stopped and not self.card) else [("Topology", f"{self.topology_label()} (confidence {((auto.get('confidence') or {}).get('overall'))})"), ("ICMR (scan)", f"{card.get('icmr')} V"),
                       ("Safe VCM range", f"{safe} V (10 % inside the ICMR edges; A&H 2e Sec. 5.2 p.186; the 10 % is deneysel)"), ("Output range", f"{card.get('out_range')} V" if card.get("out_range") else "not measured"),
-                      ("Passives", "; ".join(f"{x.get('name')}=" + RP.si(_fl(x.get('value')), "F" if str(x.get('name')).lower().startswith("c") else "Ω") for x in (auto.get("passives") or [])[:6]) or "none"), ("How the bias was found", (card.get("bias_how") or "")[:200] or "—")]
+                      ("Passives", "; ".join(f"{x.get('name')}=" + RP.si(_fl(x.get('value')), "F" if str(x.get('name')).lower().startswith("c") else "Ω") for x in (auto.get("passives") or [])[:6]) or "none"), ("How the bias was found", (card.get("bias_how") or "")[:200] or "—")] + BM.lines(card)   # M-26: bias moved by a fine pass
         checks = {"margins": [{"device": dv, "mV": v["margin_mV"], "status": "FAIL" if v["margin_mV"] < DG.MARGIN_MIN_MV else ("WARN" if v["margin_mV"] < DG.MARGIN_GRAY_MV else "ok"), "where": "card VCM"}
                               for dv, v in sorted(DG._card_dev(card).items(), key=lambda kv: kv[1].get("margin_mV", 1e9))[:3] if v.get("cls") == "signal" and v.get("margin_mV") is not None]}
         ms = (tests.get("tran_slew") or {}).get("measures") or {}
@@ -1430,7 +1431,7 @@ class Pipeline:
                                                            ("Band", "0.90 … 1.20"), ("pair steering", RP.si(ms.get("pair_steer"), ""))]}
         sec = [l[2:] for l in self.vcm_safe_lines(win or (cands[0] if cands else None)) if l.startswith("- ")]
         inp = {"meta": meta, "inputs": inputs, "card": {"lines": card_lines}, "tests": tests, "metrics": (win or {}).get("metrics") or {}, "analyses": [r for r in summary["analyses"] if not win or r["candidate"] == win["candidate"]],
-               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "flags": ver.get("flags"), "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
+               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "flags": list(ver.get("flags") or []) + BM.warnings(self.card or {}), "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
                "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None,
                "files": ["work/cand*/*.sp, *.lis (decks and HSPICE outputs)", "diagnostics.json", "decisions.json" if decs else "decisions.json (decision field off)", "report_data.json", "report_legacy.md (old format)", "logs/llm (prompts and replies)"]}
         if stopped:
