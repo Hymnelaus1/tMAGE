@@ -224,7 +224,8 @@ REPLY_SCHEMA = {"type": "object", "properties": {
     "ask_user": {"type": "array", "maxItems": 3, "items": {"type": "object", "properties": {"question": {"type": "string", "maxLength": 240}, "cites": {"type": "array", "items": {"type": "string"}}}, "required": ["question", "cites"]}},
     "summary": {"type": "string", "maxLength": 500}}, "required": ["implications", "inconsistencies", "unknown", "ask_user", "summary"]}
 PDK_CHANGE = re.compile(r"\b(use|switch(?:ing)?|change|changing|move|moving)\b[^.]{0,40}\bto\b[^.]{0,20}\b(saed90|gf180|ihp|sky130|ptm130|gtu130)\b", re.I)
-SYSTEM = (
+import decisions as _DC
+SYSTEM = _DC.FLOW + " " + (
     "You analyse the technology brief of tMAGE, an analog-circuit verification tool. The brief has FACTS and CHECKS, each with an id. "
     "Rules: the technology and the netlist are the user's; you never change them or advise another technology. You write no number that is not in the brief and do no arithmetic. "
     "Every sentence cites fact ids or check ids that support it. Say what the technology means for the six tests, which checks are not ok and why, what is unknown (null facts), and what to ask the user. "

@@ -241,3 +241,16 @@ class Flows(TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SystemPrompt(TestCase):
+    def test_flow_skills_and_budget(self):
+        s = DC.SYSTEM
+        for k in ("1) The user gives", "2) The script builds the circuit card", "3) For each of the 6 tests", "4) HSPICE runs", "5) A failed test", "6) The report shows",
+                  "D1 topology", "D2 bias", "D3 slew step", "D4 failed-check", "D5 VCM", "never change a user value", "may reject it", "User values are final"):
+            self.assertIn(k, s)
+        for name in SK.SKILLS:
+            self.assertIn(name, s)
+        self.assertLessEqual(DC.est_tokens(s), DC.SYSTEM_TOKEN_BUDGET)
+        self.assertIn(DC.FLOW, __import__("techbrief").SYSTEM)
+        print("system prompt tokens (chars/3.5):", DC.est_tokens(s))
