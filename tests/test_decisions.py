@@ -66,6 +66,15 @@ class Validation(TestCase):
         self.assertTrue(self.v({"pick": "b", "cites": ["evidence.icmr"], "why": "wide"})[0])
         self.assertTrue(self.v({"pick": "b", "cites": ["L07"], "why": "wide"}, lessons=[{"id": "L07"}])[0])
 
+    def test_nested_evidence_paths(self):
+        ev = {"default_check": {"worst_margin_mV": 12, "saturated": False}}
+        f = lambda c: DC.validate_answer({"pick": "b", "cites": [c], "why": "x"}, DC.with_ask(MENU), ev, [], [])[0]
+        self.assertTrue(f("evidence.default_check.worst_margin_mV"))
+        self.assertTrue(f("default_check.saturated"))
+        self.assertTrue(f("evidence.default_check"))
+        self.assertFalse(f("evidence.default_check.invented"))
+        self.assertFalse(f("evidence.nothing.worst_margin_mV"))
+
     def test_invented_number_in_why_rejected(self):
         ok, why, _ = self.v({"pick": "b", "cites": ["evidence.icmr"], "why": "gives 7.77 V of margin"})
         self.assertFalse(ok)

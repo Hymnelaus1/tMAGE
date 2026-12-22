@@ -99,6 +99,14 @@ def _fields(obj, prefix=""):
     return out
 
 
+def _path_ok(path, evidence):
+    """A cited evidence path is valid when its first segment is an evidence key and its last segment is a field name somewhere under that key (or the path is one key)."""
+    first, _, rest = path.partition(".")
+    if first not in evidence:
+        return False
+    return not rest or rest.rsplit(".", 1)[-1] in _fields(evidence[first]) or rest in _fields(evidence[first])
+
+
 def with_ask(menu, default_id=None):
     """Menu rows plus the always-present ask_user. Exactly one row is the default (the first when none says so)."""
     rows = [dict(r) for r in menu if r["id"] != ASK]
@@ -142,8 +150,9 @@ def validate_answer(ans, menu, evidence, lessons, calls, extra_numbers=()):
         if re.fullmatch(r"L\d+", c):
             if c not in lesson_ids:
                 bad.append(c)
-        elif c.startswith("evidence."):
-            if c[9:] not in (evidence or {}):
+        elif c.startswith("evidence.") or c.partition(".")[0] in (evidence or {}):
+            path = c[9:] if c.startswith("evidence.") else c
+            if not _path_ok(path, evidence or {}):   # 'evidence.default_check.slew_ratio' (nested path, seen with all three models in the preflight)
                 bad.append(c)
         elif "." in c:
             sk, _, fld = c.partition(".")
