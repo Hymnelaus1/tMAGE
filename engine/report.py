@@ -170,6 +170,8 @@ def build(inp):
         g["id"] = f"G{n}"
     if d.get("second_run"):
         d["second_run_id"] = "V1"
+    import recommend as REC   # docs/68 Part A: the script default list; the pipeline replaces it with the checked LLM picks when the decision field is on
+    d["recommendations"] = REC.script_section(REC.build_menu(d, inp.get("card_full")), "the LLM was not used")
     return d
 
 
@@ -228,6 +230,8 @@ def render(d):
         if g.get("llm_choice"):
             L.append(f"- LLM choice: {g['llm_choice']}")
         L.append("")
+    import recommend as REC
+    L += REC.render_lines(d)
     L += ["## 8. Decisions", ""]
     if d.get("script_mode"):
         L += [f"**Script mode:** {d['script_mode']}. The decision field, the technology brief and the LLM comments were switched off; every value is the script default.", ""]

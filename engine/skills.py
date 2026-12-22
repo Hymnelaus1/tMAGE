@@ -74,7 +74,7 @@ class SkillEnv:
     messages: saved failure/warning texts (D4, lessons); tech: tech id; user_given: {name: value} the user gave (vl, vh, vcm, bias pins, temp...);
     bias_tables: {pin: [candidate rows]} recorded by the card search; diag_ctx: diagnose ctx or None; techbrief: brief dict or None."""
 
-    def __init__(self, card=None, run=None, wd=None, agent=None, messages=None, tech=None, user_given=None, bias_tables=None, diag_ctx=None, brief=None):
+    def __init__(self, card=None, run=None, wd=None, agent=None, messages=None, tech=None, user_given=None, bias_tables=None, diag_ctx=None, brief=None, rec_menu=None):
         self.card = card or {}
         self.run = Path(run) if run else None
         self.wd = Path(wd) if wd else None
@@ -85,6 +85,7 @@ class SkillEnv:
         self.bias_tables = bias_tables or {}
         self.diag_ctx = diag_ctx
         self.brief = brief
+        self.rec_menu = rec_menu   # engine/recommend.py build_menu result (decision R1)
         self.cache = {}          # (skill, args json) -> result; HSPICE results are cached per run
         self.cands = {}          # decision -> {candidate id: params}, filled by the menu builders and the skills
         self.log = []            # every skill call of the run: {"name","args","cached","hspice"}
@@ -309,6 +310,13 @@ def _tech_brief(env, a):
             "source": "engine/techbrief.py (config/tech record + netlist facts)"}
 
 
+def _fix_candidates(env, a):
+    import recommend as R
+    if env.rec_menu is None:
+        return {"error": "no recommendation menu was built for this run"}
+    return R.fix_candidates(env.rec_menu, a.get("item_id"))
+
+
 SKILLS = {}
 
 
@@ -340,10 +348,13 @@ _reg("lessons_lookup", "Past lessons of this project that match the situation (k
 _reg("tech_brief", "The technology facts of the run (config/tech record values and netlist facts, each with an id) and the script checks c1-c8 with status ok/warn/error. Cite fact and check ids. "
      "A fact that is null is unknown; do not fill it. The checks use proposed thresholds with no book source (supply 10 %, temperature 10 C).", {}, _tech_brief)
 
-_ALL = ("card_summary", "vcm_candidates", "slew_window", "saturation_check", "bias_candidates", "diagnose_rank", "lessons_lookup", "tech_brief")
+_reg("fix_candidates", "Fix candidates of ONE open report item (G# diagnosis, W# warning, S1 stop): each fix has an id, text, optional choice ids and a source (book/section/page or empirical). "
+     "Use it to pick recommendations; fix ids and choice ids you answer must come from this result.", {"item_id": {"type": "string", "description": "open item id such as G1, W2"}}, _fix_candidates)
+
+_ALL = ("card_summary", "vcm_candidates", "slew_window", "saturation_check", "bias_candidates", "diagnose_rank", "lessons_lookup", "tech_brief", "fix_candidates")
 DECISION_SKILLS = {"D1": ("card_summary", "lessons_lookup", "tech_brief"), "D2": ("card_summary", "bias_candidates", "lessons_lookup"),
                    "D3": ("card_summary", "slew_window", "saturation_check", "lessons_lookup"), "D4": ("diagnose_rank", "lessons_lookup", "tech_brief"),
-                   "D5": ("card_summary", "vcm_candidates", "saturation_check", "lessons_lookup"), "TECH": ("tech_brief", "lessons_lookup")}
+                   "D5": ("card_summary", "vcm_candidates", "saturation_check", "lessons_lookup"), "TECH": ("tech_brief", "lessons_lookup"), "R1": ("fix_candidates", "lessons_lookup")}
 
 
 # Task 1: the skill(s) the script runs itself before the LLM call of each decision (same call the LLM would make); results go to evidence.skills

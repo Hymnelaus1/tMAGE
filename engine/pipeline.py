@@ -1411,7 +1411,8 @@ class Pipeline:
             diag.append({"title": g["problem_tr"], "tests": g["tests"], "kind": "FAIL" if g["kind"] == "fail" else ("UNMEASURABLE (N)" if g["kind"] == "unmeasurable" else "warning"),
                          "problem": "; ".join(g["trigger"][:2])[:400], "cause": f"{top['id']} {top['title_tr']}: {top['text_tr']}", "options": top["remedies"], "source": top["source"],
                          "evidence": ", ".join(f"{k}={('%.4g' % v) if isinstance(v, float) else v}" for k, v in top["evidence"].items()),
-                         "llm_choice": "; ".join(f"{r['decision']}: {r.get('final_id')} ({r['provenance']})" for r in d4) or None})
+                         "llm_choice": "; ".join(f"{r['decision']}: {r.get('final_id')} ({r['provenance']})" for r in d4) or None,
+                         "cause_id": top["id"], "cause_evidence": top["evidence"]})   # docs/68: the recommendation menu reads the top-1 cause and its evidence
         obs = [{"text": o["text_tr"], "value": f"{o['value']} {o.get('unit', '')}".strip(), "threshold": o["threshold"], "source": o["source"]} for o in res["observations"]]
         auto = card.get("auto") or {}
         safe = M_safe_range(card)
@@ -1432,12 +1433,26 @@ class Pipeline:
         sec = [l[2:] for l in self.vcm_safe_lines(win or (cands[0] if cands else None)) if l.startswith("- ")]
         inp = {"meta": meta, "inputs": inputs, "card": {"lines": card_lines}, "tests": tests, "metrics": (win or {}).get("metrics") or {}, "analyses": [r for r in summary["analyses"] if not win or r["candidate"] == win["candidate"]],
                "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "flags": list(ver.get("flags") or []) + BM.warnings(self.card or {}), "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
-               "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None,
+               "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None, "card_full": card,
                "files": ["work/cand*/*.sp, *.lis (decks and HSPICE outputs)", "diagnostics.json", "decisions.json" if decs else "decisions.json (decision field off)", "report_data.json", "report_legacy.md (old format)", "logs/llm (prompts and replies)"]}
         if stopped:
             inp["stopped"] = stopped
         data = RP.build(inp)
         data["script_mode"] = smode
+        try:   # docs/68 Part A: decision R1 (LLM picks inside the script's fix menu, script re-check); decision field off -> the script default list that build() made
+            import recommend as REC
+            menu = data["recommendations"]["menu"]
+            dec = DC.for_ctx(self.ctx, self.run, self.lg, card=card, tech=self.tech.get("id")) if not smode else None
+            data["recommendations"] = REC.decide_recommendations(dec, menu, data) if dec is not None else data["recommendations"]
+            bad = REC.check_shown(data["recommendations"])
+            if bad:
+                self.lg.warn("recommendations failed the final check: " + "; ".join(bad))
+            if dec is not None and dj.exists():
+                data["decisions"] = json.loads(dj.read_text()).get("decisions", [])
+                if data["meta"]["llm"] == RP.SYSTEM_LABEL and models and self.url:
+                    data["meta"]["llm"] = f"{models[0]}@{self.url}"
+        except Exception as e:   # noqa: BLE001  the report must never fail because of the recommendations
+            self.lg.warn(f"recommendations skipped: {e}")
         data["techbrief_md"] = "\n".join(self.decision_lines())
         try:   # Task 2: the checks of the tech brief that the comments may cite (c# with status)
             tbj = json.loads((self.run / "techbrief.json").read_text()) if data["techbrief_md"] else None
