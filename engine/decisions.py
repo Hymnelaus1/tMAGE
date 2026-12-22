@@ -364,6 +364,7 @@ def decide_slew_step(dec, check=True):
     if ug:
         return dec.decide("D3", "Slew step", [], user_given=ug, label="D3 slew step")
     rows, sb = SK.slew_options(env)
+    dflt_id = next(r["id"] for r in rows if r.get("default"))
     menu = [{"id": r["id"], "label": f"step {r['vl']:g}..{r['vh']:g} V", "values": {"vl": r["vl"], "vh": r["vh"], "step_V": r["step_V"], "limit_V_per_us": r["limit_V_per_us"]},
              "default": bool(r.get("default"))} for r in rows]
     ev = {"window_V": None if sb is None else [sb["vl_min"], sb["vh_max"]], "icmr_V": env.card.get("icmr"), "out_range_V": env.card.get("out_range"), "topology": env.card.get("topology")}
@@ -373,6 +374,14 @@ def decide_slew_step(dec, check=True):
         if env.agent is None or env.wd is None:
             return True, {"note": "no HSPICE runner: the engine's own guards re-check the step in the test"}
         r = SK.call(env, "saturation_check", {"decision": "D3", "candidate": pick})
+        # saturation (user decision 2026-12-22): a pick whose worst VDS-VDSAT is under 50 mV is rejected when it is worse than the default's (the follower margin guard alone is not blocking, W21)
+        dflt = dflt_id
+        m = r.get("worst_margin_mV")
+        if r.get("ok") and m is not None and m < 50.0:
+            d0 = SK.call(env, "saturation_check", {"decision": "D3", "candidate": dflt})
+            m0 = d0.get("worst_margin_mV")
+            if m0 is None or m < m0 - 1.0:
+                return False, dict(r, rejected_by="worst margin %.1f mV < 50 mV and below the default's (%s mV)" % (m, m0))
         return bool(r.get("ok")), r
 
     return dec.decide("D3", "Which slew step inside the window?", menu, ev, query="slew step swing " + str(env.card.get("topology")), check=chk if check else None, label="D3 slew step")

@@ -357,6 +357,10 @@ def call(env, name, args=None):
     args = args or {}
     if name not in SKILLS:
         return {"error": f"unknown skill {name!r}", "skills": sorted(SKILLS)}
+    ignored = []
+    if isinstance(args, dict):   # qwen3:8b copies evidence keys into the arguments (seen in the SAED90 run): unknown keys are dropped and named, not an error
+        ignored = sorted(k for k in args if k not in SKILLS[name]["parameters"]["properties"])
+        args = {k: v for k, v in args.items() if k not in ignored}
     bad = check_args(name, args)
     if bad:
         return {"error": bad}
@@ -368,7 +372,8 @@ def call(env, name, args=None):
         except Exception as e:
             env.cache[key] = {"error": f"{type(e).__name__}: {e}"[:300]}
     env.log.append({"name": name, "args": args, "cached": cached, "hspice": SKILLS[name]["hspice"]})
-    return env.cache[key]
+    res = env.cache[key]
+    return dict(res, ignored_arguments=ignored) if ignored and isinstance(res, dict) else res
 
 
 SYSTEM_SKILLS_TEXT = {n: SKILLS[n]["description"].split(". ")[0] + "." for n in _ALL}

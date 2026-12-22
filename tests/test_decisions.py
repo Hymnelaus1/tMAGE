@@ -270,3 +270,19 @@ class SystemPrompt(TestCase):
         self.assertLessEqual(DC.est_tokens(s), DC.SYSTEM_TOKEN_BUDGET)
         self.assertIn(DC.FLOW, __import__("techbrief").SYSTEM)
         print("system prompt tokens (chars/3.5):", DC.est_tokens(s))
+
+
+class D3Margin(TestCase):
+    def test_pick_with_worse_margin_than_default_is_rejected(self):
+        class Ag:
+            def scales(self, wd, vm):
+                return None
+
+            def step_check(self, wd, vl, vh):
+                m = -60.0 if vl < 0.2 else -5.0
+                return {"vl_V": vl, "vh_V": vh, "worst_margin_mV": m, "ok": True, "problems": []}
+        env = SK.SkillEnv(card=card("fcpm_90"), wd="/tmp", agent=Ag())
+        d, _ = decider(Fake(reply({"pick": "full", "cites": ["evidence.topology"], "why": "wide"})), env=env)
+        r = DC.decide_slew_step(d)
+        self.assertEqual(r["provenance"], "llm_rejected")
+        self.assertIn("worst margin", json.dumps(r["checks"]))

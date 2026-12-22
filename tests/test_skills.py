@@ -79,7 +79,7 @@ class SkillOutputs(TestCase):
         self.assertIn("error", SK.call(env, "nope", {}))
         self.assertIn("error", SK.call(env, "saturation_check", {"decision": "D9", "candidate": "x"}))
         self.assertIn("error", SK.call(env, "saturation_check", {"decision": "D3", "candidate": 0.5}))   # a number instead of an id
-        self.assertIn("error", SK.call(env, "card_summary", {"x": 1}))
+        self.assertEqual(SK.call(env, "card_summary", {"x": 1})["ignored_arguments"], ["x"])
         self.assertIn("error", SK.call(env, "saturation_check", {"decision": "D3", "candidate": "full"}))   # candidate not on the menu yet / no runner
 
     def test_every_skill_has_a_description_and_schema(self):
@@ -183,3 +183,13 @@ class ToolLoop(TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IgnoredArgs(TestCase):
+    def test_unknown_keys_are_dropped_and_named(self):
+        env = SK.SkillEnv(card=card("TSO90"))
+        r = SK.call(env, "slew_window", {"icmr_V": [0.1, 0.6], "topology": "x"})
+        self.assertNotIn("error", r)
+        self.assertEqual(r["ignored_arguments"], ["icmr_V", "topology"])
+        self.assertEqual(env.log[-1]["args"], {})
+        self.assertIn("error", SK.call(env, "saturation_check", {"decision": "D3", "candidate": 0.5}))   # a wrong type for a real argument is still an error
