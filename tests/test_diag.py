@@ -137,7 +137,7 @@ class MenuTests(unittest.TestCase):
         ev = el["ac_polarity_swapped"]["evidence"]
         self.assertEqual((ev["gain_A_dB"], ev["gain_B_dB"]), (-192.0, 63.3))
         d, o = D.render(D.analyze({"tests": {}, "card": {}, "run_errors": [msg], "measured": False}))
-        self.assertIn("Gözlem yok (ölçüm yapılmadı)", "\n".join(o))
+        self.assertIn("No observations (no measurement was made)", "\n".join(o))
         # without the sign conflict the same "no VCM" text is a no-valid-operating-point diagnosis
         b2 = block({"tests": {}, "card": {}, "run_errors": [msg.split(" | open question: AC")[0]], "measured": False}, "hspice")
         self.assertEqual(b2["ranking"][0], "no_valid_op")
@@ -194,12 +194,12 @@ class ObservationTests(unittest.TestCase):
                                  "card": {"icmr": [0.3, 0.9], "bias": {"vcm": vcm, "vdd": 1.2}}}
         ok = {"vl": {"input_V": 0.4, "worst_mV": 200}, "vh": {"input_V": 0.8, "worst_mV": 200}}
         self.assertEqual([o["id"] for o in D.observations(base(0.6, ok))], ["obs_icmr_span"])          # info only, no % threshold
-        self.assertEqual(D.observations(base(0.6, ok))[0]["threshold"], "bilgi")
+        self.assertEqual(D.observations(base(0.6, ok))[0]["threshold"], "info")
         self.assertEqual([o["id"] for o in D.observations(base(0.95, ok))], ["obs_icmr_vcm"])
         bad = dict(ok, vh={"input_V": 1.1, "worst_mV": 200})
         o = D.observations(base(0.6, bad))
         self.assertEqual([x["id"] for x in o], ["obs_icmr_step"])
-        self.assertIn("slew adımını sınırlıyor", o[0]["text_tr"])
+        self.assertIn("limits the slew step", o[0]["text_tr"])
 
     def test_headroom_limit(self):
         c = sat_synth(margin=70, how="none", best=70, best_vcm=0.55)
@@ -215,7 +215,7 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual([x for x in D.observations(c) if not x.get("info")], [])
         c["card"].pop("icmr")
         d, o = D.render(D.analyze(dict(c, measured=True)))
-        self.assertIn("Gözlem yok", "\n".join(o))
+        self.assertIn("No observations", "\n".join(o))
 
     def test_each_has_value_threshold_source(self):
         for x in D.observations(ctx_of("jku5t_fail.json")) + D.observations(ctx_of("dax90_warn.json")):
@@ -364,9 +364,9 @@ class RenderAndHookTests(unittest.TestCase):
     def test_render_layout(self):
         d, o = D.render(D.analyze(ctx_of("jku5t_fail.json")))
         txt = "\n".join(d)
-        for key in ("## Teşhis", "**Problem:**", "**Neden (seçilen):**", "**Sıralama:**", "**Seçenekler (kullanıcı seçer):**", "**Kaynak:**", "**Köken:**"):
+        for key in ("## Diagnosis", "**Problem:**", "**Cause (chosen):**", "**Ranking:**", "**Options (the user chooses):**", "**Source:**", "**Origin:**"):
             self.assertIn(key, txt)
-        self.assertTrue(o[0].startswith("## Tasarım gözlemleri"))
+        self.assertTrue(o[0].startswith("## Design observations"))
 
     def test_pipeline_hook_writes_report_parts(self):
         import pipeline
@@ -375,8 +375,8 @@ class RenderAndHookTests(unittest.TestCase):
             win = {"tests": c["tests"]}
             fake = SimpleNamespace(card=c["card"], tech={"vdd": 1.2}, ctx={}, run=Path(td), lg=mock.Mock(), model_for=lambda s: "m")
             dg = pipeline.Pipeline.diagnose(fake, win)
-            self.assertIn("## Teşhis", "\n".join(dg[0]))
-            self.assertTrue(dg[1][0].startswith("## Tasarım gözlemleri"))
+            self.assertIn("## Diagnosis", "\n".join(dg[0]))
+            self.assertTrue(dg[1][0].startswith("## Design observations"))
             saved = json.loads((Path(td) / "diagnosis.json").read_text())
             self.assertEqual(saved["diagnoses"][0]["provenance"]["source"], "script_ranking")   # no llm.url in ctx: no LLM call
 

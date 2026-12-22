@@ -644,8 +644,8 @@ class Agent:
         v, p = res["vals"], res["p"]
         st = v.get("pair_steer")
         win = round(p["vh"] - p["vl"], 3)
-        reason = ("slew ölçülemez: giriş penceresi (%g V) çifti tam anahtarlamaya yetmiyor (kapalı taraf I_tail'in %%%.0f'sini taşıyor)" % (win, 100 * st)) if st is not None else \
-                 ("slew ölçülemez: giriş penceresi (%g V) çifti tam anahtarlamaya yetmiyor" % win)
+        reason = ("slew cannot be measured: the input window (%g V) does not switch the pair fully (the off side keeps %.0f %% of I_tail)" % (win, 100 * st)) if st is not None else \
+                 ("slew cannot be measured: the input window (%g V) does not switch the pair fully" % win)
         res["obs"]["slew_unmeasurable"] = {"reason": reason, "window_V": win, "offside_pct": None if st is None else round(100 * st, 1), "vl": p["vl"], "vh": p["vh"],
                                            "steer_max_pct": 100 * M.STEER_MAX, "why": why, "tried": tried or [],
                                            "source": "Razavi 2e Sec. 9.2 p.350-351 Fig. 9.9; steer limit methods.STEER_MAX"}

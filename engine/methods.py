@@ -223,7 +223,7 @@ def vcm_user_warning(card):
     lo, hi = _vcm_script_range(card)
     if lo - 1e-9 <= v <= hi + 1e-9:
         return None
-    return (f"VCM {v:g} V güvenli aralığın ({lo:g}–{hi:g} V) dışında; kazanç/marj bu yüzden düşük çıkabilir (kullanıcı değeri korundu).", v, lo, hi)
+    return (f"VCM {v:g} V is outside the safe range ({lo:g}–{hi:g} V); gain/margin may therefore come out low (the user value was kept).", v, lo, hi)
 
 
 VCM_DEPENDENT = ("ac_loop", "cmrr", "psrr", "offset", "power_area", "tran_slew")
@@ -241,14 +241,14 @@ def safe_vcm(card):
     a = card.get("auto") or {}
     lo, hi = _vcm_script_range(card)
     src = (a.get("vcm_check") or {}).get("vcm_from_search")
-    how = "kart VCM araması (vcm_from_search)"
+    how = "card VCM search (vcm_from_search)"
     if src is None:
         src = (a.get("margin_vcm") or {}).get("best_vcm")
-        how = "kart marj araması (margin_vcm)"
+        how = "card margin search (margin_vcm)"
     if src is None:
-        return round(0.5 * (lo + hi), 3), "güvenli aralığın ortası (arama değeri yok)"
+        return round(0.5 * (lo + hi), 3), "middle of the safe range (no search value)"
     v = min(max(float(src), lo), hi)
-    return round(v, 3), how + ("" if abs(v - float(src)) < 1e-9 else f", güvenli aralığa ({lo:g}–{hi:g} V) kırpıldı")
+    return round(v, 3), how + ("" if abs(v - float(src)) < 1e-9 else f", clipped to the safe range ({lo:g}–{hi:g} V)")
 
 
 def safe_card(card):

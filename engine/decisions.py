@@ -224,7 +224,7 @@ def answer_schema(menu):
 # ================================================================== preflight and script mode (user addition 2026-12-22)
 PREFLIGHT_N = 4          # mid-run switch: more than half of the first N LLM decisions rejected -> rest of the run in script mode (deneysel)
 LLM_PROV = ("llm_pick", "llm_agree", "llm_ask_user", "llm_rejected")
-SCRIPT_REASON = "LLM ön kontrolü geçemedi: "
+SCRIPT_REASON = "LLM precheck failed: "
 _PRE = {}                # (url, model) -> preflight result, one per endpoint+model per process (session/batch)
 _MODE = {}               # str(run) -> {"reason": str, "preflight": dict} when the run was switched to script mode, else {"preflight": dict}
 
@@ -356,7 +356,7 @@ class Decider:
         if self.run is not None and mode_of(self.run) is None:   # mid-run switch: more than half of the first N LLM decisions rejected
             first = [r for r in self.records if r.get("provenance") in LLM_PROV][:PREFLIGHT_N]
             if sum(r["provenance"] == "llm_rejected" for r in first) * 2 > PREFLIGHT_N:
-                _set_mode(self.run, reason=f"{SCRIPT_REASON}ilk {PREFLIGHT_N} LLM kararının yarısından fazlası reddedildi (llm_rejected); koşunun kalanı betik modunda")
+                _set_mode(self.run, reason=f"{SCRIPT_REASON}more than half of the first {PREFLIGHT_N} LLM decisions were rejected (llm_rejected); the rest of the run is in script mode")
         self._save()
         return rec
 

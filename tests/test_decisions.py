@@ -282,10 +282,10 @@ class Preflight(TestCase):
         d, run = decider(canary_fake(junk=True), preflight=True, use_skills=False)
         rec = d.decide("D3", "q", MENU)
         self.assertEqual(rec["provenance"], "script_default")
-        self.assertTrue(rec["reason"].startswith("LLM ön kontrolü geçemedi"))
+        self.assertTrue(rec["reason"].startswith("LLM precheck failed"))
         self.assertTrue(DC.mode_of(run))
         saved = json.loads((run / "decisions.json").read_text())
-        self.assertIn("ön kontrolü", saved["script_mode"])
+        self.assertIn("precheck", saved["script_mode"])
         self.assertEqual(d.decide("D5", "q", MENU)["provenance"], "script_default")
 
     def test_passed_preflight_then_decision_runs(self):
@@ -305,7 +305,7 @@ class Preflight(TestCase):
         provs = [d.decide(f"D3:{i}", "q", MENU)["provenance"] for i in range(5)]
         self.assertEqual(provs[:3], ["llm_rejected"] * 3)
         self.assertEqual(provs[3:], ["script_default"] * 2)   # after 3 of the first 4 were rejected the rest is script mode
-        self.assertIn("yarısından fazlası", DC.mode_of(run))
+        self.assertIn("more than half", DC.mode_of(run))
 
     def test_few_rejections_do_not_switch(self):
         ok = reply({"pick": "a", "cites": [], "why": "x"})
@@ -317,11 +317,11 @@ class Preflight(TestCase):
 
     def test_report_says_script_mode(self):
         import report as RP
-        d = RP.build({"meta": {"name": "x", "time": "t", "version": "v", "run": "r", "llm": "LLM kullanılmadı (LLM ön kontrolü geçemedi: down)", "systematic_label": "s"}})
-        d["script_mode"] = "LLM ön kontrolü geçemedi: down"
+        d = RP.build({"meta": {"name": "x", "time": "t", "version": "v", "run": "r", "llm": "LLM not used (LLM precheck failed: down)", "systematic_label": "s"}})
+        d["script_mode"] = "LLM precheck failed: down"
         md = RP.render(d)
-        self.assertIn("Betik modu", md)
-        self.assertIn("LLM kullanılmadı (LLM ön", md)
+        self.assertIn("Script mode", md)
+        self.assertIn("LLM not used (LLM precheck", md)
 
 
 class Reminder(TestCase):

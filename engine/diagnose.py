@@ -7,7 +7,7 @@ problem, never a FAIL; tMAGE only lists what it can see.
     required-evidence predicates (all must be true for the cause to be eligible), remedy options and a source. The script always ranks the menu itself.
     An optional LLM (llm=(url, model)) may pick among the eligible causes; the script re-checks the reply (verify_reply) and falls back to its own ranking.
 (B) observations(ctx) lists design problems from quantities the engine already computes (value, threshold, source each). The LLM may only order them and
-    write one short Turkish sentence each (verify_obs_reply); numbers in any text must equal an evidence value within its rounding. The LLM does no math.
+    write one short English sentence each (verify_obs_reply); numbers in any text must equal an evidence value within its rounding. The LLM does no math.
 
 ctx = {"tests": {tid: {measures, errors, warnings, textbook, obs}}, "card": card dict or {}, "run_errors": [str], "vdd": V, "vss": V}  (from_run builds it from a run folder)
 Provenance per diagnosis: llm_choice | llm_rejected | script_ranking (+ attempts, reasons)."""
@@ -25,7 +25,7 @@ SRC_SLEW = "Allen & Holberg 2e Sec. 6.6 p.317; Sec. 5.2 p.193 Eq. 5.2-36"
 SRC_TELE = "Razavi 2e Sec. 9.2 p.351"
 SRC_PM = "Allen & Holberg 2e Sec. 6.2 p.255 (at least 45 deg, 60 deg preferable); Gray, Hurst, Lewis, Meyer 4e Ch.9 p.630 (45 deg lower limit, 60 deg more common; single-pole PM = 90 deg)"
 SRC_ICMR = "Allen & Holberg 2e Sec. 6.6 p.314-315 (unity-gain linearity limited by the ICMR; sayfa kontrol edilecek)"
-SRC_EMP = "deneysel (kitap kaynagi yok)"
+SRC_EMP = "deneysel (no book source)"
 SRC_ICMR_DEF = "Allen & Holberg 2e Sec. 5.2 p.186 (ICMR definition, Eq. 5.2-14..17); VCM_MARGIN 10 % per side (deneysel)"   # M-20
 RAIL_LO, RAIL_HI = M.RAIL_LO, M.RAIL_HI   # methods.validate: DC output inside 10..90 % of the supply is not "at a rail"
 PM_LOW, PM_PREF, PM_HIGH = 45.0, 60.0, 90.0   # deg, SRC_PM
@@ -75,7 +75,7 @@ def _chk(name, ok, note):
 
 
 def _cause(cid, title, checks, required, evidence, remedies, source, text):
-    """checks: list of _chk; required: names that must be true (the predicate); text: Turkish template (str.format(**evidence))."""
+    """checks: list of _chk; required: names that must be true (the predicate); text: English template (str.format(**evidence))."""
     ok = {c["name"]: c["ok"] for c in checks}
     elig = all(ok.get(n, False) for n in required)
     ev = {k: v for k, v in evidence.items() if v is not None}
@@ -88,9 +88,9 @@ def _cause(cid, title, checks, required, evidence, remedies, source, text):
 
 
 def _other(why):
-    return {"id": "other", "title_tr": "Sınıflandırılamayan neden", "checks": [], "required": [], "eligible": True, "score": 0.0, "evidence": {},
-            "remedies": ["Ham HSPICE/kural mesajını oku ve ilgili satırı elle düzelt.", "Aynı testi tek başına çalıştırıp .lis dosyasına bak."],
-            "source": SRC_EMP, "text_tr": "Script bu hatayı katalogdaki nedenlerden birine bağlayamadı; ham mesaj: " + why[:160]}
+    return {"id": "other", "title_tr": "Unclassified cause", "checks": [], "required": [], "eligible": True, "score": 0.0, "evidence": {},
+            "remedies": ["Read the raw HSPICE/rule message and fix the line by hand.", "Run the same test alone and read the .lis file."],
+            "source": SRC_EMP, "text_tr": "The script could not link this error to a cause in the catalogue; raw message: " + why[:160]}
 
 
 def _trim(C, n=4):
@@ -131,29 +131,29 @@ def _menu_sat(ctx, tid, t):
     probe_r = max(abs(x) for x in G.PROBE_OFFSETS)   # the tests already probe VCM +-probe_r (guards.PROBE_OFFSETS): a smaller shift cannot explain a failure
     vcm_off = best_v is not None and vcm is not None and abs(best_v - vcm) > probe_r + 1e-6
     C = []
-    C.append(_cause("sat_wrong_vcm", "VCM yanlış seçilmiş",
+    C.append(_cause("sat_wrong_vcm", "VCM chosen wrongly",
                     [_chk("vcm_exists", best_m is not None and best_m >= MARGIN_MIN_MV or bool(probe_ok), "some VCM keeps every device >= 50 mV"),
                      _chk("vcm_differs", vcm_off or bool(probe_ok), "the used VCM is not that point")],
                     ["vcm_exists", "vcm_differs"], dict(ev, probe_ok_vcm=probe_ok[:3] or None),
-                    ["VCM'yi kart aramasının bulduğu noktaya taşı.", "Testi aynı VCM ile yeniden koştur ve kenar noktaları (vl/vh) giriş aralığının içinde tut.",
-                     "VCM'yi kullanıcı olarak elle ver."], SRC_GRAY483 + "; " + SRC_EMP,
-                    "{device} aygıtının marjı {margin_mV} mV (sınır {limit_mV} mV); tüm aygıtların >= {limit_mV} mV kaldığı bir VCM var ({best_vcm_V} V), kullanılan VCM {vcm_V} V."))
-    C.append(_cause("sat_headroom_limit", "Gerçek kafa payı (headroom) sınırı",
+                    ["Move the VCM to the point the card search found.", "Run the test again with the same VCM and keep the edge points (vl/vh) inside the input range.",
+                     "Give the VCM by hand as a user value."], SRC_GRAY483 + "; " + SRC_EMP,
+                    "Device {device} has a margin of {margin_mV} mV (limit {limit_mV} mV); a VCM exists where every device stays >= {limit_mV} mV ({best_vcm_V} V), the VCM used is {vcm_V} V."))
+    C.append(_cause("sat_headroom_limit", "Real headroom limit",
                     [_chk("no_vcm", how == "none", "no VCM gives every signal device >= 50 mV (card search)"),
                      _chk("still_saturated", best_m is not None and best_m >= 0, "at the best VCM every device is still saturated")],
                     ["no_vcm"], ev,
-                    ["Kabul et: devre bu besleme geriliminde ancak bu kadar marj verir (ölçüm doğru, tasarım ince).", "Boyutları/overdrive'ı küçülterek yığın başına VDSAT'ı azalt.",
-                     "Basit akım aynası yükü / daha az katlı yığın kullan.", "Daha yüksek beslemeli bir teknoloji/varyant seç."],
+                    ["Accept it: at this supply the circuit gives only this much margin (the measurement is right, the design is thin).", "Reduce VDSAT per stack by lowering sizes/overdrive.",
+                     "Use a simple current-mirror load / a stack with fewer levels.", "Choose a technology/variant with a higher supply."],
                     SRC_TELE + "; " + SRC_GRAY483,
-                    "Hiçbir VCM tüm aygıtlara {limit_mV} mV vermiyor; en iyi VCM {best_vcm_V} V'ta en kötü marj {best_worst_margin_mV} mV, {device} aygıtı {margin_mV} mV."))
-    C.append(_cause("sat_wrong_bias", "Kutuplama akımı/gerilimi yanlış",
+                    "No VCM gives every device {limit_mV} mV; at the best VCM ({best_vcm_V} V) the worst margin is {best_worst_margin_mV} mV, device {device} has {margin_mV} mV."))
+    C.append(_cause("sat_wrong_bias", "Bias current/voltage is wrong",
                     [_chk("bias_given", bias_given, "the card has a bias value (user or search)"),
                      _chk("several_devices", len(fails) >= 2, "two or more devices are below the limit"),
                      _chk("triode_everywhere", worst is not None and worst < 0 and ((best_m is not None and best_m < 0) or (bool(probe) and not probe_ok)), "negative margin at the best VCM too")],
                     ["bias_given", "several_devices", "triode_everywhere"], ev,
-                    ["Kutuplama değerini yeniden seç (kart aramasının bulduğu değeri kullan).", "Kutuplama kaynağının bağlı olduğu pini ve yönünü kontrol et.",
-                     "Akım ayna oranını/boyutları gözden geçir."], SRC_GRAY483 + "; " + SRC_EMP,
-                    "{device} aygıtı {margin_mV} mV ile doymada değil ve hiçbir VCM'de düzelmiyor (en iyi marj {best_worst_margin_mV} mV); kutuplama kaynağı {bias_source}."))
+                    ["Choose the bias value again (use the value the card search found).", "Check the pin the bias source is connected to, and its direction.",
+                     "Review the current-mirror ratio and the sizes."], SRC_GRAY483 + "; " + SRC_EMP,
+                    "Device {device} is not in saturation ({margin_mV} mV) and no VCM fixes it (best margin {best_worst_margin_mV} mV); bias source: {bias_source}."))
     pts = (t.get("obs") or {}).get("margin_points") or {}
     lv = sorted(pts.items())
     sev = dict(ev)
@@ -163,30 +163,30 @@ def _menu_sat(ctx, tid, t):
         sev[f"level{k + 1}_worst_mV"] = _r(v.get("worst_mV"))
         sev[f"level{k + 1}_device"] = v.get("worst_device")
     wm = [v["worst_mV"] for _, v in lv if v.get("worst_mV") is not None]
-    C.append(_cause("sat_step_level", "Adım/ölçüm seviyelerinden biri doyma aralığının dışında (VCM değil)",
+    C.append(_cause("sat_step_level", "One of the step/measurement levels is outside the saturation range (not the VCM)",
                     [_chk("two_levels", len(wm) >= 2, "the follower test measured the margin at two input levels"),
                      _chk("level_fails", len(wm) >= 2 and min(wm) < MARGIN_MIN_MV, "at least one measured input level has a device under 50 mV"),
                      _chk("vcm_fine", how in ("kept", "moved") and (best_m or 0) >= MARGIN_MIN_MV, "the card VCM itself keeps every device >= 50 mV")],
                     ["two_levels", "level_fails", "vcm_fine"], sev,
-                    ["Adım uçlarını (vl/vh) devrenin doyma aralığı içinde seç (daha küçük adım).", "Takipçi çıkış aralığı dar ise bunu tasarım gözlemi olarak kabul et.",
-                     "Adım seviyelerini kart VCM'si etrafında yeniden hesaplat."], SRC_GRAY483 + "; " + SRC_EMP,
-                    "{level1} seviyesinde ({level1_input_V} V) en kötü marj {level1_worst_mV} mV, {level2} seviyesinde ({level2_input_V} V) {level2_worst_mV} mV; kart VCM'si sorunsuz."))
-    C.append(_cause("sat_device_sizing", "Tek aygıt boyutu/ayna oranı bozuk (yalnız bu aygıt doymada değil)",
+                    ["Choose the step ends (vl/vh) inside the circuit's saturation range (a smaller step).", "If the follower output range is narrow, accept it as a design observation.",
+                     "Have the step levels recomputed around the card VCM."], SRC_GRAY483 + "; " + SRC_EMP,
+                    "At level {level1} ({level1_input_V} V) the worst margin is {level1_worst_mV} mV, at level {level2} ({level2_input_V} V) it is {level2_worst_mV} mV; the card VCM itself is fine."))
+    C.append(_cause("sat_device_sizing", "One device's size/mirror ratio is wrong (only this device is out of saturation)",
                     [_chk("one_device", len(fails) == 1, "exactly one device is below the limit"),
                      _chk("negative", worst is not None and worst < 0, "the device is out of saturation (negative margin)"),
                      _chk("rest_fine", bool(rest) and rest[0] >= MARGIN_GRAY_MV, "every other device keeps >= 100 mV"),
                      _chk("vcm_cannot_fix", not probe_ok and not vcm_off, "no other VCM helps")],
                     ["one_device", "negative", "rest_fine", "vcm_cannot_fix"], ev,
-                    ["Aygıtın W/L'sini ve ayna oranını kontrol et (kardeş aygıtla karşılaştır).", "Seri aygıtın o akımı verip veremediğine bak (VDS ~ 0 ise triyot).",
-                     "Aygıtı boyutlandırmayı düzeltip yeniden koştur."], SRC_GRAY483 + "; " + SRC_EMP,
-                    "{device} aygıtı {margin_mV} mV ile doymada değil; diğer tüm aygıtların marjı en az {next_margin_mV} mV: sorun tek aygıtın boyutunda/ayna oranında."))
-    C.append(_cause("sat_thin_margin", "Aygıt doymada ama marj ince (ölçüm doğru, tasarım sınırda)",
+                    ["Check the device's W/L and mirror ratio (compare with the sibling device).", "Check whether the series device can supply that current (triode if VDS ~ 0).",
+                     "Fix the device sizing and run again."], SRC_GRAY483 + "; " + SRC_EMP,
+                    "Device {device} is not in saturation ({margin_mV} mV); every other device has at least {next_margin_mV} mV: the problem is the size/mirror ratio of that single device."))
+    C.append(_cause("sat_thin_margin", "Device is saturated but the margin is thin (the measurement is right, the design is at the limit)",
                     [_chk("saturated", worst is not None and worst >= 0, "every device has a non-negative margin"),
                      _chk("below_warn", worst is not None and worst < MARGIN_GRAY_MV, "the smallest margin is under 100 mV")],
                     ["saturated", "below_warn"], ev,
-                    ["Kabul et: değer ölçüldü ve doğru; bu bir tasarım gözlemidir (aşağıda listelenir).", "Aygıtın W/L veya akımını değiştirerek VDSAT'ı küçült.",
-                     "Giriş VCM'sini marjın büyük olduğu noktaya kaydır."], SRC_GRAY483,
-                    "{device} aygıtı doymada, marj {margin_mV} mV ({warn_mV} mV uyarı seviyesinin altı); ölçüm geçerli."))
+                    ["Accept it: the value was measured and is right; this is a design observation (listed below).", "Reduce VDSAT by changing the device W/L or current.",
+                     "Shift the input VCM to a point where the margin is large."], SRC_GRAY483,
+                    "Device {device} is saturated, margin {margin_mV} mV (below the {warn_mV} mV warning level); the measurement is valid."))
     C.append(_other("; ".join(_msgs(t))))
     return C
 
@@ -210,31 +210,31 @@ def _menu_slew(ctx, tid, t):
     small = "output swing" in msgs and "below" in msgs
     um = t.get("unmeasurable") if isinstance(t.get("unmeasurable"), dict) else {}
     ev.update(window_V=_r(um.get("window_V")), offside_pct=_r(um.get("offside_pct")), unmeasurable_why=um.get("why"))
-    C = [_cause("slew_not_current_limited", "Adım akım-limitli değil (adım çok küçük)",
+    C = [_cause("slew_not_current_limited", "The step is not current-limited (the step is too small)",
                 [_chk("ratio_low", low, "measured SR below 0.90 x the current limit or pair not fully switched"),
                  _chk("steer", steer is not None and steer > M.STEER_MAX, "off-side pair device keeps > 20 % of I_tail")],
-                ["ratio_low"], ev, ["Adımı büyüt (vl-vh farkını giriş aralığı içinde artır).", "Pulse genişliğini/zaman ölçeğini yeniden türet.", "Rail adımı yedeğini (0 -> VDD) kullan."],
-                SRC_SLEW, "SR oranı {sr_ratio_min} (alt sınır {ratio_low_bound}); adım akım-limitli değil, SR {slewrate_Vus} V/us."),
-         _cause("slew_window_small", "Çıkış penceresi/adım penceresi çok küçük",
+                ["ratio_low"], ev, ["Make the step larger (increase vl-vh inside the input range).", "Derive the pulse width/time scale again.", "Use the rail-step fallback (0 -> VDD)."],
+                SRC_SLEW, "SR ratio {sr_ratio_min} (lower bound {ratio_low_bound}); the step is not current-limited, SR {slewrate_Vus} V/us."),
+         _cause("slew_window_small", "Output window/step window is too small",
                 [_chk("swing_msg", small, "the guard says the output swing is below its minimum"),
                  _chk("span_small", span is not None and swing is not None and swing < 0.5 * span, "output swing under half the ICMR span")],
-                ["swing_msg"], ev, ["Adımı tüm giriş aralığına yay.", "Takipçi çıkış aralığı daha geniş olan bir VCM/adım çifti seç.", "Aralık gerçekten dar ise bunu tasarım gözlemi olarak kabul et."],
-                SRC_SLEW + "; " + SRC_EMP, "Çıkış salınımı {out_swing_V} V, ICMR aralığı {icmr_span_V} V: pencere SR ölçmek için çok dar."),
-         _cause("slew_feedthrough", "Kapasitif geçiş/sivri uç (feedthrough), SR fiziksel olarak mümkün olandan hızlı",
+                ["swing_msg"], ev, ["Spread the step over the whole input range.", "Choose a VCM/step pair with a wider follower output range.", "If the range really is narrow, accept it as a design observation."],
+                SRC_SLEW + "; " + SRC_EMP, "Output swing {out_swing_V} V, ICMR span {icmr_span_V} V: the window is too narrow to measure SR."),
+         _cause("slew_feedthrough", "Capacitive feedthrough/spike, SR faster than is physically possible",
                 [_chk("ratio_high", hi, "measured SR above 1.2 x the current limit"),
                  _chk("big_ratio", qmax is not None and qmax > 3, "more than 3x: a spike, not a slope")],
-                ["ratio_high"], ev, ["20-80 % penceresini sivri uç dışında tut / adımı büyüt.", "Ölçüm düğümünü (çıkış) ve C_out,tot'u kontrol et.", "Adım kenar süresini uzat."],
-                SRC_SLEW, "SR oranı {sr_ratio_max} (üst sınır {ratio_high_bound}); ölçülen eğim akım limitinden fazla: sivri uç."),
+                ["ratio_high"], ev, ["Keep the 20-80 % window clear of the spike / make the step larger.", "Check the measurement node (output) and C_out,tot.", "Lengthen the step edge time."],
+                SRC_SLEW, "SR ratio {sr_ratio_max} (upper bound {ratio_high_bound}); the measured slope is above the current limit: a spike."),
          _other(msgs)]
-    c_narrow = (_cause("slew_window_too_narrow", "Adım penceresi çifti tam anahtarlamaya yetmiyor (slew ölçülemez, FAIL değil)",
+    c_narrow = (_cause("slew_window_too_narrow", "The step window does not switch the pair fully (slew cannot be measured, not a FAIL)",
                 [_chk("unmeasurable", bool(um), "the script tried every legal step up to the largest one and the pair is still not fully switched"),
                  _chk("steer", um.get("offside_pct") is not None and um["offside_pct"] > 100 * M.STEER_MAX, "off-side pair device keeps > 20 % of I_tail at the largest legal step")],
                 ["unmeasurable", "steer"], ev,
-                ["Bunu devre özelliği olarak kabul et: takipçi kurulumunda tek-uçlu çıkış aralığı dar, slew bu devrede takipçiyle ölçülemez.",
-                 "Slew'i takipçiyle değil açık çevrim büyük-sinyal adımıyla ölç (ayrı bir test kurulumu gerekir).",
-                 "Devrede çıkış aralığını genişlet (kaskod akımlarını/aygıt boylarını gözden geçir) ve yeniden koştur."],
+                ["Accept this as a circuit property: in the follower setup the single-ended output range is narrow, so slew cannot be measured with the follower on this circuit.",
+                 "Measure slew with an open-loop large-signal step, not with the follower (a separate test setup is needed).",
+                 "Widen the output range of the circuit (review cascode currents/device sizes) and run again."],
                 SRC_TELE.replace("Sec. 9.2 p.351", "Sec. 9.2 p.350-351 Fig. 9.9 (unity-feedback output range is narrow)"),
-                "Adım penceresi {window_V} V, kapalı taraftaki giriş aygıtı I_tail'in %{offside_pct}'ini taşıyor: çift tam anahtarlanmıyor, slew ölçülemez."))
+                "Step window {window_V} V, the off-side input device keeps {offside_pct} % of I_tail: the pair is not fully switched, slew cannot be measured."))
     if um:   # M-23: the cause is only in the menu of a test that was marked unmeasurable (menus of failed slew tests stay as before)
         C.insert(0, c_narrow)
     return C
@@ -261,22 +261,22 @@ def _menu_rail(ctx, tid, t):
     at_rail = (rf is not None and not RAIL_LO <= rf <= RAIL_HI) or (prf is not None and not RAIL_LO <= prf <= RAIL_HI)
     rfx = rf if rf is not None and not RAIL_LO <= rf <= RAIL_HI else prf
     ev["rail_fraction"] = _r(rfx)
-    C = [_cause("servo_missing", "DC servo yok / açık çevrim doymuş",
+    C = [_cause("servo_missing", "No DC servo / open loop is saturated",
                 [_chk("gain_high", ad is not None and ad > M.HIGH_GAIN_DB, "plain open-loop gain above 60 dB"),
                  _chk("plain_rail", (prf is not None and not RAIL_LO <= prf <= RAIL_HI) or "use servo=true" in msgs or "open loop is saturated" in msgs, "without servo the DC output sits at a rail")],
-                ["gain_high", "plain_rail"], ev, ["Servo (DC geri besleme + AC kesme) ekle.", "Testi takipçi (birim kazanç) düzeniyle koştur.", "Giriş VCM'sini açık çevrim dengesine ayarla."],
-                SRC_EMP + " (methods.HIGH_GAIN_DB)", "Düz açık çevrim kazancı {ad_plain_dB} dB ({high_gain_dB} dB üstü) ve DC çıkış rayda: servo gerekli."),
-         _cause("ac_polarity_swapped", "Giriş kutupları ters (inp/inn yer değiştirmiş)",
+                ["gain_high", "plain_rail"], ev, ["Add a servo (DC feedback + AC break).", "Run the test in the follower (unity-gain) setup.", "Set the input VCM to the open-loop balance point."],
+                SRC_EMP + " (methods.HIGH_GAIN_DB)", "Plain open-loop gain {ad_plain_dB} dB (above {high_gain_dB} dB) and the DC output is at a rail: a servo is needed."),
+         _cause("ac_polarity_swapped", "Input polarity is swapped (inp/inn exchanged)",
                 [_chk("sign_flip", sv == "flip", "the card's AC sign check says the pin roles are flipped"),
                  _chk("not_confirmed", sv not in (None, "confirmed"), "the card could not confirm the polarity"),
                  _chk("rail", at_rail, "the follower output latched at a rail")],
-                ["rail", "not_confirmed"], ev, ["inp/inn pin eşlemesini değiştir.", "Alt devre içindeki giriş bağlantılarını kontrol et (geri besleme pozitif oluyor).", "Kart kutup doğrulamasını elle onayla."],
-                SRC_EMP + " (cardgen.ac_sign_check)", "Takipçi çıkışı rayda (kesir {rail_fraction}) ve kart kutup doğrulaması '{ac_sign_verdict}': geri besleme pozitif."),
-         _cause("no_valid_op", "Geçerli DC çalışma noktası yok",
+                ["rail", "not_confirmed"], ev, ["Swap the inp/inn pin mapping.", "Check the input connections inside the subcircuit (the feedback becomes positive).", "Confirm the card's polarity check by hand."],
+                SRC_EMP + " (cardgen.ac_sign_check)", "The follower output is at a rail (fraction {rail_fraction}) and the card polarity check says '{ac_sign_verdict}': the feedback is positive."),
+         _cause("no_valid_op", "No valid DC operating point",
                 [_chk("rail", at_rail, "DC output outside 10..90 % of the supply"),
                  _chk("servoed", ad is None or ad <= M.HIGH_GAIN_DB, "no servo explanation (gain not high)")],
-                ["rail"], ev, ["Kutuplamayı ve VCM'yi kontrol et (kart aramasının noktası).", "Devrede kutuplama kaynağı/besleme bağlı mı bak.", "Başlangıç koşulu (.nodeset) ekleyerek çözümü doğrula."],
-                SRC_EMP, "DC çıkış besleme kesri {rail_fraction} (geçerli aralık {rail_lo}..{rail_hi}): çalışma noktası geçersiz."),
+                ["rail"], ev, ["Check the bias and the VCM (the card-search point).", "Check that the bias source/supply is connected in the circuit.", "Add an initial condition (.nodeset) to verify the solution."],
+                SRC_EMP, "DC output supply fraction {rail_fraction} (valid range {rail_lo}..{rail_hi}): the operating point is invalid."),
          _other(msgs)]
     return C
 
@@ -288,30 +288,30 @@ def _menu_ac(ctx, tid, t):
     gain, pm, ph = m.get("gain"), m.get("phase_margin"), m.get("ph")
     ev = {"gain_dB": _r(gain), "phase_margin_deg": _r(pm), "phase_at_ugf_deg": _r(ph), "ac_sign_verdict": sv}
     msgs = " | ".join(_msgs(t))
-    C = [_cause("ac_polarity_swapped", "Giriş kutupları ters (inp/inn)",
+    C = [_cause("ac_polarity_swapped", "Input polarity is swapped (inp/inn)",
                 [_chk("sign_flip", sv == "flip", "AC sign check: flipped"), _chk("not_confirmed", sv not in (None, "confirmed"), "polarity not confirmed"),
                  _chk("neg_gain", gain is not None and gain < 0, "DC gain negative / phase inverted")],
-                ["not_confirmed"], ev, ["inp/inn eşlemesini değiştir.", "Alt devredeki giriş bağlantılarını incele.", "Kutup doğrulamasını elle onayla."],
-                SRC_EMP + " (cardgen.ac_sign_check)", "Kart kutup doğrulaması '{ac_sign_verdict}', kazanç {gain_dB} dB."),
-         _cause("ac_phase_wrap", "Faz sarması (wrap) / faz ölçüm tanımı",
+                ["not_confirmed"], ev, ["Swap the inp/inn mapping.", "Inspect the input connections in the subcircuit.", "Confirm the polarity check by hand."],
+                SRC_EMP + " (cardgen.ac_sign_check)", "The card polarity check says '{ac_sign_verdict}', gain {gain_dB} dB."),
+         _cause("ac_phase_wrap", "Phase wrap / phase measurement definition",
                 [_chk("pm_range", pm is not None and (pm > 180 or pm < 0), "phase margin outside 0..180"), _chk("ph_pos", ph is not None and ph > 0, "phase at UGF positive")],
-                ["pm_range"], ev, ["Faz ölçümünü açılmış (unwrapped) fazla yeniden yap.", "UGF noktasını ve çıkış düğümünü kontrol et.", "Kutup/servo seçimini doğrula."],
-                SRC_PM, "Faz payı {phase_margin_deg} derece, UGF'de faz {phase_at_ugf_deg} derece: aralık dışı."),
-         _cause("servo_missing", "Servo yok / çıkış doymuş: AC sinyal çıkışa ulaşmıyor",
+                ["pm_range"], ev, ["Measure the phase again using the unwrapped phase.", "Check the UGF point and the output node.", "Verify the polarity/servo choice."],
+                SRC_PM, "Phase margin {phase_margin_deg} degrees, phase at UGF {phase_at_ugf_deg} degrees: out of range."),
+         _cause("servo_missing", "No servo / output saturated: the AC signal does not reach the output",
                 [_chk("no_ac", "no AC reaches the output" in msgs or "gain below -200" in msgs or (gain is not None and gain < -100), "no AC at the output")],
-                ["no_ac"], ev, ["Servo'yu aç.", "Kutuplamayı kontrol et."], SRC_EMP, "Kazanç {gain_dB} dB: AC çıkışa ulaşmıyor."),
+                ["no_ac"], ev, ["Turn the servo on.", "Check the bias."], SRC_EMP, "Gain {gain_dB} dB: AC does not reach the output."),
          _other(msgs)]
     return C
 
 
 _ERR_CLASS = [
-    ("model_out_of_range", r"does not fit into the wmax|wmax/wmin|lmax/lmin|model not found, or instance", "model aralığı dışında boyut (wmax/wmin/lmax/lmin)"),
-    ("missing_include", r"\.include|include file|can'?t open|cannot open|unable to open file|no such file|could not be opened|\.lis\) was not created", "include / dosya bulunamadı"),
-    ("missing_bias_source", r"no bias (?:voltage|current) value|bias (?:pin|source|input)\b.*(?:missing|not supplied|floating|no dc path)", "kutuplama kaynağı yok"),
-    ("unsupported_topology", r"not a single-ended differential amplifier|topology '[^']*' is not|could not be understood reliably.*topology", "topoloji kart tarafından desteklenmiyor"),
-    ("floating_node", r"no dc path|floating|singular|voltage[- ]source loop|E_HSPICE_TOPOLOGY|matrix", "yüzen düğüm / DC yolu yok"),
-    ("syntax_error", r"syntax|unrecognized|unknown (?:keyword|parameter)|E_HSPICE_SYNTAX|parse error", "söz dizimi hatası"),
-    ("nonconvergence", r"converge|timestep too small|E_HSPICE_CONV", "yakınsama yok"),
+    ("model_out_of_range", r"does not fit into the wmax|wmax/wmin|lmax/lmin|model not found, or instance", "size outside the model range (wmax/wmin/lmax/lmin)"),
+    ("missing_include", r"\.include|include file|can'?t open|cannot open|unable to open file|no such file|could not be opened|\.lis\) was not created", "include / file not found"),
+    ("missing_bias_source", r"no bias (?:voltage|current) value|bias (?:pin|source|input)\b.*(?:missing|not supplied|floating|no dc path)", "no bias source"),
+    ("unsupported_topology", r"not a single-ended differential amplifier|topology '[^']*' is not|could not be understood reliably.*topology", "topology not supported by the card"),
+    ("floating_node", r"no dc path|floating|singular|voltage[- ]source loop|E_HSPICE_TOPOLOGY|matrix", "floating node / no DC path"),
+    ("syntax_error", r"syntax|unrecognized|unknown (?:keyword|parameter)|E_HSPICE_SYNTAX|parse error", "syntax error"),
+    ("nonconvergence", r"converge|timestep too small|E_HSPICE_CONV", "no convergence"),
 ]
 
 
@@ -331,49 +331,49 @@ def _menu_hspice(ctx, tid, t):
         hit = bool(re.search(rx, text, re.I)) or (cid == "missing_include" and bool(miss)) or (cid == "syntax_error" and "E_HSPICE_SYNTAX" in cls) or (cid == "floating_node" and "E_HSPICE_TOPOLOGY" in cls) \
             or (cid == "nonconvergence" and "E_HSPICE_CONV" in cls)
         ev = dict(ev0, missing_file=(inc[0] if inc and cid == "missing_include" else None), script_check=("circuit.sp .include of a file that does not exist" if miss and cid == "missing_include" else None), bias_pins=",".join(card_bias) if cid == "missing_bias_source" else None)
-        rem = {"missing_include": ["Eksik dosyanın yolunu/adını düzelt (.include satırı).", "Dosyayı devre klasörüne kopyala.", "Model dosyasını teknoloji seçiminden al."],
-               "missing_bias_source": ["Kutuplama pinine kaynak ver (akım/gerilim değeri gir).", "Kart aramasının önerdiği kutuplama değerini kullan.", "Pin eşlemesinde kutuplama pinini işaretle."],
-               "floating_node": ["Her düğüme bir DC yolu ver (kaynak/direnç).", "Bağlı olmayan pinleri kontrol et (kutuplama pini dahil).", "Gerilim kaynağı döngüsü varsa kaldır."],
-               "syntax_error": ["Hatalı satırı düzelt (HSPICE söz dizimi).", "Netlisti HSPICE biçimine çevir.", "Sadece düz SPICE satırları kullan."],
-               "nonconvergence": [".nodeset ile başlangıç ver.", "Adım/süpürme aralığını küçült.", "Kutuplama ve VCM'yi kontrol et."],
-               "unsupported_topology": ["Desteklenen bir topoloji (tek kat, iki kat, katlanmış kaskod) ile dene.", "Devreyi tek uçlu fark yükselticisine indirgeyen bir alt devre sar.", "Kartı elle (golden) ver ve pin eşlemesini kendin doğrula."],
-               "model_out_of_range": ["W/L değerini model kartının wmin/wmax/lmin/lmax aralığına getir.", "Büyük genişliği m çarpanı veya parmaklarla (nf) böl.", "Doğru model kartını/PDK'yı seçtiğini doğrula."]}[cid]
+        rem = {"missing_include": ["Fix the path/name of the missing file (the .include line).", "Copy the file into the circuit folder.", "Take the model file from the technology selection."],
+               "missing_bias_source": ["Give the bias pin a source (enter a current/voltage value).", "Use the bias value the card search proposed.", "Mark the bias pin in the pin mapping."],
+               "floating_node": ["Give every node a DC path (source/resistor).", "Check unconnected pins (including the bias pin).", "Remove a voltage-source loop if there is one."],
+               "syntax_error": ["Fix the faulty line (HSPICE syntax).", "Convert the netlist to HSPICE format.", "Use plain SPICE lines only."],
+               "nonconvergence": ["Give an initial point with .nodeset.", "Reduce the step/sweep range.", "Check the bias and the VCM."],
+               "unsupported_topology": ["Try a supported topology (single stage, two stage, folded cascode).", "Wrap the circuit in a subcircuit that reduces it to a single-ended differential amplifier.", "Give the card by hand (golden) and verify the pin mapping yourself."],
+               "model_out_of_range": ["Bring W/L inside the wmin/wmax/lmin/lmax range of the model card.", "Split a large width with the m multiplier or with fingers (nf).", "Verify that you chose the right model card/PDK."]}[cid]
         prim = bool(re.search(rx, " | ".join(str(x) for x in (ctx.get("run_errors") or [])) + " " + " | ".join(_msgs(t)), re.I)) or (cid == "missing_include" and bool(miss))
         C.append(_cause(cid, label[0].upper() + label[1:], [_chk("pattern", hit, "error text matches the class"), _chk("verified", prim, "named in the run's own error (or script-verified file check)")], ["pattern"], ev, rem,
                         "knowledge/error_cards.json (" + (",".join(sorted(set(c for c in cls if c))) or "E_OTHER") + ")",
-                        "HSPICE/motor mesajı '{first_error}' bu sınıfa uyuyor (sınıf {hspice_error_class})."))
+                        "The HSPICE/engine message '{first_error}' matches this class (class {hspice_error_class})."))
     if tid == "run":   # card-build errors (no measurement happened): polarity conflict and "no saturated VCM" come from the card's own HSPICE checks
         pol = bool(re.search(r"AC sign check contradicts|behaves as inverting|polarity", text, re.I))
         gains = re.findall(r"([AB]): (-?\d+(?:\.\d+)?) dB/(-?\d+(?:\.\d+)?) deg", text)
         gd = {k: (float(g), float(p)) for k, g, p in gains}
         nsat = re.search(r"no VCM saturates all signal-path MOSFETs.*?\((\d+): ([^)]*)\)", text)
         evp = dict(ev0, gain_A_dB=gd.get("A", (None,))[0], gain_B_dB=gd.get("B", (None,))[0], phase_A_deg=gd.get("A", (None, None))[1], phase_B_deg=gd.get("B", (None, None))[1])
-        C.append(_cause("ac_polarity_swapped", "Giriş kutupları ters (inp/inn)", [_chk("sign_conflict", pol, "the card's AC sign check contradicts the pin mapping"),
+        C.append(_cause("ac_polarity_swapped", "Input polarity is swapped (inp/inn)", [_chk("sign_conflict", pol, "the card's AC sign check contradicts the pin mapping"),
                                                                           _chk("gains", bool(gd), "both servo gains were measured")], ["sign_conflict"], evp,
-                        ["inp/inn pin eşlemesini değiştir.", "Alt devre içindeki giriş bağlantılarını kontrol et (geri besleme pozitif oluyor).", "Pin eşlemesini elle onayla ve yeniden koştur."],
-                        SRC_EMP + " (cardgen.ac_sign_check)", "Kart AC kutup kontrolü eşlemeyle çelişiyor: A kolunda {gain_A_dB} dB, B kolunda {gain_B_dB} dB."))
+                        ["Swap the inp/inn pin mapping.", "Check the input connections inside the subcircuit (the feedback becomes positive).", "Confirm the pin mapping by hand and run again."],
+                        SRC_EMP + " (cardgen.ac_sign_check)", "The card's AC polarity check contradicts the mapping: {gain_A_dB} dB in arm A, {gain_B_dB} dB in arm B."))
         evn = dict(ev0, nonsat_devices=(nsat.group(2) if nsat else None), nonsat_count=(int(nsat.group(1)) if nsat else None))
         few = bool(nsat) and int(nsat.group(1)) <= 2
-        C.append(_cause("sat_device_sizing", "Tek aygıt boyutu/ayna oranı bozuk", [_chk("no_vcm", bool(nsat), "the card found no VCM that saturates every signal device"),
+        C.append(_cause("sat_device_sizing", "One device's size/mirror ratio is wrong", [_chk("no_vcm", bool(nsat), "the card found no VCM that saturates every signal device"),
                                                                               _chk("few", few, "only one or two devices stay out of saturation at the best VCM"),
                                                                               _chk("no_polarity_conflict", not pol, "no polarity conflict")], ["no_vcm", "few", "no_polarity_conflict"], evn,
-                        ["Doymayan aygıtın W/L'sini ve ayna oranını kontrol et.", "Aygıtı seri aygıtla ve kardeşleriyle karşılaştır (VDS ~ 0 ise triyot).", "Boyutu düzeltip yeniden koştur."],
-                        SRC_GRAY483 + "; " + SRC_EMP, "Kart aramasında en iyi VCM'de yalnız {nonsat_count} aygıt doymada değil: {nonsat_devices}; sorun o aygıtın boyutunda/ayna oranında."))
-        C.append(_cause("no_valid_op", "Hiçbir VCM'de geçerli çalışma noktası yok", [_chk("no_vcm", bool(nsat) or "no usable input common-mode range" in text, "the card found no saturated VCM"),
+                        ["Check the W/L and the mirror ratio of the device that is not saturated.", "Compare the device with its series device and its siblings (triode if VDS ~ 0).", "Fix the size and run again."],
+                        SRC_GRAY483 + "; " + SRC_EMP, "In the card search only {nonsat_count} device(s) are not saturated at the best VCM: {nonsat_devices}; the problem is the size/mirror ratio of that device."))
+        C.append(_cause("no_valid_op", "No valid operating point at any VCM", [_chk("no_vcm", bool(nsat) or "no usable input common-mode range" in text, "the card found no saturated VCM"),
                                                                               _chk("no_polarity_conflict", not pol, "a polarity conflict would explain it"),
                                                                               _chk("not_few", not few, "more than two devices (or no count)")], ["no_vcm", "no_polarity_conflict", "not_few"], evn,
-                        ["Kutuplama değerini ve besleme/pin eşlemesini kontrol et.", "Kutuplama kaynağının bağlı olduğu pini doğrula.", "Boyutları gözden geçir (headroom)."],
-                        SRC_GRAY483 + "; " + SRC_EMP, "Kart aramasında hiçbir VCM tüm sinyal aygıtlarını doymada tutmadı; doymayan aygıtlar: {nonsat_devices}."))
+                        ["Check the bias value and the supply/pin mapping.", "Verify the pin the bias source is connected to.", "Review the sizes (headroom)."],
+                        SRC_GRAY483 + "; " + SRC_EMP, "In the card search no VCM kept every signal device in saturation; devices not saturated: {nonsat_devices}."))
     C.append(_other(text))
     # keep 2-4 most relevant: eligible ones first, then fill with the best of the rest, 'other' always last
     return _trim(C, 4 if tid == "run" else 3)
 
 
-TRIGGER_RX = {"sat": r"margin", "slew": r"slew rate|output swing|fully switched|slew ölçülemez", "rail": r"rail|servo|saturated", "ac": r"gain|phase|AC", "hspice": r"HSPICE|error|include|bias"}
+TRIGGER_RX = {"sat": r"margin", "slew": r"slew rate|output swing|fully switched|slew cannot be measured", "rail": r"rail|servo|saturated", "ac": r"gain|phase|AC", "hspice": r"HSPICE|error|include|bias"}
 GROUPS = {"sat": _menu_sat, "slew": _menu_slew, "rail": _menu_rail, "ac": _menu_ac, "hspice": _menu_hspice}
-PROBLEM_TR = {"sat": "Doyma marjı yetersiz (VDS-VDSAT)", "slew": "Eğim (slew) ölçümü geçersiz", "rail": "DC çıkış besleme rayında",
-              "ac": "AC doğrulama (kutup/faz) tutarsız", "hspice": "HSPICE/motor hatası",
-              "vcm": "Kullanıcı VCM'i güvenli aralığın dışında"}
+PROBLEM_TR = {"sat": "Saturation margin too small (VDS-VDSAT)", "slew": "Slew measurement is invalid", "rail": "DC output is at the supply rail",
+              "ac": "AC check (polarity/phase) is inconsistent", "hspice": "HSPICE/engine error",
+              "vcm": "User VCM is outside the safe range"}
 
 
 def _groups_of(ctx, tid, t):
@@ -389,7 +389,7 @@ def _groups_of(ctx, tid, t):
     if tid == "tran_slew" and (any(re.search(r"slew rate|output swing|fully switched", e) for e in errs) ):
         out.append(("slew", "fail"))
     elif t.get("unmeasurable"):
-        out.append(("slew", "unmeasurable"))   # M-23: status N, shown as ÖLÇÜLEMEZ, not FAIL
+        out.append(("slew", "unmeasurable"))   # M-23: status N, shown as UNMEASURABLE, not FAIL
     vout = m.get("vout_dc")
     if tid in ("offset", "power_area") and vout is not None and not RAIL_LO <= _rail_frac(vout, ctx) <= RAIL_HI:
         out.append(("rail", "fail" if errs else "warn"))
@@ -422,14 +422,14 @@ def _vcm_cause(ctx, tests):
           "failed_tests": ", ".join(failed) or None, "nonsat_devices": ", ".join(nsat[:4]) or None, "ok_at_safe_vcm": ", ".join(ok_safe) or None}
     checks = [_chk("outside_range", True, "the user's VCM lies outside the script's safe range (ICMR shrunk by VCM_MARGIN)"),
               _chk("affected", bool(failed or nsat), "a VCM-dependent test failed or signal devices are not saturated at this VCM")]
-    return _cause("vcm_outside_safe_range", "Kullanıcı VCM'i güvenli giriş aralığının dışında", checks, ["outside_range", "affected"], ev,
-                  ["VCM'i güvenli aralığa ({safe_lo_V}–{safe_hi_V} V) çek; tMAGE'nin seçeceği değer {safe_vcm_V} V.".format(**{k: ev.get(k, "?") for k in ("safe_lo_V", "safe_hi_V", "safe_vcm_V")}),
-                   "Rapordaki 'Güvenli VCM'de ölçüm' bölümüne bak: hangi testler güvenli VCM'de geçiyor.",
-                   "Devre bu VCM'de çalışacaksa girişin doyma aralığını (ICMR) devrede genişlet (giriş çifti/kuyruk akımı).",
-                   "VCM'i bilerek bu değerde tutuyorsan sonuçları kullanıcı VCM'i için geçerli say (ölçüm değiştirilmedi)."],
+    return _cause("vcm_outside_safe_range", "User VCM is outside the safe input range", checks, ["outside_range", "affected"], ev,
+                  ["Move the VCM into the safe range ({safe_lo_V}–{safe_hi_V} V); the value tMAGE would choose is {safe_vcm_V} V.".format(**{k: ev.get(k, "?") for k in ("safe_lo_V", "safe_hi_V", "safe_vcm_V")}),
+                   "See the 'Measurement at the safe VCM' section of the report: which tests pass at the safe VCM.",
+                   "If the circuit must work at this VCM, widen its input saturation range (ICMR) in the circuit (input pair/tail current).",
+                   "If you keep the VCM at this value on purpose, treat the results as valid for the user VCM (the measurement was not changed)."],
                   SRC_ICMR_DEF,
-                  "VCM {user_vcm_V} V, güvenli aralığın ({safe_lo_V}–{safe_hi_V} V; giriş aralığı {icmr_lo_V}–{icmr_hi_V} V) dışında; ortak-mod aralığının dışında giriş çifti/kuyruk "
-                  "doymadan çıkar (Allen-Holberg 2e Sec. 5.2 p.186), bu yüzden bu VCM'e bağlı testler başarısız olabilir.")
+                  "The VCM {user_vcm_V} V is outside the safe range ({safe_lo_V}–{safe_hi_V} V; input range {icmr_lo_V}–{icmr_hi_V} V); outside the common-mode range the input pair/tail "
+                  "leaves saturation (Allen-Holberg 2e Sec. 5.2 p.186), so the tests that depend on this VCM may fail.")
 
 
 def build_menus(ctx):
@@ -476,16 +476,16 @@ def observations(ctx):
         for d, v in _margins_mv(t, card).items():
             if d in devs and v < devs[d]["margin_mV"]:
                 devs[d] = dict(devs[d], margin_mV=v)
-                where[d] = tid + " testi"
+                where[d] = tid + " test"
     low = sorted((v["margin_mV"], d) for d, v in devs.items() if v["margin_mV"] < MARGIN_GRAY_MV)
     for v, d in low[:6]:
         sev = 3 if v < MARGIN_MIN_MV else 2
         out.append({"id": "obs_margin_" + d, "device": d, "where": where[d], "value": _r(v), "unit": "mV", "threshold": MARGIN_GRAY_MV, "source": SRC_GRAY483, "severity": sev,
-                    "text_tr": f"{d} aygıtında VDS-VDSAT {_r(v)} mV ({where[d]}); uyarı seviyesi {MARGIN_GRAY_MV:g} mV."})
+                    "text_tr": f"Device {d}: VDS-VDSAT {_r(v)} mV ({where[d]}); warning level {MARGIN_GRAY_MV:g} mV."})
     mv = auto.get("margin_vcm") or {}
     if mv.get("best_worst_margin_mV") is not None and mv["best_worst_margin_mV"] < MARGIN_GRAY_MV:
         out.append({"id": "obs_headroom_limit", "device": None, "value": _r(mv["best_worst_margin_mV"]), "unit": "mV", "threshold": MARGIN_GRAY_MV, "source": SRC_GRAY483 + "; " + SRC_TELE,
-                    "severity": 3, "text_tr": f"Hiçbir VCM tüm sinyal aygıtlarına {MARGIN_GRAY_MV:g} mV vermiyor; en iyi nokta VCM {_r(mv.get('best_vcm'))} V'ta en kötü marj {_r(mv['best_worst_margin_mV'])} mV."})
+                    "severity": 3, "text_tr": f"No VCM gives every signal device {MARGIN_GRAY_MV:g} mV; at the best point (VCM {_r(mv.get('best_vcm'))} V) the worst margin is {_r(mv['best_worst_margin_mV'])} mV."})
     uw = M.vcm_user_warning(card)   # LLM-8: user VCM outside the script's safe range (kept, but said)
     if uw:
         out.append({"id": "obs_vcm_user_range", "device": None, "value": _r(uw[1]), "unit": "V", "threshold": f"{_r(uw[2])}..{_r(uw[3])}", "source": SRC_ICMR_DEF,
@@ -496,7 +496,7 @@ def observations(ctx):
         vcm = (card.get("bias") or {}).get("vcm")
         if vcm is not None and not lo - 1e-9 <= vcm <= hi + 1e-9:
             out.append({"id": "obs_icmr_vcm", "device": None, "value": _r(vcm), "unit": "V", "threshold": f"{_r(lo)}..{_r(hi)}", "source": SRC_ICMR, "severity": 3,
-                        "text_tr": f"Kart VCM {_r(vcm)} V ölçülen giriş aralığının ({_r(lo)}..{_r(hi)} V) dışında."})
+                        "text_tr": f"The card VCM {_r(vcm)} V is outside the measured input range ({_r(lo)}..{_r(hi)} V)."})
         lv = {}
         for t in (ctx.get("tests") or {}).values():
             for tag, v in ((t.get("obs") or {}).get("margin_points") or {}).items():
@@ -506,24 +506,24 @@ def observations(ctx):
         if out_lv:
             k, v = sorted(out_lv.items())[0]
             out.append({"id": "obs_icmr_step", "device": None, "value": _r(v), "unit": "V", "threshold": f"{_r(lo)}..{_r(hi)}", "source": SRC_ICMR, "severity": 2,
-                        "text_tr": f"İzleyici aralığı slew adımını sınırlıyor: {k} = {_r(v)} V, giriş aralığı {_r(lo)}..{_r(hi)} V."})
+                        "text_tr": f"The follower range limits the slew step: {k} = {_r(v)} V, input range {_r(lo)}..{_r(hi)} V."})
         elif not any(o["id"] == "obs_icmr_vcm" for o in out):
-            out.append({"id": "obs_icmr_span", "device": None, "value": _r(hi - lo), "unit": "V", "threshold": "bilgi", "source": SRC_ICMR, "severity": 0, "info": True,
-                        "text_tr": f"Giriş ortak-mod aralığı {_r(hi - lo)} V (bilgi)."})
+            out.append({"id": "obs_icmr_span", "device": None, "value": _r(hi - lo), "unit": "V", "threshold": "info", "source": SRC_ICMR, "severity": 0, "info": True,
+                        "text_tr": f"Input common-mode range {_r(hi - lo)} V (info)."})
     win_pm = [t.get("measures", {}).get("phase_margin") for t in (ctx.get("tests") or {}).values() if t.get("measures", {}).get("phase_margin") is not None]
     if win_pm:
         pm = min(win_pm) if min(win_pm) < PM_PREF else max(win_pm)
         base = {"device": None, "value": _r(pm), "unit": "deg", "source": SRC_PM}
         if 0 < pm < PM_LOW:
-            out.append(dict(base, id="obs_phase_margin_low", threshold=PM_LOW, severity=3, text_tr=f"PM düşük: {_r(pm)} derece; alt sınır {PM_LOW:g} derece."))
+            out.append(dict(base, id="obs_phase_margin_low", threshold=PM_LOW, severity=3, text_tr=f"PM is low: {_r(pm)} degrees; lower bound {PM_LOW:g} degrees."))
         elif PM_LOW <= pm < PM_PREF:
-            out.append(dict(base, id="obs_phase_margin_pref", threshold=PM_PREF, severity=1, info=True, text_tr=f"Kitapta {PM_PREF:g} derece tercih edilir; ölçülen PM {_r(pm)} derece."))
+            out.append(dict(base, id="obs_phase_margin_pref", threshold=PM_PREF, severity=1, info=True, text_tr=f"The book prefers {PM_PREF:g} degrees; measured PM {_r(pm)} degrees."))
         elif pm > PM_HIGH:
-            out.append(dict(base, id="obs_phase_margin_high", threshold=PM_HIGH, severity=2, text_tr=f"PM {_r(pm)} derece, olağan dışı (tek kutupta {PM_HIGH:g}); ölçümü kontrol et."))
+            out.append(dict(base, id="obs_phase_margin_high", threshold=PM_HIGH, severity=2, text_tr=f"PM {_r(pm)} degrees is unusual (single pole: {PM_HIGH:g}); check the measurement."))
     nsat = [d for d in (auto.get("triode_devices_at_vcm") or []) + (auto.get("devices_never_saturated") or [])]
     if nsat:
-        out.append({"id": "obs_triode_devices", "device": ",".join(map(str, nsat[:4])), "value": len(nsat), "unit": "adet", "threshold": 0, "source": "HSPICE .op bölge bilgisi (kart)", "severity": 3,
-                    "text_tr": f"VCM'de doymada olmayan aygıtlar: {', '.join(map(str, nsat[:4]))}."})
+        out.append({"id": "obs_triode_devices", "device": ",".join(map(str, nsat[:4])), "value": len(nsat), "unit": "count", "threshold": 0, "source": "HSPICE .op region data (card)", "severity": 3,
+                    "text_tr": f"Devices not saturated at the VCM: {', '.join(map(str, nsat[:4]))}."})
     for tid, t in (ctx.get("tests") or {}).items():
         tb = t.get("textbook")
         if isinstance(tb, list):
@@ -531,7 +531,7 @@ def observations(ctx):
                 if r.get("ok") is False and isinstance(r.get("measured"), (int, float)) and isinstance(r.get("predicted"), (int, float)):
                     out.append({"id": f"obs_textbook_{tid}_{r['metric']}", "device": None, "value": _r(r["measured"], 4), "unit": r["metric"], "threshold": _r(r["predicted"], 4),
                                 "source": TB_OUT + " (bant " + str(r.get("band")) + ")", "severity": 1,
-                                "text_tr": f"{tid}/{r['metric']}: ölçüm {_r(r['measured'], 4)}, birinci derece kitap tahmini {_r(r['predicted'], 4)}; fark bandın ({r.get('band')}) dışında."})
+                                "text_tr": f"{tid}/{r['metric']}: measured {_r(r['measured'], 4)}, first-order textbook estimate {_r(r['predicted'], 4)}; the difference is outside the band ({r.get('band')})."})
     seen, uniq = set(), []
     for o in sorted(out, key=lambda o: -o["severity"]):
         if o["id"] not in seen:
@@ -650,10 +650,10 @@ def _ask(url, model, system, user, history=None):
 
 SYS_A = ("You diagnose a failed or warned circuit simulation test. You get a MENU of candidate causes with evidence the script computed. "
          "Reply with ONE JSON object: {\"cause_id\": <id from the menu>, \"ranking\": [all menu ids, best first], \"evidence_used\": [evidence keys of the chosen cause], "
-         "\"explanation_tr\": <1-2 Turkish sentences>}. Rules: choose only an id with eligible=true; use evidence values exactly as given, do no arithmetic, "
+         "\"explanation_tr\": <1-2 short English sentences>}. Rules: choose only an id with eligible=true; use evidence values exactly as given, do no arithmetic, "
          "write a number only if it appears in the evidence (same digits); cite only the menu's sources.")
 SYS_B = ("You order design observations of an op-amp by importance. Reply with ONE JSON object: {\"order\": [all observation ids, most important first], "
-         "\"notes_tr\": {id: ONE short Turkish sentence}}. Use only numbers given in the observation (same digits), do no arithmetic.")
+         "\"notes_tr\": {id: ONE short English sentence}}. Use only numbers given in the observation (same digits), do no arithmetic.")
 
 
 def llm_diagnose(block, url, model, ask=_ask):
@@ -718,7 +718,7 @@ def bias_search_info(card):
         v = v.get(p) if isinstance(v, dict) else v
         return "%s = %.4g V" % (p, v) if isinstance(v, (int, float)) else None
     vals = [x for x in (val(p) for p in pins) if x]
-    return ["Bias tMAGE'in kart aramasıyla bulundu: %s; lütfen tasarım değerinizle karşılaştırıp onaylayın." % ", ".join(vals or pins)] if (vals or pins) else []
+    return ["The bias was found by the tMAGE card search: %s; please compare it with your design value and confirm." % ", ".join(vals or pins)] if (vals or pins) else []
 
 
 def analyze(ctx, llm=None, ask=_ask):
@@ -761,7 +761,7 @@ def analyze(ctx, llm=None, ask=_ask):
 def render(res):
     """Markdown. -> (diagnosis_lines, observation_lines): the first goes in the middle of the report, the second at its END."""
     D = []
-    PV = {"llm_choice": "LLM seçimi (script doğruladı)", "llm_rejected": "LLM yanıtı reddedildi, script sıralaması kullanıldı", "script_ranking": "script sıralaması"}
+    PV = {"llm_choice": "LLM choice (script verified)", "llm_rejected": "LLM reply rejected, script ranking used", "script_ranking": "script ranking"}
     VCM = "vcm_outside_safe_range"
     top = next((c for d in res["diagnoses"] for c in d["menu"] if c["id"] == VCM and c["eligible"]), None)   # M-20: shown once at the top, not in every block
     blocks = []
@@ -776,32 +776,32 @@ def render(res):
             d = dict(d, ranking=rk, menu=[c for c in d["menu"] if c["id"] != VCM])
         blocks.append(d)
     if blocks or top is not None:
-        D += ["## Teşhis", ""]
+        D += ["## Diagnosis", ""]
     if top is not None:
-        D += ["### Kullanıcı VCM'i güvenli aralığın dışında (tüm testler)", "", "- **Neden:** `%s` %s: %s" % (top["id"], top["title_tr"], top["text_tr"]), "- **Seçenekler (kullanıcı seçer):**"]
+        D += ["### User VCM is outside the safe range (all tests)", "", "- **Cause:** `%s` %s: %s" % (top["id"], top["title_tr"], top["text_tr"]), "- **Options (the user chooses):**"]
         D += [f"  {n}. {r}" for n, r in enumerate(top["remedies"], 1)]
-        D += [f"- **Kaynak:** {top['source']}", "- **Kanıt:** " + ", ".join(f"{k}={v}" for k, v in top["evidence"].items()), ""]
+        D += [f"- **Source:** {top['source']}", "- **Evidence:** " + ", ".join(f"{k}={v}" for k, v in top["evidence"].items()), ""]
     for d in blocks:
         by_id = {c["id"]: c for c in d["menu"]}
         ch = by_id[d["chosen"]]
-        D += [f"### {d['problem_tr']} ({', '.join(d['tests'])}; {'FAIL' if d['kind'] == 'fail' else ('ÖLÇÜLEMEZ (N)' if d['kind'] == 'unmeasurable' else 'uyarı')})", "",
+        D += [f"### {d['problem_tr']} ({', '.join(d['tests'])}; {'FAIL' if d['kind'] == 'fail' else ('UNMEASURABLE (N)' if d['kind'] == 'unmeasurable' else 'warning')})", "",
               "- **Problem:** " + "; ".join(d["trigger"][:2])[:400],
-              f"- **Neden (seçilen):** `{ch['id']}` {ch['title_tr']}: {d['explanation_tr']}",
-              "- **Sıralama:** " + " > ".join(f"`{i}`" + ("" if by_id[i]["eligible"] else " (kanıt yetersiz)") for i in d["ranking"]),
-              "- **Seçenekler (kullanıcı seçer):**"]
+              f"- **Cause (chosen):** `{ch['id']}` {ch['title_tr']}: {d['explanation_tr']}",
+              "- **Ranking:** " + " > ".join(f"`{i}`" + ("" if by_id[i]["eligible"] else " (evidence insufficient)") for i in d["ranking"]),
+              "- **Options (the user chooses):**"]
         D += [f"  {n}. {r}" for n, r in enumerate(ch["remedies"], 1)]
-        D += [f"- **Kaynak:** {ch['source']}", "- **Kanıt:** " + ", ".join(f"{k}={v}" for k, v in ch["evidence"].items()),
-              f"- **Köken:** {PV[d['provenance']['source']]}" + (f" (deneme {d['provenance']['attempts']}; ret nedeni: {d['provenance']['reasons'][-1]})" if d["provenance"]["reasons"] else ""), ""]
+        D += [f"- **Source:** {ch['source']}", "- **Evidence:** " + ", ".join(f"{k}={v}" for k, v in ch["evidence"].items()),
+              f"- **Origin:** {PV[d['provenance']['source']]}" + (f" (attempt {d['provenance']['attempts']}; rejected because: {d['provenance']['reasons'][-1]})" if d["provenance"]["reasons"] else ""), ""]
     if res.get("info"):   # M-22: information, not a failure
-        D += ["## Bilgi", ""] + ["- " + t for t in res["info"]] + [""]
-    O = ["## Tasarım gözlemleri", ""]
+        D += ["## Info", ""] + ["- " + t for t in res["info"]] + [""]
+    O = ["## Design observations", ""]
     if not res["observations"]:
-        O += ["Gözlem yok" + ("" if res.get("measured", True) else " (ölçüm yapılmadı)"), ""]
+        O += ["No observations" + ("" if res.get("measured", True) else " (no measurement was made)"), ""]
     else:
-        O += ["Ölçüm doğruysa zayıf tasarım tasarımcının sorunudur; bunlar FAIL değildir.", "", "| # | Gözlem | Değer | Eşik | Kaynak |", "|---|---|---|---|---|"]
+        O += ["If the measurement is right, a weak design is the designer's problem; these are not FAILs.", "", "| # | Observation | Value | Threshold | Source |", "|---|---|---|---|---|"]
         for i, o in enumerate(res["observations"], 1):
             O.append(f"| {i} | {o['text_tr']} | {o['value']} {o['unit']} | {o['threshold']} | {o['source']} |")
-        O += ["", f"_Sıralama/metin köken: {PV[res['obs_provenance']['source']]}_", ""]
+        O += ["", f"_Ranking/text origin: {PV[res['obs_provenance']['source']]}_", ""]
     return D, O
 
 
@@ -834,7 +834,7 @@ def from_run(run, cand=None):
     card = json.loads((run / "card.json").read_text()) if (run / "card.json").exists() else {}
     rerr = []
     if not res and (run / "report.md").exists():
-        m = re.search(r"## (?:Run stopped by the DUT precheck|Run error|0\. Koşu durdu: (?:DUT ön kontrolü|çalışma hatası))\n\n(.*?)(?:\n\n##|\Z)", (run / "report.md").read_text(), re.S)
+        m = re.search(r"## (?:Run stopped by the DUT precheck|Run error|(?:0\. Run stopped: (?:DUT precheck|run error)|0\. Koşu durdu: (?:DUT ön kontrolü|çalışma hatası)))\n\n(.*?)(?:\n\n##|\Z)", (run / "report.md").read_text(), re.S)
         rerr = [m.group(1).strip()] if m else []
     return {"tests": res.get("tests") or {}, "card": card, "run_errors": rerr, "measured": bool(res.get("tests")), **scan_run(run),
             "vdd": (card.get("bias") or {}).get("vdd"), "vss": (card.get("bias") or {}).get("vss")}

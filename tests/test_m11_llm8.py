@@ -63,7 +63,7 @@ class VcmTests(unittest.TestCase):
         self.assertEqual(M.check_params("ac_loop", {"vcm": 1.441}, c), [])
         w = M.vcm_user_warning(c)
         self.assertIsNotNone(w)
-        self.assertIn("güvenli aralığın", w[0])
+        self.assertIn("outside the safe range", w[0])
 
     def test_llm_choice_used_without_user(self):
         c = vcard(False)
@@ -105,7 +105,7 @@ class VcmTests(unittest.TestCase):
         with mock.patch.object(diagnose, "observations", return_value=obs), mock.patch.object(diagnose, "build_menus", return_value=[]), \
                 mock.patch.object(diagnose, "llm_observations", return_value=(rep, {"source": "llm_choice", "attempts": 1, "reasons": []})):
             res = diagnose.analyze({"measured": True, "card": c}, llm=("u", "m"))
-        self.assertIn("güvenli aralığın", res["observations"][0]["text_tr"])
+        self.assertIn("outside the safe range", res["observations"][0]["text_tr"])
 
 
 if __name__ == "__main__":

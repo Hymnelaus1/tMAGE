@@ -75,4 +75,4 @@ def deviation_check(pick, default, cites, ev):
             cited |= c.rsplit(".", 1)[-1] in EVIDENCE_FIELDS or c.split(".")[1] in EVIDENCE_FIELDS
     if cited and pick in (ev.get("class_support") or []):
         return True, ""
-    return False, "sapma için çelişen kanıt yok"
+    return False, "no contradicting evidence for the deviation"

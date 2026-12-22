@@ -6,17 +6,17 @@ import json
 import re
 from pathlib import Path
 
-SYSTEM_LABEL = "LLM kullanılmadı"
+SYSTEM_LABEL = "LLM not used"
 TEST_ORDER = ("ac_loop", "cmrr", "psrr", "tran_slew", "offset", "power_area")
-STATUS_TR = {"not_run": "Uygulanmadı", "measured": "Ölçüldü", "failed": "Başarısız", "unmeasurable": "Ölçülemez (N)", "missing": "Eksik", "measured_warn": "Ölçüldü-uyarı"}
+STATUS_TR = {"not_run": "Not applied", "measured": "Measured", "failed": "Failed", "unmeasurable": "Unmeasurable (N)", "missing": "Missing", "measured_warn": "Measured-warning"}
 MAIN_METRIC = {"ac_loop": "gain", "cmrr": "cmrr", "psrr": "psrr", "tran_slew": "slewrate", "offset": "vos", "power_area": "power"}
-# (code, Turkish name, unit, method/source text). Order of section 4.
-METRICS = (("gain", "Kazanç", "dB", "ac_loop; .ac, düşük frekans kazancı"), ("ugf", "Birim kazanç frekansı", "Hz", "ac_loop; .ac, 0 dB geçişi"),
-           ("phase_margin", "Faz payı", "deg", "ac_loop; UGF'de 180° - |faz| (A&H 2e Sec. 6.2 p.255: en az 45°, 60° tercih)"), ("bw", "Bant genişliği", "Hz", "ac_loop; -3 dB noktası"),
-           ("cmrr", "CMRR", "dB", "cmrr; ortak mod / fark kazancı"), ("psrr", "PSRR", "dB", "psrr; besleme / fark kazancı"),
-           ("sr_rise", "Slew hızı yükselen (SR+)", "V/s", "tran_slew; %20-%80 pencerede tepe dV/dt"), ("sr_fall", "Slew hızı düşen (SR-)", "V/s", "tran_slew; %20-%80 pencerede tepe dV/dt"),
-           ("slewrate", "Slew hızı (min kenar)", "V/s", "tran_slew; iki kenarın küçüğü"), ("sr_ratio", "SR oranı (ölçülen / I/C sınırı)", "", "tran_slew; bant 0.90-1.20 (deneysel, docs/47); sınır A&H 2e Sec. 5.2 p.193 Eq. 5.2-36"),
-           ("vos", "Giriş offseti", "V", "offset; DC çıkış / kazanç"), ("power", "Güç", "W", "power_area; VDD x akım"))
+# (code, name, unit, method/source text). Order of section 4.
+METRICS = (("gain", "Gain", "dB", "ac_loop; .ac, low-frequency gain"), ("ugf", "Unity-gain frequency", "Hz", "ac_loop; .ac, 0 dB crossing"),
+           ("phase_margin", "Phase margin", "deg", "ac_loop; 180° - |phase| at UGF (A&H 2e Sec. 6.2 p.255: at least 45°, 60° preferred)"), ("bw", "Bandwidth", "Hz", "ac_loop; -3 dB point"),
+           ("cmrr", "CMRR", "dB", "cmrr; common-mode / differential gain"), ("psrr", "PSRR", "dB", "psrr; supply / differential gain"),
+           ("sr_rise", "Slew rate rising (SR+)", "V/s", "tran_slew; peak dV/dt in the 20%-80% window"), ("sr_fall", "Slew rate falling (SR-)", "V/s", "tran_slew; peak dV/dt in the 20%-80% window"),
+           ("slewrate", "Slew rate (min edge)", "V/s", "tran_slew; the smaller of the two edges"), ("sr_ratio", "SR ratio (measured / I/C limit)", "", "tran_slew; band 0.90-1.20 (deneysel, docs/47); limit A&H 2e Sec. 5.2 p.193 Eq. 5.2-36"),
+           ("vos", "Input offset", "V", "offset; DC output / gain"), ("power", "Power", "W", "power_area; VDD x current"))
 SYSTEMATIC = ("cmrr", "psrr", "vos")
 CODE_TEST = {"gain": "ac_loop", "ugf": "ac_loop", "phase_margin": "ac_loop", "bw": "ac_loop", "cmrr": "cmrr", "psrr": "psrr", "sr_rise": "tran_slew", "sr_fall": "tran_slew",
              "slewrate": "tran_slew", "sr_ratio": "tran_slew", "vos": "offset", "power": "power_area"}
@@ -98,20 +98,20 @@ def build(inp):
         if raw is None:
             continue
         rng = rules.get(code)
-        status = "bilgi" if code in SYSTEMATIC else ("—" if rng is None and code != "sr_ratio" else None)
+        status = "info" if code in SYSTEMATIC else ("—" if rng is None and code != "sr_ratio" else None)
         if code == "sr_ratio":
-            status = "ok" if 0.90 <= raw <= 1.20 else "bant dışı"
+            status = "ok" if 0.90 <= raw <= 1.20 else "out of band"
             lim = "0.90 … 1.20"
         elif code in SYSTEMATIC:
-            lim = "bilgi, notlanmaz (eşleşmesiz, " + inp["meta"].get("systematic_label", "") + ")"
+            lim = "info, not graded (no mismatch, " + inp["meta"].get("systematic_label", "") + ")"
         elif rng:
-            status = "ok" if rng[0] <= raw <= rng[1] else "kontrol dışı"
-            lim = f"{si(rng[0], unit) if unit else rng[0]} … {si(rng[1], unit) if unit else rng[1]} (makul aralık)"
+            status = "ok" if rng[0] <= raw <= rng[1] else "out of range"
+            lim = f"{si(rng[0], unit) if unit else rng[0]} … {si(rng[1], unit) if unit else rng[1]} (plausible range)"
         else:
             lim = "—"
         sp = next((x for x in spec.values() if code in x["name"].lower()), None)
         if sp:
-            lim += f"; kullanıcı spesifikasyonu: {sp['detail']}"
+            lim += f"; user specification: {sp['detail']}"
         rows.append({"code": code, "name": name, "raw": raw, "text": si(raw, unit), "unit": unit, "limit": lim, "status": status, "method": how, "test": CODE_TEST[code]})
     d["measurements"] = rows
     # summary rows
@@ -130,15 +130,15 @@ def build(inp):
         if d["stopped"]:
             key = "not_run"
         summ.append({"test": t, "status": STATUS_TR.get(key, key), "main": f"{dict((c, n) for c, n, _, _ in METRICS).get(m, m)} = {si(mv, unit)}" if mv is not None else "—",
-                     "note": "koşu durdu" if d["stopped"] else ("; ".join((tests.get(t) or {}).get("errors") or [])[:120] or (f"{len(wr)} uyarı" if wr else "—"))})
+                     "note": "run stopped" if d["stopped"] else ("; ".join((tests.get(t) or {}).get("errors") or [])[:120] or (f"{len(wr)} warning(s)" if wr else "—"))})
         nm += stt == "measured"
         nw += bool(wr and stt == "measured")
         nf += stt == "failed"
-    d["summary"] = {"rows": summ, "measured": nm, "warned": nw, "failed": nf, "line": f"6 testten {nm}'i ölçüldü, {nw} uyarı, {nf} başarısız." if not d["stopped"] else "Koşu ölçüme ulaşmadan durdu: 6 testin hiçbiri uygulanmadı."}
+    d["summary"] = {"rows": summ, "measured": nm, "warned": nw, "failed": nf, "line": f"Of 6 tests, {nm} measured, {nw} with warnings, {nf} failed." if not d["stopped"] else "The run stopped before any measurement: none of the 6 tests was applied."}
     # warnings: script, never hidden
     W = []
     for f in inp.get("flags") or []:
-        W.append({"text": f, "source": "script (doğrulayıcı)"})
+        W.append({"text": f, "source": "script (verifier)"})
     for line in inp.get("vcm_lines") or []:
         W.append({"text": line.lstrip("- ").strip(), "source": "script (M-20, A&H 2e Sec. 5.2 p.186)"})
     seen = set()
@@ -166,25 +166,25 @@ def build(inp):
 # ================================================================== render
 def render(d):
     m = d["meta"]
-    L = [f"# tMAGE raporu: {m['name']}", "", f"- Tarih: {m['time']}", f"- tMAGE sürümü: {m['version']}", f"- Koşu klasörü: {m['run']}", f"- LLM: {m['llm']}", ""]
+    L = [f"# tMAGE report: {m['name']}", "", f"- Date: {m['time']}", f"- tMAGE version: {m['version']}", f"- Run folder: {m['run']}", f"- LLM: {m['llm']}", ""]
     if d.get("stopped"):
-        L += [f"## 0. Koşu durdu: {d['stopped']['kind']}", "", d["stopped"]["text"], ""]
-    L += ["## 1. Özet", "", "| Test | Durum | Ana sonuç | Not |", "|---|---|---|---|"]
+        L += [f"## 0. Run stopped: {d['stopped']['kind']}", "", d["stopped"]["text"], ""]
+    L += ["## 1. Summary", "", "| Test | Status | Main result | Note |", "|---|---|---|---|"]
     L += [f"| {r['test']} | {r['status']} | {cell(r['main'])} | {cell(r['note'])} |" for r in d["summary"]["rows"]] + ["", d["summary"]["line"], ""]
-    L += ["## 2. Girdiler ve kaynakları", "", "| Parametre | Değer | Kaynak |", "|---|---|---|"] + [f"| {cell(i['name'])} | {cell(i['value'])} | {cell(i['source'])} |" for i in d["inputs"]] + [""]
+    L += ["## 2. Inputs and their sources", "", "| Parameter | Value | Source |", "|---|---|---|"] + [f"| {cell(i['name'])} | {cell(i['value'])} | {cell(i['source'])} |" for i in d["inputs"]] + [""]
     c = d["card"]
-    L += ["## 3. Devre kartı (script)", ""]
+    L += ["## 3. Circuit card (script)", ""]
     for k, v in (c.get("lines") or []):
         L.append(f"- {k}: {v}")
     if not c.get("lines"):
-        L.append("Uygulanmadı: devre kartı kurulmadı.")
+        L.append("Not applied: the circuit card was not built.")
     L.append("")
     if d.get("techbrief_md"):
         L += [d["techbrief_md"], ""]
-    L += ["## 4. Ölçümler", ""]
+    L += ["## 4. Measurements", ""]
     if not d["measurements"]:
-        L += ["Uygulanmadı: ölçüm yok" + (" (koşu durdu)." if d.get("stopped") else "."), ""]
-    L += ["| Ölçüm | Değer | Birim | Beklenen / sınır | Durum | Yöntem ve kaynak | LLM yorumu |", "|---|---|---|---|---|---|---|"]
+        L += ["Not applied: no measurement" + (" (run stopped)." if d.get("stopped") else "."), ""]
+    L += ["| Measurement | Value | Unit | Expected / limit | Status | Method and source | LLM comments (written by the model, checked by the script) |", "|---|---|---|---|---|---|---|"]
     com = (d.get("comments") or {}).get("testler") or {}
     shown = set()
     for r in d["measurements"]:
@@ -193,50 +193,50 @@ def render(d):
         L.append(f"| {r['name']} ({r['code']}) | {r['text'].split(' ')[0]} | {' '.join(r['text'].split(' ')[1:]) or '—'} | {cell(r['limit'])} | {r['status']} | {cell(r['method'])} | {cell(cm)} |")
     L.append("")
     if d.get("second_run"):
-        L += ["### V1: Güvenli VCM'de ikinci ölçüm (bilgi)", ""] + [f"- {x}" for x in d["second_run"]] + [""]
-    L += ["## 5. Kontroller (script)", ""]
+        L += ["### V1: Second measurement at the safe VCM (info)", ""] + [f"- {x}" for x in d["second_run"]] + [""]
+    L += ["## 5. Checks (script)", ""]
     ck = d.get("checks") or {}
     if ck.get("margins"):
-        L += ["Doyma payı VDS−VDSAT: 50 mV altı FAIL (deneysel), 100 mV altı WARN (Gray, Hurst, Lewis, Meyer 4e p.483). Yalnız sinyal yolu cihazları, en kötü 3.", "",
-              "| Cihaz | VDS−VDSAT (mV) | Durum | Nerede |", "|---|---|---|---|"] + [f"| {x['device']} | {x['mV']:g} | {x['status']} | {x['where']} |" for x in ck["margins"]] + [""]
+        L += ["Saturation margin VDS−VDSAT: below 50 mV FAIL (deneysel), below 100 mV WARN (Gray, Hurst, Lewis, Meyer 4e p.483). Signal-path devices only, the worst 3.", "",
+              "| Device | VDS−VDSAT (mV) | Status | Where |", "|---|---|---|---|"] + [f"| {x['device']} | {x['mV']:g} | {x['status']} | {x['where']} |" for x in ck["margins"]] + [""]
     if ck.get("slew"):
         s = ck["slew"]
-        L += ["Slew kontrolü: " + s["formula"], ""] + [f"- {k}: {v}" for k, v in s["lines"]] + [""]
+        L += ["Slew check: " + s["formula"], ""] + [f"- {k}: {v}" for k, v in s["lines"]] + [""]
     for t in ck.get("other") or []:
         L.append(f"- {t}")
     if not (ck.get("margins") or ck.get("slew") or ck.get("other")):
-        L.append("Uygulanmadı: kontrol yapılmadı" + (" (koşu durdu)." if d.get("stopped") else " (veri yok)."))
+        L.append("Not applied: no check was made" + (" (run stopped)." if d.get("stopped") else " (no data)."))
     L.append("")
-    L += ["## 6. Uyarılar (script, gizlenemez)", ""] + ([f"- {w['id']}: {w['text']} (kaynak: {w['source']})" for w in d["warnings"]] or ["Uyarı yok."]) + [""]
-    L += ["## 7. Başarısız ve ölçülemeyen testler: teşhis", ""]
+    L += ["## 6. Warnings (script, cannot be hidden)", ""] + ([f"- {w['id']}: {w['text']} (source: {w['source']})" for w in d["warnings"]] or ["No warnings."]) + [""]
+    L += ["## 7. Failed and unmeasurable tests: diagnosis", ""]
     if not d["diagnosis"]:
-        L += ["Başarısız ya da ölçülemeyen test yok.", ""]
+        L += ["No failed or unmeasurable test.", ""]
     for g in d["diagnosis"]:
-        L += [f"### {g['id']}: {g['title']} ({', '.join(g['tests'])}; {g['kind']})", "", f"- **Problem:** {g['problem']}", f"- **Neden (script sıralaması):** {g['cause']}", "- **Seçenekler:**"]
+        L += [f"### {g['id']}: {g['title']} ({', '.join(g['tests'])}; {g['kind']})", "", f"- **Problem:** {g['problem']}", f"- **Cause (script ranking):** {g['cause']}", "- **Options:**"]
         L += [f"  {n}. {x}" for n, x in enumerate(g["options"], 1)]
-        L += [f"- **Kaynak:** {g['source']}", f"- **Kanıt:** {g['evidence']}"]
+        L += [f"- **Source:** {g['source']}", f"- **Evidence:** {g['evidence']}"]
         if g.get("llm_choice"):
-            L.append(f"- LLM seçimi: {g['llm_choice']}")
+            L.append(f"- LLM choice: {g['llm_choice']}")
         L.append("")
-    L += ["## 8. Kararlar", ""]
+    L += ["## 8. Decisions", ""]
     if d.get("script_mode"):
-        L += [f"**Betik modu:** {d['script_mode']}. Karar alanı, teknoloji özeti ve LLM yorumları kapatıldı; tüm değerler betiğin varsayılanıdır.", ""]
+        L += [f"**Script mode:** {d['script_mode']}. The decision field, the technology brief and the LLM comments were switched off; every value is the script default.", ""]
     if not d["decisions"]:
-        L += ["Karar alanı kapalı ya da karar yok.", ""]
+        L += ["The decision field is off or there is no decision.", ""]
     else:
-        L += ["| Karar | Soru | Script varsayılanı | Seçilen | Köken | Çağrılan skill'ler | Gerekçe (LLM) |", "|---|---|---|---|---|---|---|"]
+        L += ["| Decision | Question | Script default | Chosen | Origin | Skills called | Reason (LLM, written by the model, checked by the script) |", "|---|---|---|---|---|---|---|"]
         for r in d["decisions"]:
             why = r.get("why") if r.get("provenance") in ("llm_pick", "llm_agree", "llm_ask_user") else None
-            L.append(f"| {r['decision']} | {cell(str(r.get('question'))[:80])} | {r.get('default_id') or '—'} | {r.get('final_id') or '—'} | {r['provenance']}{' (LLM sorulmadı)' if r['provenance'] == 'user_given' else ''} | "
+            L.append(f"| {r['decision']} | {cell(str(r.get('question'))[:80])} | {r.get('default_id') or '—'} | {r.get('final_id') or '—'} | {r['provenance']}{' (LLM not asked)' if r['provenance'] == 'user_given' else ''} | "
                      f"{', '.join(c['name'] for c in r.get('skill_calls') or []) or '—'} | {cell(why or '—')} |")
         L.append("")
-    L += ["## 9. Tasarım gözlemleri (script)", "", "Ölçüm doğruysa zayıf tasarım tasarımcının sorunudur; bunlar FAIL değildir.", ""]
+    L += ["## 9. Design observations (script)", "", "If the measurement is right, a weak design is the designer's problem; these are not FAILs.", ""]
     if not d["observations"]:
-        L += ["Gözlem yok.", ""]
+        L += ["No observations.", ""]
     else:
-        L += ["| # | Gözlem (script sabit metni) | Değer | Eşik | Kaynak |", "|---|---|---|---|---|"]
+        L += ["| # | Observation (fixed script text) | Value | Threshold | Source |", "|---|---|---|---|---|"]
         L += [f"| {o['id']} | {cell(o['text'])} | {cell(o['value'])} | {cell(o['threshold'])} | {cell(o['source'])} |" for n, o in enumerate(d["observations"], 1)] + [""]
-    L += ["## 10. LLM yorumu", "", "Bu bölümü LLM yazdı. Sayılar yukarıdaki tablolardan alınmıştır; script her cümleyi kontrol etti. Ölçüm ve karar değildir.", ""]
+    L += ["## 10. LLM comments (written by the model, checked by the script)", "", "The LLM wrote this section. The numbers come from the tables above; the script checked every sentence. It is not a measurement or a decision.", ""]
     cm = d.get("comments")
     if not cm:
         L += [SYSTEM_LABEL + ".", ""]
@@ -248,13 +248,13 @@ def render(d):
         if cm.get("gozlemler"):
             L += ["", cm["gozlemler"]]
         for q in cm.get("kullaniciya_sorular") or []:
-            L.append(f"- Kullanıcıya soru: {q}")
+            L.append(f"- Question to the user: {q}")
         by = cm.get("dropped_by") or {}
         import commentcheck as CC
         detail = "; ".join(f"{CC.REASONS.get(k, k)}: {v}" for k, v in sorted(by.items()))
-        L += ["", f"{cm['dropped']} cümle kontrolden geçmedi ve atıldı" + (f" ({detail})" if detail else "") + ". Türkçe, madde kimliği ve neden/sonuç denetimleri deneyseldir (engine/commentcheck.py).", ""]
-    L += ["## 11. Dosyalar", ""] + [f"- {f}" for f in d["files"]] + [""]
-    L += ["_Bu rapor script tarafından üretildi; sayılar doğrudan HSPICE çıktısından alındı. LLM yalnız Bölüm 10'u ve 'LLM yorumu'/'Gerekçe' alanlarını yazdı._", ""]
+        L += ["", f"{cm['dropped']} sentence(s) failed the check and were dropped" + (f" ({detail})" if detail else "") + ". The item-id and cause/consequence checks are deneysel (engine/commentcheck.py).", ""]
+    L += ["## 11. Files", ""] + [f"- {f}" for f in d["files"]] + [""]
+    L += ["_This report was produced by the script; the numbers are taken directly from the HSPICE output. The LLM wrote only Section 10 and the 'LLM comments'/'Reason' fields._", ""]
     return deexp("\n".join(L))
 
 
@@ -306,7 +306,7 @@ def _sentences(t):
 
 
 def validate_comments(rep, d):
-    """docs/62 (b) check 2 plus the Task 2 rules (engine/commentcheck.py, heuristics deneysel). Order of checks per sentence: number/identifier in the data, Turkish, cites an item id
+    """docs/62 (b) check 2 plus the Task 2 rules (engine/commentcheck.py, heuristics deneysel). Order of checks per sentence: number/identifier in the data, cites an item id
     (a comment under a test must cite an item that touches that test: a comment on a plain ok metric has none and is dropped), cause or consequence word (not for questions).
     Sentences beyond the limit are dropped. -> {"genel","testler","gozlemler","kullaniciya_sorular","dropped","dropped_by": {reason: n}}."""
     import diagnose as D
@@ -327,8 +327,6 @@ def validate_comments(rep, d):
         for ident in re.findall(r"\b[A-Za-z_][A-Za-z0-9_.]*[0-9_][A-Za-z0-9_.]*\b", s):
             if ident not in blob:
                 return "number"
-        if not CC.is_turkish(s):
-            return "not_turkish"
         ids = CC.cited_ids(s, it)
         if not ids:
             return "no_item"
@@ -370,10 +368,10 @@ def validate_comments(rep, d):
 
 
 def llm_comments(d, url, model, chat=None):
-    """-> comments dict or None (LLM absent / unreachable / unreadable: the report says 'LLM kullanılmadı')."""
+    """-> comments dict or None (LLM absent / unreachable / unreadable: the report says 'LLM not used')."""
     import llm
     import decisions as DC
-    sysm = DC.FLOW + (" In the report your ONLY role is the comment fields: write TURKISH comments as JSON {\"genel\": <=4 sentences, \"testler\": {test id: <=2 sentences}, \"gozlemler\": <=3 sentences, \"kullaniciya_sorular\": [...]}. "
+    sysm = DC.FLOW + (" In the report your ONLY role is the comment fields: write short ENGLISH comments as JSON {\"genel\": <=4 sentences, \"testler\": {test id: <=2 sentences}, \"gozlemler\": <=3 sentences, \"kullaniciya_sorular\": [...]}. "
                       "A comment is allowed only about one item of data.maddeler (a warning, observation, diagnosis, the second VCM run, a technology check that is not ok) or a failed test, and the sentence must name that item's id (W1, O2, G1, V1, c4 or the test id) "
                       "and say its cause or consequence (why it matters, what it does to the result). Do NOT comment on metrics that are ok; do not restate a value. If there is no item, return empty strings. "
                       "Use only numbers and names that appear in the data; no derived numbers, no advice to change the PDK or user values.")

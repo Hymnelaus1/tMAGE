@@ -282,12 +282,12 @@ def device_models(dut_text):
 def default_vdd(rec, dut_text=None, user=None):
     """R1 (refined): -> (vdd, source text). The user's VDD wins. Else the nominal VDD of the device family the netlist's transistors use (record `vdd_by_device`,
     keyed by device role; models found with the record's regexes); one family -> its VDD; two families with different VDD -> stop (Problem / Cause / options),
-    never a guess; no family known -> the record's `vdd` (fallback only). Source text: 'PDK varsayılanı: <model> → <V> V (config/tech/<id>.json)'."""
+    never a guess; no family known -> the record's `vdd` (fallback only). Source text: 'PDK default: <model> → <V> V (config/tech/<id>.json)'."""
     rid = (rec or {}).get("id", "?")
     for v in (user,):
         try:
             if v not in (None, "", 0, "0"):
-                return float(v), "kullanıcı"
+                return float(v), "user"
         except (TypeError, ValueError):
             pass
     by = (rec or {}).get("vdd_by_device") or {}
@@ -302,8 +302,8 @@ def default_vdd(rec, dut_text=None, user=None):
                         ("; ".join("%g V: %s" % (v, ", ".join(ms)) for v, ms in sorted(found.items())), rid, ", ".join(sorted(by))))
     if found:
         (v, ms), = found.items()
-        return v, "PDK varsayılanı: %s → %g V (config/tech/%s.json)" % (ms[0], v, rid)
-    return vdd_of(rec, None), "PDK varsayılanı (config/tech/%s.json; cihaz ailesi bilinmiyor, kayıt vdd'si)" % rid
+        return v, "PDK default: %s → %g V (config/tech/%s.json)" % (ms[0], v, rid)
+    return vdd_of(rec, None), "PDK default (config/tech/%s.json; device family unknown, the record's vdd)" % rid
 
 
 def vss_of(rec, user=None):
@@ -320,7 +320,7 @@ def vss_of(rec, user=None):
 def supply_source(rec, user, key="vdd"):
     """R1: report wording of where a supply value came from."""
     given = user not in (None, "") and not (key == "vdd" and user in (0, "0"))
-    return "kullanıcı" if given else "PDK varsayılanı (config/tech/%s.json)" % (rec or {}).get("id", "?")
+    return "user" if given else "PDK default (config/tech/%s.json)" % (rec or {}).get("id", "?")
 
 
 def role_of_model(rec, model):

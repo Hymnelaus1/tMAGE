@@ -103,7 +103,7 @@ class Diagnosis(unittest.TestCase):
         res = D.analyze({"tests": {}, "card": card(), "run_errors": [], "measured": False})
         self.assertEqual([o["id"] for o in res["observations"]], ["obs_vcm_user_range"])
         self.assertIn("5.2 p.186", res["observations"][0]["source"])
-        self.assertIn("güvenli aralığın", "\n".join(D.render(res)[1]))
+        self.assertIn("outside the safe range", "\n".join(D.render(res)[1]))
 
 
 class Report(unittest.TestCase):
@@ -120,33 +120,33 @@ class Report(unittest.TestCase):
 
     def test_warning_on_success(self):
         md = self.report(card(), [cand(ok_tests(), True)], 0)
-        self.assertIn("**Uyarı (VCM):**", md)
-        self.assertLess(md.index("Uyarı (VCM)"), md.index("## Analysis sources"))
-        self.assertIn("güvenli aralığın", md.split("## Tasarım gözlemleri")[1])
+        self.assertIn("**Warning (VCM):**", md)
+        self.assertLess(md.index("Warning (VCM)"), md.index("## Analysis sources"))
+        self.assertIn("outside the safe range", md.split("## Design observations")[1])
 
     def test_warning_on_partial_fail(self):
         t = ok_tests(); t["tran_slew"] = failed_tests()["tran_slew"]
         md = self.report(card(), [cand(t, True)], 0)
-        self.assertIn("**Uyarı (VCM):**", md)
+        self.assertIn("**Warning (VCM):**", md)
 
     def test_warning_and_diagnosis_on_total_fail(self):
         md = self.report(card(), [cand(failed_tests(), False)], None)
-        self.assertIn("**Uyarı (VCM):**", md)
-        self.assertIn("`vcm_outside_safe_range`", md.split("## Teşhis")[1].split("**Sıralama:**")[0] + md.split("**Sıralama:**")[1][:40])
-        self.assertIn("güvenli aralığın", md.split("## Tasarım gözlemleri")[1])
+        self.assertIn("**Warning (VCM):**", md)
+        self.assertIn("`vcm_outside_safe_range`", md.split("## Diagnosis")[1].split("**Ranking:**")[0] + md.split("**Ranking:**")[1][:40])
+        self.assertIn("outside the safe range", md.split("## Design observations")[1])
 
     def test_inside_range_report_has_no_vcm_text(self):
         md = self.report(card(vcm=1.1), [cand(ok_tests(), True)], 0)
-        self.assertNotIn("Uyarı (VCM)", md)
-        self.assertNotIn("Güvenli VCM", md)
+        self.assertNotIn("Warning (VCM)", md)
+        self.assertNotIn("Safe VCM", md)
 
     def test_safe_section_both_result_sets(self):
         safe = {"vcm": 1.15, "how": "x", "source": "s", "user_vcm": 1.75, "safe_range": [0.919, 1.371], "tests_planned": ["ac_loop", "tran_slew"], "metrics": {}, "issues": [], "tests": ok_tests()}
         t = failed_tests(); t["ac_loop"] = ok_tests()["ac_loop"]
         md = self.report(card(), [cand(t, True)], 0, safe)
-        self.assertIn("## Güvenli VCM'de ölçüm (1.15 V, tMAGE seçimi)", md)
-        self.assertIn("Slew, kullanıcı VCM'inde (1.75 V) ölçülemedi; güvenli VCM'de (1.15 V) 12 V/µs ölçüldü, kontrollerden geçti.", md)
-        self.assertIn("AC kazanç / faz payı: kullanıcı VCM'inde (1.75 V) kazanç 60 dB, PM 65°, güvenli VCM'de (1.15 V) kazanç 60 dB, PM 65°; ikisi de kontrollerden geçti.", md)
+        self.assertIn("## Measurement at the safe VCM (1.15 V, chosen by tMAGE)", md)
+        self.assertIn("Slew was not measurable at the user VCM (1.75 V); at the safe VCM (1.15 V) it measured 12 V/µs and passed the checks.", md)
+        self.assertIn("AC gain / phase margin: gain 60 dB, PM 65° at the user VCM (1.75 V), gain 60 dB, PM 65° at the safe VCM (1.15 V); both passed the checks.", md)
 
 
 class SecondRun(unittest.TestCase):

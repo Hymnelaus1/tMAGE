@@ -67,7 +67,7 @@ class Deviation(TestCase):
         d = mk(Fake(reply({"pick": "structural_card", "cites": ["evidence.message"], "why": "card"}), reply({"pick": "use_script_default_and_flag", "cites": [], "why": "x"})), M_NEG)
         out = DC.decide_failed_check(d, "ac_loop", M_NEG)
         a = out["records"][0]
-        self.assertEqual((a["provenance"], a["reason"]), ("llm_rejected", "sapma için çelişen kanıt yok"))
+        self.assertEqual((a["provenance"], a["reason"]), ("llm_rejected", "no contradicting evidence for the deviation"))
         self.assertEqual(out["class"], "real_circuit_property")   # the script class stays
 
     def test_deviation_with_class_support_is_accepted(self):

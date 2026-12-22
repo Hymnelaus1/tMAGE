@@ -80,7 +80,7 @@ class Search(unittest.TestCase):
         un = r["obs"]["slew_unmeasurable"]
         self.assertEqual((un["vl"], un["vh"]), (0.25, 1.0))   # the search ended at the legal bounds (output range ^ rails)
         self.assertEqual(un["offside_pct"], 35.0)
-        self.assertIn("slew ölçülemez: giriş penceresi (0.75 V) çifti tam anahtarlamaya yetmiyor (kapalı taraf I_tail'in %35'sini taşıyor)", un["reason"])
+        self.assertIn("slew cannot be measured: the input window (0.75 V) does not switch the pair fully (the off side keeps 35 % of I_tail)", un["reason"])
 
     def test_n_when_next_step_leaves_saturation(self):
         first = result(0.7, 0.94, 0.41, 120)
@@ -107,7 +107,7 @@ class Status(unittest.TestCase):
             self.assertIn('"unmeasurable": "N"', open(ROOT / f).read())
 
     def test_diagnosis_cause(self):
-        t = {"measures": {}, "errors": [], "unmeasurable": {"reason": "slew ölçülemez: giriş penceresi (0.24 V) çifti tam anahtarlamaya yetmiyor (kapalı taraf I_tail'in %41'sini taşıyor)",
+        t = {"measures": {}, "errors": [], "unmeasurable": {"reason": "slew cannot be measured: the input window (0.24 V) does not switch the pair fully (the off side keeps 41 % of I_tail)",
                                                            "window_V": 0.24, "offside_pct": 41.0, "why": "x"}}
         self.assertIn(("slew", "unmeasurable"), D._groups_of({}, "tran_slew", t))
         C = D._menu_slew({"card": {}}, "tran_slew", t)

@@ -1248,7 +1248,7 @@ class Pipeline:
             return []
         import methods as _M
         uw = _M.vcm_user_warning(self.card)
-        return ["**Uyarı (VCM):** " + uw[0], ""] if uw else []
+        return ["**Warning (VCM):** " + uw[0], ""] if uw else []
 
     def vcm_safe_run(self):
         """M-20: the second measurement. Only when the user's VCM is outside the safe range: the six VCM-dependent tests (methods.VCM_DEPENDENT) run once
@@ -1283,7 +1283,7 @@ class Pipeline:
         atomic_json(wd / "result.json", rec)
         self.safe_run = rec
 
-    SAFE_LABEL = {"ac_loop": "AC kazanç / faz payı", "cmrr": "CMRR", "psrr": "PSRR", "offset": "Ofset", "power_area": "Güç", "tran_slew": "Slew"}
+    SAFE_LABEL = {"ac_loop": "AC gain / phase margin", "cmrr": "CMRR", "psrr": "PSRR", "offset": "Offset", "power_area": "Power", "tran_slew": "Slew"}
 
     @staticmethod
     def _test_value(tid, t):
@@ -1292,7 +1292,7 @@ class Pipeline:
         m = (t or {}).get("measures") or {}
         errs = (t or {}).get("errors") or []
         if tid == "ac_loop":
-            txt = ", ".join(f"{n} {m[k]:.4g}{u}" for k, n, u in (("gain", "kazanç", " dB"), ("phase_margin", "PM", "°")) if k in m)
+            txt = ", ".join(f"{n} {m[k]:.4g}{u}" for k, n, u in (("gain", "gain", " dB"), ("phase_margin", "PM", "°")) if k in m)
         elif tid in ("cmrr", "psrr"):
             txt = f"{m[tid]:.4g} dB" if tid in m else ""
         elif tid == "offset":
@@ -1310,33 +1310,33 @@ class Pipeline:
         if not sr:
             return []
         uv, sv = sr["user_vcm"], sr["vcm"]
-        L = [f"## Güvenli VCM'de ölçüm ({sv:.2f} V, tMAGE seçimi)", "",
-             f"Kullanıcı VCM'i {uv:g} V güvenli aralığın ({sr['safe_range'][0]:g}–{sr['safe_range'][1]:g} V) dışında. Yukarıdaki sonuçlar kullanıcı VCM'inde ölçüldü ve asıl sonuçtur; "
-             f"aynı testler bir kez de tMAGE'nin seçeceği VCM'de ({sv:.2f} V; {sr['how']}) çalıştırıldı. Bu VCM'i script seçer, LLM seçmez. Kaynak: {sr['source']}.", ""]
+        L = [f"## Measurement at the safe VCM ({sv:.2f} V, chosen by tMAGE)", "",
+             f"The user VCM {uv:g} V is outside the safe range ({sr['safe_range'][0]:g}–{sr['safe_range'][1]:g} V). The results above were measured at the user VCM and are the main results; "
+             f"the same tests were also run once at the VCM tMAGE would choose ({sv:.2f} V; {sr['how']}). The script chooses this VCM, not the LLM. Source: {sr['source']}.", ""]
         if sr.get("error") or not sr["tests"]:
-            return L + [f"Güvenli VCM'de ölçüm yapılamadı: {sr.get('error') or '; '.join(sr['issues']) or 'test sonucu yok'}.", ""]
+            return L + [f"The measurement at the safe VCM could not be made: {sr.get('error') or '; '.join(sr['issues']) or 'no test result'}.", ""]
         rt = (ref or {}).get("tests") or {}
-        L += ["| Test | Kullanıcı VCM'i (%g V) | Güvenli VCM (%.2f V) |" % (uv, sv), "|---|---|---|"]
+        L += ["| Test | User VCM (%g V) | Safe VCM (%.2f V) |" % (uv, sv), "|---|---|---|"]
         lines = []
-        cell = lambda s_, t_: t_ if s_ == "ok" else (f"kontrolleri geçmedi ({t_})" if t_ else "ölçülemedi")
+        cell = lambda s_, t_: t_ if s_ == "ok" else (f"failed the checks ({t_})" if t_ else "not measurable")
         for tid in sr["tests_planned"]:
             us, ut = self._test_value(tid, rt.get(tid))
             ss, st = self._test_value(tid, sr["tests"].get(tid))
             lab = self.SAFE_LABEL.get(tid, tid)
             L.append(f"| {lab} | {cell(us, ut)} | {cell(ss, st)} |")
-            ubad = "ölçülemedi" if not ut else "ölçüldü ama kontrolleri geçmedi"
+            ubad = "was not measurable" if not ut else "was measured but failed the checks"
             if us != "ok" and ss == "ok":
-                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) {ubad}; güvenli VCM'de ({sv:.2f} V) {st} ölçüldü, kontrollerden geçti.")
+                lines.append(f"- {lab} {ubad} at the user VCM ({uv:g} V); at the safe VCM ({sv:.2f} V) it measured {st} and passed the checks.")
             elif us != "ok":
-                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) {ubad}; güvenli VCM'de ({sv:.2f} V) de kontrollerden geçmedi" + (f" (değer {st})." if st else " (ölçülemedi)."))
+                lines.append(f"- {lab} {ubad} at the user VCM ({uv:g} V); at the safe VCM ({sv:.2f} V) it also failed the checks" + (f" (value {st})." if st else " (not measurable)."))
             elif ss != "ok":
-                lines.append(f"- {lab}, kullanıcı VCM'inde ({uv:g} V) {ut} ölçüldü; güvenli VCM'de ({sv:.2f} V) kontrollerden geçmedi.")
+                lines.append(f"- {lab} measured {ut} at the user VCM ({uv:g} V); at the safe VCM ({sv:.2f} V) it failed the checks.")
             else:
-                lines.append(f"- {lab}: kullanıcı VCM'inde ({uv:g} V) {ut}, güvenli VCM'de ({sv:.2f} V) {st}; ikisi de kontrollerden geçti.")
-        return L + ["", *lines, "", "Güvenli VCM'deki sayılar bilgi içindir; asıl metrikler (Measurements tablosu ve diagnostics.json `analyses`) kullanıcı VCM'indedir, karıştırılmaz. Güvenli VCM sonuçları diagnostics.json içinde `vcm_safe` anahtarında.", ""]
+                lines.append(f"- {lab}: {ut} at the user VCM ({uv:g} V), {st} at the safe VCM ({sv:.2f} V); both passed the checks.")
+        return L + ["", *lines, "", "The numbers at the safe VCM are for information; the main metrics (the Measurements table and `analyses` in diagnostics.json) are at the user VCM and are not mixed. The safe-VCM results are under the `vcm_safe` key in diagnostics.json.", ""]
 
     def diagnose(self, win, extra_errors=(), write=True):
-        """engine/diagnose.py: Teşhis blocks (failed / warned tests) and Tasarım gözlemleri. Optional LLM only when llm.url is set; never raises. -> (diag_lines, obs_lines) or None."""
+        """engine/diagnose.py: Diagnosis blocks (failed / warned tests) and Design observations. Optional LLM only when llm.url is set; never raises. -> (diag_lines, obs_lines) or None."""
         try:
             import diagnose
             b = (self.card or {}).get("bias") or {}
@@ -1367,9 +1367,9 @@ class Pipeline:
         rec = self.tech_rec
         vsrc = card.get("auto", {}).get("vcm_source")
         try:
-            ver_s = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=str(Path(__file__).resolve().parent), capture_output=True, text=True, timeout=5).stdout.strip() or "bilinmiyor"
+            ver_s = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=str(Path(__file__).resolve().parent), capture_output=True, text=True, timeout=5).stdout.strip() or "unknown"
         except Exception:
-            ver_s = "bilinmiyor"
+            ver_s = "unknown"
         decs = []
         dj = self.run / "decisions.json"
         if dj.exists():
@@ -1381,25 +1381,25 @@ class Pipeline:
         smode = self.script_mode()
         meta = {"name": self.job.get("name"), "time": time.strftime("%Y-%m-%d %H:%M:%S"), "version": ver_s, "run": str(self.run),
                 "llm": f"{RP.SYSTEM_LABEL} ({smode})" if smode else (f"{models[0]}@{self.url}" if (used_llm and models) else RP.SYSTEM_LABEL), "systematic_label": provenance.SYSTEMATIC_LABEL}
-        nocard = "belirlenmedi (koşu durdu)", "koşu, devre kartı kurulmadan durdu"
+        nocard = "not determined (run stopped)", "the run stopped before the circuit card was built"
         inputs = [{"name": "VDD", "value": f"{b.get('vdd')} V", "source": card.get("vdd_source") or techmod.supply_source(rec, self.tech.get("vdd"))} if b.get("vdd") is not None else {"name": "VDD", "value": nocard[0], "source": nocard[1]},
                   {"name": "VSS", "value": f"{b.get('vss', 0.0)} V", "source": techmod.supply_source(rec, self.tech.get("vss"), "vss")} if b else {"name": "VSS", "value": nocard[0], "source": nocard[1]},
-                  {"name": "Sıcaklık", "value": f"{b.get('temp')} °C" if b else nocard[0], "source": ("kullanıcı" if card.get("temp_source") == "user" else f"PDK varsayılanı (config/tech/{rec.get('id')}.json temp_nom)") if b else nocard[1]},
-                  {"name": "Köşe", "value": self.corner, "source": "kullanıcı (iş tanımı)"}, {"name": "PDK / tech id", "value": f"{self.tech.get('id')} ({self.tech.get('label')})", "source": "kullanıcı"},
-                  {"name": "Simülatör", "value": self.tech.get("simulator"), "source": f"PDK varsayılanı (config/tech/{rec.get('id')}.json)"},
-                  {"name": "DUT alt devresi", "value": self.circ.get("subckt"), "source": "kullanıcı"},
-                  {"name": "Pin rolleri", "value": ", ".join(f"{p}={r}" for p, r in (card.get("roles") or {}).items()) or ", ".join(f"{r}={p}" for r, p in ((self.job.get("pin_map") or {}).get("pins") or {}).items()) or "belirlenmedi", "source": "kullanıcı (pin haritası)" if (self.job.get("pin_map") or {}).get("pins") else "script (kart)"},
-                  {"name": "VCM", "value": f"{b.get('vcm')} V" if b.get("vcm") is not None else nocard[0], "source": nocard[1] if not b else ("kullanıcı" if vsrc == "user" else ("LLM seçimi (menü %s, script doğruladı)" % picked["D5"]["final_id"] if picked.get("D5", {}).get("provenance") == "llm_pick"
-                                                                         else f"script kuralı (kart VCM araması: {vsrc})"))}]
+                  {"name": "Temperature", "value": f"{b.get('temp')} °C" if b else nocard[0], "source": ("user" if card.get("temp_source") == "user" else f"PDK default (config/tech/{rec.get('id')}.json temp_nom)") if b else nocard[1]},
+                  {"name": "Corner", "value": self.corner, "source": "user (job definition)"}, {"name": "PDK / tech id", "value": f"{self.tech.get('id')} ({self.tech.get('label')})", "source": "user"},
+                  {"name": "Simulator", "value": self.tech.get("simulator"), "source": f"PDK default (config/tech/{rec.get('id')}.json)"},
+                  {"name": "DUT subcircuit", "value": self.circ.get("subckt"), "source": "user"},
+                  {"name": "Pin roles", "value": ", ".join(f"{p}={r}" for p, r in (card.get("roles") or {}).items()) or ", ".join(f"{r}={p}" for r, p in ((self.job.get("pin_map") or {}).get("pins") or {}).items()) or "not determined", "source": "user (pin map)" if (self.job.get("pin_map") or {}).get("pins") else "script (card)"},
+                  {"name": "VCM", "value": f"{b.get('vcm')} V" if b.get("vcm") is not None else nocard[0], "source": nocard[1] if not b else ("user" if vsrc == "user" else ("LLM choice (menu %s, verified by the script)" % picked["D5"]["final_id"] if picked.get("D5", {}).get("provenance") == "llm_pick"
+                                                                         else f"script rule (card VCM search: {vsrc})"))}]
         for p, src in (card.get("bias_source") or {}).items():
             v = M_bias_text(card, p)
             dd = picked.get("D2:" + p)
-            inputs.append({"name": f"Bias {p}", "value": v, "source": "kullanıcı" if src == "user" else ("LLM seçimi (menü %s, script doğruladı)" % dd["final_id"] if dd and dd.get("provenance") == "llm_pick" else "script araması")})
-        inputs.append({"name": "CL", "value": RP.si(b.get("cl"), "F") if b.get("cl") else (nocard[0] if stopped else "—"), "source": "kullanıcı (iş tanımı)" if b.get("cl") else (nocard[1] if stopped else "script")})
+            inputs.append({"name": f"Bias {p}", "value": v, "source": "user" if src == "user" else ("LLM choice (menu %s, verified by the script)" % dd["final_id"] if dd and dd.get("provenance") == "llm_pick" else "script search")})
+        inputs.append({"name": "CL", "value": RP.si(b.get("cl"), "F") if b.get("cl") else (nocard[0] if stopped else "—"), "source": "user (job definition)" if b.get("cl") else (nocard[1] if stopped else "script")})
         d3 = picked.get("D3")
         fv = next((m.get("values") for m in (d3 or {}).get("menu") or [] if m["id"] == (d3 or {}).get("final_id")), None)
-        inputs.append({"name": "Slew adım seviyeleri", "value": f"{fv['vl']} … {fv['vh']} V" if fv else ("uygulanmadı (koşu durdu)" if stopped else "script kuralı; deck'te (tran_slew)"),
-                       "source": nocard[1] if stopped else ("LLM seçimi (menü %s, script doğruladı)" % d3["final_id"]) if d3 and d3.get("provenance") == "llm_pick" else "script kuralı (methods.slew_bounds)"})
+        inputs.append({"name": "Slew step levels", "value": f"{fv['vl']} … {fv['vh']} V" if fv else ("not applied (run stopped)" if stopped else "script rule; in the deck (tran_slew)"),
+                       "source": nocard[1] if stopped else ("LLM choice (menu %s, verified by the script)" % d3["final_id"]) if d3 and d3.get("provenance") == "llm_pick" else "script rule (methods.slew_bounds)"})
         import diagnose as DG
         res = getattr(self, "_diag_res", None) or {"diagnoses": [], "observations": []}
         diag = []
@@ -1407,17 +1407,17 @@ class Pipeline:
             by = {c["id"]: c for c in g["menu"]}
             top = by[g.get("script_top1") or g["chosen"]]
             d4 = [r for r in decs if r["decision"].startswith("D4:") and r["decision"].split(":")[1] in g["tests"]]
-            diag.append({"title": g["problem_tr"], "tests": g["tests"], "kind": "FAIL" if g["kind"] == "fail" else ("ÖLÇÜLEMEZ (N)" if g["kind"] == "unmeasurable" else "uyarı"),
+            diag.append({"title": g["problem_tr"], "tests": g["tests"], "kind": "FAIL" if g["kind"] == "fail" else ("UNMEASURABLE (N)" if g["kind"] == "unmeasurable" else "warning"),
                          "problem": "; ".join(g["trigger"][:2])[:400], "cause": f"{top['id']} {top['title_tr']}: {top['text_tr']}", "options": top["remedies"], "source": top["source"],
                          "evidence": ", ".join(f"{k}={('%.4g' % v) if isinstance(v, float) else v}" for k, v in top["evidence"].items()),
                          "llm_choice": "; ".join(f"{r['decision']}: {r.get('final_id')} ({r['provenance']})" for r in d4) or None})
         obs = [{"text": o["text_tr"], "value": f"{o['value']} {o.get('unit', '')}".strip(), "threshold": o["threshold"], "source": o["source"]} for o in res["observations"]]
         auto = card.get("auto") or {}
         safe = M_safe_range(card)
-        card_lines = [] if (stopped and not self.card) else [("Topoloji", f"{self.topology_label()} (güven {((auto.get('confidence') or {}).get('overall'))})"), ("ICMR (tarama)", f"{card.get('icmr')} V"),
-                      ("Güvenli VCM aralığı", f"{safe} V (ICMR kenarlardan %10 içeride; A&H 2e Sec. 5.2 p.186; %10 deneysel)"), ("Çıkış aralığı", f"{card.get('out_range')} V" if card.get("out_range") else "ölçülmedi"),
-                      ("Pasifler", "; ".join(f"{x.get('name')}=" + RP.si(_fl(x.get('value')), "F" if str(x.get('name')).lower().startswith("c") else "Ω") for x in (auto.get("passives") or [])[:6]) or "yok"), ("Bias nasıl bulundu", (card.get("bias_how") or "")[:200] or "—")]
-        checks = {"margins": [{"device": dv, "mV": v["margin_mV"], "status": "FAIL" if v["margin_mV"] < DG.MARGIN_MIN_MV else ("WARN" if v["margin_mV"] < DG.MARGIN_GRAY_MV else "ok"), "where": "kart VCM"}
+        card_lines = [] if (stopped and not self.card) else [("Topology", f"{self.topology_label()} (confidence {((auto.get('confidence') or {}).get('overall'))})"), ("ICMR (scan)", f"{card.get('icmr')} V"),
+                      ("Safe VCM range", f"{safe} V (10 % inside the ICMR edges; A&H 2e Sec. 5.2 p.186; the 10 % is deneysel)"), ("Output range", f"{card.get('out_range')} V" if card.get("out_range") else "not measured"),
+                      ("Passives", "; ".join(f"{x.get('name')}=" + RP.si(_fl(x.get('value')), "F" if str(x.get('name')).lower().startswith("c") else "Ω") for x in (auto.get("passives") or [])[:6]) or "none"), ("How the bias was found", (card.get("bias_how") or "")[:200] or "—")]
+        checks = {"margins": [{"device": dv, "mV": v["margin_mV"], "status": "FAIL" if v["margin_mV"] < DG.MARGIN_MIN_MV else ("WARN" if v["margin_mV"] < DG.MARGIN_GRAY_MV else "ok"), "where": "card VCM"}
                               for dv, v in sorted(DG._card_dev(card).items(), key=lambda kv: kv[1].get("margin_mV", 1e9))[:3] if v.get("cls") == "signal" and v.get("margin_mV") is not None]}
         ms = (tests.get("tran_slew") or {}).get("measures") or {}
         if ms.get("slewrate"):
@@ -1426,13 +1426,13 @@ class Pipeline:
                 formula = T.limit_text(T.classify(card))
             except Exception:
                 formula = "I/C_out,tot (A&H 2e Sec. 5.2 p.193 Eq. 5.2-36)"
-            checks["slew"] = {"formula": formula, "lines": [("I_tail", RP.si(ms.get("itail"), "A")), ("C_out,tot", RP.si(ms.get("cout_tot"), "F")), ("SR oranı yükselen/düşen", f"{RP.si(ms.get('sr_ratio_rise'), '')} / {RP.si(ms.get('sr_ratio_fall'), '')}"),
-                                                           ("Bant", "0.90 … 1.20"), ("pair steering", RP.si(ms.get("pair_steer"), ""))]}
+            checks["slew"] = {"formula": formula, "lines": [("I_tail", RP.si(ms.get("itail"), "A")), ("C_out,tot", RP.si(ms.get("cout_tot"), "F")), ("SR ratio rising/falling", f"{RP.si(ms.get('sr_ratio_rise'), '')} / {RP.si(ms.get('sr_ratio_fall'), '')}"),
+                                                           ("Band", "0.90 … 1.20"), ("pair steering", RP.si(ms.get("pair_steer"), ""))]}
         sec = [l[2:] for l in self.vcm_safe_lines(win or (cands[0] if cands else None)) if l.startswith("- ")]
         inp = {"meta": meta, "inputs": inputs, "card": {"lines": card_lines}, "tests": tests, "metrics": (win or {}).get("metrics") or {}, "analyses": [r for r in summary["analyses"] if not win or r["candidate"] == win["candidate"]],
                "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "flags": ver.get("flags"), "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
                "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None,
-               "files": ["work/cand*/*.sp, *.lis (deck'ler ve HSPICE çıktıları)", "diagnostics.json", "decisions.json" if decs else "decisions.json (karar alanı kapalı)", "report_data.json", "report_legacy.md (eski biçim)", "logs/llm (istem ve yanıtlar)"]}
+               "files": ["work/cand*/*.sp, *.lis (decks and HSPICE outputs)", "diagnostics.json", "decisions.json" if decs else "decisions.json (decision field off)", "report_data.json", "report_legacy.md (old format)", "logs/llm (prompts and replies)"]}
         if stopped:
             inp["stopped"] = stopped
         data = RP.build(inp)
@@ -1450,7 +1450,7 @@ class Pipeline:
         return md
 
     def write_stop_report(self, kind, text, diag, legacy):
-        """Pre-check stop and run error: the same docs/67 renderer as a finished run; sections that do not apply say 'uygulanmadı'. The old short text is the fallback when the renderer fails."""
+        """Pre-check stop and run error: the same docs/67 renderer as a finished run; sections that do not apply say 'not applied'. The old short text is the fallback when the renderer fails."""
         try:
             (self.run / "report_legacy.md").write_text(legacy)
             md = self.write_report({"spec": None, "flags": []}, [], None, {"analyses": []}, stopped={"kind": kind, "text": text})
@@ -1580,7 +1580,7 @@ class Pipeline:
         L.append("_This report was generated by a script; the numbers are taken directly from the HSPICE output._")
         L.append("")
         if diag:
-            L += diag[1]   # "Tasarım gözlemleri" is the last section of the report
+            L += diag[1]   # "Design observations" is the last section of the report
         legacy = "\n".join(L)
         (self.run / "report_legacy.md").write_text(legacy)   # the report format before docs/67, kept for tools that parse it
         try:
@@ -1645,7 +1645,7 @@ class Pipeline:
         except PrecheckError as e:
             self.lg.error(str(e))
             dg = self.diagnose(None, extra_errors=[str(e)])
-            self.write_stop_report("DUT ön kontrolü", str(e), dg, legacy=f"# tMAGE report: {self.job.get('name')}\n\n## Run stopped by the DUT precheck\n\n{e}\n\n" + "\n".join(self.vcm_warning_lines() + (dg[0] if dg else [])) + "\n")
+            self.write_stop_report("DUT precheck", str(e), dg, legacy=f"# tMAGE report: {self.job.get('name')}\n\n## Run stopped by the DUT precheck\n\n{e}\n\n" + "\n".join(self.vcm_warning_lines() + (dg[0] if dg else [])) + "\n")
             self.lg.status("failed", error=str(e)[:300], finished=time.strftime("%Y-%m-%d %H:%M:%S"))
             return False
         except Exception as e:
@@ -1653,7 +1653,7 @@ class Pipeline:
             if not (self.run / "report.md").exists():
                 dg = self.diagnose(None, extra_errors=[str(e)])
                 if dg:
-                    self.write_stop_report("çalışma hatası", str(e)[:600], dg, legacy=f"# tMAGE report: {self.job.get('name')}\n\n## Run error\n\n{str(e)[:600]}\n\n" + "\n".join(self.vcm_warning_lines() + dg[0]) + "\n")
+                    self.write_stop_report("run error", str(e)[:600], dg, legacy=f"# tMAGE report: {self.job.get('name')}\n\n## Run error\n\n{str(e)[:600]}\n\n" + "\n".join(self.vcm_warning_lines() + dg[0]) + "\n")
             self.lg.status("failed", error=str(e), finished=time.strftime("%Y-%m-%d %H:%M:%S"))
             return False
 

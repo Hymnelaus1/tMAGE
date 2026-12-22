@@ -97,7 +97,7 @@ class InfoAndReport(unittest.TestCase):
                          provenance={"source": "script_ranking", "attempts": 0, "reasons": []}, explanation_tr="o")
         t = dict(group="sat", kind="fail", problem_tr="test", tests=["ac_loop"], trigger=["e"], menu=[vc, oth], ranking=["vcm_outside_safe_range", "other"],
                  chosen="vcm_outside_safe_range", provenance={"source": "script_ranking", "attempts": 0, "reasons": []}, explanation_tr="vcm text")
-        return {"diagnoses": [other_run, t], "observations": [], "obs_provenance": {"source": "script_ranking"}, "measured": True, "info": ["Bias tMAGE'in kart aramasıyla bulundu: x"]}
+        return {"diagnoses": [other_run, t], "observations": [], "obs_provenance": {"source": "script_ranking"}, "measured": True, "info": ["The bias was found by the tMAGE card search: x"]}
 
     def test_vcm_once_and_other_last(self):
         res = self.mk()
@@ -106,8 +106,8 @@ class InfoAndReport(unittest.TestCase):
         D_, _ = D.render(res)
         txt = "\n".join(D_)
         self.assertEqual(txt.count("`vcm_outside_safe_range`"), 1)
-        self.assertIn("## Bilgi", txt)
-        self.assertLess(txt.index("güvenli aralığın dışında"), txt.index("### test"))
+        self.assertIn("## Info", txt)
+        self.assertLess(txt.index("outside the safe range"), txt.index("### test"))
 
 
 if __name__ == "__main__":

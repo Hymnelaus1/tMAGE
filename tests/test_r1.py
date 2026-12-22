@@ -26,9 +26,9 @@ class Supply(TestCase):
 
     def test_source_wording(self):
         rec = T.require("saed90")
-        self.assertEqual(T.supply_source(rec, None), "PDK varsayılanı (config/tech/saed90.json)")
-        self.assertEqual(T.supply_source(rec, 1.0), "kullanıcı")
-        self.assertEqual(T.supply_source(rec, 0, "vss"), "kullanıcı")
+        self.assertEqual(T.supply_source(rec, None), "PDK default (config/tech/saed90.json)")
+        self.assertEqual(T.supply_source(rec, 1.0), "user")
+        self.assertEqual(T.supply_source(rec, 0, "vss"), "user")
 
     def test_no_hidden_vdd_in_methods(self):
         with self.assertRaises(ValueError) as c:
@@ -53,7 +53,7 @@ class Family(TestCase):
         for t, nl in NL.items():
             v, src = T.default_vdd(T.require(t), nl, None)
             self.assertEqual(v, VDD[t], t)
-            self.assertIn("PDK varsayılanı:", src)
+            self.assertIn("PDK default:", src)
             self.assertIn("→ %g V (config/tech/%s.json)" % (VDD[t], t), src)
 
     def test_gf180_6v_family(self):
@@ -62,7 +62,7 @@ class Family(TestCase):
 
     def test_user_wins(self):
         v, src = T.default_vdd(T.require("gf180"), NL["gf180"], 1.8)
-        self.assertEqual((v, src), (1.8, "kullanıcı"))
+        self.assertEqual((v, src), (1.8, "user"))
 
     def test_mixed_families_stop(self):
         with self.assertRaises(T.TechError) as c:
@@ -74,7 +74,7 @@ class Family(TestCase):
     def test_unknown_family_falls_back_to_record_vdd(self):
         v, src = T.default_vdd(T.require("saed90"), "xm1 a b c d weird w=1u\n", None)
         self.assertEqual(v, 1.2)
-        self.assertIn("kayıt vdd", src)
+        self.assertIn("record's vdd", src)
 
     def test_every_record_map_has_source(self):
         for i in T.ids():

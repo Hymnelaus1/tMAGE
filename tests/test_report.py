@@ -6,12 +6,12 @@ from common import ROOT, TestCase  # noqa: F401
 import report as RP
 
 INP = {"meta": {"name": "demo", "time": "2026-12-22 10:00:00", "version": "abc1234", "run": "/x/run", "llm": RP.SYSTEM_LABEL, "systematic_label": "systematic (no mismatch), TT, 25 °C"},
-       "inputs": [{"name": "VDD", "value": "1.2 V", "source": "PDK varsayılanı (config/tech/saed90.json)"}], "card": {"lines": [("Topoloji", "Two-stage")]},
+       "inputs": [{"name": "VDD", "value": "1.2 V", "source": "PDK default (config/tech/saed90.json)"}], "card": {"lines": [("Topology", "Two-stage")]},
        "tests": {"ac_loop": {"measures": {"gain": 84.1695}, "warnings": ["WARN device xm15 margin 61 mV"]}, "tran_slew": {"measures": {"sr_rise": 3.6e7, "sr_fall": 3.1e7, "sr_ratio_rise": 0.98, "sr_ratio_fall": 1.02}, "warnings": []}},
        "metrics": {"gain": 84.1695, "ugf": 41530000.0, "phase_margin": 82.86, "bw": 2585.0, "cmrr": 100.96, "psrr": 98.2, "slewrate": 3.1e7, "vos": 1.728e-05, "power": 0.0001699},
        "analyses": [{"test_id": "ac_loop", "status": "measured"}, {"test_id": "tran_slew", "status": "measured"}], "rules": {"gain": [0, 140], "ugf": [1, 1e12]},
        "decisions": [{"decision": "D3", "question": "Which step?", "default_id": "mid", "final_id": "mid", "provenance": "llm_agree", "skill_calls": [{"name": "slew_window"}], "why": "default"}],
-       "diagnosis": [], "observations": [{"text": "xm15 aygıtında VDS-VDSAT 61 mV; uyarı seviyesi 100 mV.", "value": "61 mV", "threshold": 100, "source": "Gray 4e p.483"}], "flags": [], "vcm_lines": [], "files": ["diagnostics.json"]}
+       "diagnosis": [], "observations": [{"text": "Device xm15: VDS-VDSAT 61 mV; warning level 100 mV.", "value": "61 mV", "threshold": 100, "source": "Gray 4e p.483"}], "flags": [], "vcm_lines": [], "files": ["diagnostics.json"]}
 
 
 class Units(TestCase):
@@ -30,9 +30,9 @@ class Render(TestCase):
         a, b = RP.render(d), RP.render(RP.build(json.loads(json.dumps(INP))))
         self.assertEqual(a, b)
         self.assertNotRegex(a, r"\d[eE][+-]\d\d")
-        self.assertIn("LLM kullanılmadı", a)
+        self.assertIn("LLM not used", a)
         self.assertIn("84.17", a)
-        self.assertIn("PDK varsayılanı (config/tech/saed90.json)", a)
+        self.assertIn("PDK default (config/tech/saed90.json)", a)
         for n in range(0, 12):
             self.assertIn("## %d. " % n if n else "# tMAGE raporu", a) if n not in (0,) else None
 
@@ -42,11 +42,11 @@ class Render(TestCase):
 
     def test_warning_cannot_be_hidden_by_comments(self):
         d = RP.build(INP)
-        d["comments"] = RP.validate_comments({"genel": "Her şey yolunda.", "testler": {}, "gozlemler": "", "kullaniciya_sorular": []}, d)   # dropped: no item
+        d["comments"] = RP.validate_comments({"genel": "Everything is fine.", "testler": {}, "gozlemler": "", "kullaniciya_sorular": []}, d)   # dropped: no item
         self.assertIn("xm15 margin 61 mV", RP.render(d))
 
 
-GOOD = "W1 uyarısı nedeniyle xm15 payı 61 mV ile sınıra yakındır."
+GOOD = "Warning W1 is a risk because device xm15 has a margin of only 61 mV."
 
 
 class NoExponent(TestCase):
@@ -63,31 +63,31 @@ class NoExponent(TestCase):
 
 
 class StopReport(TestCase):
-    """Task 3 (a): pre-check and run-error reports use the docs/67 renderer; sections that do not apply say 'uygulanmadı'."""
+    """Task 3 (a): pre-check and run-error reports use the docs/67 renderer; sections that do not apply say 'not applied'."""
     def md(self):
-        inp = {"meta": INP["meta"], "inputs": [{"name": "PDK / tech id", "value": "saed90", "source": "kullanıcı"}], "card": {"lines": []}, "tests": {}, "metrics": {}, "analyses": [], "rules": {},
+        inp = {"meta": INP["meta"], "inputs": [{"name": "PDK / tech id", "value": "saed90", "source": "user"}], "card": {"lines": []}, "tests": {}, "metrics": {}, "analyses": [], "rules": {},
                "decisions": [], "diagnosis": [{"title": "t", "tests": ["ac_loop"], "kind": "FAIL", "problem": "p", "cause": "c", "options": ["o1", "o2"], "source": "s", "evidence": "e"}],
-               "observations": [], "flags": [], "vcm_lines": [], "files": ["diagnostics.json"], "stopped": {"kind": "DUT ön kontrolü", "text": "autocard: the netlist could not be understood"}}
+               "observations": [], "flags": [], "vcm_lines": [], "files": ["diagnostics.json"], "stopped": {"kind": "DUT precheck", "text": "autocard: the netlist could not be understood"}}
         return RP.render(RP.build(inp))
 
     def test_all_sections_present_and_not_applied_marked(self):
         md = self.md()
         for n in range(1, 12):
             self.assertIn("## %d. " % n, md)
-        self.assertIn("## 0. Koşu durdu: DUT ön kontrolü", md)
+        self.assertIn("## 0. Run stopped: DUT precheck", md)
         self.assertIn("autocard: the netlist could not be understood", md)
-        self.assertEqual(md.count("Uygulanmadı |"), 6)
-        self.assertIn("Uygulanmadı: ölçüm yok (koşu durdu).", md)
-        self.assertIn("Uygulanmadı: kontrol yapılmadı", md)
-        self.assertIn("Uygulanmadı: devre kartı kurulmadı.", md)
-        self.assertIn("LLM kullanılmadı", md)
+        self.assertEqual(md.count("Not applied |"), 6)
+        self.assertIn("Not applied: no measurement (run stopped).", md)
+        self.assertIn("Not applied: no check was made", md)
+        self.assertIn("Not applied: the circuit card was not built.", md)
+        self.assertIn("LLM not used", md)
         self.assertIn("### G1: t", md)
         self.assertNotRegex(md, r"\d[eE][+-]\d\d")
 
     def test_diagnose_still_reads_run_error_from_the_new_header(self):
         import re
         md = self.md()
-        m = re.search(r"## (?:Run stopped by the DUT precheck|Run error|0\. Koşu durdu: (?:DUT ön kontrolü|çalışma hatası))\n\n(.*?)(?:\n\n##|\Z)", md, re.S)
+        m = re.search(r"## (?:Run stopped by the DUT precheck|Run error|0\. Run stopped: (?:DUT precheck|run error))\n\n(.*?)(?:\n\n##|\Z)", md, re.S)
         self.assertIn("autocard", m.group(1))
 
 
@@ -102,7 +102,7 @@ class UiVdd(TestCase):
 
 
 class Comments(TestCase):
-    """docs/62 (b) check 2 plus Task 2: item id, Turkish, cause/consequence word, plain ok metrics dropped, drops counted per reason."""
+    """docs/62 (b) check 2 plus Task 2: item id, English, cause/consequence word, plain ok metrics dropped, drops counted per reason."""
     def v(self, **kw):
         rep = {"genel": "", "testler": {}, "gozlemler": "", "kullaniciya_sorular": []}
         rep.update(kw)
@@ -117,13 +117,13 @@ class Comments(TestCase):
         self.assertEqual(r["dropped"], 0)
 
     def test_invented_number_and_identifier_dropped(self):
-        r = self.v(genel=GOOD + " W1 nedeniyle kazanç 77.7 dB olmalıydı.", testler={"ac_loop": "W1 nedeniyle xm99 payı 40 mV olduğundan sapma olabilir."})
+        r = self.v(genel=GOOD + " W1 matters because the gain should have been 77.7 dB.", testler={"ac_loop": "W1 may shift because xm99 has a margin of 40 mV."})
         self.assertEqual(r["genel"], GOOD)
         self.assertEqual(r["testler"], {})
         self.assertEqual(r["dropped_by"], {"number": 2})
 
     def test_comment_on_plain_ok_metric_dropped(self):
-        r = self.v(testler={"tran_slew": "Slew hızı iyi olduğu için tasarım güvenlidir.", "ac_loop": GOOD})
+        r = self.v(testler={"tran_slew": "The slew rate is good, so the design is safe because of it.", "ac_loop": GOOD})
         self.assertEqual(list(r["testler"]), ["ac_loop"])
         self.assertEqual(r["dropped_by"], {"no_item": 1})
 
@@ -132,25 +132,25 @@ class Comments(TestCase):
         self.assertEqual(r["testler"], {})
         self.assertEqual(r["dropped_by"], {"item_not_for_test": 1})
 
-    def test_english_dropped_as_not_turkish(self):
-        r = self.v(genel="The W1 warning is there because the margin is small.")
+    def test_sentence_without_item_id_dropped(self):
+        r = self.v(genel="The margin is small because the device is close to the edge.")
         self.assertEqual(r["genel"], "")
-        self.assertEqual(r["dropped_by"], {"not_turkish": 1})
+        self.assertEqual(r["dropped_by"], {"no_item": 1})
 
     def test_value_restating_dropped(self):
-        r = self.v(genel="W1 uyarısında xm15 payı 61 mV olarak ölçülmüştür.")
+        r = self.v(genel="Warning W1 reports a margin of 61 mV on xm15.")
         self.assertEqual(r["genel"], "")
         self.assertEqual(r["dropped_by"], {"restates_value": 1})
 
     def test_derived_number_dropped_and_limits(self):
-        r = self.v(genel="W1 nedeniyle fark 15.3 dB olur. " + " ".join([GOOD] * 6))
+        r = self.v(genel="W1 matters because the difference is 15.3 dB. " + " ".join([GOOD] * 6))
         self.assertEqual(len(r["genel"].split(". ")), 4)
         self.assertEqual(r["dropped_by"], {"number": 1, "limit": 2})
 
-    def test_question_needs_item_and_turkish_but_no_cause(self):
-        r = self.v(kullaniciya_sorular=["W1 uyarısı için VCM değeri değişsin mi?", "VCM değeri neden böyle, kullanıcı mı seçti?", "Should W1 be fixed?"])
-        self.assertEqual(r["kullaniciya_sorular"], ["W1 uyarısı için VCM değeri değişsin mi?"])
-        self.assertEqual(r["dropped_by"], {"no_item": 1, "not_turkish": 1})
+    def test_question_needs_item_but_no_cause(self):
+        r = self.v(kullaniciya_sorular=["Should the VCM value change for warning W1?", "Why is the VCM value like this, did the user choose it?"])
+        self.assertEqual(r["kullaniciya_sorular"], ["Should the VCM value change for warning W1?"])
+        self.assertEqual(r["dropped_by"], {"no_item": 1})
 
     def test_failed_test_and_not_ok_check_are_items(self):
         d = RP.build(dict(INP, analyses=[{"test_id": "tran_slew", "status": "failed"}]))
@@ -163,11 +163,11 @@ class Comments(TestCase):
 
     def test_render_with_comments_counts_dropped_per_reason(self):
         d = RP.build(INP)
-        d["comments"] = RP.validate_comments({"genel": GOOD + " Sayı 123.4 uydurma.", "testler": {"tran_slew": "Slew değeri çok yüksektir."}, "gozlemler": "", "kullaniciya_sorular": []}, d)
+        d["comments"] = RP.validate_comments({"genel": GOOD + " The number 123.4 is made up.", "testler": {"tran_slew": "The slew value is very high."}, "gozlemler": "", "kullaniciya_sorular": []}, d)
         md = RP.render(d)
-        self.assertIn("2 cümle kontrolden geçmedi ve atıldı", md)
-        self.assertIn("sayı ya da isim veride yok: 1", md)
-        self.assertIn("belirli bir maddeye", md)
+        self.assertIn("2 sentence(s) failed the check and were dropped", md)
+        self.assertIn("number or name not in the data: 1", md)
+        self.assertIn("not tied to a specific item", md)
         self.assertNotIn("123.4", md)
 
     def test_llm_failure_means_not_used(self):
