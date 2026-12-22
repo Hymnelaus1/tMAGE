@@ -233,11 +233,31 @@ SYSTEM = _DC.FLOW + " " + (
     "{\"implications\":[{\"test\",\"statement\",\"cites\"}],\"inconsistencies\":[{\"check_id\"|null,\"statement\",\"cites\",\"severity\"}],\"unknown\":[{\"what\",\"needs\"}],\"ask_user\":[{\"question\",\"cites\"}],\"summary\"}.")
 
 
+def norm_cites(cites):
+    """'facts.vdd', 'checks.c4', 'tech_brief.vdd' -> 'vdd', 'c4', 'vdd'; the bare skill name 'tech_brief' is dropped (seen with qwen3:8b, run 1 of the evaluation)."""
+    if not isinstance(cites, list):
+        return cites
+    out = []
+    for c in cites:
+        if not isinstance(c, str):
+            out.append(c)
+            continue
+        c = re.sub(r"^(?:tech_brief\.)?(?:facts|checks|lessons)\.", "", c)
+        c = re.sub(r"^tech_brief\.", "", c)
+        if c != "tech_brief":
+            out.append(c)
+    return out
+
+
 def validate_reply(rep, brief):
     """docs/62 (b) checks 1-5. -> (clean reply, dropped [{part, text, reason}], added_by_script [check ids]). Items are dropped one by one."""
     import diagnose as D
     dropped = []
     ids = {f["id"] for f in brief["facts"]} | {c["id"] for c in brief["checks"]} | {l["id"] for l in brief.get("lessons", [])}
+    if isinstance(rep, dict):
+        for it in rep.get("unknown") or []:
+            if isinstance(it, dict) and isinstance(it.get("needs"), str):
+                it["needs"] = re.sub(r"^(?:tech_brief\.)?facts\.", "", it["needs"])
     nums = []
     D._flat([[f["value"] for f in brief["facts"]], [c["detail"] for c in brief["checks"]], [l["trigger"] for l in brief.get("lessons", [])]], nums)
     nums += [float(x[1:]) for x in ids if re.fullmatch(r"c\d", x)]   # check ids c1..c8 and lesson numbers are citable
@@ -259,6 +279,11 @@ def validate_reply(rep, brief):
             dropped.append({"part": part, "text": text[:80], "reason": "advises another technology (the PDK is the user's)"}); return False
         return True
 
+    if isinstance(rep, dict):
+        for part in ("implications", "inconsistencies", "ask_user"):
+            for it in rep.get(part) or []:
+                if isinstance(it, dict) and "cites" in it:
+                    it["cites"] = norm_cites(it["cites"])
     if not isinstance(rep, dict):
         return out, [{"part": "reply", "text": str(rep)[:80], "reason": "not a JSON object"}], [c["id"] for c in brief["checks"] if c["status"] == "error"]
     for it in (rep.get("implications") or [])[:6]:
@@ -335,16 +360,20 @@ def llm_brief(brief, url, model, chat=None, env=None, use_skills=True, max_calls
     env.brief = brief
     user = json.dumps({k: brief[k] for k in ("task", "tech_id", "facts", "checks", "tests", "lessons")}, ensure_ascii=False, separators=(",", ":"))
     msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
-    if est_tokens(SYSTEM + user) + 900 > 0.85 * num_ctx:
+    if est_tokens(SYSTEM + user) + 1500 > 0.85 * num_ctx:
         return {"clean": None, "dropped": [], "added": [c["id"] for c in brief["checks"] if c["status"] == "error"], "provenance": "script", "reason": "context budget", "calls": [], "ms": 0, "tokens": {}}
     try:
         if use_skills:
             out = llm.run_tool_loop(url, model, msgs, SK.specs(SK.DECISION_SKILLS["TECH"]), lambda n, a: SK.call(env, n, a), max_calls=max_calls, chat=chat, num_ctx=num_ctx,
-                                    num_predict=900, final_schema=REPLY_SCHEMA)
+                                    num_predict=1500, final_schema=REPLY_SCHEMA)
         else:
-            r = (chat or llm.chat_message)(url, model, msgs, tools=None, fmt=REPLY_SCHEMA, num_predict=900, num_ctx=num_ctx)
+            r = (chat or llm.chat_message)(url, model, msgs, tools=None, fmt=REPLY_SCHEMA, num_predict=1500, num_ctx=num_ctx)
             out = {"text": r["text"], "calls": [], "ms": r.get("ms"), "tokens": {"prompt": r.get("prompt_tokens"), "output": r.get("output_tokens")}}
-        rep = llm.parse_json(out["text"])
+        try:
+            rep = llm.parse_json(out["text"])
+        except Exception:   # a cut or broken reply: one repair ask without tools, JSON schema enforced
+            r = (chat or llm.chat_message)(url, model, msgs + [{"role": "user", "content": "Reply with the final JSON answer only, short."}], tools=None, fmt=REPLY_SCHEMA, num_predict=1500, num_ctx=num_ctx)
+            rep = llm.parse_json(r["text"])
     except Exception as e:
         return {"clean": None, "dropped": [], "added": [c["id"] for c in brief["checks"] if c["status"] == "error"], "provenance": "script", "reason": f"{type(e).__name__}: {e}"[:160],
                 "calls": [], "ms": 0, "tokens": {}}

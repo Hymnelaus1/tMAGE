@@ -132,3 +132,25 @@ class Validation(TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Cites(TestCase):
+    def test_prefixed_cites_are_normalised(self):
+        b = brief("p3_saed90_wrong_supply_temp", "saed90")
+        r = {"implications": [{"test": "tran_slew", "statement": "The window depends on the supply.", "cites": ["tech_brief", "facts.vdd"]}],
+             "inconsistencies": [{"check_id": "c4", "statement": "Supply differs.", "cites": ["checks.c4", "facts.net.supply"], "severity": "warn"}],
+             "unknown": [{"what": "Vth", "needs": "facts.s4.vth_n"}], "ask_user": [], "summary": ""}
+        clean, dropped, _ = TB.validate_reply(r, b)
+        self.assertEqual(dropped, [])
+        self.assertEqual(len(clean["implications"]), 1)
+        self.assertEqual(clean["unknown"][0]["needs"], "s4.vth_n")
+
+    def test_broken_json_gets_one_repair_ask(self):
+        n = [0]
+
+        def chat(url, model, msgs, tools=None, **k):
+            n[0] += 1
+            return {"text": "{broken" if n[0] == 1 else json.dumps({"implications": [], "inconsistencies": [], "unknown": [], "ask_user": [], "summary": ""}), "tool_calls": [], "ms": 1}
+        out = TB.llm_brief(brief("p3_saed90_wrong_supply_temp", "saed90"), "u", "m", chat=chat, use_skills=False)
+        self.assertEqual(out["provenance"], "llm")
+        self.assertEqual(n[0], 2)
