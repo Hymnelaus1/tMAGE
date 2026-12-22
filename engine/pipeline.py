@@ -1427,6 +1427,11 @@ class Pipeline:
         data = RP.build(inp)
         data["script_mode"] = smode
         data["techbrief_md"] = "\n".join(self.decision_lines())
+        try:   # Task 2: the checks of the tech brief that the comments may cite (c# with status)
+            tbj = json.loads((self.run / "techbrief.json").read_text()) if data["techbrief_md"] else None
+            data["techbrief_checks"] = [{k: c[k] for k in ("id", "status", "detail")} for c in tbj["brief"]["checks"]] if tbj else []
+        except Exception:   # noqa: BLE001
+            data["techbrief_checks"] = []
         if used_llm and models and self.url and DC.enabled(self.ctx) and not smode:
             data["comments"] = RP.llm_comments(data, self.url, models[0])
         atomic_json(self.run / "report_data.json", data)

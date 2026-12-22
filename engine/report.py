@@ -133,7 +133,15 @@ def build(inp):
     for r in d["decisions"]:
         if r.get("provenance") in ("llm_rejected", "llm_ask_user"):
             W.append({"text": f"Karar {r['decision']}: {r['provenance']} ({str(r.get('reason') or '')[:120]})", "source": "script (decisions.json)"})
+    for n, w in enumerate(W, 1):
+        w["id"] = f"W{n}"
     d["warnings"] = W
+    for n, o in enumerate(d["observations"], 1):
+        o["id"] = f"O{n}"
+    for n, g in enumerate(d["diagnosis"], 1):
+        g["id"] = f"G{n}"
+    if d.get("second_run"):
+        d["second_run_id"] = "V1"
     return d
 
 
@@ -160,7 +168,7 @@ def render(d):
         L.append(f"| {r['name']} ({r['code']}) | {r['text'].split(' ')[0]} | {' '.join(r['text'].split(' ')[1:]) or '—'} | {cell(r['limit'])} | {r['status']} | {cell(r['method'])} | {cell(cm)} |")
     L.append("")
     if d.get("second_run"):
-        L += ["### Güvenli VCM'de ikinci ölçüm (bilgi)", ""] + [f"- {x}" for x in d["second_run"]] + [""]
+        L += ["### V1: Güvenli VCM'de ikinci ölçüm (bilgi)", ""] + [f"- {x}" for x in d["second_run"]] + [""]
     L += ["## 5. Kontroller (script)", ""]
     ck = d.get("checks") or {}
     if ck.get("margins"):
@@ -172,12 +180,12 @@ def render(d):
     for t in ck.get("other") or []:
         L.append(f"- {t}")
     L.append("")
-    L += ["## 6. Uyarılar (script, gizlenemez)", ""] + ([f"- {w['text']} (kaynak: {w['source']})" for w in d["warnings"]] or ["Uyarı yok."]) + [""]
+    L += ["## 6. Uyarılar (script, gizlenemez)", ""] + ([f"- {w['id']}: {w['text']} (kaynak: {w['source']})" for w in d["warnings"]] or ["Uyarı yok."]) + [""]
     L += ["## 7. Başarısız ve ölçülemeyen testler: teşhis", ""]
     if not d["diagnosis"]:
         L += ["Başarısız ya da ölçülemeyen test yok.", ""]
     for g in d["diagnosis"]:
-        L += [f"### {g['title']} ({', '.join(g['tests'])}; {g['kind']})", "", f"- **Problem:** {g['problem']}", f"- **Neden (script sıralaması):** {g['cause']}", "- **Seçenekler:**"]
+        L += [f"### {g['id']}: {g['title']} ({', '.join(g['tests'])}; {g['kind']})", "", f"- **Problem:** {g['problem']}", f"- **Neden (script sıralaması):** {g['cause']}", "- **Seçenekler:**"]
         L += [f"  {n}. {x}" for n, x in enumerate(g["options"], 1)]
         L += [f"- **Kaynak:** {g['source']}", f"- **Kanıt:** {g['evidence']}"]
         if g.get("llm_choice"):
@@ -200,7 +208,7 @@ def render(d):
         L += ["Gözlem yok.", ""]
     else:
         L += ["| # | Gözlem (script sabit metni) | Değer | Eşik | Kaynak |", "|---|---|---|---|---|"]
-        L += [f"| {n} | {cell(o['text'])} | {cell(o['value'])} | {cell(o['threshold'])} | {cell(o['source'])} |" for n, o in enumerate(d["observations"], 1)] + [""]
+        L += [f"| {o['id']} | {cell(o['text'])} | {cell(o['value'])} | {cell(o['threshold'])} | {cell(o['source'])} |" for n, o in enumerate(d["observations"], 1)] + [""]
     L += ["## 10. LLM yorumu", "", "Bu bölümü LLM yazdı. Sayılar yukarıdaki tablolardan alınmıştır; script her cümleyi kontrol etti. Ölçüm ve karar değildir.", ""]
     cm = d.get("comments")
     if not cm:
@@ -214,7 +222,10 @@ def render(d):
             L += ["", cm["gozlemler"]]
         for q in cm.get("kullaniciya_sorular") or []:
             L.append(f"- Kullanıcıya soru: {q}")
-        L += ["", f"{cm['dropped']} cümle kontrolden geçmedi ve atıldı.", ""]
+        by = cm.get("dropped_by") or {}
+        import commentcheck as CC
+        detail = "; ".join(f"{CC.REASONS.get(k, k)}: {v}" for k, v in sorted(by.items()))
+        L += ["", f"{cm['dropped']} cümle kontrolden geçmedi ve atıldı" + (f" ({detail})" if detail else "") + ". Türkçe, madde kimliği ve neden/sonuç denetimleri deneyseldir (engine/commentcheck.py).", ""]
     L += ["## 11. Dosyalar", ""] + [f"- {f}" for f in d["files"]] + [""]
     L += ["_Bu rapor script tarafından üretildi; sayılar doğrudan HSPICE çıktısından alındı. LLM yalnız Bölüm 10'u ve 'LLM yorumu'/'Gerekçe' alanlarını yazdı._", ""]
     return "\n".join(L)
@@ -227,11 +238,39 @@ COMMENT_SCHEMA = {"type": "object", "properties": {"genel": {"type": "string", "
 LIMITS = {"genel": 4, "testler": 2, "gozlemler": 3}
 
 
+def items(d):
+    """The items a comment may refer to (Task 2 rule a): {id: set of tests it touches ('*' = all tests)}. Ids: warnings W#, observations O#, diagnosis blocks G#, the VCM second run V1,
+    a failed or unmeasurable test (its test id), a tech-brief check that is not ok (c#, tests from techbrief.CHECK_TESTS)."""
+    import techbrief as TB
+    out = {}
+    for w in d.get("warnings") or []:
+        m = re.match(r"(\w+):", w["text"])
+        out[w["id"]] = {m.group(1)} if m and m.group(1) in TEST_ORDER else {"*"}
+    for o in d.get("observations") or []:
+        out[o["id"]] = {"*"}
+    for g in d.get("diagnosis") or []:
+        out[g["id"]] = set(g.get("tests") or []) or {"*"}
+    if d.get("second_run"):
+        out["V1"] = {"*"}
+    for r in d["summary"]["rows"]:
+        if r["status"] in (STATUS_TR["failed"], STATUS_TR["unmeasurable"]):
+            out[r["test"]] = {r["test"]}
+    for c in d.get("techbrief_checks") or []:
+        if c.get("status") != "ok":
+            out[c["id"]] = set(TB.CHECK_TESTS.get(c["id"], TEST_ORDER))
+    return out
+
+
 def compact(d):
-    """The part of report_data.json the LLM sees (about 1.5k tokens): summary, measurements as shown, warnings, observations, decisions."""
+    """The part of report_data.json the LLM sees (about 1.5k tokens): summary, measurements as shown, the citable items with ids, decisions."""
+    it = items(d)
     return {"ozet": [{k: r[k] for k in ("test", "status", "main")} for r in d["summary"]["rows"]],
             "olcumler": [{"kod": r["code"], "deger": r["text"], "durum": r["status"]} for r in d["measurements"]],
-            "uyarilar": [w["text"][:200] for w in d["warnings"][:8]], "gozlemler": [o["text"] for o in d["observations"][:6]],
+            "maddeler": ([{"id": w["id"], "tur": "uyari", "metin": w["text"][:200]} for w in d["warnings"][:8]] + [{"id": o["id"], "tur": "gozlem", "metin": o["text"]} for o in d["observations"][:6]] +
+                         [{"id": g["id"], "tur": "teshis", "testler": g["tests"], "problem": g["problem"][:160]} for g in d["diagnosis"][:4]] +
+                         ([{"id": "V1", "tur": "ikinci_olcum", "metin": "; ".join(d["second_run"])[:200]}] if d.get("second_run") else []) +
+                         [{"id": c["id"], "tur": "teknoloji_kontrolu", "durum": c["status"], "ayrinti": str(c.get("detail"))[:120]} for c in d.get("techbrief_checks") or [] if c.get("status") != "ok"]),
+            "atif_yapilabilir_kimlikler": sorted(it),
             "kararlar": [{"karar": r["decision"], "koken": r["provenance"], "secilen": r.get("final_id")} for r in d["decisions"][:8]]}
 
 
@@ -240,46 +279,66 @@ def _sentences(t):
 
 
 def validate_comments(rep, d):
-    """docs/62 (b) check 2 against report_data: every number and identifier of a sentence must occur in the data; derived numbers are rejected; sentences beyond the
-    limit are dropped. -> {"genel","testler","gozlemler","kullaniciya_sorular","dropped"}."""
+    """docs/62 (b) check 2 plus the Task 2 rules (engine/commentcheck.py, heuristics deneysel). Order of checks per sentence: number/identifier in the data, Turkish, cites an item id
+    (a comment under a test must cite an item that touches that test: a comment on a plain ok metric has none and is dropped), cause or consequence word (not for questions).
+    Sentences beyond the limit are dropped. -> {"genel","testler","gozlemler","kullaniciya_sorular","dropped","dropped_by": {reason: n}}."""
     import diagnose as D
+    import commentcheck as CC
     nums = []
     D._flat(d, nums)
     blob = json.dumps(d, ensure_ascii=False)
-    dropped = 0
+    it = items(d)
+    by = {}
 
-    def ok(s):
+    def drop(reason):
+        by[reason] = by.get(reason, 0) + 1
+
+    def why_not(s, test=None, question=False):
         good, _ = D.numbers_ok(s, nums)
         if not good:
-            return False
+            return "number"
         for ident in re.findall(r"\b[A-Za-z_][A-Za-z0-9_.]*[0-9_][A-Za-z0-9_.]*\b", s):
             if ident not in blob:
-                return False
-        return True
+                return "number"
+        if not CC.is_turkish(s):
+            return "not_turkish"
+        ids = CC.cited_ids(s, it)
+        if not ids:
+            return "no_item"
+        if test is not None and not any("*" in it[i] or test in it[i] for i in ids):
+            return "item_not_for_test"
+        if not question and not CC.has_cause(s):
+            return "restates_value"
+        return None
 
-    def keep(text, limit):
-        nonlocal dropped
+    def keep(text, limit, test=None):
         out = []
         for s in _sentences(text if isinstance(text, str) else ""):
-            if len(out) < limit and ok(s):
-                out.append(s)
+            if len(out) >= limit:
+                drop("limit")
+                continue
+            r = why_not(s, test)
+            if r:
+                drop(r)
             else:
-                dropped += 1
+                out.append(s)
         return " ".join(out)
 
     rep = rep if isinstance(rep, dict) else {}
     res = {"genel": keep(rep.get("genel"), LIMITS["genel"]), "testler": {}, "gozlemler": keep(rep.get("gozlemler"), LIMITS["gozlemler"]), "kullaniciya_sorular": []}
     for t, x in (rep.get("testler") or {}).items() if isinstance(rep.get("testler"), dict) else []:
         if t in TEST_ORDER:
-            k = keep(x, LIMITS["testler"])
+            k = keep(x, LIMITS["testler"], test=t)
             if k:
                 res["testler"][t] = k
     for q in (rep.get("kullaniciya_sorular") or [])[:3]:
-        if isinstance(q, str) and ok(q):
-            res["kullaniciya_sorular"].append(q)
+        r = why_not(q, question=True) if isinstance(q, str) else "number"
+        if r:
+            drop(r)
         else:
-            dropped += 1
-    res["dropped"] = dropped
+            res["kullaniciya_sorular"].append(q)
+    res["dropped"] = sum(by.values())
+    res["dropped_by"] = by
     return res
 
 
@@ -287,8 +346,10 @@ def llm_comments(d, url, model, chat=None):
     """-> comments dict or None (LLM absent / unreachable / unreadable: the report says 'LLM kullanılmadı')."""
     import llm
     import decisions as DC
-    sysm = DC.FLOW + " In the report your ONLY role is the comment fields: write Turkish comments as JSON {\"genel\": <=4 sentences, \"testler\": {test id: <=2 sentences}, \"gozlemler\": <=3 sentences, \"kullaniciya_sorular\": [...]}. " \
-        "Use only numbers and names that appear in the data; no derived numbers, no advice to change the PDK or user values."
+    sysm = DC.FLOW + (" In the report your ONLY role is the comment fields: write TURKISH comments as JSON {\"genel\": <=4 sentences, \"testler\": {test id: <=2 sentences}, \"gozlemler\": <=3 sentences, \"kullaniciya_sorular\": [...]}. "
+                      "A comment is allowed only about one item of data.maddeler (a warning, observation, diagnosis, the second VCM run, a technology check that is not ok) or a failed test, and the sentence must name that item's id (W1, O2, G1, V1, c4 or the test id) "
+                      "and say its cause or consequence (why it matters, what it does to the result). Do NOT comment on metrics that are ok; do not restate a value. If there is no item, return empty strings. "
+                      "Use only numbers and names that appear in the data; no derived numbers, no advice to change the PDK or user values.")
     user = json.dumps(compact(d), ensure_ascii=False, separators=(",", ":"))
     try:
         r = (chat or llm.chat_message)(url, model, [{"role": "system", "content": sysm}, {"role": "user", "content": user}], tools=None, fmt=COMMENT_SCHEMA, num_predict=700)

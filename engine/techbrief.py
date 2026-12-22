@@ -19,6 +19,8 @@ CHECK_FIELDS = {"c1": ["net.models", "devices"], "c2": ["device_style", "net.mod
                 "c6": ["corners", "net.libs"], "c7": ["scale_note", "net.models"], "c8": ["net.models", "net.libs"]}
 # symptom words of the lessons' `keys` for a check that is not ok (script table, docs/62 (d) retrieval; deneysel)
 CHECK_SYMPTOMS = {"c1": "model/subckt inner MOSFET name", "c3": "mosfets = 0 detect_tech", "c4": "tech_warning", "c7": "model/subckt inner MOSFET name not found for the element", "c8": "detect_tech technology tech_warning"}
+# Task 2 (d), deneysel, no book source: the tests a non-ok check can touch. A brief implication is allowed only for such a test.
+CHECK_TESTS = {"c4": ("ac_loop", "psrr", "offset", "power_area"), "c5": ("ac_loop", "offset", "power_area"), "c6": TESTS}
 CHECK_NAMES = {"c1": "model_names_in_record", "c2": "device_style", "c3": "lib_path_family", "c4": "supply_vs_record", "c5": "temp_vs_record", "c6": "corner_in_record",
                "c7": "scale_note_action", "c8": "detect_tech_evidence"}
 
@@ -225,10 +227,11 @@ REPLY_SCHEMA = {"type": "object", "properties": {
     "summary": {"type": "string", "maxLength": 500}}, "required": ["implications", "inconsistencies", "unknown", "ask_user", "summary"]}
 PDK_CHANGE = re.compile(r"\b(use|switch(?:ing)?|change|changing|move|moving)\b[^.]{0,40}\bto\b[^.]{0,20}\b(saed90|gf180|ihp|sky130|ptm130|gtu130)\b", re.I)
 import decisions as _DC
+import commentcheck as CC
 SYSTEM = _DC.FLOW + " " + (
     "You analyse the technology brief of tMAGE, an analog-circuit verification tool. The brief has FACTS and CHECKS, each with an id. "
     "Rules: the technology and the netlist are the user's; you never change them or advise another technology. You write no number that is not in the brief and do no arithmetic. "
-    "Every sentence cites fact ids or check ids that support it. Say what the technology means for the six tests, which checks are not ok and why, what is unknown (null facts), and what to ask the user. "
+    "Every sentence cites fact ids or check ids that support it. Write every sentence in TURKISH. Say which checks are not ok and why; an implication for a test is allowed only when a check that is not ok touches that test, it must cite that check id and say its cause or consequence (no plain restating of a value; a clean brief has no implications); say what is unknown (null facts) and what to ask the user. "
     "You may call the skills tech_brief (facts and checks) and lessons_lookup (past lessons). Answer ONE JSON object: "
     "{\"implications\":[{\"test\",\"statement\",\"cites\"}],\"inconsistencies\":[{\"check_id\"|null,\"statement\",\"cites\",\"severity\"}],\"unknown\":[{\"what\",\"needs\"}],\"ask_user\":[{\"question\",\"cites\"}],\"summary\"}.")
 
@@ -277,6 +280,8 @@ def validate_reply(rep, brief):
             dropped.append({"part": part, "text": text[:80], "reason": why}); return False
         if PDK_CHANGE.search(text):
             dropped.append({"part": part, "text": text[:80], "reason": "advises another technology (the PDK is the user's)"}); return False
+        if not CC.is_turkish(text):   # Task 2 (b): the brief sentences are Turkish
+            dropped.append({"part": part, "text": text[:80], "reason": CC.REASONS["not_turkish"], "code": "not_turkish"}); return False
         return True
 
     if isinstance(rep, dict):
@@ -287,8 +292,18 @@ def validate_reply(rep, brief):
     if not isinstance(rep, dict):
         return out, [{"part": "reply", "text": str(rep)[:80], "reason": "not a JSON object"}], [c["id"] for c in brief["checks"] if c["status"] == "error"]
     for it in (rep.get("implications") or [])[:6]:
-        if isinstance(it, dict) and it.get("test") in TESTS and ok_text("implication", it, it.get("statement"), it.get("cites")):
-            out["implications"].append({k: it[k] for k in ("test", "statement", "cites")})
+        if not (isinstance(it, dict) and it.get("test") in TESTS):
+            continue
+        touching = {c["id"] for c in brief["checks"] if c["status"] != "ok" and it["test"] in CHECK_TESTS.get(c["id"], TESTS)}   # Task 2 (d)
+        if not touching:
+            dropped.append({"part": "implication", "text": str(it.get("statement"))[:80], "reason": f"no check that is not ok touches test {it['test']}", "code": "no_nonok_check"}); continue
+        if not ok_text("implication", it, it.get("statement"), it.get("cites")):
+            continue
+        if not (set(it["cites"]) & touching):
+            dropped.append({"part": "implication", "text": str(it["statement"])[:80], "reason": f"cites none of the not-ok checks {sorted(touching)}", "code": "no_item"}); continue
+        if not CC.has_cause(it["statement"]):
+            dropped.append({"part": "implication", "text": str(it["statement"])[:80], "reason": CC.REASONS["restates_value"], "code": "restates_value"}); continue
+        out["implications"].append({k: it[k] for k in ("test", "statement", "cites")})
     for it in (rep.get("inconsistencies") or [])[:6]:
         if not isinstance(it, dict):
             continue
@@ -346,7 +361,11 @@ def page_md(brief, clean=None, dropped=None, added=None, provenance="script"):
         c = next(x for x in brief["checks"] if x["id"] == cid)
         L.append(f"- [betik uyarısı, model anmadı] {c['id']} {c['name']}: {c['detail']}")
     if dropped:
-        L += ["", f"_Doğrulamada elenen model cümleleri: {len(dropped)}_"]
+        by = {}
+        for x in dropped:
+            k = x.get("code")
+            by[CC.REASONS.get(k, "diğer doğrulama kuralı") if k else "diğer doğrulama kuralı"] = by.get(CC.REASONS.get(k, "diğer doğrulama kuralı") if k else "diğer doğrulama kuralı", 0) + 1
+        L += ["", f"_Doğrulamada elenen model cümleleri: {len(dropped)} (" + "; ".join(f"{k}: {v}" for k, v in sorted(by.items())) + ")_"]
     return "\n".join(L) + "\n"
 
 

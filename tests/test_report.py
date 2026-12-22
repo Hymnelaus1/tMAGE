@@ -42,30 +42,80 @@ class Render(TestCase):
 
     def test_warning_cannot_be_hidden_by_comments(self):
         d = RP.build(INP)
-        d["comments"] = RP.validate_comments({"genel": "Her şey yolunda.", "testler": {}, "gozlemler": "", "kullaniciya_sorular": []}, d)
+        d["comments"] = RP.validate_comments({"genel": "Her şey yolunda.", "testler": {}, "gozlemler": "", "kullaniciya_sorular": []}, d)   # dropped: no item
         self.assertIn("xm15 margin 61 mV", RP.render(d))
 
 
+GOOD = "W1 uyarısı nedeniyle xm15 payı 61 mV ile sınıra yakındır."
+
+
 class Comments(TestCase):
-    def test_invented_number_and_identifier_dropped(self):
+    """docs/62 (b) check 2 plus Task 2: item id, Turkish, cause/consequence word, plain ok metrics dropped, drops counted per reason."""
+    def v(self, **kw):
+        rep = {"genel": "", "testler": {}, "gozlemler": "", "kullaniciya_sorular": []}
+        rep.update(kw)
+        return RP.validate_comments(rep, RP.build(INP))
+
+    def test_good_sentence_kept_and_ids_exist(self):
         d = RP.build(INP)
-        rep = {"genel": "Kazanç 84.17 dB ölçüldü. Kazanç 77.7 dB olmalıydı.", "testler": {"ac_loop": "xm15 payı 61 mV. xm99 payı 40 mV."}, "gozlemler": "", "kullaniciya_sorular": ["VCM kaç V olsun?", "Neden 7.77 V?"]}
-        r = RP.validate_comments(rep, d)
-        self.assertEqual(r["genel"], "Kazanç 84.17 dB ölçüldü.")
-        self.assertEqual(r["testler"]["ac_loop"], "xm15 payı 61 mV.")
-        self.assertEqual(r["kullaniciya_sorular"], ["VCM kaç V olsun?"])
-        self.assertEqual(r["dropped"], 3)
+        self.assertEqual({w["id"] for w in d["warnings"]}, {"W1"})
+        self.assertEqual(d["observations"][0]["id"], "O1")
+        r = self.v(genel=GOOD)
+        self.assertEqual(r["genel"], GOOD)
+        self.assertEqual(r["dropped"], 0)
+
+    def test_invented_number_and_identifier_dropped(self):
+        r = self.v(genel=GOOD + " W1 nedeniyle kazanç 77.7 dB olmalıydı.", testler={"ac_loop": "W1 nedeniyle xm99 payı 40 mV olduğundan sapma olabilir."})
+        self.assertEqual(r["genel"], GOOD)
+        self.assertEqual(r["testler"], {})
+        self.assertEqual(r["dropped_by"], {"number": 2})
+
+    def test_comment_on_plain_ok_metric_dropped(self):
+        r = self.v(testler={"tran_slew": "Slew hızı iyi olduğu için tasarım güvenlidir.", "ac_loop": GOOD})
+        self.assertEqual(list(r["testler"]), ["ac_loop"])
+        self.assertEqual(r["dropped_by"], {"no_item": 1})
+
+    def test_item_of_another_test_dropped(self):
+        r = self.v(testler={"tran_slew": GOOD})   # W1 is a warning of ac_loop
+        self.assertEqual(r["testler"], {})
+        self.assertEqual(r["dropped_by"], {"item_not_for_test": 1})
+
+    def test_english_dropped_as_not_turkish(self):
+        r = self.v(genel="The W1 warning is there because the margin is small.")
+        self.assertEqual(r["genel"], "")
+        self.assertEqual(r["dropped_by"], {"not_turkish": 1})
+
+    def test_value_restating_dropped(self):
+        r = self.v(genel="W1 uyarısında xm15 payı 61 mV olarak ölçülmüştür.")
+        self.assertEqual(r["genel"], "")
+        self.assertEqual(r["dropped_by"], {"restates_value": 1})
 
     def test_derived_number_dropped_and_limits(self):
-        d = RP.build(INP)
-        r = RP.validate_comments({"genel": "Fark 15.3 dB. Kazanç 84.17 dB. Kazanç 84.17 dB. Kazanç 84.17 dB. Kazanç 84.17 dB. Kazanç 84.17 dB.", "testler": {}, "gozlemler": "", "kullaniciya_sorular": []}, d)
+        r = self.v(genel="W1 nedeniyle fark 15.3 dB olur. " + " ".join([GOOD] * 6))
         self.assertEqual(len(r["genel"].split(". ")), 4)
+        self.assertEqual(r["dropped_by"], {"number": 1, "limit": 2})
 
-    def test_render_with_comments_counts_dropped(self):
+    def test_question_needs_item_and_turkish_but_no_cause(self):
+        r = self.v(kullaniciya_sorular=["W1 uyarısı için VCM değeri değişsin mi?", "VCM değeri neden böyle, kullanıcı mı seçti?", "Should W1 be fixed?"])
+        self.assertEqual(r["kullaniciya_sorular"], ["W1 uyarısı için VCM değeri değişsin mi?"])
+        self.assertEqual(r["dropped_by"], {"no_item": 1, "not_turkish": 1})
+
+    def test_failed_test_and_not_ok_check_are_items(self):
+        d = RP.build(dict(INP, analyses=[{"test_id": "tran_slew", "status": "failed"}]))
+        d["techbrief_checks"] = [{"id": "c4", "status": "warn", "detail": "x"}, {"id": "c1", "status": "ok", "detail": "y"}]
+        it = RP.items(d)
+        self.assertIn("tran_slew", it)
+        self.assertEqual(it["c4"], {"ac_loop", "psrr", "offset", "power_area"})
+        self.assertNotIn("c1", it)
+        self.assertIn("c4", RP.compact(d)["atif_yapilabilir_kimlikler"])
+
+    def test_render_with_comments_counts_dropped_per_reason(self):
         d = RP.build(INP)
-        d["comments"] = RP.validate_comments({"genel": "Kazanç 84.17 dB. Sayı 123.4 uydurma.", "testler": {"ac_loop": "Kazanç 84.17 dB."}, "gozlemler": "", "kullaniciya_sorular": []}, d)
+        d["comments"] = RP.validate_comments({"genel": GOOD + " Sayı 123.4 uydurma.", "testler": {"tran_slew": "Slew değeri çok yüksektir."}, "gozlemler": "", "kullaniciya_sorular": []}, d)
         md = RP.render(d)
-        self.assertIn("1 cümle kontrolden geçmedi ve atıldı.", md)
+        self.assertIn("2 cümle kontrolden geçmedi ve atıldı", md)
+        self.assertIn("sayı ya da isim veride yok: 1", md)
+        self.assertIn("belirli bir maddeye", md)
         self.assertNotIn("123.4", md)
 
     def test_llm_failure_means_not_used(self):

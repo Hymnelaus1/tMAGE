@@ -47,10 +47,10 @@ class Validation(TestCase):
         self.b = brief("p3_saed90_wrong_supply_temp", "saed90")
 
     def good(self):
-        return {"implications": [{"test": "tran_slew", "statement": "The window of the slew test depends on the supply.", "cites": ["vdd"]}],
-                "inconsistencies": [{"check_id": "c4", "statement": "The netlist supply is not the record supply.", "cites": ["net.supply", "vdd"], "severity": "warn"},
-                                    {"check_id": "c5", "statement": "The netlist temperature is not the record temperature.", "cites": ["net.temp", "temp_nom"], "severity": "warn"}],
-                "unknown": [{"what": "Vth of the devices", "needs": "s4.vth_n"}], "ask_user": [{"question": "Which supply is intended?", "cites": ["net.supply", "vdd"]}], "summary": "Supply and temperature differ."}
+        return {"implications": [{"test": "power_area", "statement": "Besleme farkı nedeniyle güç ölçümü kayıt değerinden sapar.", "cites": ["c4", "vdd"]}],
+                "inconsistencies": [{"check_id": "c4", "statement": "Netlistteki besleme gerilimi PDK kaydındaki değerden farklıdır.", "cites": ["net.supply", "vdd"], "severity": "warn"},
+                                    {"check_id": "c5", "statement": "Netlistteki sıcaklık PDK kaydındaki değerden farklıdır.", "cites": ["net.temp", "temp_nom"], "severity": "warn"}],
+                "unknown": [{"what": "Vth of the devices", "needs": "s4.vth_n"}], "ask_user": [{"question": "Kullanıcı hangi besleme gerilimini istiyor, değer neden farklı?", "cites": ["net.supply", "vdd"]}], "summary": "Besleme ve sıcaklık kayıttan farklı."}
 
     def test_good_reply_passes(self):
         clean, dropped, added = TB.validate_reply(self.good(), self.b)
@@ -60,35 +60,35 @@ class Validation(TestCase):
 
     def test_invented_number_is_dropped(self):
         r = self.good()
-        r["implications"][0]["statement"] = "At 2.4 V of overdrive the test is fast."
+        r["implications"][0]["statement"] = "Besleme farkı nedeniyle 2.4 V aşırı sürüş güç ölçümünü bozar."
         clean, dropped, _ = TB.validate_reply(r, self.b)
         self.assertEqual(clean["implications"], [])
         self.assertIn("number", dropped[0]["reason"])
 
     def test_derived_number_is_dropped(self):
         r = self.good()
-        r["inconsistencies"][0]["statement"] = "The supply is 2.1 V above the record."   # 3.3 - 1.2 is not in the brief
+        r["inconsistencies"][0]["statement"] = "Besleme kayıttan 2.1 V yüksek olduğu için ölçüm sapar."   # 3.3 - 1.2 is not in the brief
         clean, dropped, _ = TB.validate_reply(r, self.b)
         self.assertEqual([i["check_id"] for i in clean["inconsistencies"]], ["c5"])
 
     def test_unknown_cite_and_empty_cites_dropped(self):
         r = self.good()
-        r["implications"].append({"test": "psrr", "statement": "x.", "cites": ["nonsense"]})
-        r["implications"].append({"test": "cmrr", "statement": "y.", "cites": []})
+        r["implications"].append({"test": "psrr", "statement": "Besleme nedeniyle değer sapar.", "cites": ["nonsense"]})
+        r["implications"].append({"test": "psrr", "statement": "Besleme nedeniyle değer sapar.", "cites": []})
         clean, dropped, _ = TB.validate_reply(r, self.b)
         self.assertEqual(len(clean["implications"]), 1)
         self.assertEqual(len(dropped), 2)
 
     def test_check_that_is_ok_cannot_be_flagged(self):
         r = self.good()
-        r["inconsistencies"] = [{"check_id": "c1", "statement": "Models are wrong.", "cites": ["net.models", "devices"], "severity": "error"}]
+        r["inconsistencies"] = [{"check_id": "c1", "statement": "Modeller yanlış olduğu için ölçüm geçersizdir.", "cites": ["net.models", "devices"], "severity": "error"}]
         clean, dropped, _ = TB.validate_reply(r, self.b)
         self.assertEqual(clean["inconsistencies"], [])
 
     def test_null_check_remark_needs_two_cites_and_is_labelled(self):
         r = self.good()
-        r["inconsistencies"] = [{"check_id": None, "statement": "Library and supply look odd.", "cites": ["net.libs"], "severity": "warn"},
-                                {"check_id": None, "statement": "Library and supply look odd.", "cites": ["net.libs", "pdk"], "severity": "warn"}]
+        r["inconsistencies"] = [{"check_id": None, "statement": "Kütüphane ve besleme tutarsız görünüyor.", "cites": ["net.libs"], "severity": "warn"},
+                                {"check_id": None, "statement": "Kütüphane ve besleme tutarsız görünüyor.", "cites": ["net.libs", "pdk"], "severity": "warn"}]
         clean, _, _ = TB.validate_reply(r, self.b)
         self.assertEqual(len(clean["inconsistencies"]), 1)
         self.assertIn("model remark", clean["inconsistencies"][0]["label"])
@@ -134,12 +134,48 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class TurkishAndTouched(TestCase):
+    """Task 2 (b) Turkish sentences, (d) implications only for tests touched by a non-ok check, (c) cause word."""
+    def setUp(self):
+        self.b = brief("p3_saed90_wrong_supply_temp", "saed90")
+
+    def rep(self, **kw):
+        base = {"implications": [], "inconsistencies": [], "unknown": [], "ask_user": [], "summary": ""}
+        base.update(kw)
+        return base
+
+    def test_english_sentence_dropped_as_not_turkish(self):
+        clean, dropped, _ = TB.validate_reply(self.rep(inconsistencies=[{"check_id": "c4", "statement": "The supply is not the record supply.", "cites": ["net.supply", "vdd"], "severity": "warn"}]), self.b)
+        self.assertEqual(clean["inconsistencies"], [])
+        self.assertEqual(dropped[0]["code"], "not_turkish")
+
+    def test_implication_for_untouched_test_dropped(self):
+        clean, dropped, _ = TB.validate_reply(self.rep(implications=[{"test": "cmrr", "statement": "Besleme nedeniyle CMRR sapar.", "cites": ["c4"]}]), self.b)
+        self.assertEqual(clean["implications"], [])
+        self.assertEqual(dropped[0]["code"], "no_nonok_check")
+
+    def test_clean_brief_has_no_implications(self):
+        b = brief("saed90_clean", "saed90")
+        clean, dropped, _ = TB.validate_reply(self.rep(implications=[{"test": "power_area", "statement": "Besleme nedeniyle güç sapar.", "cites": ["vdd"]}]), b)
+        self.assertEqual(clean["implications"], [])
+        self.assertEqual(dropped[0]["code"], "no_nonok_check")
+
+    def test_restating_sentence_without_cause_dropped(self):
+        clean, dropped, _ = TB.validate_reply(self.rep(implications=[{"test": "power_area", "statement": "Güç ölçümü besleme gerilimi için yapıldı.", "cites": ["c4"]}]), self.b)
+        self.assertEqual(clean["implications"], [])
+        self.assertEqual(dropped[0]["code"], "restates_value")
+
+    def test_page_counts_reasons(self):
+        clean, dropped, added = TB.validate_reply(self.rep(implications=[{"test": "cmrr", "statement": "Besleme nedeniyle CMRR sapar.", "cites": ["c4"]}]), self.b)
+        self.assertIn("Doğrulamada elenen model cümleleri: 1", TB.page_md(self.b, clean, dropped, added))
+
+
 class Cites(TestCase):
     def test_prefixed_cites_are_normalised(self):
         b = brief("p3_saed90_wrong_supply_temp", "saed90")
-        r = {"implications": [{"test": "tran_slew", "statement": "The window depends on the supply.", "cites": ["tech_brief", "facts.vdd"]}],
-             "inconsistencies": [{"check_id": "c4", "statement": "Supply differs.", "cites": ["checks.c4", "facts.net.supply"], "severity": "warn"}],
-             "unknown": [{"what": "Vth", "needs": "facts.s4.vth_n"}], "ask_user": [], "summary": ""}
+        r = {"implications": [{"test": "power_area", "statement": "Besleme farkı nedeniyle güç ölçümü kayıt değerinden sapar.", "cites": ["tech_brief", "checks.c4", "facts.vdd"]}],
+             "inconsistencies": [{"check_id": "c4", "statement": "Besleme farklı olduğu için sapma var.", "cites": ["checks.c4", "facts.net.supply"], "severity": "warn"}],
+             "unknown": [{"what": "Vth değeri", "needs": "facts.s4.vth_n"}], "ask_user": [], "summary": ""}
         clean, dropped, _ = TB.validate_reply(r, b)
         self.assertEqual(dropped, [])
         self.assertEqual(len(clean["implications"]), 1)

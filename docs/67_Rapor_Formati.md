@@ -12,6 +12,12 @@ Planlayıcı: Opus. Kullanıcı kararı (2026-12-22): "rapora sadece LLM kendi y
 6. Her girdi değerinin kaynağı yazılır: `kullanıcı`, `PDK varsayılanı (config/tech/<id>.json)`, `script araması`, `script kuralı (<kural adı>)`, `LLM seçimi (menü <id>, script doğruladı)`, `HSPICE ölçümü`.
 7. Bir uyarıyı LLM gizleyemez: script'in her uyarısı Bölüm 6'da her zaman çıkar.
 
+8. (Görev 2, 2026-12-22) LLM yorum cümlesi yalnızca şu maddelerden birine bağlıysa kalır ve cümlede o maddenin kimliğini taşır: uyarı `W#`, tasarım gözlemi `O#`, teşhis bloğu `G#`, ikinci VCM ölçümü `V1`, başarısız/ölçülemeyen testin test kimliği, tamam olmayan teknoloji kontrolü `c#`. Düz "ok" ölçümler hakkındaki cümle atılır. Test altındaki yorum, o teste dokunan bir maddeyi anmalıdır.
+9. Yorumlar Türkçe olmalıdır. Sezgisel kontrol (deneysel, kaynak yok; `engine/commentcheck.py`): en az 2 Türkçe işaret (Türkçe harf ya da sık Türkçe sözcük) ve Türkçe işaretler İngilizce işlev sözcüklerinden çok.
+10. Yalnız değeri tekrar eden cümle atılır. Sezgisel kontrol (deneysel): kimliğin yanında bir neden/sonuç kökü (çünkü, nedeniyle, yüzünden, bozar, azaltır, sapma, risk ...) bulunmalı. Sorular bu kuraldan muaftır.
+11. Teknoloji özeti çıkarımı yalnız tamam olmayan bir kontrolün dokunduğu test için olur (`techbrief.CHECK_TESTS`, deneysel); temiz özette çıkarım yoktur. Özet cümleleri de Türkçe olmalıdır.
+12. Atılan cümleler gerekçe başına sayılır ve raporun 10. bölümünde ("Türkçe değil: 2; yalnız değeri tekrarlıyor: 1 ...") yazılır.
+
 ## Bölümler (sıra sabit)
 
 ### 0. Başlık
