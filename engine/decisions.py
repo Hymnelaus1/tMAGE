@@ -104,6 +104,16 @@ def _fields(obj, prefix=""):
     return out
 
 
+def normalize_cite(c):
+    """'skills.diagnose_rank.message_flags[0].supports[0]' / 'evidence.skills.diagnose_rank.class_support' -> 'diagnose_rank.message_flags.supports' / 'diagnose_rank.class_support'
+    (list-index syntax and the envelope path 'evidence.skills.' are the same cite; seen with qwen3:8b, it made the D4 evidence rule reject the F15 correction)."""
+    if not isinstance(c, str):
+        return c
+    c = re.sub(r"\[\d+\]", "", c)
+    c = re.sub(r"^evidence\.skills\.", "", c)
+    return re.sub(r"^skills\.", "", c)
+
+
 def _path_ok(path, evidence):
     """A cited evidence path is valid when its first segment is an evidence key and its last segment is a field name somewhere under that key (or the path is one key)."""
     first, _, rest = path.partition(".")
@@ -450,6 +460,8 @@ class Decider:
                 ans = llm.parse_json(r["text"])
             except Exception:
                 ans = None
+        if isinstance(ans, dict) and isinstance(ans.get("cites"), list):
+            ans["cites"] = [normalize_cite(c) for c in ans["cites"]]
         ok, why, pick = validate_answer(ans, rows, evidence, lessons, all_calls)
         if isinstance(ans, dict):
             base["cites"], base["why"] = ans.get("cites"), ans.get("why")

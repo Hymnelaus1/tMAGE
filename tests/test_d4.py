@@ -79,6 +79,13 @@ class Deviation(TestCase):
         self.assertEqual(out["records"][0]["provenance"], "llm_pick")
         self.assertEqual(out["class"], "real_circuit_property")
 
+    def test_indexed_and_prefixed_cites_count_for_the_evidence_rule(self):
+        msg = "device xm4 margin -1048 mV < 50 mV while the .op table says Saturation (second PSP Operation Point block)"
+        for cite in ("diagnose_rank.message_flags[0].supports[0]", "skills.diagnose_rank.class_support", "evidence.skills.diagnose_rank.class_support"):
+            d = mk(Fake(reply({"pick": "real_circuit_property", "cites": [cite], "why": "margin"}), reply({"pick": "use_script_default_and_flag", "cites": [], "why": "x"})), msg, use_skills=True)
+            out = DC.decide_failed_check(d, "ac_loop", msg)
+            self.assertEqual(out["records"][0]["provenance"], "llm_pick", cite)
+
     def test_cite_present_but_class_not_supported_is_rejected(self):
         d = mk(Fake(reply({"pick": "structural_tech", "cites": ["evidence.class_support"], "why": "tech"}), reply({"pick": "use_script_default_and_flag", "cites": [], "why": "x"})), M_NEG)
         out = DC.decide_failed_check(d, "ac_loop", M_NEG)

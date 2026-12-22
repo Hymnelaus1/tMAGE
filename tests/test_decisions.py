@@ -86,6 +86,12 @@ class Validation(TestCase):
             self.assertTrue(self.v({"pick": "b", "cites": [c], "why": "x"}, calls)[0], c)
         self.assertFalse(self.v({"pick": "b", "cites": ["diagnose_rank.nothing[0]"], "why": "x"}, calls)[0])
 
+    def test_normalize_cite(self):
+        self.assertEqual(DC.normalize_cite("skills.diagnose_rank.message_flags[0].supports[0]"), "diagnose_rank.message_flags.supports")
+        self.assertEqual(DC.normalize_cite("evidence.skills.diagnose_rank.class_support"), "diagnose_rank.class_support")
+        self.assertEqual(DC.normalize_cite("evidence.icmr"), "evidence.icmr")
+        self.assertEqual(DC.normalize_cite("L07"), "L07")
+
     def test_invented_number_in_why_rejected(self):
         ok, why, _ = self.v({"pick": "b", "cites": ["evidence.icmr"], "why": "gives 7.77 V of margin"})
         self.assertFalse(ok)
