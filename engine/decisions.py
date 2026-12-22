@@ -146,6 +146,9 @@ def answer_schema(menu):
 
 
 # ================================================================== the decider
+_RECORDS = {}
+
+
 class Decider:
     """env: skills.SkillEnv; run: run folder (decisions.json is written there); url/model: Ollama endpoint, None = no LLM (every decision is script_default);
     chat: injectable chat_message-compatible function (tests); use_skills / use_lessons switch the evaluation conditions (C1 = no lessons)."""
@@ -158,7 +161,7 @@ class Decider:
         self.max_calls, self.time_budget_s, self.num_ctx, self.protocol = max_calls, time_budget_s, num_ctx, protocol
         self.brief_short = brief_short
         self.log = log
-        self.records = []
+        self.records = _RECORDS.setdefault(str(self.run), []) if self.run else []   # one list per run folder: several deciders (card search, agent) write one decisions.json
 
     # ---- persistence
     def _save(self):
@@ -397,3 +400,32 @@ def decide_topology(dec, scores, user_roles_note=None):
     menu = [{"id": k, "label": k, "values": {"score": round(v, 3)}, "default": i == 0} for i, (k, v) in enumerate(rows)]
     return dec.decide("D1", "Which topology is this circuit?", menu, {"scores": scores, "pin_roles_note": user_roles_note}, query="topology guess_topology pair not found multi-finger dummy",
                       ask_stops=True, label="D1 topology")
+
+
+# ================================================================== wiring helpers (the engine calls these only when the field is on)
+def for_ctx(ctx, run, log=None, card=None, agent=None, wd=None, tech=None, user_given=None, bias_tables=None):
+    """Decider for a run, or None when the decision field is off. Model = the first agent model of the job; url = job llm url."""
+    if not enabled(ctx):
+        return None
+    cfg = (ctx or {}).get("llm") or {}
+    model = next((v for v in (cfg.get("agents") or {}).values() if v), None)
+    env = SK.SkillEnv(card=card, run=run, wd=wd, agent=agent, tech=tech or ((ctx or {}).get("technology") or {}).get("id"), user_given=user_given, bias_tables=bias_tables)
+    return Decider(env, run=run, url=cfg.get("url"), model=model, log=log, use_lessons=os.environ.get("TMAGE_NO_LESSONS") != "1",
+                   use_skills=os.environ.get("TMAGE_NO_SKILLS") != "1")
+
+
+def bias_decider(dec, lg=None):
+    """cardgen.BIAS_DECIDER callable: (pin, rows) -> chosen value or None. Stops the card build (Problem / Cause / options) when the LLM asks the user or no candidate is saturated."""
+    def f(pin, rows):
+        dec.env.bias_tables[pin] = rows
+        dec.env.card.setdefault("roles", {}).setdefault(pin, "bias_voltage" if rows and rows[0].get("unit") == "V" else "bias_current")
+        r = decide_bias(dec, pin, ask_stops=True)
+        if r.get("stop"):
+            raise ValueError(
+                f"Problem: the bias value of pin '{pin}' is not given and the script's candidates do not decide it ({r['reason']}). | Cause: no candidate keeps every signal device "
+                f"saturated, or the evidence is a tie (decision D2, decisions.json). | What to do: (a) type the bias value of '{pin}' next to the pin map, (b) pick one of the scanned "
+                f"values listed in decisions.json, or (c) check that the pin role is right (a bias_current pin needs a diode-connected device).")
+        if r["final_id"] and r["final_id"] != r["default_id"]:
+            return dec.env.cands["D2:" + pin][r["final_id"]]["value"]
+        return None
+    return f

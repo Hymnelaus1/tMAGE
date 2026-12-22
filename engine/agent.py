@@ -82,6 +82,8 @@ def revise_messages(card, tests, prev_reply, observations):
 
 class Agent:
     """pl = the Pipeline instance (card, circ, assemble, lg, url, model_for)."""
+    forced = None    # decision field (engine/decisions.py): {test id: params} the script fixed after D3/D5; None (unused) in every run without decisions
+    decider = None
 
     def __init__(self, pl):
         self.pl = pl
@@ -126,6 +128,8 @@ class Agent:
             self.probe(wd, "cmrr", M.resolve("cmrr", {}, self.card))
         if tid == "tran_slew":
             self.measure_out_range(wd)   # S3b: the follower's output range bounds the step (card["out_range"])
+        if self.forced and self.forced.get(tid):   # decision field: the step / VCM of D3 / D5 (script menu ids), never a number from the model
+            params = dict(params or {}, **self.forced[tid])
         errs = M.check_params(tid, params, self.card)
         uv = M.user_vcm(self.card)
         if uv is not None and "vcm" in (params or {}) and tid not in M.FIXED_VCM:   # LLM-8: script check overrides the model back to the user value
@@ -499,6 +503,39 @@ class Agent:
                 "ratio_rise": q[0], "ratio_fall": q[1], "ratio_in_band": band, "problems": [x[:160] for x in res["problems"][:3]],
                 "ok": (not res["problems"]) and band}
 
+    def start_decisions(self, wd, test_ids, model):
+        """Decision field (docs/62): D3 slew step and D5 VCM, only when the field is on (ctx llm.decisions or TMAGE_DECISIONS=1) and the user gave no value.
+        The picked ids become script-owned parameters in self.forced; a failed script check keeps the default (decisions.json says llm_rejected)."""
+        import decisions as DC
+        ctx = getattr(self.pl, "ctx", {})
+        self.decider = DC.for_ctx(ctx, self.pl.run, self.pl.lg, card=self.card, agent=self, wd=wd, user_given=None)
+        if self.decider is None:
+            return
+        self.forced = {}
+        self.decider.model = model or self.decider.model
+        dec = self.decider
+        if "tran_slew" in test_ids:
+            r = DC.decide_slew_step(dec)
+            row = (dec.env.cands.get("D3") or {}).get(r.get("final_id"))
+            if row:
+                self.forced["tran_slew"] = {"vl": row["vl"], "vh": row["vh"]}
+        vt = [t for t in ("ac_loop", "power_area") if t in test_ids]
+        if vt and M.user_vcm(self.card) is None:
+            r = DC.decide_vcm(dec)
+            row = (dec.env.cands.get("D5") or {}).get(r.get("final_id"))
+            if row:
+                v = row["vcm"] if r.get("provenance") == "llm_pick" else float(M.suggestions(self.card)["vcm"])
+                for t in vt:
+                    self.forced[t] = {"vcm": v}
+
+    def decide_failure(self, tid, res, rnd):
+        """D4 for one failing test of the planning loop: the class of the failed check and the fallback (decisions.decide_failed_check)."""
+        import decisions as DC
+        msg = "; ".join(res["problems"])[:600]
+        ev = {"round": rnd, "rounds_max": ROUNDS, "worst_margin": res["obs"].get("margin") if isinstance(res["obs"].get("margin"), dict) else None,
+              "measured": {k: _round(v) for k, v in list(res["vals"].items())[:6]}}
+        return DC.decide_failed_check(self.decider, tid, msg, ev)
+
     def probe(self, wd, tid, p):
         """Plain (no servo) copy D: open-loop gain and DC output, the observation behind the servo decision."""
         pl, name = self.pl, f"{tid}_probe"
@@ -652,9 +689,11 @@ class Agent:
         tests = [{"id": t, "metrics": METRIC[t], "method": M.METHODS[t]} for t in test_ids]
         if "tran_slew" in test_ids:
             self.measure_out_range(wd)   # S3b: the step window depends on it, and the model prompt shows the window
+        self.start_decisions(wd, test_ids, model)
         msgs = first_messages(self.card, tests)
         results = {t: {"rounds": 0, "plan": None, "final": None, "history": [], "parse_errors": 0} for t in test_ids}
         pending, reply, parse_errors = list(test_ids), "", 0
+        abandoned = {}   # D4: tests whose class forbids another revision round -> script default at the end
         num_ctx = int((getattr(pl, 'ctx', {}).get('rag') or {}).get('num_ctx', 8192))
         rnd, attempt = 0, 0
         while rnd < ROUNDS:
@@ -746,13 +785,28 @@ class Agent:
                 pl.lg.info(f"agent {tid} round {rnd}: {'ok' if not res['problems'] else '; '.join(res['problems'])[:200]}", stage="agent", test=tid)
             if not pending:
                 break
+            if self.decider is not None and rnd < ROUNDS:   # D4: a structural class forbids the next 35 s revision round for that test (docs/62 D4)
+                for tid in list(pending):
+                    res = results[tid]["final"]
+                    if res is None or not res["problems"]:
+                        continue
+                    out4 = self.decide_failure(tid, res, rnd)
+                    results[tid]["decision_d4"] = {"class": out4["class"], "fallback": out4["fallback"], "provenance": [r["provenance"] for r in out4["records"]]}
+                    if not out4["retry_allowed"]:
+                        pending.remove(tid)
+                        abandoned[tid] = out4
+                        pl.lg.info(f"agent {tid}: D4 class {out4['class']}, fallback {out4['fallback']}: no further revision round, script default is used", stage="agent", test=tid)
+                if not pending:
+                    break
             pending_tests = [test for test in tests if test['id'] in pending]
             msgs = first_messages(self.card, pending_tests)
             msgs += revise_messages(self.card, pending_tests, '', observations)[1:]
         out = {}
         for tid in test_ids:
             R = results[tid]
-            if tid in pending:  # never passed: suggestions plus the deterministic servo rule are used and tagged as defaults
+            if tid in abandoned:
+                R["abandoned_by_d4"] = abandoned[tid]["fallback"]
+            if tid in pending or tid in abandoned:  # never passed: suggestions plus the deterministic servo rule are used and tagged as defaults
                 res, source = self.default_one(wd, tid)
                 R["final"], R["source"] = res, source
             else:
