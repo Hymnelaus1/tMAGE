@@ -25,6 +25,27 @@ def ok():
     return Resp(json.dumps({"message": {"content": "hi"}}).encode())
 
 
+class ToolsUnsupportedTests(unittest.TestCase):
+    """phi4:14b answers HTTP 400 'does not support tools'; _post_chat reads the body once, chat_message must still see it and raise ToolsUnsupported (the text protocol takes over)."""
+    def test_400_does_not_support_tools_raises_toolsunsupported(self):
+        body = json.dumps({"error": "registry.ollama.ai/library/phi4:14b does not support tools"}).encode()
+        with mock.patch.object(llm.urllib.request, "urlopen", side_effect=[http_err(400, body)]):
+            with self.assertRaises(llm.ToolsUnsupported):
+                llm.chat_message("http://x", "phi4:14b", [{"role": "user", "content": "hi"}], tools=[{"type": "function", "function": {"name": "f", "description": "d", "parameters": {}}}])
+
+    def test_loop_falls_back_to_text_protocol(self):
+        calls = []
+
+        def chat(url, model, msgs, tools=None, **k):
+            calls.append(tools)
+            if tools:
+                raise llm.ToolsUnsupported("does not support tools")
+            return {"text": json.dumps({"pick": "a"}), "tool_calls": [], "ms": 1, "prompt_tokens": 1, "output_tokens": 1}
+        out = llm.run_tool_loop("u", "m", [{"role": "system", "content": "s"}, {"role": "user", "content": "q"}], [{"name": "f", "description": "d", "parameters": {"type": "object", "properties": {}}}], lambda n, a: {}, chat=chat)
+        self.assertEqual(out["protocol"], "text")
+        self.assertEqual(json.loads(out["text"]), {"pick": "a"})
+
+
 class RetryTests(unittest.TestCase):
     def run_post(self, effects):
         req = mock.Mock(full_url="http://x/api/chat")

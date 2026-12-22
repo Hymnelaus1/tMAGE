@@ -65,6 +65,7 @@ def _post_chat(req, timeout):
             detail = e.read(8192).decode(errors="replace")
             if any(rx.search(detail) for rx in card_by_code("E_CONTEXT_LENGTH")["_re"]):
                 raise ContextLengthError("backend reported context overflow") from e
+            e.detail = detail   # the body is read once here; callers (chat_message: 'does not support tools') use e.detail
             raise
 
 
@@ -134,11 +135,12 @@ def chat_message(url, model, messages, tools=None, temperature=0.2, timeout=600,
     try:
         d = _post_chat(req, timeout)
     except urllib.error.HTTPError as e:
-        detail = ""
-        try:
-            detail = e.read(2048).decode(errors="replace")
-        except Exception:
-            pass
+        detail = getattr(e, "detail", "") or ""
+        if not detail:
+            try:
+                detail = e.read(2048).decode(errors="replace")
+            except Exception:
+                pass
         if e.code == 400 and tools and "tool" in detail.lower():
             raise ToolsUnsupported(detail[:200]) from e
         if e.code != 400:
