@@ -382,13 +382,19 @@ class _Deck:
                 if ibias_dir(self.card, pin) == "source":
                     self.lines.append(f"ib_{pin}_{tag} {nodes['supply_pos']} ib_{pin}_{tag} dc {_g(ibias_of(self.card, pin))}")
                 else:
-                    self.lines.append(f"ib_{pin}_{tag} ib_{pin}_{tag} {self.vssn} dc {_g(ibias_of(self.card, pin))}")
+                    self.lines.append(f"ib_{pin}_{tag} ib_{pin}_{tag} {nodes['supply_neg']} dc {_g(ibias_of(self.card, pin))}")
         self.lines.append(f"x{tag} " + " ".join(pinnode[p] for p in self.card["pins"]) + f" {self.subckt}")
         self.lines.append(f"cl_{tag} {out} 0 {_g(self.p['cl'])}")
 
 
-def _ac_copy(d, tag, ac_p, ac_n, vdd_ac):
-    """One DUT copy: own supply, input common mode vcm; vinp = cm + series AC source, vinn = (cm or servo node) + series AC source."""
+def vss_is_pin(card):
+    """True when the DUT's negative rail is a subcircuit pin (else it is node 0 inside the netlist and cannot be driven)."""
+    return len(pins_by_role(card).get("supply_neg", [])) == 1
+
+
+def _ac_copy(d, tag, ac_p, ac_n, vdd_ac, vss_ac=False):
+    """One DUT copy: own supply, input common mode vcm; vinp = cm + series AC source, vinn = (cm or servo node) + series AC source.
+    vss_ac: the copy also gets its own negative supply source with AC 1 (the other copies share the global `vss`)."""
     p, out = d.p, f"out_{tag}"
     d.lines += [f"vdd_{tag} vdd_{tag} 0 dc {_g(p['vdd'])}" + (" ac 1" if vdd_ac else ""), f"vcm_{tag} cm_{tag} 0 dc {_g(p['vcm'])}"]
     d.lines.append(f"vp_{tag} inp_{tag} cm_{tag} dc 0" + (f" ac {ac_p[0]:g} {ac_p[1]:g}" if ac_p else ""))
@@ -398,7 +404,11 @@ def _ac_copy(d, tag, ac_p, ac_n, vdd_ac):
     else:
         base = f"cm_{tag}"
     d.lines.append(f"vn_{tag} inn_{tag} {base} dc 0" + (f" ac {ac_n[0]:g} {ac_n[1]:g}" if ac_n else ""))
-    d.instance(tag, {"input_pos": f"inp_{tag}", "input_neg": f"inn_{tag}", "output": out, "supply_pos": f"vdd_{tag}", "supply_neg": d.vssn}, out)
+    vssn = d.vssn
+    if vss_ac:
+        vssn = f"vss_{tag}"
+        d.lines.append(f"vss_{tag} vss_{tag} 0 dc {_g(d.vss)} ac 1")
+    d.instance(tag, {"input_pos": f"inp_{tag}", "input_neg": f"inn_{tag}", "output": out, "supply_pos": f"vdd_{tag}", "supply_neg": vssn}, out)
 
 
 def build_probe(card, subckt, p, ts=None):
@@ -413,15 +423,21 @@ def build_probe(card, subckt, p, ts=None):
 
 def build_ac_rejection(card, subckt, p, ts=None):
     d = _Deck(card, subckt, p)
-    d.lines.append("* tMAGE ac_rejection (method card): D differential, C common mode, S supply; same DC point in all copies")
+    d.lines.append("* tMAGE ac_rejection (method card): D differential, C common mode, S positive supply, T negative supply (v5.7, when it is a pin); same DC point in all copies")
     d.common()
     _ac_copy(d, "d", (0.5, 0), (0.5, 180), False)
     _ac_copy(d, "c", (1, 0), (1, 0), False)
     _ac_copy(d, "s", None, None, True)
+    two_rails = vss_is_pin(card)
+    if two_rails:
+        _ac_copy(d, "t", None, None, False, vss_ac=True)
     d.lines += [".op", f".ac dec 20 {_g(p['flo'])} {_fstop(ts, 1e9, '1g')}"]
     f = _g(p["flo"])
     meas = [f".meas ac ad_db find vdb(out_d) at={f}", f".meas ac acm_db find vdb(out_c) at={f}",
             f".meas ac avdd_db find vdb(out_s) at={f}", ".meas ac cmrr param='ad_db-acm_db'", ".meas ac psrr param='ad_db-avdd_db'"]
+    meas.append(".meas ac psrr_vdd_db param='ad_db-avdd_db'")
+    if two_rails:
+        meas += [f".meas ac avss_db find vdb(out_t) at={f}", ".meas ac psrr_vss_db param='ad_db-avss_db'", ".meas ac psrr_worst_db param='min(psrr_vdd_db,psrr_vss_db)'"]
     return "\n".join(d.lines), "\n".join(meas)
 
 
@@ -481,9 +497,15 @@ def _ip(card, x, dev):
 #                  the slower edge. It lets the script recompute a designer "half step / time" slew figure; it depends on the step size of the deck (deneysel use).
 SR_SECOND = ("sr_peak", "sr_1090_rise", "sr_1090_fall", "sr_1090", "t_half_rise", "t_half_fall", "t_half_step")
 SR_HELPERS = ("lv10", "lv50", "lv90", "t10", "t90", "f90", "f10", "t50in_r", "t50in_f", "t50_r", "t50_f")
-OPTIONAL_MEAS = frozenset(SR_SECOND + SR_HELPERS)
+# v5.7 WP06: the two supply rails separately, A- = gain from the negative supply (Gray-Hurst 4e Sec. 6.2.6 p.422 Eqs. 6.49-6.51: PSRR+ = Adm/A+, PSRR- = Adm/A-;
+# Allen & Holberg 2e Sec. 6.4 pp.287-292, p.292: which rail is worse depends on the input-pair type). `psrr` keeps its meaning (positive supply, the Golden90 definition);
+# psrr_vdd_db is the same number under its rail name, psrr_vss_db the negative rail (copy T), psrr_worst_db the smaller of the two.
+# Bias-voltage pins stay referred to node 0 in every copy (as before): A&H Sec. 6.4 p.290: PSRR- depends on what the bias voltage is connected to.
+RAIL_MEAS = ("avss_db", "psrr_vdd_db", "psrr_vss_db", "psrr_worst_db")
+VSS_NO_PIN = "rail not a pin"
+OPTIONAL_MEAS = frozenset(SR_SECOND + SR_HELPERS + RAIL_MEAS)
 _NEEDS = (("sr_1090_rise", ("t10", "t90")), ("sr_1090_fall", ("f90", "f10")), ("sr_1090", ("t10", "t90", "f90", "f10")),
-          ("t_half_rise", ("t50in_r", "t50_r")), ("t_half_fall", ("t50in_f", "t50_f")), ("t_half_step", ("t50in_r", "t50_r", "t50in_f", "t50_f")))
+          ("t_half_rise", ("t50in_r", "t50_r")), ("t_half_fall", ("t50in_f", "t50_f")), ("t_half_step", ("t50in_r", "t50_r", "t50in_f", "t50_f")), ("psrr_vss_db", ("avss_db",)), ("psrr_worst_db", ("avss_db",)))
 
 
 def clean_optional(vals, failed):

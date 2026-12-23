@@ -234,6 +234,8 @@ class Agent:
         if tid == "tran_slew" and ts and vals and not failed and TS.too_short(ts, vals, abs(p["vh"] - p["vl"]), TS.pulse_pw(body)):
             res["problems"].append("pulse width %.3g s is still shorter than the measured slew time plus settling: the edge may not be complete" % TS.pulse_pw(body))
         res["vals"] = vals
+        if tid in ("cmrr", "psrr") and vals and vals.get("psrr_vss_db") is None:   # v5.7 WP06: never a silent hole
+            res["obs"]["psrr_vss_reason"] = M.VSS_NO_PIN if not M.vss_is_pin(self.card) else "the negative-rail .meas gave no value"
         if vals and tid == "ac_loop":
             M.normalise_phase(vals, res["obs"])   # v5.2: PM in the physical range before any check
         if prob["errors"]:

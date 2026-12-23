@@ -141,7 +141,7 @@ def build(card, subckt, params=None, *, per_analysis=None):
     return {"params": p, "slew_params": built["tran_slew"][1], "common": common, "tb1": tb1, "tb2": tb2, "tb3": tb3,
             "analyses": [".op", sweep, dc, tran],
             "meas": [("AC response (differential copy D)", _meas(gain_meas)),
-                     ("CMRR and PSRR (copies D, C, S)", _meas(rejection_meas)),
+                     ("CMRR and PSRR (copies D, C, S, T)", _meas(rejection_meas)),
                      ("Positive-rail power (copy D, VDD × |I(VDD_D)|)", power_lines),
                      ("Slew rate (pulse-driven follower)", _meas(slew_meas)),
                      ("Offset voltage (DC-swept follower)", offset_lines)]}
