@@ -206,6 +206,7 @@ VCM_MARGIN = 0.10   # E7: the common mode stays this fraction of the input range
 FLO_DEFAULT = 1e-3
 FLO_MIN = 1e-6
 FLO_STEP = 10.0
+FLO_UP_MAX = 1.0     # the script may move f0 up (never the LLM) to leave the servo's high-pass zone, at most to the old 1 Hz sweep start
 FLAT_DB = 0.05       # deneysel: |gain(f0) - gain(10 f0)| allowed for "flat"
 BW_RATIO_MIN = 10.0  # deneysel: the measured -3 dB frequency must be above this multiple of the read frequency, else the report warns
 
@@ -337,6 +338,11 @@ def resolve(test_id, params, card):
                 p[k] = float(v)
                 if k == "flo":   # v5.6: the read point can only go down from the 1 mHz default (R53), never up
                     p[k] = min(max(p[k], FLO_MIN), FLO_DEFAULT)
+            except (TypeError, ValueError):
+                pass
+        elif k == "flo_script":   # v5.6: the script's own read point (flatness search, both directions); the LLM's "flo" is clamped to <= 1 mHz above
+            try:
+                p["flo"] = min(max(float(v), FLO_MIN), FLO_UP_MAX)
             except (TypeError, ValueError):
                 pass
         elif k == "servo":
@@ -1015,17 +1021,22 @@ def op_nodes(lis_text):
     return out
 
 
-def flo_not_flat(gain, gain_x10):
-    """v5.6: True when the gain read at f0 is not the low-frequency gain A_v(0): it differs from the gain at 10 f0 by more than FLAT_DB (A&H 2e Sec. 6.1 p.247).
-    A missing value -> False (cannot judge)."""
-    return gain is not None and gain_x10 is not None and abs(gain - gain_x10) > FLAT_DB
+def flo_slope(gain, gain_x10):
+    """v5.6: +1 when the gain at f0 exceeds the gain at 10 f0 by more than FLAT_DB (still rolling off: dominant pole near or below f0, A&H 2e Sec. 6.1 p.247 Eq. 6.1-6),
+    -1 when it is lower by more than FLAT_DB (the DC servo's high-pass zone: the servo of A&H 2e Sec. 6.6 Fig. 6.6-2 p.311 acts up to ~A0 x its own corner, so f0 = 1 mHz
+    is below the plateau of a 100 dB amplifier; deneysel, seen in unseen2 dev Sau_CFCC / Yan_AZ), 0 when flat or when a value is missing."""
+    if gain is None or gain_x10 is None or abs(gain - gain_x10) <= FLAT_DB:
+        return 0
+    return 1 if gain > gain_x10 else -1
 
 
-def lower_flo(flo):
-    """Next gain frequency (Hz) after a non-flat reading (a decade lower), None when the floor FLO_MIN is already reached."""
-    if flo <= FLO_MIN * (1 + 1e-9):
-        return None
-    return max(FLO_MIN, flo / FLO_STEP)
+def next_flo(flo, slope):
+    """Next gain frequency (Hz): a decade lower for slope +1 (floor FLO_MIN), a decade higher for slope -1 (ceiling FLO_UP_MAX); None at the bound or for slope 0."""
+    if slope > 0 and flo > FLO_MIN * (1 + 1e-9):
+        return max(FLO_MIN, flo / FLO_STEP)
+    if slope < 0 and flo < FLO_UP_MAX * (1 - 1e-9):
+        return min(FLO_UP_MAX, flo * FLO_STEP)
+    return None
 
 
 def bw_warning(flo, bw):

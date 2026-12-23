@@ -84,15 +84,25 @@ class GainFrequency(TestCase):
     CARD = {"roles": {"vinp": "input_pos", "vinn": "input_neg", "vout": "output", "vdd": "supply_pos", "vss": "supply_neg"},
             "pins": ["vinp", "vinn", "vout", "vdd", "vss"], "bias": {"vdd": 1.8, "vcm": 0.9, "cl": 1e-12}, "icmr": [0.3, 1.2]}
 
-    def test_flat_check(self):
-        self.assertFalse(M.flo_not_flat(100.0, 99.96))   # 0.04 dB: flat
-        self.assertTrue(M.flo_not_flat(100.0, 99.9))     # 0.1 dB: still rolling off
-        self.assertFalse(M.flo_not_flat(None, 99.9))     # missing value: cannot judge
+    def test_flat_check_directions(self):
+        self.assertEqual(M.flo_slope(100.0, 99.96), 0)    # 0.04 dB: flat
+        self.assertEqual(M.flo_slope(100.0, 99.9), 1)     # rolling off: dominant pole near f0
+        self.assertEqual(M.flo_slope(54.8, 74.7), -1)     # rising: the DC servo's high-pass zone (Sau_CFCC at 1 uHz)
+        self.assertEqual(M.flo_slope(None, 99.9), 0)      # missing value: cannot judge
 
-    def test_ladder_has_a_floor(self):
-        self.assertAlmostEqual(M.lower_flo(1e-3), 1e-4)
-        self.assertAlmostEqual(M.lower_flo(1e-5), 1e-6)
-        self.assertIsNone(M.lower_flo(1e-6))
+    def test_ladder_bounds(self):
+        self.assertAlmostEqual(M.next_flo(1e-3, 1), 1e-4)
+        self.assertAlmostEqual(M.next_flo(1e-5, 1), 1e-6)
+        self.assertIsNone(M.next_flo(1e-6, 1))
+        self.assertAlmostEqual(M.next_flo(1e-3, -1), 1e-2)
+        self.assertIsNone(M.next_flo(1.0, -1))
+        self.assertIsNone(M.next_flo(1e-3, 0))
+
+    def test_script_may_raise_the_read_point_the_llm_may_not(self):
+        (body, meas), p = M.build("ac_loop", self.CARD, "amp", {"flo_script": 1e-2})
+        self.assertIn("at=0.01", meas)
+        (body, meas), p = M.build("ac_loop", self.CARD, "amp", {"flo": 1e-2})
+        self.assertIn("at=0.001", meas)
 
     def test_bandwidth_warning(self):
         self.assertIsNone(M.bw_warning(1e-3, 1e3))
