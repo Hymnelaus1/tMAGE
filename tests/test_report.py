@@ -106,6 +106,21 @@ class UserLabels(TestCase):
     def test_mapping(self):
         self.assertEqual(RP.user_labels("x (deneysel); Deneysel; sayfa kontrol edilecek"), "x (empirical); Empirical; page to be checked")
 
+    def test_legacy_report_goes_through_user_labels(self):
+        import re as _re
+        from pathlib import Path as _P
+        src = (_P(__file__).resolve().parents[1] / "engine" / "pipeline.py").read_text()
+        writes = _re.findall(r'report_legacy\.md"\)\.write_text\((.*?)\)', src)
+        self.assertTrue(writes)
+        for w in writes:
+            self.assertTrue(w.startswith("_user_labels("), w)
+        import pipeline as PL
+        t = PL._user_labels("Safe VCM range: 0.4 V (the 10 % is deneysel); Allen (sayfa kontrol edilecek)")
+        self.assertNotIn("deneysel", t)
+        self.assertNotIn("sayfa kontrol edilecek", t)
+        self.assertIn("empirical", t)
+        self.assertIn("page to be checked", t)
+
     def test_rendered_report_has_no_turkish_labels_or_letters(self):
         d = RP.build(INP)
         d["inputs"] = [{"name": "VDD", "value": "1.2 V", "source": "PDK default"}]

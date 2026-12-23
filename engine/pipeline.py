@@ -115,6 +115,12 @@ class StageError(RuntimeError):
         super().__init__(f"{code}: {message}")
 
 
+def _user_labels(text):
+    """User-facing boundary: project labels deneysel / sayfa kontrol edilecek -> empirical / page to be checked (report.user_labels), also for report_legacy.md."""
+    import report as RP
+    return RP.user_labels(text)
+
+
 def M_bias_text(card, p):
     import methods as _M
     if (card.get("roles") or {}).get(p) == "bias_current":
@@ -1468,7 +1474,7 @@ class Pipeline:
     def write_stop_report(self, kind, text, diag, legacy):
         """Pre-check stop and run error: the same docs/67 renderer as a finished run; sections that do not apply say 'not applied'. The old short text is the fallback when the renderer fails."""
         try:
-            (self.run / "report_legacy.md").write_text(legacy)
+            (self.run / "report_legacy.md").write_text(_user_labels(legacy))
             md = self.write_report({"spec": None, "flags": []}, [], None, {"analyses": []}, stopped={"kind": kind, "text": text})
         except Exception as e:   # noqa: BLE001  never lose the report
             self.lg.warn(f"stop report (docs/67) failed, short text used: {e}")
@@ -1598,7 +1604,7 @@ class Pipeline:
         if diag:
             L += diag[1]   # "Design observations" is the last section of the report
         legacy = "\n".join(L)
-        (self.run / "report_legacy.md").write_text(legacy)   # the report format before docs/67, kept for tools that parse it
+        (self.run / "report_legacy.md").write_text(_user_labels(legacy))   # the report format before docs/67, kept for tools that parse it
         try:
             md = self.write_report(ver, cands, win, summary)
         except Exception as e:   # noqa: BLE001  never lose the report: fall back to the old text
