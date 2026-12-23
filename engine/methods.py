@@ -42,7 +42,7 @@ SLEW_K = 3.54
 SR_BOUND = TS.SR_BOUND  # (0.90, 1.2) defined once in timescale.py; slew (peak dV/dt inside the 20-80 % window) / (I_tail / C_out,tot, S0c; was C_L): textbook SR = I_tail / C_tot; manual check 0.90-1.07 on 9 DAs (docs/47)
 STEER_MAX = 0.2         # during the 20-80 % window the off-side input device must carry < 20 % of I_tail (pair fully switched)
 RAIL_LO, RAIL_HI = 0.1, 0.9   # DC output inside 10..90 % of the supply is not "at a rail" (empirical; same constant as the "DC output at a supply rail" check, diagnose.RAIL_LO/HI)
-HIGH_GAIN_DB = 60.0      # above this the open-loop operating point needs a DC servo (observed on 5T, two-stage and folded-cascode OTAs)
+HIGH_GAIN_DB = 60.0      # method: A&H 2e Sec. 6.6 p.311 (plain open loop only for moderate gain, servo otherwise); the 60 dB split is deneysel; open: compare servo vs plain against the Golden90 golden testbench values for TSO90/FCO90 before changing
 
 
 def _g(x):
