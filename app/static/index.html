@@ -470,6 +470,11 @@ function renderPins() {
   const it = document.createElement('input'); it.type = 'number'; it.step = 'any'; it.min = '-55'; it.max = '150'; it.id = 'tempIn'; it.placeholder = 'empty = the nominal temperature of the technology';
   it.value = S.tempC || ''; it.onchange = () => { S.tempC = it.value; persist(); };
   lt.append(tt, it); box.appendChild(lt);
+  const ls = document.createElement('label'); ls.className = 'f'; ls.style.cssText = 'display:flex;gap:8px;align-items:center;margin:4px 0';
+  const ts = document.createElement('span'); ts.style.minWidth = '230px'; ts.innerHTML = '<b>Specifications</b> (JSON, optional)';
+  const isp = document.createElement('input'); isp.type = 'text'; isp.id = 'specsIn'; isp.style.flex = '1'; isp.placeholder = '{"gain_db_min":60,"pm_deg_min":45,"sr_vus_min":5,"noise_1k_nv_max":100,"swing_v_min":0.6}';
+  isp.value = S.specs || ''; isp.onchange = () => { S.specs = isp.value; persist(); };
+  ls.append(ts, isp); box.appendChild(ls);
   const w = pinProblems();
   $('pinWarn').innerHTML = w.length ? w.map(x => '<div class="warn">• ' + esc(x) + '</div>').join('') : (pinMap() ? '<div class="okmsg">Mapping complete.</div>' : '');
 }
@@ -685,6 +690,7 @@ $('save').onclick = async () => {
   if (S.circuit && S.circuit.wrap) job.wrap = {name:S.circuit.wrap.name, ports:S.circuit.wrap.ports, source:S.circuit.wrapOrig};
   if (S.vcm !== '' && S.vcm != null && !isNaN(parseFloat(S.vcm))) job.vcm_v = parseFloat(S.vcm);   // user VCM (provenance "user")
   if (S.tempC !== '' && S.tempC != null && !isNaN(parseFloat(S.tempC))) job.temp_c = parseFloat(S.tempC);   // user temperature (M-12); empty = temp_nom
+  if (S.specs && S.specs.trim()) { try { job.specs = JSON.parse(S.specs); } catch (e) { msg.className = 'warn'; msg.textContent = 'Specifications: not valid JSON (' + e.message + ')'; return; } }   // v5.3: user limits, checked by the script (engine/specs.py)
   if ($('agentMode').checked) job.rag = {prompt:'v4', rag:'cards', loo:true, drafts:false, num_ctx:8192, detdecks:'agent'};
   const d = await api('/api/jobs', {method:'POST', body:JSON.stringify(job)});
   msg.className = d.ok ? 'okmsg' : 'warn'; msg.textContent = d.ok ? 'Saved: ' + d.dir + ' · stages: ' + d.stages.map(x => x.label).join(' → ') : 'Error: ' + d.error;

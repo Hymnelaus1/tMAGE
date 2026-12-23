@@ -244,7 +244,7 @@ def build(inp):
         nf += stt == "failed"
     xs = extra_summary(ex, bool(d["stopped"]))
     d["summary"] = {"rows": summ, "measured": nm, "warned": nw, "failed": nf, "line": f"Of 6 tests, {nm} measured, {nw} with warnings, {nf} failed." if not d["stopped"] else "The run stopped before any measurement: none of the 6 tests was applied.",
-                    "extra_rows": xs, "extra_line": (f"Extra op-amp tests (noise, swing): {sum(r['status'] == 'Measured' for r in xs)} of {len(xs)} measured; the others say why in the table." if xs else None)}
+                    "extra_rows": xs, "extra_line": (f"Extra op-amp tests (noise, swing): {sum(r['status'] == 'Measured' for r in xs)} of {len(xs)} measured; a test that was not measured says why in the table." if xs else None)}
     # warnings: script, never hidden
     W = []
     for f in inp.get("flags") or []:
