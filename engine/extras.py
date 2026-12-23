@@ -2,7 +2,7 @@
 
 noise  : one DUT copy (differential drive, DC servo when the plain open-loop gain is high), HSPICE .noise from 1 Hz. Spot densities at script-chosen frequencies,
          integrated noise over a script-chosen band, thermal floor and 1/f corner read from the printed table. Book check: thermal floor of the input stage,
-         Allen & Holberg 2e Sec. 3.2 Eq. 3.2-13 (p.86) and Sec. 7.5 Eq. 7.5-5 / 7.5-11 (p.405-406); 1/f slope e^2 ~ 1/f, Eq. 7.5-6 (p.405).
+         Allen & Holberg 2e Sec. 5.2 Eq. 5.2-39/5.2-41 (p.194), Sec. 3.2 Eq. 3.2-13 (p.86), Sec. 7.5 Eq. 7.5-5/7.5-11 (p.405-406); 1/f slope e^2 ~ 1/f, Eq. 5.2-40 / 7.5-6.
 swing  : inverting amplifier (gain -1, R = 1 Mohm) around the DUT, DC sweep of the input over twice the supply range; output range where the closed-loop
          incremental gain stays within SWING_TOL of its mid value (A&H 2e Sec. 6.6 p.315 Fig. 6.6-11: "the linear part of the transfer curve corresponds to the
          output-voltage swing"). Book check: VDD - VSD,sat and VSS + VDS,sat of the output-node device stacks, A&H 2e Sec. 5.2 p.185 Eq. 5.2-13 and Sec. 6.3 p.272.
@@ -34,9 +34,10 @@ SWING_GAIN_BAND = (0.7, 1.3)   # |mid closed-loop gain| must be near 1 for the i
 SWING_EST_TOL = 0.15       # |measured edge - (rail -/+ sum of Vdsat of the output stack)| accepted, V (deneysel; Vdsat of the DC point, edges are at the large-signal point)
 FIXED = "script rule"
 
-SRC_NOISE = ("A&H 2e Sec. 3.2 Eq. 3.2-13 p.86 and Sec. 7.5 Eq. 7.5-5/7.5-11 p.405-406 (page verified from the running headers 85/87 and 405/406); "
+SRC_NOISE = ("A&H 2e Sec. 5.2 Eq. 5.2-39 and Eq. 5.2-41 p.194 (differential amplifier, equivalent-input thermal noise), e_n^2 = 8kT(1+eta)/(3 gm) from Sec. 3.2 Eq. 3.2-13 p.86, "
+             "op-amp form Sec. 7.5 Eq. 7.5-5 / 7.5-11 p.405-406 (pages verified from the running headers of the local text); "
              "cross-check Razavi, Design of Analog CMOS ICs 2e Ch.7 Eq. 7.28 (In^2 = 4kT*gamma*gm; page to be checked: the local text has no page marks)")
-SRC_FLICKER = "A&H 2e Sec. 7.5 Eq. 7.5-6 p.405 (e^2 = B/(W L f)), corner Eq. 7.5-12 p.406; slope window deneysel"
+SRC_FLICKER = "A&H 2e Sec. 5.2 Eq. 5.2-40 p.194 and Sec. 7.5 Eq. 7.5-6 p.405 (e^2 = B/(W L f)), corner Eq. 7.5-12 p.406; slope window deneysel"
 SRC_BAND = "A&H 2e Example 7.5-1 p.407-408 (rms noise from 1 Hz to 100 kHz)"
 SRC_SWING_METHOD = "A&H 2e Sec. 6.6 p.315 Fig. 6.6-11 (inverting-gain configuration, linear part of the transfer curve = output swing); the gain -1 and the 10 % are deneysel"
 SRC_SWING_LIMIT = "A&H 2e Sec. 5.2 p.185 Eq. 5.2-13 (Vout <= VDD - VSD,sat of the load) and Sec. 6.3 p.272 (VDS,sat of the output device from the output-range specification)"
@@ -114,7 +115,7 @@ def build_noise(card, subckt, p, f1, f2, band):
 
 
 def thermal_estimate(card, op, T_c):
-    """Book estimate of the input-referred THERMAL density (V/sqrt(Hz)) of the first stage: A&H 2e Eq. 7.5-5 with e_n^2 = 8kT(1+eta)/(3 gm) (Eq. 3.2-13):
+    """Book estimate of the input-referred THERMAL density (V/sqrt(Hz)) of the first stage: A&H 2e Eq. 5.2-39 / 7.5-5 with e_n^2 = 8kT(1+eta)/(3 gm) (Eq. 3.2-13):
     e_eq^2 = 2 e_n1^2 [1 + mean_L (gmL/gm1)(1+etaL)/(1+eta1)], loads = devices whose drain sits on a drain of the input pair. Returns (value or None, text)."""
     import topo as T
     t = T.classify(card)
@@ -363,6 +364,9 @@ def run_all(pl, ci, wd, tests):
     """{"noise": {...}, "swing": {...}} for one candidate. Never raises (except the licence error, which stops every run alike)."""
     out = {}
     for name, fn in (("noise", run_noise), ("swing", run_swing)):
+        if not pl.card:
+            out[name] = {"status": "not_measured", "reason": "no circuit card (the run stopped before the card was built)"}
+            continue
         try:
             out[name] = fn(pl, wd, tests)
         except RuntimeError as e:
