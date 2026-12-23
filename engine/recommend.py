@@ -135,6 +135,54 @@ FIX_TABLE = {
         _fix("give_bias_value_by_hand", "Give the bias value by hand as a user value (a user value is never moved).", source=SRC_BIAS)],
 }
 
+# ---- failed user specifications (v5.3 item 3): cause id spec_* (engine/specs.py CAUSE). Sources: Allen & Holberg, CMOS Analog Circuit Design 2e; pages checked in the local text
+# from the running headers; a fix with no book source says deneysel.
+AH_63 = "A&H 2e Sec. 6.3 p.270 Eq. 6.3-1..6.3-6 (two-stage design relations)"
+FIX_TABLE.update({
+    "spec_gain_low": [
+        _fix("raise_gm_lower_gds", "Raise the first-stage gain A_v1 = gm1/(gds2+gds4): lengthen the channel of the pair and load devices (lower gds) or raise gm1 (value {value_text}, limit {limit_text}).",
+             ("value_text", "limit_text"), source="A&H 2e Sec. 6.3 p.270 Eq. 6.3-2"),
+        _fix("raise_second_stage_gain", "Raise the second-stage gain A_v2 = -(gm6)/(gds6+gds7): lengthen the second-stage devices or lower their current.", source="A&H 2e Sec. 6.3 p.270 Eq. 6.3-3"),
+        _fix("add_cascode_or_stage", "Add a cascode or another gain stage if the gain cannot be reached by sizing.", source=EMP + "; cascode gain: A&H 2e Sec. 5.3 (sayfa kontrol edilecek)")],
+    "spec_pm_low": [
+        _fix("raise_cc", "Raise the compensation capacitor Cc (for 60 deg: Cc > 0.22 CL).", source="A&H 2e Sec. 6.2 p.261-262 Eq. 6.2-22; Table 6.3-2 step 2 p.274"),
+        _fix("raise_gm6", "Raise the output-stage transconductance gm6 (about 10 x gm1 puts the second pole 2.2 x GB).", source="A&H 2e Sec. 6.2 p.261-262 Eq. 6.2-20; Sec. 6.3 p.272"),
+        _fix("add_nulling_resistor", "Add a nulling resistor in series with Cc to move the right-half-plane zero.", source="A&H 2e Sec. 6.2 p.264 (nulling resistor)")],
+    "spec_ugf_low": [
+        _fix("raise_gm1", "Raise the input-pair transconductance gm1 (wider W/L or more tail current): GB = gm1/Cc (value {value_text}, limit {limit_text}).", ("value_text", "limit_text"), source="A&H 2e Sec. 6.3 p.270 Eq. 6.3-4"),
+        _fix("lower_cc", "Lower Cc (the phase margin must be checked again).", source="A&H 2e Sec. 6.3 p.270 Eq. 6.3-4; Sec. 6.2 p.261-262 Eq. 6.2-22"),
+        _fix("lower_load_cap", "Lower the load capacitance seen by the output, if the design allows it.", source=EMP)],
+    "spec_sr_low": [
+        _fix("raise_tail_current", "Raise the tail current: SR = I5/Cc (value {value_text}, limit {limit_text}).", ("value_text", "limit_text"), source="A&H 2e Sec. 6.3 p.270 Eq. 6.3-1; single stage Sec. 5.2 p.193 Eq. 5.2-36"),
+        _fix("lower_cc_for_sr", "Lower Cc or the load capacitance (check the phase margin).", source="A&H 2e Sec. 6.3 p.270 Eq. 6.3-1"),
+        _fix("check_output_stage_current", "Check that the output-stage current can charge and discharge the load (second-stage current limit).", source=DG.SRC_SLEW)],
+    "spec_cmrr_low": [
+        _fix("raise_tail_rout", "Raise the tail output resistance (longer tail device or a cascode tail): CMRR = gm1 gm3 rds / ... grows with it.", source="A&H 2e Sec. 5.2 p.191 Eq. 5.2-28"),
+        _fix("match_mirror", "Improve the matching of the mirror load and the input pair (layout, larger area); a mismatch limits the CMRR.", source="A&H 2e Sec. 5.2 p.191 Eq. 5.2-28; matching is deneysel here"),
+        _fix("accept_systematic_cmrr", "If the value is a simulation without mismatch, treat it as an upper bound.", source=EMP)],
+    "spec_psrr_low": [
+        _fix("cascode_second_stage", "Raise the PSRR with a cascode in the second stage (the A&H two-stage op amp with M8/M9 cascodes).", source="A&H 2e Sec. 6.4 p.287 Eq. 6.4-1 (definition) and Fig. 7.5-1 p.403 (cascode devices improve the PSRR)"),
+        _fix("raise_gain_cc", "Raise the first-stage gain and Cc: the supply path through Cc couples the ripple to the output at high frequency.", source="A&H 2e Sec. 6.4 p.287 (page of the positive-PSRR derivation to be checked)"),
+        _fix("filter_supply", "Add supply decoupling outside the amplifier.", source=EMP)],
+    "spec_noise_high": [
+        _fix("widen_input_pair", "Raise gm1 and the pair area W*L: thermal noise falls with 1/gm1, 1/f noise with 1/(W L) (value {value_text}, limit {limit_text}).", ("value_text", "limit_text"), source="A&H 2e Sec. 5.2 p.194 Eq. 5.2-40/5.2-41; Sec. 7.5 p.403-405"),
+        _fix("longer_load_lower_gm", "Make the load devices longer than the pair and give them a smaller W/L: their noise is divided by (gm3/gm1)^2.", source="A&H 2e Sec. 5.2 p.194 Eq. 5.2-39; Sec. 7.5 p.405 Eq. 7.5-8"),
+        _fix("pmos_input_pair", "Use a PMOS input pair (about two to five times less 1/f noise than NMOS in the book's process).", source="A&H 2e Sec. 7.5 p.403 (footnote with KF values: KF for a 0.6 um process)")],
+    "spec_swing_low": [
+        _fix("lower_vdsat_output", "Lower the VDS,sat of the output devices (wider W/L or less current); the limits are VDD - VSD,sat and VSS + VDS,sat (value {value_text}, limit {limit_text}).",
+             ("value_text", "limit_text"), source="A&H 2e Sec. 6.3 p.272 Eq. 6.3-20; Sec. 5.2 p.185 Eq. 5.2-13"),
+        _fix("fewer_stacked_devices", "Use an output stage with fewer stacked devices (a cascode output stack costs one VDS,sat per device).", source="A&H 2e Sec. 5.2 p.185 Eq. 5.2-13; the stack count is deneysel"),
+        _fix("move_vcm_for_input_limit", "If the low (or high) limit is set by the input pair (Vcm - Vgs + Vdsat), move the VCM away from that limit.", source="A&H 2e Sec. 5.2 p.185 Eq. 5.2-12")],
+    "spec_power_high": [
+        _fix("lower_bias_currents", "Lower the bias currents: power is VDD times the supply current (value {value_text}, limit {limit_text}); the output stage current usually dominates.",
+             ("value_text", "limit_text"), source="A&H 2e Table 6.3-2 step 12 p.275-276 (check gain and power dissipation; page to be checked)"),
+        _fix("resize_for_same_gm", "Raise W/L and lower the current at the same gm (weak to moderate inversion).", source=EMP),
+        _fix("check_spec_trade_off", "Check whether the gain, bandwidth and slew specifications can be met at this power.", source=EMP)],
+    "spec_offset_high": [
+        _fix("check_mirror_balance_spec", "Check the zero-systematic-offset condition of the mirror and the second stage (this is a systematic offset: the limit applies to the random offset).", source=DG.SRC_SYSOFF),
+        _fix("larger_area_for_random", "For the random offset: larger input-pair and mirror area (Pelgrom); the spec cannot be checked without a mismatch run.", source=EMP)],
+})
+
 
 # ================================================================== menu
 def _fmt_ev(ev):
@@ -217,6 +265,10 @@ def build_menu(data, card=None):
         if cid in (None, "other") and (g.get("tests") or []) == ["run"]:   # a run-level stop the diagnosis could not name: the stop text may still match a class
             cid = _stop_cause(g.get("problem")) or cid
         add(g["id"], "diagnosis", g.get("kind") or "warning", g.get("tests") or [], g.get("title") or "", cid, g.get("cause_evidence") or {})
+    for r in (data.get("spec_compliance") or {}).get("rows") or []:   # v5.3: a failed user specification is an open item (script verdict, never the LLM's)
+        if r.get("status") == "fail":
+            add(r["id"], "spec", "FAIL", [r["test"]], f"Specification {r['name']} not met", r.get("cause_id"),
+                {"value_text": r["value_text"], "limit_text": r["limit_text"], "margin": r["margin_text"], "spec": r["key"]})
     nw = 0
     for w in data.get("warnings") or []:
         wc = _warning_cause(w["text"])

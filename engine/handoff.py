@@ -121,6 +121,8 @@ def build_context(job: dict, catalog: dict) -> dict:
         ctx["circuit"]["card"] = job["golden_card"]
     if job.get("rag"):
         ctx["rag"] = job["rag"]
+    if isinstance(job.get("specs"), dict) and job["specs"]:   # v5.3: the user's specification limits (engine/specs.py); the script compares them with the measurements
+        ctx["specs"] = job["specs"]
     return ctx
 
 

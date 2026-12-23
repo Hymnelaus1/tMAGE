@@ -83,6 +83,91 @@ def cell(s):
     return str(s).replace("|", "/").replace("\n", " ")
 
 
+def _lim_text(u):
+    return f"{si(u['limit'], u['raw_unit'])}"
+
+
+def spec_view(sc, given):
+    """Formatted rows of the spec-compliance table (docs/70). All text comes from the script; status is the script's pass / fail / not measured."""
+    rows = []
+    for r in sc["rows"]:
+        r = dict(r)
+        r["limit_text"] = si(r["limit"], r["raw_unit"])
+        r["value_text"] = si(r["value"], r["raw_unit"]) if r["value"] is not None else "—"
+        if r["margin"] is not None:
+            m = r["margin"]
+            r["margin_text"] = ("+" if m >= 0 else "-") + si(abs(m), "dB" if r["raw_unit"] == "dB" else r["raw_unit"]) + (f" ({r['margin_pct']:+.1f} %)" if r.get("margin_pct") is not None else "")
+        else:
+            r["margin_text"] = "—"
+        rows.append(r)
+    return {"given": given, "rows": rows, "pass": sc["pass"], "fail": sc["fail"], "not_measured": sc["not_measured"], "invalid": sc["invalid"]}
+
+
+def extra_rows(ex):
+    """Measurement rows of the extra op-amp tests (noise, swing) for section 4; a test that was not measured gets one row that says why."""
+    out = []
+    if not ex:
+        return out
+    n = ex.get("noise") or {}
+    if n.get("status") == "measured":
+        m = n["measures"]
+        src = "noise; HSPICE .noise, input-referred (onoise / gain from the input source)"
+        out += [{"code": "noise_f1", "name": f"Input noise density at {si(m['noise_f1_hz'], 'Hz')}", "raw": m["noise_f1"], "text": si(m["noise_f1"], "V/√Hz"), "unit": "V/√Hz", "limit": "—", "status": "info", "method": src, "test": "noise"},
+                {"code": "noise_f2", "name": f"Input noise density at {si(m['noise_f2_hz'], 'Hz')}", "raw": m["noise_f2"], "text": si(m["noise_f2"], "V/√Hz"), "unit": "V/√Hz", "limit": "—", "status": "info", "method": src, "test": "noise"},
+                {"code": "noise_int", "name": f"Integrated input noise {si(m['noise_band_lo_hz'], 'Hz')} to {si(m['noise_band_hi_hz'], 'Hz')} (rms)", "raw": m["noise_int"], "text": si(m["noise_int"], "V"), "unit": "V", "limit": "—", "status": "info",
+                 "method": "noise; HSPICE .meas integ of inoise^2 over the band, square root (band as in A&H 2e Example 7.5-1 p.407-408)", "test": "noise"}]
+        if "noise_floor" in m:
+            lim, st = "—", "info"
+            if "noise_thermal_est" in m:
+                from extras import THERMAL_BAND
+                ok = THERMAL_BAND[0] <= m["noise_thermal_ratio"] <= THERMAL_BAND[1]
+                lim, st = f"book estimate {si(m['noise_thermal_est'], 'V/√Hz')} (A&H 2e Eq. 5.2-39); ratio {m['noise_thermal_ratio']:.2f}, accepted {THERMAL_BAND[0]} to {THERMAL_BAND[1]} (deneysel)", "ok" if ok else "out of band"
+            out.append({"code": "noise_floor", "name": "Thermal noise floor", "raw": m["noise_floor"], "text": si(m["noise_floor"], "V/√Hz"), "unit": "V/√Hz", "limit": lim, "status": st,
+                        "method": f"noise; minimum of the density between 1 kHz and the UGF (at {si(m['noise_floor_f_hz'], 'Hz')}); A&H 2e Sec. 5.2 Eq. 5.2-41 p.194", "test": "noise"})
+        if "noise_corner_hz" in m:
+            out.append({"code": "noise_corner", "name": "1/f corner frequency", "raw": m["noise_corner_hz"], "text": si(m["noise_corner_hz"], "Hz"), "unit": "Hz", "limit": "—", "status": "info",
+                        "method": "noise; where the density squared is twice the thermal floor squared (A&H 2e Eq. 7.5-12 p.406 defines the corner as thermal = 1/f)", "test": "noise"})
+    else:
+        out.append({"code": "noise", "name": "Input-referred noise", "raw": None, "text": "not measured", "unit": "", "limit": "—", "status": "not measured", "method": "noise; " + (n.get("reason") or "not run"), "test": "noise"})
+    w = ex.get("swing") or {}
+    if w.get("status") == "measured":
+        m = w["measures"]
+        how = f"swing; inverting gain -1 DC sweep, range where the closed-loop gain stays within {m['tol'] * 100:g} % of its mid value (A&H 2e Sec. 6.6 p.315 Fig. 6.6-11; the 10 % is deneysel)"
+        out.append({"code": "swing", "name": "Output swing (peak to peak)", "raw": m["swing"], "text": si(m["swing"], "V"), "unit": "V", "limit": "—", "status": "info", "method": how, "test": "swing"})
+        for side, code, nm in (("lo", "out_lo", "Output range, low end"), ("hi", "out_hi", "Output range, high end")):
+            if "est_" + side in m:
+                ok = abs(m["est_" + side + "_diff"]) <= 0.15
+                lim = f"book estimate {si(m['est_' + side], 'V')} from the .op Vdsat of {', '.join(m['est_' + side + '_devs'])}; difference {m['est_' + side + '_diff'] * 1e3:+.0f} mV, accepted +-150 mV (deneysel); A&H 2e Sec. 5.2 Eq. 5.2-13 p.185"
+                st = "ok" if ok else "out of band"
+            else:
+                lim, st = "—", "info"
+            out.append({"code": code, "name": nm, "raw": m[code], "text": si(m[code], "V"), "unit": "V", "limit": lim, "status": st, "method": "swing; output at the ends of the linear region", "test": "swing"})
+    else:
+        out.append({"code": "swing", "name": "Output swing", "raw": None, "text": "not measured", "unit": "", "limit": "—", "status": "not measured", "method": "swing; " + (w.get("reason") or "not run"), "test": "swing"})
+    return out
+
+
+def extra_checks(ex):
+    rows = []
+    for t in ("noise", "swing"):
+        for c in ((ex or {}).get(t) or {}).get("checks") or []:
+            rows.append({"test": t, "name": c["name"], "text": c["text"], "status": "ok" if c.get("ok") else ("not checked" if c.get("ok") is None else "out of band"), "source": c["source"]})
+    return rows
+
+
+def extra_summary(ex, stopped):
+    rows = []
+    if not ex:
+        return rows
+    for t, lab, key, unit in (("noise", "Input-referred noise", "noise_f1", "V/√Hz"), ("swing", "Output swing", "swing", "V")):
+        x = ex.get(t) or {}
+        if x.get("status") == "measured":
+            rows.append({"test": t, "status": "Measured", "main": f"{lab} = {si(x['measures'][key], unit)}" + (" at 1 kHz" if t == "noise" else ""), "note": "—"})
+        else:
+            rows.append({"test": t, "status": "Not measured", "main": "—", "note": (x.get("reason") or "not run")[:160]})
+    return rows
+
+
 # ================================================================== data
 def build(inp):
     """inp: plain dict from the pipeline (see Pipeline.report_inputs). -> report_data dict (JSON-serialisable, deterministic)."""
@@ -127,7 +212,20 @@ def build(inp):
         why = (inp.get("rejected") or {}).get(code)
         if why:
             rows.append({"code": code, "name": name, "raw": None, "text": "not measured", "unit": unit, "limit": why, "status": "not measured", "method": how, "test": CODE_TEST[code]})
+    ex = inp.get("extras")
+    rows += extra_rows(ex)
+    import specs as SPEC   # v5.3: the user's limits against the measured values, pure arithmetic (engine/specs.py)
+    sc = SPEC.evaluate(inp.get("user_specs"), metrics, tests, ex)
+    d["spec_compliance"] = spec_view(sc, bool(inp.get("user_specs")))
+    byc = {r["code"]: r for r in d["spec_compliance"]["rows"]}
+    for r in rows:
+        if r["code"] in byc:
+            u = byc[r["code"]]
+            txt = f"user specification: {'>=' if u['direction'] == 'min' else '<='} {u['limit_text']}"
+            r["limit"] = txt if r["limit"] == "—" else r["limit"] + "; " + txt
     d["measurements"] = rows
+    d["extras"] = ex
+    d["checks"]["extras"] = extra_checks(ex)
     # summary rows
     summ = []
     nm = nw = nf = 0
@@ -148,7 +246,9 @@ def build(inp):
         nm += stt == "measured"
         nw += bool(wr and stt == "measured")
         nf += stt == "failed"
-    d["summary"] = {"rows": summ, "measured": nm, "warned": nw, "failed": nf, "line": f"Of 6 tests, {nm} measured, {nw} with warnings, {nf} failed." if not d["stopped"] else "The run stopped before any measurement: none of the 6 tests was applied."}
+    xs = extra_summary(ex, bool(d["stopped"]))
+    d["summary"] = {"rows": summ, "measured": nm, "warned": nw, "failed": nf, "line": f"Of 6 tests, {nm} measured, {nw} with warnings, {nf} failed." if not d["stopped"] else "The run stopped before any measurement: none of the 6 tests was applied.",
+                    "extra_rows": xs, "extra_line": (f"Extra op-amp tests (noise, swing): {sum(r['status'] == 'Measured' for r in xs)} of {len(xs)} measured; a test that was not measured says why in the table." if xs else None)}
     # warnings: script, never hidden
     W = []
     for f in inp.get("flags") or []:
@@ -186,7 +286,10 @@ def render(d):
     if d.get("stopped"):
         L += [f"## 0. Run stopped: {d['stopped']['kind']}", "", d["stopped"]["text"], ""]
     L += ["## 1. Summary", "", "| Test | Status | Main result | Note |", "|---|---|---|---|"]
-    L += [f"| {r['test']} | {r['status']} | {cell(r['main'])} | {cell(r['note'])} |" for r in d["summary"]["rows"]] + ["", d["summary"]["line"], ""]
+    L += [f"| {r['test']} | {r['status']} | {cell(r['main'])} | {cell(r['note'])} |" for r in d["summary"]["rows"] + (d["summary"].get("extra_rows") or [])] + ["", d["summary"]["line"]]
+    if d["summary"].get("extra_line"):
+        L.append(d["summary"]["extra_line"])
+    L.append("")
     L += ["## 2. Inputs and their sources", "", "| Parameter | Value | Source |", "|---|---|---|"] + [f"| {cell(i['name'])} | {cell(i['value'])} | {cell(i['source'])} |" for i in d["inputs"]] + [""]
     c = d["card"]
     L += ["## 3. Circuit card (script)", ""]
@@ -213,6 +316,21 @@ def render(d):
     L.append("")
     if d.get("second_run"):
         L += ["### V1: Second measurement at the safe VCM (info)", ""] + [f"- {x}" for x in d["second_run"]] + [""]
+    sc = d.get("spec_compliance") or {}
+    if sc.get("given"):
+        L += ["## 4b. Spec compliance (script)", "", "The specification limits were given by the user. The script compares each limit with the measured value: pass, fail or not measured, with the margin "
+              "(margin = value - limit for a minimum, limit - value for a maximum; positive = inside). The LLM does not decide pass or fail.", "",
+              "| # | Specification | Limit | Measured | Margin | Status | Test |", "|---|---|---|---|---|---|---|"]
+        for r in sc["rows"]:
+            L.append(f"| {r['id']} | {cell(r['name'])} ({r['code']}) | {'>=' if r['direction'] == 'min' else '<='} {cell(r['limit_text'])} | {cell(r['value_text'])} | {cell(r['margin_text'])} | {r['status']} | {r['test']} |")
+        for r in sc["rows"]:
+            if r["status"] == "not measured":
+                L.append(f"- {r['id']} not measured: {r['reason']}")
+            if r.get("note"):
+                L.append(f"- {r['id']}: {r['note']}")
+        for x in sc["invalid"]:
+            L.append(f"- Specification {x['key']} ignored: {x['reason']}")
+        L += ["", f"Result: {sc['pass']} pass, {sc['fail']} fail, {sc['not_measured']} not measured" + (f", {len(sc['invalid'])} ignored" if sc["invalid"] else "") + "." + (" Failed specifications are open items in the recommendations (Section 7b)." if sc["fail"] else ""), ""]
     L += ["## 5. Checks (script)", ""]
     ck = d.get("checks") or {}
     if ck.get("margins"):
@@ -223,7 +341,9 @@ def render(d):
         L += ["Slew check: " + s["formula"], ""] + [f"- {k}: {v}" for k, v in s["lines"]] + [""]
     for t in ck.get("other") or []:
         L.append(f"- {t}")
-    if not (ck.get("margins") or ck.get("slew") or ck.get("other")):
+    if ck.get("extras"):
+        L += ["Noise and swing checks against the textbook estimate:", "", "| Test | Check | Result | Status | Source |", "|---|---|---|---|---|"] + [f"| {x['test']} | {cell(x['name'])} | {cell(x['text'])} | {x['status']} | {cell(x['source'])} |" for x in ck["extras"]] + [""]
+    if not (ck.get("margins") or ck.get("slew") or ck.get("other") or ck.get("extras")):
         L.append("Not applied: no check was made" + (" (run stopped)." if d.get("stopped") else " (no data)."))
     L.append("")
     L += ["## 6. Warnings (script, cannot be hidden)", ""] + ([f"- {w['id']}: {w['text']} (source: {w['source']})" for w in d["warnings"]] or ["No warnings."]) + [""]
@@ -300,6 +420,9 @@ def items(d):
         out[g["id"]] = set(g.get("tests") or []) or {"*"}
     if d.get("second_run"):
         out["V1"] = {"*"}
+    for r in (d.get("spec_compliance") or {}).get("rows") or []:
+        if r["status"] == "fail":
+            out[r["id"]] = {r["test"]}
     for r in d["summary"]["rows"]:
         if r["status"] in (STATUS_TR["failed"], STATUS_TR["unmeasurable"]):
             out[r["test"]] = {r["test"]}
