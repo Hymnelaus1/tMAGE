@@ -473,7 +473,44 @@ def _ip(card, x, dev):
     return f"{x}.{mospath.rel(card.get('mos_paths'), dev)}"
 
 
-def _slew_meas(card, p, a, b, t_op, tag="dut"):
+# v5.7 WP05: SECOND slew measures, reported next to `slewrate` (never instead of it). They are diagnostics: a failed one must not make the slew result fail.
+#   sr_peak      = min(sr_rise, sr_fall), the MAXIMUM dV/dt (same number as `slewrate`, named by its definition): Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36
+#                  ("maximum output-voltage rate"), Sec. 6.6 p.317 Fig. 6.6-14; Gray-Hurst 4e Sec. 9.6 p.682 Eq. 9.127; Razavi 2e Sec. 9.9 p.392.
+#   sr_1090*     = 10-90 % average slope of the output step, both edges, min: a VENDOR convention, TI AN-1516 (SNOA475F) Sec. 2.2 p.4; no textbook gives it.
+#   t_half_*     = time from the 50 % point of the input edge to the 50 % point of the output step (propagation-delay points, Weste & Harris 4e Sec. 4.1.1 p.141); t_half_step =
+#                  the slower edge. It lets the script recompute a designer "half step / time" slew figure; it depends on the step size of the deck (deneysel use).
+SR_SECOND = ("sr_peak", "sr_1090_rise", "sr_1090_fall", "sr_1090", "t_half_rise", "t_half_fall", "t_half_step")
+SR_HELPERS = ("lv10", "lv50", "lv90", "t10", "t90", "f90", "f10", "t50in_r", "t50in_f", "t50_r", "t50_f")
+OPTIONAL_MEAS = frozenset(SR_SECOND + SR_HELPERS)
+_NEEDS = (("sr_1090_rise", ("t10", "t90")), ("sr_1090_fall", ("f90", "f10")), ("sr_1090", ("t10", "t90", "f90", "f10")),
+          ("t_half_rise", ("t50in_r", "t50_r")), ("t_half_fall", ("t50in_f", "t50_f")), ("t_half_step", ("t50in_r", "t50_r", "t50in_f", "t50_f")))
+
+
+def clean_optional(vals, failed):
+    """(vals, failed) of a slew deck: a second measure whose crossing times are missing is dropped (never a value built on a failed .meas), and the failed names of
+    the optional measures are removed from `failed` (they do not make the slew test fail). Decks without them are returned unchanged."""
+    for name, need in _NEEDS:
+        if name in vals and any(k not in vals for k in need):
+            vals = {k: v for k, v in vals.items() if k != name}
+    return vals, [f for f in failed if f.lower() not in OPTIONAL_MEAS]
+
+
+def _second_slew_meas(a, b, vin_mid):
+    """.meas lines of the second slew definitions. a, b: the 20 % / 80 % output levels (numbers or measure names); vin_mid: 50 % level of the input pulse."""
+    mid = _g(vin_mid)
+    return ["* v5.7 second slew definitions (diagnostic): 10-90 % average slope (TI AN-1516 p.4, vendor) and input-50 % to output-50 % time (Weste & Harris 4e p.141)",
+            f".meas tran lv10 param='({a})-(({b})-({a}))/6'", f".meas tran lv90 param='({b})+(({b})-({a}))/6'", f".meas tran lv50 param='0.5*(({a})+({b}))'",
+            ".meas tran t10 when v(out)='lv10' rise=1", ".meas tran t90 when v(out)='lv90' rise=1",
+            ".meas tran f90 when v(out)='lv90' fall=1", ".meas tran f10 when v(out)='lv10' fall=1",
+            ".meas tran sr_1090_rise param='(lv90-lv10)/(t90-t10)'", ".meas tran sr_1090_fall param='(lv90-lv10)/(f10-f90)'",
+            ".meas tran sr_1090 param='min(sr_1090_rise,sr_1090_fall)'",
+            f".meas tran t50in_r when v(vin)={mid} rise=1", f".meas tran t50in_f when v(vin)={mid} fall=1",
+            ".meas tran t50_r when v(out)='lv50' rise=1", ".meas tran t50_f when v(out)='lv50' fall=1",
+            ".meas tran t_half_rise param='t50_r-t50in_r'", ".meas tran t_half_fall param='t50_f-t50in_f'",
+            ".meas tran t_half_step param='max(t_half_rise,t_half_fall)'"]
+
+
+def _slew_meas(card, p, a, b, t_op, tag="dut", vin_mid=None):
     """Measures of one slew deck: 20-80 % average slope on both edges, SR = min of the two, peak slope (diagnostic),
     tail current before the step, off-side current of the input pair inside each window (pair fully switched?)."""
     # a, b: 20 % / 80 % levels (numbers, or measure names of the output swing reached). Slew rate (Sedra 2.8.3, Razavi):
@@ -484,11 +521,13 @@ def _slew_meas(card, p, a, b, t_op, tag="dut"):
          ".meas tran sr_fall_n min deriv('v(out)') from='f80' to='f20'",
          ".meas tran sr_fall param='abs(sr_fall_n)'",
          ".meas tran slewrate param='min(sr_rise,sr_fall)'",
-         "* 20-80 % average slope (datasheet style, TI definition: average rate over the step), rising edge (sr_avg) and falling edge (sr_avg_f): lower than the peak when part of the window is linear settling",
+         "* 20-80 % average slope (diagnostic, deneysel: no book window), rising edge (sr_avg) and falling edge (sr_avg_f): lower than the peak when part of the window is linear settling",
          f".meas tran sr_avg param='(({b})-({a}))/(t80-t20)'",
          f".meas tran sr_avg_f param='(({b})-({a}))/(f20-f80)'",
          "* slewrate = min(sr_rise, sr_fall), kept for backward compatibility; the per-edge values are checked against their own limits (S3b)",
+         ".meas tran sr_peak param='min(sr_rise,sr_fall)'",
          f".meas tran isupply find par('abs(i(vdd))') at={_g(t_op)}"]
+    m += _second_slew_meas(a, b, 0.5 * (p["vl"] + p["vh"]) if vin_mid is None else vin_mid)
     sd = slew_devices(card)
     if sd:
         x = f"x{tag}"
@@ -664,7 +703,7 @@ def build_slew_rail(card, subckt, p, levels=None, ts=None):
         meas = [f".meas tran vout_hi max v(out) {w_hi}", f".meas tran vout_lo min v(out) {w_lo}"]
     else:  # same definition as the in-range step: 20-80 % of the output swing, both edges, SR = min
         a, b = (levels[0] + f * (levels[1] - levels[0]) for f in (0.2, 0.8))
-        meas = [x for x in _slew_meas(card, p, _g(a), _g(b), t_op) if "itail" not in x and "ioff" not in x and "pair_steer" not in x]
+        meas = [x for x in _slew_meas(card, p, _g(a), _g(b), t_op, vin_mid=0.5 * p["vdd"]) if "itail" not in x and "ioff" not in x and "pair_steer" not in x]
     return "\n".join(d.lines), "\n".join(meas)
 
 

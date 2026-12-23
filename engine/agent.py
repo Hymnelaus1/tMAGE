@@ -50,12 +50,17 @@ def first_messages(card, tests):
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": json.dumps(user, ensure_ascii=False, separators=(",", ":"))}]
 
 
+def _read_measures(wd, name):
+    """(vals, failed) of an agent deck; the optional second slew measures never make a result fail (methods.clean_optional)."""
+    return M.clean_optional(*sim.read_measures(wd, name, with_failed=True))
+
+
 def _round(x):
     return float("%.5g" % x) if isinstance(x, (int, float)) else x
 
 
 def observation(tid, plan, res):
-    o = {"test": tid, "params_used": {k: _round(v) for k, v in res["p"].items() if k != "vdd"}, "measured": {k: _round(v) for k, v in res["vals"].items()},
+    o = {"test": tid, "params_used": {k: _round(v) for k, v in res["p"].items() if k != "vdd"}, "measured": {k: _round(v) for k, v in res["vals"].items() if k not in M.OPTIONAL_MEAS},
          "verdict": "ok" if not res["problems"] else res["problems"]}
     for k in ("ad_plain", "dc_out_plain"):
         if res["obs"].get(k) is not None:
@@ -160,7 +165,7 @@ class Agent:
         prob = sim.lis_problems(wd, name)
         if "Unable to checkout" in r["stdout"]:
             raise RuntimeError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
-        vals, failed = sim.read_measures(wd, name, with_failed=True)
+        vals, failed = _read_measures(wd, name)
         # v5.5 (deneysel, no book source): no derived time scales (the card has no input pair / tail, e.g. a complementary composite pair) and the old SAED90-sized
         # pulse (20-100 ns) never lets the edge of a slow circuit complete (the 20 %/80 % crossings fail): retry with a pulse 10, 100, 1000 times longer, at most three
         # times. The synthetic scales only set the window (t_slew = pw/2, settling = pw/2, timescale.derived); the pass below that replaces the predicted SR by the
@@ -175,7 +180,7 @@ class Agent:
                 (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
                 r = sim.run_hspice(wd, f"{name}.sp")
                 prob = sim.lis_problems(wd, name)
-                vals, failed = sim.read_measures(wd, name, with_failed=True)
+                vals, failed = _read_measures(wd, name)
                 res["p"] = p
                 res["obs"].setdefault("timescale_retry", []).append({"pulse_width_s": pw_try, "failed": list(failed)})
                 if not failed or prob["errors"]:
@@ -201,7 +206,7 @@ class Agent:
                 (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
                 r = sim.run_hspice(wd, f"{name}.sp")
                 prob = sim.lis_problems(wd, name)
-                vals, failed = sim.read_measures(wd, name, with_failed=True)
+                vals, failed = _read_measures(wd, name)
                 if not vals or prob["errors"]:
                     break
             _ws = []
@@ -225,7 +230,7 @@ class Agent:
             (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
             r = sim.run_hspice(wd, f"{name}.sp")
             prob = sim.lis_problems(wd, name)
-            vals, failed = sim.read_measures(wd, name, with_failed=True)
+            vals, failed = _read_measures(wd, name)
         if tid == "tran_slew" and ts and vals and not failed and TS.too_short(ts, vals, abs(p["vh"] - p["vl"]), TS.pulse_pw(body)):
             res["problems"].append("pulse width %.3g s is still shorter than the measured slew time plus settling: the edge may not be complete" % TS.pulse_pw(body))
         res["vals"] = vals
@@ -502,7 +507,7 @@ class Agent:
             body, meas = M.build_slew_rail(self.card, self.subckt, p, levels, ts=self.scales(wd, 0.5 * (p["vl"] + p["vh"])))
             (wd / f"{name}.sp").write_text(pl.assemble("tran_slew", body, meas))
             sim.run_hspice(wd, f"{name}.sp")
-            got = sim.read_measures(wd, name)
+            got = M.clean_optional(sim.read_measures(wd, name), [])[0]
             vals.update(got)
             if levels is None:
                 lo, hi = got.get("vout_lo"), got.get("vout_hi")
@@ -591,7 +596,7 @@ class Agent:
         import decisions as DC
         msg = "; ".join(res["problems"])[:600]
         ev = {"round": rnd, "rounds_max": ROUNDS, "worst_margin": res["obs"].get("margin") if isinstance(res["obs"].get("margin"), dict) else None,
-              "measured": {k: _round(v) for k, v in list(res["vals"].items())[:6]}}
+              "measured": {k: _round(v) for k, v in [x for x in res["vals"].items() if x[0] not in M.OPTIONAL_MEAS][:6]}}
         return DC.decide_failed_check(self.decider, tid, msg, ev)
 
     def probe(self, wd, tid, p):

@@ -1,7 +1,7 @@
 {
  "categories": {
   "parse": ["test_s1", "test_s2", "test_blocks", "test_m12_14", "test_m19", "test_s3da", "test_v55", "test_engB"],
-  "measure": ["test_s0c", "test_s3a", "test_s3b", "test_s3db", "test_s3dc", "test_s3fix", "test_pwr_servo", "test_power_span", "test_t1t4", "test_engA", "test_m11_llm8", "test_m20", "test_extras", "test_v52", "test_v56"],
+  "measure": ["test_s0c", "test_s3a", "test_s3b", "test_s3db", "test_s3dc", "test_s3fix", "test_pwr_servo", "test_power_span", "test_t1t4", "test_engA", "test_m11_llm8", "test_m20", "test_extras", "test_v52", "test_v56", "test_sr_measures"],
   "llm": ["test_llm_retry", "test_skills", "test_decisions", "test_d4", "test_r1", "test_vote", "test_techbrief", "test_casebase", "test_diag"],
   "report": ["test_report", "test_recommend", "test_docconds", "test_m26"],
   "infra": ["test_gate", "test_laneb", "test_mini", "test_diff_explain"]
