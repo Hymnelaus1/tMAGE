@@ -207,7 +207,7 @@ class PdkPassives(TestCase):
         rec = techmod.require("sky130")
         with self.assertRaises(techmod.TechError) as c:
             techmod.extra_lines(rec, "TT", ".subckt amp a b vss\nx1 a b vss sky130_fd_pr__res_high_po w=1 l=2\n.ends\n", "/nonexistent")
-        self.assertIn("no passive_models rule", str(c.exception))
+        self.assertIn("sky130_res_high_po_generic", str(c.exception))   # v5.7 L9: the generic resistor has a rule; a missing model file is the Problem
 
     def test_missing_model_gives_problem_cause_options(self):
         rec = techmod.require("sky130")
