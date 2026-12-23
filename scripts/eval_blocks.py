@@ -426,6 +426,8 @@ def llm_run(cases_rows, variant, url, model, outdir):
         fm = rows.get(rec.get("final_id"))
         o["final_topo"] = fm["values"]["topology"] if fm and fm.get("values") else None
         o["final_roles"] = {k: fm["values"][k] for k in ("inp", "inn", "out", "vdd", "vss")} if fm and fm.get("values") else None
+        if fm is None:   # no menu (no input pair): the script's own answer stands
+            o["final_topo"] = r["pred_topo"]
         o["gt_topo"] = r["gt_topo"]
         o["script_topo"] = r["pred_topo"]
         out.append(o)

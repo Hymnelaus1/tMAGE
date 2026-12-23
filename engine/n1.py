@@ -137,6 +137,11 @@ def decide(dec, res, G=None, verify=None, ask_stops=True):
     byid = {r["id"]: r for r in rows}
 
     def chk(pick):
+        r0, r1 = rows[0]["values"], byid[pick]["values"]
+        if all(r0[k] == r1[k] for k in ("inp", "inn", "out", "vdd", "vss")):
+            # same roles, other topology label: a DC operating point cannot confirm a label; docs/71 criterion L1 (the LLM stays out of the label decision when it
+            # does not beat the script): the script's label is kept
+            return False, {"reason": "label-only deviation: the roles are the script's and no DC check can confirm another topology label; script label kept"}
         if verify is None:
             return True, {"verification": "not run (no HSPICE in this context)"}
         return verify(byid[pick])

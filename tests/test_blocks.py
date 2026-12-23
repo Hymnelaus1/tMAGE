@@ -146,9 +146,13 @@ class Decision(TestCase):
         rec, row = run_n1(self.OK)
         self.assertEqual((rec["provenance"], rec["final_id"], row["values"]["topology"]), ("llm_agree", "h1", "5T OTA"))
 
-    def test_pick_with_passing_verification(self):
+    def test_role_pick_with_passing_verification(self):
+        rec, row = run_n1({"pick": "h3", "cites": ["evidence.topology_scores"], "why": "swapped inputs"}, verify=lambda r: (True, {"ac_sign": "confirmed"}))
+        self.assertEqual((rec["provenance"], rec["final_id"], row["values"]["inp"]), ("llm_pick", "h3", "vinn"))
+
+    def test_label_only_deviation_is_kept_at_the_script_label(self):
         rec, row = run_n1({"pick": "h5", "cites": ["evidence.topology_scores"], "why": "no cs stage"}, verify=lambda r: (True, {"ac_sign": "confirmed"}))
-        self.assertEqual((rec["provenance"], rec["final_id"], row["values"]["topology"]), ("llm_pick", "h5", "unknown"))
+        self.assertEqual((rec["provenance"], rec["final_id"], row["values"]["topology"]), ("llm_rejected", "h1", "5T OTA"))
 
     def test_pick_failing_verification_falls_back_to_default(self):
         rec, row = run_n1({"pick": "h3", "cites": ["evidence.topology_scores"], "why": "swap"}, verify=lambda r: (False, {"ac_sign": "flip"}))
