@@ -89,5 +89,58 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(uo.call_count, 1)
 
 
+class CtxFillGuardTests(unittest.TestCase):
+    """check_ctx_fill: prompt_eval_count >= num_ctx - 256 raises ContextLengthError, >= 75 % warns, else silent (chat and chat_message)."""
+    MSG = [{"role": "user", "content": "hi"}]
+
+    def _fake(self, n):
+        d = {"message": {"content": "{}"}, "eval_count": 5}
+        if n is not None:
+            d["prompt_eval_count"] = n
+        return d
+
+    def _run(self, fn, n):
+        with mock.patch.object(llm, "_post_chat", return_value=self._fake(n)), mock.patch("log.glog") as g:
+            err = None
+            try:
+                fn("http://x", "m", self.MSG)
+            except llm.ContextLengthError as e:
+                err = e
+            return err, [c for c in g.call_args_list if len(c.args) > 1 and c.args[1] == "WARN"]
+
+    def test_both_paths(self):
+        for fn in (llm.chat, llm.chat_message):
+            err, w = self._run(fn, 8000)
+            self.assertIsNotNone(err)
+            self.assertIn("8000 of 8192", str(err))
+            self.assertIn("falling back to the script", str(err))
+            err, w = self._run(fn, 6500)
+            self.assertIsNone(err)
+            self.assertEqual(len(w), 1)
+            for n in (1000, None, 0):
+                err, w = self._run(fn, n)
+                self.assertIsNone(err)
+                self.assertEqual(w, [])
+
+    def test_boundary(self):
+        llm.check_ctx_fill(8192 - 256 - 1, 8192, "m")
+        with self.assertRaises(llm.ContextLengthError):
+            llm.check_ctx_fill(8192 - 256, 8192, "m")
+
+    def test_decision_falls_back_to_script_default(self):
+        import decisions as DC
+        import skills as SK
+        import tempfile
+
+        def full(*a, **k):
+            raise llm.ContextLengthError("prompt used 8100 of 8192 context tokens; the input was probably truncated, falling back to the script")
+        env = SK.SkillEnv(card=None)
+        d = DC.Decider(env, run=tempfile.mkdtemp(), url="u", model="m", chat=full, use_skills=False)
+        menu = [{"id": "a", "label": "A", "values": {"v": 0.5}, "default": True}, {"id": "b", "label": "B", "values": {"v": 0.9}}]
+        rec = d.decide("D3", "q", menu)
+        self.assertEqual((rec["provenance"], rec["final_id"]), ("script_default", "a"))
+        self.assertIn("truncated", rec["reason"])
+
+
 if __name__ == "__main__":
     unittest.main()
