@@ -1130,6 +1130,11 @@ class Pipeline:
         if not out["issues"]:
             out["issues"].extend(self.rules_check(metrics))
         out["rules_passed"] = not out["issues"]
+        import extras
+        if extras.enabled(self):   # v5.3: noise and output swing of op-amps, script-measured, never stops the run (extras.run_all catches everything but the licence error)
+            wd = self.run / "work" / f"cand{ci}"
+            wd.mkdir(parents=True, exist_ok=True)
+            out["extras"] = extras.run_all(self, ci, wd, out["tests"])
         return out
 
     def cluster(self, cands):
@@ -1431,8 +1436,17 @@ class Pipeline:
             checks["slew"] = {"formula": formula, "lines": [("I_tail", RP.si(ms.get("itail"), "A")), ("C_out,tot", RP.si(ms.get("cout_tot"), "F")), ("SR ratio rising/falling", f"{RP.si(ms.get('sr_ratio_rise'), '')} / {RP.si(ms.get('sr_ratio_fall'), '')}"),
                                                            ("Band", "0.90 … 1.20"), ("pair steering", RP.si(ms.get("pair_steer"), ""))]}
         sec = [l[2:] for l in self.vcm_safe_lines(win or (cands[0] if cands else None)) if l.startswith("- ")]
+        import extras as EX
+        import specs as SPEC
+        ex_on = EX.enabled(self)
+        ex_data = (win or {}).get("extras") if ex_on else None
+        if ex_on and ex_data is None:   # no winner / the run stopped: the report says why (never silent)
+            why = "the run stopped before the measurement" if stopped else "no candidate produced a result"
+            ex_data = {n: {"status": "not_measured", "reason": why} for n in ("noise", "swing")}
+        if ex_data:
+            atomic_json(self.run / "extras.json", ex_data)
         inp = {"meta": meta, "inputs": inputs, "card": {"lines": card_lines}, "tests": tests, "metrics": (win or {}).get("metrics") or {}, "analyses": [r for r in summary["analyses"] if not win or r["candidate"] == win["candidate"]],
-               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "flags": list(ver.get("flags") or []) + BM.warnings(self.card or {}) + ["NOTE: " + t for t in BM.search_notes(self.card or {}, M_bias_text)], "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
+               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "extras": ex_data, "user_specs": SPEC.load(self.ctx, self.job), "flags": list(ver.get("flags") or []) + BM.warnings(self.card or {}) + ["NOTE: " + t for t in BM.search_notes(self.card or {}, M_bias_text)], "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
                "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None, "card_full": card,
                "files": ["work/cand*/*.sp, *.lis (decks and HSPICE outputs)", "diagnostics.json", "decisions.json" if decs else "decisions.json (decision field off)", "report_data.json", "report_legacy.md (old format)", "logs/llm (prompts and replies)"]}
         if stopped:
