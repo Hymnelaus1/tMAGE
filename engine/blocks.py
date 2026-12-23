@@ -520,6 +520,18 @@ def load_graph(netlist, subckt=None, rec=None):
                 continue
             if len(g2.mos) > best[0]:
                 best = (len(g2.mos), g2, n2)
+        if best[0] == 0:
+            # format fix (docs/71 3.4, external test): a threshold-voltage variant of a listed model (sky130 nfet_01v8_lvt / _hvt) is the same device kind
+            for tid in sorted(p.stem for p in techmod.TECH_DIR.glob("*.json")):
+                try:
+                    r0 = techmod.require(tid)
+                    r2 = dict(r0)
+                    r2["devices"] = {k: (rx[:-1] + "(_lvt|_hvt|_ulvt)?$" if isinstance(rx, str) and rx.endswith("$") else rx) for k, rx in (r0.get("devices") or {}).items()}
+                    g2, n2 = TC._load_graph(netlist, subckt, r2)
+                except Exception:
+                    continue
+                if len(g2.mos) > best[0]:
+                    best = (len(g2.mos), g2, n2)
         G, name = best[1], best[2]
     sp, sn = structural_supplies(G)
     if sp or sn:
