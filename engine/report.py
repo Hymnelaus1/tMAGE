@@ -170,7 +170,8 @@ def extra_summary(ex, stopped):
     return rows
 
 
-VCM_MID_NOTE = ("deneysel: ICMR midpoint; A&H 2e p.311 Fig. 6.6-2 sets VCM from the bench; "
+VCM_PICK = {"script_icmr_mid": "ICMR midpoint", "script_icmr_adjusted": "script pick in the ICMR (tracking sweep or active-margin move, Section 3), not the plain midpoint"}
+VCM_NOTE = ("A&H 2e p.311 Fig. 6.6-2 sets VCM from the bench; "
                 "Golden90 study runs/v57/vcm_study: designer VCM 27/27 vs midpoint 19/27")
 
 
@@ -181,9 +182,8 @@ def vcm_row_source(card, text):
         return "testbench (condition read from the designer's testbench/document, confirmed by the user)"
     if src == "user_given":
         return "user (user_given)"
-    if src == "script_icmr_mid":
-        moved = ((card.get("auto") or {}).get("margin_vcm") or {}).get("how") == "moved"
-        return text + "; script_icmr_mid, " + VCM_MID_NOTE + ("; moved from the midpoint for the active margin (Section 3)" if moved else "")
+    if src in VCM_PICK:
+        return text + "; " + src + ", deneysel: " + VCM_PICK[src] + "; " + VCM_NOTE
     return text
 
 

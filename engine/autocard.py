@@ -184,14 +184,15 @@ def vcm_prompt_on():
 
 def vcm_asker(lg, state, vss, vdd):
     """cardgen.VCM_ASKER: asks once; state["skipped"] = True when the run is not interactive (the script value is used)."""
-    def ask(mid, icmr):
+    def ask(mid, icmr, label="script_icmr_mid"):
+        what = "ICMR midpoint" if label == "script_icmr_mid" else "script pick in the ICMR"
         if not vcm_prompt_on():
             state["skipped"] = True
-            lg.info("vcm_prompt_skipped: non-interactive run, VCM %.3f V (script ICMR midpoint, deneysel)" % mid, stage="spec")
+            lg.info("vcm_prompt_skipped: non-interactive run, VCM %.3f V (%s, deneysel)" % (mid, what), stage="spec")
             return None
         if "answer" not in state:
             try:
-                text = input("Designer VCM? [Enter = ICMR midpoint %.3f V, deneysel] " % mid).strip().replace(",", ".")
+                text = input("Designer VCM? [Enter = %s %.3f V, deneysel] " % (what, mid)).strip().replace(",", ".")
             except EOFError:
                 text = ""
             v = None
