@@ -141,6 +141,8 @@ class Agent:
                 pl.lg.warn(f"agent {tid}: model proposed vcm={params['vcm']!r}, the user gave {uv:g} V; the user value is used", stage="agent", test=tid)
                 self._vcm_override = getattr(self, "_vcm_override", []) + [{"test": tid, "proposed": params["vcm"], "user": uv}]
             params = dict(params, vcm=uv)
+        if tid in ("cmrr", "psrr") and getattr(self, "_flo_dc", None) is not None and self._flo_dc < M.resolve(tid, params, self.card)["flo"]:
+            params = dict(params or {}, flo=self._flo_dc)   # v5.6: the gain frequency the ac_loop test needed (dominant pole below 10 Hz) is used by the ratios too
         p0 = M.resolve(tid, params, self.card)
         ts = self.scales(wd, 0.5 * (p0["vl"] + p0["vh"]) if tid == "tran_slew" else p0["vcm"]) if tid in ("tran_slew", "ac_loop", "cmrr", "psrr") else None
         (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts)
@@ -181,6 +183,26 @@ class Agent:
                     res["obs"]["scale_warning"] = (res["obs"].get("scale_warning", "") + "; " if res["obs"].get("scale_warning") else "") + \
                         f"pulse width searched upwards from the old constant to {pw_try:.3g} s (the old pulse was too short for this circuit)"
                     break
+        # v5.6 (deneysel threshold; A&H 2e Sec. 6.1 p.247 Eq. 6.1-6): the gain is the low-frequency gain A_v(0), read where the response is flat. A three-stage amplifier
+        # can have its dominant pole below the default 10 Hz (unseen2 dev: Leung_DFCFC1, Ramos_PFC); then the deck is rebuilt with the gain frequency (and sweep start)
+        # 100 times lower, at most twice (floor 1 mHz). Circuits whose -3 dB frequency is >= 6.6 x 10 Hz keep the old deck.
+        if tid == "ac_loop" and vals and not prob["errors"]:
+            for _k in range(2):
+                nf = M.lower_flo(p["flo"]) if M.flo_not_flat(p["flo"], vals.get("bw")) else None
+                if nf is None:
+                    break
+                params = dict(params or {}, flo=nf)
+                (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts)
+                res["p"] = p
+                res["obs"].setdefault("flo_retry", []).append({"flo_hz": p["flo"], "bw_prev_hz": _round(vals.get("bw"))})
+                (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
+                r = sim.run_hspice(wd, f"{name}.sp")
+                prob = sim.lis_problems(wd, name)
+                vals, failed = sim.read_measures(wd, name, with_failed=True)
+                if not vals or prob["errors"]:
+                    break
+        if tid == "ac_loop" and res["p"].get("flo") is not None:
+            self._flo_dc = min(getattr(self, "_flo_dc", float("inf")), res["p"]["flo"])
         for _pass in range(2):   # S3a: pulse shorter than dv/SR_measured + settling -> the measured slope replaces the predicted SR, deck rebuilt (at most twice)
             if not (tid == "tran_slew" and ts and vals and not failed and not prob["errors"] and TS.too_short(ts, vals, abs(p["vh"] - p["vl"]), TS.pulse_pw(body))):
                 break

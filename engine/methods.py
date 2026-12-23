@@ -199,6 +199,9 @@ def suggestions(card):
 
 
 VCM_MARGIN = 0.10   # E7: the common mode stays this fraction of the input range away from both edges (devices at the edge are barely saturated)
+FLO_MIN = 1e-3   # v5.6 (deneysel): lowest gain frequency the script may reach when the dominant pole lies below the default 10 Hz (three-stage amplifiers)
+BW_FLAT_RATIO = 6.6   # v5.6: A&H 2e Sec. 6.1 p.247 Eq. (6.1-6): A_v(0) is the gain as f -> 0; with one dominant pole |A(f)| = A0/sqrt(1+(f/fp)^2), so f <= 0.151 fp reads A0 within 0.1 dB (deneysel tolerance) = bw >= 6.6 f
+FLO_STEP = 100.0   # v5.6 (deneysel): factor by which the gain frequency is lowered per retry, at most twice (10 Hz -> 0.1 Hz -> 1 mHz)
 FLO_MAX = 1e3       # E7: low-frequency gain points well below the -3 dB bandwidth of every circuit seen so far (>= 300 kHz)
 
 
@@ -270,7 +273,7 @@ def ranges(card):
     vdd = card_vdd(card)
     m = VCM_MARGIN * (hi - lo)
     cl = float((card.get("bias") or {}).get("cl", 1e-12))
-    r = {"vcm": (round(lo + m, 3), round(hi - m, 3)), "cl": (cl, cl), "flo": (0.1, FLO_MAX), "vl": (0.0, vdd), "vh": (0.0, vdd)}
+    r = {"vcm": (round(lo + m, 3), round(hi - m, 3)), "cl": (cl, cl), "flo": (FLO_MIN, FLO_MAX), "vl": (0.0, vdd), "vh": (0.0, vdd)}
     uv = user_vcm(card)
     if uv is not None:   # LLM-8: user VCM is the only allowed value (schema min = max), the LLM cannot pick inside the script range instead
         r["vcm"] = (uv, uv)
@@ -1003,3 +1006,16 @@ def op_nodes(lis_text):
     for name, val, suf in re.findall(r"\d+:(\w+)\s*=\s*([-+]?\d*\.?\d+(?:e[-+]?\d+)?)([a-z]?)", "\n".join(block), re.I):
         out[name.lower()] = float(val) * unit.get(suf.lower(), 1.0)
     return out
+
+
+def flo_not_flat(flo, bw):
+    """v5.6: True when the gain read at flo is not the low-frequency gain A_v(0) (A&H 2e Sec. 6.1 p.247, Eq. 6.1-6): the measured -3 dB frequency bw
+    is below BW_FLAT_RATIO * flo, so the dominant pole is too close to (or below) the measurement frequency. bw None (not found) -> False (cannot judge)."""
+    return bw is not None and bw == bw and bw < BW_FLAT_RATIO * flo
+
+
+def lower_flo(flo):
+    """Next gain frequency (Hz) after a non-flat reading, None when the floor FLO_MIN is already reached."""
+    if flo <= FLO_MIN * (1 + 1e-9):
+        return None
+    return max(FLO_MIN, flo / FLO_STEP)
