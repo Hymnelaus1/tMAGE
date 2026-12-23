@@ -87,7 +87,7 @@ FIX_TABLE = {
         _fix("measure_open_loop_step", "Measure slew with an open-loop large-signal step, not with the follower (a separate test setup is needed).", source=DG.SRC_TELE.replace("Sec. 9.2 p.351", "Sec. 9.2 p.350-351")),
         _fix("widen_output_range", "Widen the output range of the circuit (review cascode currents and device sizes) and run again.", source=DG.SRC_TELE.replace("Sec. 9.2 p.351", "Sec. 9.2 p.350-351"))],
     "servo_missing": [
-        _fix("add_servo", "Add a servo (DC feedback with an AC break).", source="Allen & Holberg 2e Sec. 6.6 p.311"),
+        _fix("add_servo", "Add a servo (DC feedback with an AC break).", source=SE + " (methods.HIGH_GAIN_DB)"),
         _fix("use_follower_setup", "Run the test in the follower (unity-gain) setup.", source=SE),
         _fix("set_vcm_to_balance_point", "Set the input VCM to the open-loop balance point.", source=SE)],
     "ac_polarity_swapped": [

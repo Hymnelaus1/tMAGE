@@ -42,6 +42,7 @@ SLEW_K = 3.54
 SR_BOUND = TS.SR_BOUND  # (0.90, 1.2) defined once in timescale.py; slew (peak dV/dt inside the 20-80 % window) / (I_tail / C_out,tot, S0c; was C_L): textbook SR = I_tail / C_tot; manual check 0.90-1.07 on 9 DAs (docs/47)
 STEER_MAX = 0.2         # during the 20-80 % window the off-side input device must carry < 20 % of I_tail (pair fully switched)
 RAIL_LO, RAIL_HI = 0.1, 0.9   # DC output inside 10..90 % of the supply is not "at a rail" (empirical; same constant as the "DC output at a supply rail" check, diagnose.RAIL_LO/HI)
+HIGH_GAIN_DB = 60.0      # above this the open-loop operating point needs a DC servo (observed on 5T, two-stage and folded-cascode OTAs)
 
 
 def _g(x):
@@ -713,30 +714,29 @@ def plain_at_rail(obs, card):
     return bool(plain is not None and card is not None and not RAIL_LO <= rail_fraction(plain, card) <= RAIL_HI)
 
 
-SERVO_SRC = ("Allen & Holberg 2e Sec. 6.6 p.311, Figs. 6.6-2 / 6.6-3: the plain open-loop method is valid only while the input offset times the open-loop gain does not drive the output "
-             "out of its linear range; otherwise the DC-feedback (servo) method")
-
-
 def default_servo(obs, card):
-    """R61: script default of the servo parameter. The plain open loop (no servo) holds while the plain probe's DC output lies inside the output's linear range
-    (plain_at_rail False: inside RAIL_LO..RAIL_HI of the supply, deneysel fraction shared with diagnose); at a rail the offset x gain has saturated the output, so servo.
-    No gain threshold (the former 60 dB number is gone). Without a probe: plain."""
-    return plain_at_rail(obs, card)
+    """Script default of the servo parameter: true when the plain DC output is at a rail (ad_plain invalid), else plain gain above HIGH_GAIN_DB."""
+    if plain_at_rail(obs, card):
+        return True
+    ad = (obs or {}).get("ad_plain")
+    return bool(ad is not None and ad > HIGH_GAIN_DB)
 
 
 def servo_gain_problems(p, obs, card=None):
-    """The servo verdict of the LLM path (ac_loop, power_area, cmrr, psrr): servo=true exactly when the plain probe's DC output is at a rail (SERVO_SRC); inside the
-    linear range servo=false. Script-computed; the model only chooses servo. Without the probe (dc_out_plain) no verdict is given."""
-    if (obs or {}).get("dc_out_plain") is None:
-        return []
-    ad = (obs or {}).get("ad_plain")
-    seen = f" (plain gain {ad:.0f} dB)" if ad is not None else ""
-    if plain_at_rail(obs, card):
+    """The gain/servo verdict of the LLM path (ac_loop, power_area): plain open-loop gain (obs["ad_plain"], from the plain copy D probe) above HIGH_GAIN_DB needs
+    servo=true, at or below it servo=false. Threshold and rule: empirical (HIGH_GAIN_DB, observed on 5T, two-stage and folded-cascode OTAs); no book page is behind the 60 dB number. Script-computed; the model only chooses servo. Without the probe no verdict is given."""
+    ad, bad = (obs or {}).get("ad_plain"), []
+    if plain_at_rail(obs, card):   # M-22: ad_plain is invalid at a rail, the only valid verdict is servo=true
         if not p.get("servo"):
-            return ["the plain DC output sits at a supply rail, so the open loop is saturated: use servo=true [" + SERVO_SRC + "]"]
-    elif p.get("servo"):
-        return [f"the plain DC output is inside the output's linear range{seen}: servo=false [{SERVO_SRC}]"]
-    return []
+            bad.append("the plain DC output sits at a supply rail, so the plain gain is not valid: the open loop is saturated, use servo=true")
+        return bad
+    if ad is None:
+        return bad
+    if not p.get("servo") and ad > HIGH_GAIN_DB:
+        bad.append(f"the plain open-loop gain is {ad:.0f} dB (> {HIGH_GAIN_DB} dB): use servo=true")
+    if p.get("servo") and ad <= HIGH_GAIN_DB:
+        bad.append(f"the plain open-loop gain is only {ad:.0f} dB: servo=false")
+    return bad
 
 
 PM_SRC = "Razavi 2e Sec. 10.3 p.418: PM = 180 deg + angle(beta*H) at the gain crossover, stability calls for a positive PM; Allen & Holberg 2e Sec. 6.2 p.255"
@@ -785,8 +785,11 @@ def validate(test_id, vals, p, card, obs=None):
         plain, ad_plain = o.get("dc_out_plain"), o.get("ad_plain")
         if plain is not None and not p.get("servo") and not 0.1 <= rail_fraction(plain, card) <= 0.9:
             bad.append(f"without servo the DC output sits at {plain:.3g} V, at a supply rail: the open loop is saturated, use servo=true")
-        if plain is not None and not plain_at_rail(o, card) and p.get("servo"):   # R61: inside the linear range the plain method holds
-            bad += servo_gain_problems(p, o, card)
+        if ad_plain is not None and not plain_at_rail(o, card):   # M-22: at a rail ad_plain is invalid (the rail rule above decides)
+            if not p.get("servo") and ad_plain > HIGH_GAIN_DB:
+                bad.append(f"the plain open-loop gain is {ad_plain:.0f} dB (> {HIGH_GAIN_DB} dB): the DC operating point of a high-gain open loop is not reliable, use servo=true")
+            if p.get("servo") and ad_plain <= HIGH_GAIN_DB:
+                bad.append(f"the plain open-loop gain is only {ad_plain:.0f} dB (<= {HIGH_GAIN_DB} dB): the servo moves the operating point and changes CMRR/PSRR, use servo=false")
         r = vals.get(test_id)
         lo, hi = (20, 160) if test_id == "cmrr" else (0, 160)
         if r is None:
