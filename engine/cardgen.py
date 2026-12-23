@@ -1131,7 +1131,7 @@ def probe_lines(devs, paths=None):
     return out
 
 
-def sweep_body(S, vref, track=False, servo=False):
+def sweep_body(S, vref, track=False, servo=False, gain="1e4"):
     """Held-output open-loop bench: vinp swept, vinn driven by a high-gain VCVS that holds vout = vref.
     track=True: the VCVS compares the output with the swept input node itself (output held at vcm)."""
     b = []
@@ -1147,7 +1147,7 @@ def sweep_body(S, vref, track=False, servo=False):
         # gain 1e3 (not 1e4): the unity-tracking loop does not converge in the DC sweep of some folded cascodes at 1e4
         b.append("ecg_fb %s 0 %s %s 1e3 max=%s min=%s" % (S.neg_pin, S.out_pin, S.pos_pin, fmt(hi), fmt(lo)))
     else:
-        b.append("ecg_fb %s 0 %s cg_ref 1e4 max=%s min=%s" % (S.neg_pin, S.out_pin, fmt(hi), fmt(lo)))
+        b.append("ecg_fb %s 0 %s cg_ref %s max=%s min=%s" % (S.neg_pin, S.out_pin, gain, fmt(hi), fmt(lo)))
     return b
 
 
@@ -1309,23 +1309,40 @@ def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False, servo=False):
     vref = getattr(S, "vref", None)
     if vref is None:
         vref = 0.5 * (S.vdd + S.vss)
-    body = sweep_body(S, vref, track=track, servo=servo)
     lo, hi = S.vss, S.vdd
-    an = [".dc vcg_sw %s %s %s" % (fmt(lo), fmt(hi), fmt(step))] + probe_lines(devs, getattr(S, "mos_paths", None))
-    deck = build_deck(S, body, an, "cardgen vcm sweep " + tag)
-    lis = run_hspice(S.work, tag, deck)
-    sweep, cols = parse_dc_prints(lis)
+
+    def _try(gain, start, why=""):
+        body = sweep_body(S, vref, track=track, servo=servo, gain=gain)
+        an = [".dc vcg_sw %s %s %s" % (fmt(start), fmt(hi), fmt(step))] + probe_lines(devs, getattr(S, "mos_paths", None))
+        title = "cardgen vcm sweep " + tag + why
+        lis_ = run_hspice(S.work, tag, build_deck(S, body, an, title))
+        sw_, cols_ = parse_dc_prints(lis_)
+        return lis_, sw_, cols_
+
+    lis, sweep, cols = _try("1e4", lo)
     # v5.5 (deneysel, no book source; a simulator convergence aid): the first sweep value sits exactly on the VSS rail, the least benign start point for a
     # large bias network (rodovalho lpopamp, gf180: "no convergence in dc sweep curves at 0.0000" although the circuit converges at every VCM from 0.5 V up, the
     # DC operating point at 0 V included). When the first point does not converge, start the sweep a little inside the rails and say so in the log; the
     # ICMR below that start is then not examined (the low edge reads as the start value).
+    # v5.6 (deneysel): a three-stage amplifier in the held-output loop (1e4 VCVS) can fail at every start value (unseen2 dev, Peng_TCFC, Sau_CFCC: the
+    # same deck converges with the gain at 1e2 or with the DC servo); the held-output gain is then lowered (1e3, 1e2: precedent of the 1e3 in sweep_body track mode)
+    # before the sweep is given up. The output is then held to vref within (offset / gain), still a held-output sweep. A non-converged sweep is never an ICMR result.
     if not sweep and re.search(r"no convergence in dc sweep", lis) and hi - lo > 1.0:
         lo2 = round(lo + RETRY_START_FRAC * (hi - lo), 2)
-        an = [".dc vcg_sw %s %s %s" % (fmt(lo2), fmt(hi), fmt(step))] + probe_lines(devs, getattr(S, "mos_paths", None))
-        lis = run_hspice(S.work, tag, build_deck(S, body, an, "cardgen vcm sweep %s (start %s V)" % (tag, fmt(lo2))))
-        sweep, cols = parse_dc_prints(lis)
-        if sweep:
-            S.sweep_start_note = "VCM sweep %s: no DC convergence at %s V, sweep started at %s V" % (tag, fmt(lo), fmt(lo2))
+        gains = ("1e4",) if (servo or track) else ("1e4", "1e3", "1e2")
+        done = False
+        for g in gains:
+            for st in ((lo, lo2) if g != "1e4" else (lo2,)):
+                lis, sweep, cols = _try(g, st, " (start %s V)" % fmt(st) if g == "1e4" else " (start %s V, gain %s)" % (fmt(st), g))
+                if sweep:
+                    if st != lo:
+                        S.sweep_start_note = "VCM sweep %s: no DC convergence at %s V, sweep started at %s V" % (tag, fmt(lo), fmt(st))
+                    if g != "1e4":
+                        S.sweep_gain_note = "VCM sweep %s: no DC convergence with the held-output gain 1e4, gain %s used" % (tag, g)
+                    done = True
+                    break
+            if done:
+                break
     if not sweep:
         err = [l for l in lis.splitlines() if "error" in l.lower()][:2]
         raise SimError("no sweep data in %s: %s" % (tag, " | ".join(err)))
@@ -1961,8 +1978,9 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             can_sweep = False
     # ---- VCM, ICMR, triode list
     notes = []
-    if getattr(S, "sweep_start_note", None):
-        notes.append(S.sweep_start_note)
+    for _n in (getattr(S, "sweep_start_note", None), getattr(S, "sweep_gain_note", None)):
+        if _n:
+            notes.append(_n)
     open_q = list(A.questions)
     vcm = None
     icmr = None
