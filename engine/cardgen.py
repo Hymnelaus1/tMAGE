@@ -1521,7 +1521,8 @@ def _fine_bias_pass(S, pins_v, devs, mos_by_name, log):
             _record_bias_move(S, p, "voltage", start[p], S.vbias[p], "fine voltage pass", why0.get("w"))
 
 
-IBIAS_GRID = (5e-6, 10e-6, 20e-6, 40e-6, 80e-6, 160e-6, 320e-6)
+IBIAS_GRID = (5e-6, 10e-6, 20e-6, 40e-6, 80e-6, 160e-6, 320e-6)   # first scan: octave steps; deneysel (no book value; a mirror reference of a 1-2 V CMOS amplifier)
+IBIAS_MIN, IBIAS_MAX = 0.1e-6, 1e-3   # R65: the grid grows by one octave at a time while the pick sits on its edge, within these absolute limits (deneysel: nA-level micropower .. 1 mA)
 
 
 def search_ibias(S, A, devs, mos_by_name, log):
@@ -1533,29 +1534,48 @@ def search_ibias(S, A, devs, mos_by_name, log):
         direction = S.ibias[p][0]
         diode = current_pin_diodes(A.mos, getattr(A, "pas", None), p, role_rails(A.roles))
         table = []
-        for i in IBIAS_GRID:
+
+        def measure(i):
             S.ibias[p] = (direction, i)
             try:
-                res = run_vcm_sweep(S, "ibias_%s_%d" % (re.sub(r"\W", "_", p), int(round(i * 1e6))), devs, mos_by_name, 0.05)
+                res = run_vcm_sweep(S, "ibias_%s_%d" % (re.sub(r"\W", "_", p), int(round(i * 1e9))), devs, mos_by_name, 0.05)
             except SimError as e:
                 log.append("ibias sweep %s=%g failed: %s" % (p, i, e))
-                continue
+                return
             ic = find_icmr(res)
             mid = 0.5 * (ic["lo"] + ic["hi"])
             k = min(range(len(res)), key=lambda q: abs(res[q]["v"] - mid))
             vovs = [res[k]["info"][m.name]["vgs"] - abs(res[k]["info"][m.name]["vth"]) for m in diode if res[k]["info"].get(m.name)]
             table.append(dict(i=i, ok=ic["ok"], nfail=ic["nfail"], width=ic["hi"] - ic["lo"], vov=min(vovs) if vovs else None))
+
+        def choose():
+            good = [t for t in table if t["ok"]]
+            pool = good if good else sorted(table, key=lambda t: (t["nfail"], -t["width"]))[:3]
+            sel = [t for t in pool if t["vov"] is not None and 0.08 <= abs(t["vov"]) <= 0.3]
+            pool = sel or pool
+            wmax = max(t["width"] for t in pool)
+            near = [t for t in pool if t["width"] >= wmax - 0.04]
+            near.sort(key=lambda t: abs(abs(t["vov"] if t["vov"] is not None else 0.12) - 0.12))
+            return near
+        for i in IBIAS_GRID:
+            measure(i)
+        while table:   # R65: the pick on the edge of the scanned range -> one more octave in that direction (absolute limits IBIAS_MIN..IBIAS_MAX)
+            lo_i, hi_i, best = min(t["i"] for t in table), max(t["i"] for t in table), choose()[0]["i"]
+            if best <= lo_i * 1.0001 and lo_i / 2 >= IBIAS_MIN * 0.999:
+                measure(lo_i / 2)
+                log.append("bias_current %s: the pick is at the low edge of the grid, scanning %g uA (R65)" % (p, lo_i / 2 * 1e6))
+            elif best >= hi_i * 0.9999 and hi_i * 2 <= IBIAS_MAX * 1.001:
+                measure(hi_i * 2)
+                log.append("bias_current %s: the pick is at the high edge of the grid, scanning %g uA (R65)" % (p, hi_i * 2 * 1e6))
+            else:
+                break
+            if len(table) and min(t["i"] for t in table) == lo_i and max(t["i"] for t in table) == hi_i:
+                break   # the extra point failed to simulate: stop
         if not table:
             S.ibias[p] = (direction, 20e-6)
             log.append("ibias search for %s failed completely; using 20 uA" % p)
             return True
-        good = [t for t in table if t["ok"]]
-        pool = good if good else sorted(table, key=lambda t: (t["nfail"], -t["width"]))[:3]
-        sel = [t for t in pool if t["vov"] is not None and 0.08 <= abs(t["vov"]) <= 0.3]
-        pool = sel or pool
-        wmax = max(t["width"] for t in pool)
-        near = [t for t in pool if t["width"] >= wmax - 0.04]
-        near.sort(key=lambda t: abs(abs(t["vov"] if t["vov"] is not None else 0.12) - 0.12))
+        near = choose()
         if BIAS_DECIDER is not None:   # decision field D2, see search_bias
             v = BIAS_DECIDER(p, [{"value": t["i"] * 1e6, "unit": "uA", "ok": t["ok"], "nfail": t["nfail"], "width": t["width"], "vov": t["vov"]} for t in near[:3]])
             near = sorted(near, key=lambda t: abs(t["i"] * 1e6 - v) > 1e-9 * max(1.0, abs(v))) if v is not None else near
