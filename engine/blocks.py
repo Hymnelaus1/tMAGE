@@ -383,7 +383,7 @@ def _roles(M, blocks):
             for n in sorted(ports):
                 if n in (p_.g, m_.g, onet) or n in G.sup:
                     continue
-                if cardgen.current_pin_diodes(M.mos, G.res, n):   # diode on the pin, behind a resistor or behind a pass / enable device
+                if cardgen.current_pin_diodes(M.mos, G.res, n, G.sup):   # diode on the pin, behind a resistor or behind a pass / enable device
                     bias.append({"pin": n, "kind": "bias_current"})
                 elif M.byg[n] and not M.byd[n] and not M.bys[n]:
                     bias.append({"pin": n, "kind": "bias_voltage"})

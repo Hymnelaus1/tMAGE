@@ -50,6 +50,11 @@ class SeriesR(unittest.TestCase):
         self.assertEqual([m.name for m in CG.current_pin_diodes(mos, pas, "ibp")], ["m3"])
         self.assertEqual(CG.current_pin_diodes(mos, [], "ibn"), [])   # no resistor: still rejected
         self.assertEqual(CG.current_pin_diodes([N("m9", "vdd", "vdd")], [{"kind": "r", "nodes": ["ibn", "vdd"]}], "ibn"), [])  # never through a rail
+        # R67: a supply pin with another name (vdda) is a rail through the card roles, not through a literal name list
+        mos2 = [N("m9", "vdda", "vdda")]
+        pas2 = [{"kind": "r", "nodes": ["ibn", "vdda"]}]
+        self.assertEqual([m.name for m in CG.current_pin_diodes(mos2, pas2, "ibn")], ["m9"])   # no rail info: walked through (old behaviour)
+        self.assertEqual(CG.current_pin_diodes(mos2, pas2, "ibn", CG.role_rails({"vdda": "supply_pos", "vss": "supply_neg"})), [])
 
     def test_per_pin_current(self):
         c = {"bias": {"ibias": {"ibn": 1e-5, "ibp": 2e-5}}, "bias_current_dirs": {"ibn": "source", "ibp": "sink"}}

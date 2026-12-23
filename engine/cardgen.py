@@ -1334,12 +1334,22 @@ def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False, servo=False):
     return res
 
 
-def current_pin_diodes(mos, pas, pin):
+RAIL_STOP = {"0", "gnd", "gnd!", "vdd", "vss"}   # R67: the net names the reference-current walk never crosses even when no card role is known (fallback; the card's supply pins are added)
+
+
+def role_rails(roles):
+    """R67: the rail nets of a card = its supply_pos / supply_neg pins (devclass.classify does the same) plus the ground names."""
+    return {str(p).lower() for p, r in (roles or {}).items() if r in ("supply_pos", "supply_neg")} | RAIL_STOP
+
+
+def current_pin_diodes(mos, pas, pin, rails=None):
     """Diode-connected MOSFETs (gate = drain) that a bias_current pin feeds: directly on the pin, or behind series resistor(s) pin -> R -> ... -> diode
     (the reference current flows through the resistor into the diode; empirical rule, M-22, unseen T1/T4). The walk follows resistors only, never through a rail or ground.
+    R67: `rails` = the card's supply pins (role_rails(card roles) or the block finder's supply nets), so vdda / avdd / vpwr stop the walk too; default RAIL_STOP names.
     v5.4: it also follows a series PASS device (enable switch): a MOSFET with one channel terminal on the walked node whose gate is an enable net (a net that only
     drives gates) or is tied to its own bulk (a supply); the current goes through its channel to the other terminal (rajinthan_ttsky_opamp: Iref -> XM9(gate EN) -> VGref diode)."""
     pin = pin.lower()
+    rails = {str(r).lower() for r in rails} | RAIL_STOP if rails else RAIL_STOP
     nodes = {pin}
     todo = [pin]
     res = [[n.lower() for n in p["nodes"][:2]] for p in (pas or []) if str(p.get("kind", "")).lower().startswith("r") and len(p.get("nodes", [])) >= 2]
@@ -1350,12 +1360,12 @@ def current_pin_diodes(mos, pas, pin):
         n = todo.pop()
         for a, b in res:
             for u, v in ((a, b), (b, a)):
-                if u == n and v not in nodes and v not in ("0", "gnd", "vdd", "vss"):
+                if u == n and v not in nodes and v not in rails:
                     nodes.add(v)
                     todo.append(v)
         for m in passdev:
             for u, v in ((m.d, m.s), (m.s, m.d)):
-                if u == n and v not in nodes and v not in ("0", "gnd", "vdd", "vss") and v != m.b:
+                if u == n and v not in nodes and v not in rails and v != m.b:
                     nodes.add(v)
                     todo.append(v)
     return [m for m in mos if m.g == m.d and m.g in nodes]
@@ -1521,7 +1531,7 @@ def search_ibias(S, A, devs, mos_by_name, log):
     first-round values when a chosen row had a device outside saturation (empirical); a single pin is scanned once, as before."""
     def scan(p):
         direction = S.ibias[p][0]
-        diode = current_pin_diodes(A.mos, getattr(A, "pas", None), p)
+        diode = current_pin_diodes(A.mos, getattr(A, "pas", None), p, role_rails(A.roles))
         table = []
         for i in IBIAS_GRID:
             S.ibias[p] = (direction, i)
@@ -1870,7 +1880,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     # bias_current pins: direction from the diode device type
     for p in S.pins:
         if A.roles.get(p) == "bias_current":
-            diodes = current_pin_diodes(mos, pas, p)   # M-22: directly on the pin or behind a series resistor
+            diodes = current_pin_diodes(mos, pas, p, role_rails(A.roles))   # M-22: directly on the pin or behind a series resistor
             if not diodes:   # N2 (S3fix): raised as ValueError, autocard.generate turns it into a CardError (user-facing text)
                 touch = sorted(m.name for m in mos if p in (m.g, m.d, m.s))
                 raise ValueError(
