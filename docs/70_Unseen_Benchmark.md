@@ -127,3 +127,7 @@ Reading: with the author's own +-1.8 V supply the reference and the tail mirror 
 
 ## Not changed by this round
 rodovalho (nested subckts) and rajinthan (source-side current pin) are item 2 of the plan (LLM-assisted netlist understanding) and remain blocked. N = 5 is still small.
+
+## Regression checks after the fixes
+- regress27 (27 circuits, no LLM, against e2e_v1/B): 1405 metrics compared, 0 differences (no existing metric moved; the phase normalisation changes nothing for circuits whose PM was already in range).
+- 8 injected faults, no LLM (`runs/v52fix/nollm`, against `runs/v5merge/P4/nollm`): the diagnosis top-1 cause is identical in all 8 (F1 and F3_t4/F4 model_out_of_range, F2_t4 sat_wrong_vcm, F3_t3 systematic_offset_sizing, F2_t3 no finding). Fast suite: 765 cases, 764 pass, 1 expected failure.
