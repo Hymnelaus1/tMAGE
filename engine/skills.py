@@ -9,6 +9,7 @@ Skills that run HSPICE (`hspice=True`) are cached per run by (name, args) and co
 Retrieval of lessons (docs/62 (d)): keyword score, at most 3, no embeddings; process lessons (`llm: false`) are never offered.
 """
 import json
+import os
 import re
 from pathlib import Path
 
@@ -386,13 +387,21 @@ DECISION_SKILLS = {"D1": ("card_summary", "lessons_lookup", "tech_brief"), "D2":
 UPFRONT = {"D1": ("card_summary",), "D2": ("bias_candidates",), "D3": ("slew_window",), "D4": ("diagnose_rank", "similar_runs"), "D5": ("vcm_candidates",)}
 
 
+def _sim_ok(did):
+    """similar_runs is used when TMAGE_SIMRUNS is not 0. D4 additionally needs TMAGE_SIMRUNS_D4=1 (default off): the v5.1 evaluation (docs/69) measured D4 worse with it
+    (9/12 in all 3 repeats, rejected 1-2, against 10/12 and 0 without it), so the case base serves the R1 recommendations only unless the switch is set."""
+    if not CB.enabled():
+        return False
+    return did != "D4" or os.environ.get("TMAGE_SIMRUNS_D4") == "1"
+
+
 def upfront_names(did):
-    """Up-front skills of a decision; similar_runs drops out when TMAGE_SIMRUNS=0."""
-    return tuple(n for n in UPFRONT.get(did, ()) if n != "similar_runs" or CB.enabled())
+    """Up-front skills of a decision; similar_runs drops out when TMAGE_SIMRUNS=0, and for D4 unless TMAGE_SIMRUNS_D4=1."""
+    return tuple(n for n in UPFRONT.get(did, ()) if n != "similar_runs" or _sim_ok(did))
 
 
 def decision_skills(did):
-    return tuple(n for n in DECISION_SKILLS.get(did, ()) if n != "similar_runs" or CB.enabled())
+    return tuple(n for n in DECISION_SKILLS.get(did, ()) if n != "similar_runs" or _sim_ok(did))
 
 
 def specs(names):

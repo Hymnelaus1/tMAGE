@@ -126,8 +126,14 @@ class Skill(TestCase):
         self.assertNotIn("similar_runs", SK.decision_skills("D4"))
         self.assertEqual(SK.call(SK.SkillEnv(card={"topology": "tso"}, tech="saed90"), "similar_runs", {"check": "tran_slew"})["cases"], [])
         os.environ["TMAGE_SIMRUNS"] = "1"
-        self.assertIn("similar_runs", SK.upfront_names("D4"))
-        self.assertIn("similar_runs", SK.decision_skills("D4"))
+        self.assertNotIn("similar_runs", SK.upfront_names("D4"))   # D4 is off by default (v5.1 evaluation, docs/69); R1 keeps the skill
+        os.environ["TMAGE_SIMRUNS_D4"] = "1"
+        try:
+            self.assertIn("similar_runs", SK.upfront_names("D4"))
+            self.assertIn("similar_runs", SK.decision_skills("D4"))
+        finally:
+            del os.environ["TMAGE_SIMRUNS_D4"]
+        self.assertIn("similar_runs", SK.decision_skills("R1"))
 
     def test_empty_base(self):
         os.environ["TMAGE_CASES"] = str(self.t / "missing.jsonl")
