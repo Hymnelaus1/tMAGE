@@ -215,6 +215,19 @@ class Decide(TestCase):
         m = data(d)["recommendations"]["menu"]
         self.assertEqual([p["item_id"] for p in REC.default_list(m)], ["G1"])
 
+    def test_same_cause_items_are_one_menu_entry(self):
+        d = json.loads(json.dumps(DIAG))
+        d[1].update(cause_id="systematic_offset_sizing", cause_evidence=d[0]["cause_evidence"])
+        m = data(d)["recommendations"]["menu"]
+        self.assertEqual([it["item_id"] for it in m["items"] if it["cause_id"] == "systematic_offset_sizing"], ["G1"])
+        g1 = REC.item_of(m, "G1")
+        self.assertEqual(g1["same_cause_items"], ["G2"])
+        self.assertIs(REC.item_of(m, "G2"), g1)   # a pick that names the merged id still resolves to the one entry
+        fid = g1["fixes"][0]["fix_id"]
+        ok, why, _ = REC.validate_pick({"item_id": "G1", "fix_id": fid, "choice": "", "rationale": "x"}, m, set(), "", seen={("systematic_offset_sizing", fid)})
+        self.assertFalse(ok)
+        self.assertTrue(why.startswith("duplicate"), why)
+
     def test_check_shown_catches_tampering(self):
         sec = REC.script_section(self.m)
         sec["shown"][0]["fix_id"] = "bogus"

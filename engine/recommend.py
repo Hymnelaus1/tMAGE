@@ -229,6 +229,18 @@ def build_menu(data, card=None):
         if cid and cid not in causes:
             add("S1", "stop", "FAIL", [], str(data["stopped"].get("kind")), cid, {})
     items.sort(key=lambda r: SEV.get(r["severity"], 2))
+    merged, first = [], {}   # v5.2: items that share a cause are ONE menu entry (the most severe first) that lists all their ids, so the model cannot pick the same fix twice
+    for r in items:
+        k = r["cause_id"]
+        if k and k in first:
+            first[k]["same_cause_items"].append(r["item_id"])
+            first[k]["tests"] = sorted(set(first[k]["tests"]) | set(r["tests"]))
+            continue
+        r["same_cause_items"] = []
+        if k:
+            first[k] = r
+        merged.append(r)
+    items = merged
     ug = {}
     if card:
         ug = {"vcm": (card.get("auto") or {}).get("vcm_source") == "user", "bias_pins": sorted(p for p, s in (card.get("bias_source") or {}).items() if s == "user")}
@@ -236,7 +248,7 @@ def build_menu(data, card=None):
 
 
 def item_of(menu, item_id):
-    return next((r for r in menu["items"] if r["item_id"] == item_id), None)
+    return next((r for r in menu["items"] if r["item_id"] == item_id or item_id in (r.get("same_cause_items") or [])), None)
 
 
 def fix_candidates(menu, item_id):
@@ -373,7 +385,8 @@ def validate_pick(pick, menu, nums, blob, seen=()):
         return False, "rationale_language: Turkish letters (the report is English)", None
     if len(why) > 320:
         return False, "rationale_number: longer than 320 characters", None
-    if iid not in CC.cited_ids(why, {iid}):
+    own = {it["item_id"], *(it.get("same_cause_items") or [])}   # any id of a merged entry may be named
+    if not CC.cited_ids(why, own) & own:
         return False, f"rationale_no_item: the rationale does not name {iid}", None
     if not CC.has_cause(why):
         return False, "rationale_no_cause: no cause or consequence word", None
@@ -452,7 +465,7 @@ def decide_recommendations(dec, menu, data):
     lessons = SK.retrieve(" ".join(it["title"] + " " + str(it["cause_id"]) for it in menu["items"]), dec.env.topology, dec.env.tech) if dec.use_lessons else []
     base["lessons_offered"] = [x["id"] for x in lessons]
     env_json = {"decision": "R1", "question": base["question"],
-                "items": [{"item_id": it["item_id"], "severity": it["severity"], "tests": it["tests"], "cause_id": it["cause_id"], "problem": it["title"][:100], "evidence": it["evidence"]} for it in menu["items"]],
+                "items": [{"item_id": it["item_id"], "same_cause_items": it.get("same_cause_items") or [], "severity": it["severity"], "tests": it["tests"], "cause_id": it["cause_id"], "problem": it["title"][:100], "evidence": it["evidence"]} for it in menu["items"]],
                 "evidence": {"skills": dict({"fix_candidates": up}, **({"similar_runs": sim} if sim else {}))}, "lessons": lessons}
     if dec.brief_short:
         env_json["tech_brief_short"] = dec.brief_short
