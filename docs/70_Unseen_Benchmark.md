@@ -73,3 +73,57 @@ The LLM made no difference in this benchmark because every blocking decision hap
 
 ## Cross-family point (Jetson, qwen3:8b at http://127.0.0.1:11434)
 Run in parallel as an optional second LLM baseline. Only 2amlogic finished (1500 s, about 4 times slower than the 4060): same measured values as the script and 4060 runs (gain 95.8 dB, all six key metrics within tolerance). The remaining Jetson runs (prathik, rohinthram, nithin, rodovalho) were stopped by PID for time and are not scored; the four circuits that stop before the LLM stages would not change with the host. Host of every scored result: script mode = no LLM; LLM mode = qwen3:8b on the RTX 4060 at http://127.0.0.1:11434.
+
+---
+
+# After the v5.2 fixes (branch v52-fix, 2026-12-23)
+
+Same protocol, same tolerances, same circuits, same keys (`validation/unseen/{PROTOCOL.md,manifest.json,score.py}` unchanged; numbers in `validation/unseen/results_v52.json`, runs in `~/tmagev3/runs/unseen_fix/{script,llm}`, local only). Engine commits: fix 1 `c4170c9`, fix 2 `fdb3307`, fix 3 `67c557a`. Script mode = no LLM; LLM mode = qwen3:8b on the RTX 4060 (http://127.0.0.1:11434). The only protocol-visible change: the engine now runs at the authors' 27 C (the manifest conditions already said `temp_c` 27; before fix 3 the engine dropped it).
+
+## What was fixed
+1. **Phase wrap and one bad metric discarding the run (rohinthram).**
+   - The AC loop reads `ph` at the unity-gain crossing as the simulator's principal value (-180..180); `180 + ph` could land in 0..360. It is now normalised into (-180, 180] (`methods.wrap_pm`, `methods.normalise_phase`; the raw value stays in the observations). PM = 180 deg + phase of the loop gain at the gain crossover: Razavi, Design of Analog CMOS ICs 2e, Sec. 10.3 (printed page 417 in the text file's page footer; exact page: sayfa kontrol edilecek); Allen & Holberg 2e Sec. 6.2 p.255 for the 45/60 deg criteria. rohinthram: raw 351.7 deg is the same phase as -8.3 deg, a negative PM (the loop is unstable in unity feedback), which is a physical value, not garbage.
+   - The verifier now rejects per metric (`Pipeline.prune_implausible`). A metric outside its sanity range becomes "not measured: <reason>" in the report and the others stay. **Rule, deneysel (no book source):** the run is still rejected as a whole when `gain`, `gainvv`, `ugf`, `bw`, `gbw` or `bw_3db` is implausible (PM, UGF and BW are read from the same AC response, so a bad gain or crossing makes the others suspect), when no metric is left, on any HSPICE error, missing measurement or unusable agent result, and on the physical validators (operating point, rails, servo). CMRR/PSRR/offset (systematic, never graded) are unchanged.
+   - Topology that the classifier and the catalogue do not know is printed as "not recognised (no catalogue topology matches; ...)" instead of "None".
+2. **Dual supply and VCM convention (nithin).**
+   - Root cause of "VSS ignored": `handoff.build_context` overwrote the user's `technology.vss` with the catalogue record's value (a duplicate dict key). The user's VSS (0 and negative values) now reaches the card, the VCM sweeps, the ICMR and the checks (the rest of the engine already used `bias.vss`; verified in `methods`, `agent`, `guards`, `cardgen`).
+   - Why a design with no saturating VCM stops: ICMR is the input range where every device stays saturated (A&H 2e Sec. 5.2 p.186); a card with no such point is refused (M-26 shows this stop is also how injected faults are caught at the precheck). That policy is kept as the default (changing it would turn caught faults into silent measurements). New: the message says which device and by how much (|Vds| - |Vdsat| in mV), and a user who accepts the design can set `pin_map.accept_unsaturated = true`: the run then continues at the best VCM and a report warning says a device is outside saturation. Decision recorded: option "(b) engine tries VSS = -VDD on its own" was not implemented, because the supply convention is the user's statement (the user gives VSS), not something to guess.
+3. **Temperature.** `technology.temps` was ignored. A single value ("27") is now the user temperature (reported as "user"); a list such as the UI prefill "-40, 27, 125" is not a user choice (one run = one temperature), so it keeps the nominal temperature and logs a warning; `temp_c` still wins. Scripts that hardcoded `"temps": "27"` for SAED90 (nominal 25) now say 25, so the gate and demo behaviour is unchanged.
+4. **Canary.** See "Canary check" below: no prompt change.
+
+## Headline (before -> after)
+| | v5.1 baseline | after v5.2 fixes |
+|---|---|---|
+| circuits measured (of N = 5) | 2 | **3** (rohinthram added) |
+| measured metrics within tolerance | 11 of 11 | **13 of 16** |
+| within tolerance, not-measured counted as miss | 11 of 29 | **13 of 29** |
+| script mode vs LLM mode | identical | identical (SR of rohinthram 171 vs 174 V/us, same verdict) |
+
+Honest reading: the 13/16 is lower in share than 11/11 because the newly released circuit (rohinthram) is the one with the weak key (key is for a 1 kOhm load and a +-1 V bench, flagged before); its gain, UGF and power are OUT, its CMRR and SR are IN. The two circuits of the baseline are unchanged within 0.5 dB / 1 % / 1.2 deg (27 C instead of 25 C).
+
+## Table after the fixes (script mode; LLM mode gives the same verdicts)
+| circuit | gain dB | UGF MHz | PM deg | SR V/us | power uW | CMRR dB |
+|---|---|---|---|---|---|---|
+| 2amlogic | 95.7 vs 96.0 OK (was 95.8) | 16.2 vs 16.4 OK (16.3) | 76.4 vs 77.6 OK (76.5) | 16.0 vs 16.15 OK (16.0) | 266 vs 274 OK (266) | 100.8 vs 100.6 OK (100.8) |
+| prathik | 79.0 vs 79.0 OK (79.0) | 31.8 vs 31.8 OK (32.0) | 78.6 vs 78.6 OK (78.7) | 19.1 vs 18.0 OK (19.1) | 422 vs 420 OK (423) | not in key |
+| nithin | not measured: stop at the single 1.8 V convention (message now names xm5 at -285 mV) | n/m | n/m | n/m | n/m | n/m |
+| rohinthram | 61.1 vs 31.6 OUT (was discarded) | 104 vs 46 OUT (discarded) | not measured: PM -8.3 deg, unstable loop (was 351.7 deg and the whole run lost) | 171 vs 180 OK (discarded) | 570 vs 17 OUT (discarded) | 41.7 vs 41.4 OK (discarded) |
+| rodovalho | not measured (stop: no MOSFET in subckt; nested subckts, item 1 of the old analysis, not in this round) | | | | | |
+
+Extra, no key: rajinthan still stops at the precheck (bias pin through a pass device); not in this round.
+
+## nithin under other supply conventions (post-hoc variants, NOT scored in the headline; the protocol convention is the key's VDD 1.8 V single supply)
+Key: gain 60 dB, UGF 10 MHz, PM 80, SR 9.06, power 41 uW, CMRR 71 dB (README; power is inconsistent with the 30 uA bias, see ADAPT).
+| convention | outcome | gain | UGF | PM | SR | power | CMRR |
+|---|---|---|---|---|---|---|---|
+| single 1.8 V (VSS 0), default | stop (precheck), message names xm5 and -285 mV | | | | | | |
+| single 1.8 V, `accept_unsaturated` | measured with a report warning (xm5 outside saturation, best VCM 0.77 V) | 59.6 IN | 1.77 MHz OUT | 82.2 IN | 3.08 OUT | 548 OUT | 56.3 OUT |
+| +-0.9 V (VDD 0.9, VSS -0.9; same 1.8 V span) | stop (xm5 at -288 mV), as expected: only the reference level moved | | | | | | |
+| author's bench +-1.8 V (VDD 1.8, VSS -1.8) | measured, no stop | 66.2 OUT | 4.86 MHz OUT | 69.8 OUT (10.2 deg, 0.2 over the limit) | 9.61 IN | 634 OUT | 76.7 IN |
+Reading: with the author's own +-1.8 V supply the reference and the tail mirror work and the circuit is measured (engine VCM 0.34 V, no stop), 2 of 6 metrics within tolerance. The two readings of the key differ in power by 15x (key 41 uW is not the 30 uA x 3.6 V bench), so the key is the weak side again. The engine did not fail on the circuit; it failed on the convention, and now says so and lets the user pick.
+
+## Canary check (item 4)
+`canary2_evidence_contradicts_default` was run through `decisions.preflight(force=True)` on the 4060 (qwen3:8b): 5 of 5 passed (100 %, above the 80 % bar). Further standalone batches (10, 10, 5, 6 runs, the last with an agent-style call before each canary) raised the total to 36 runs with 34 passes (94 %). The failure mode is always canary 2 answering the default `a` instead of `b` (temperature 0.2 sampling). In the benchmark itself prathik failed the precheck in both the baseline and this rerun (2 of 2), while the other circuits passed; that streak is not reproduced standalone (p about 0.4 % if the failure rate were 6 %), so a cause tied to the first LLM call after a long agent run is possible but unproven. Rule says no fix below 80 %: none made. Smallest option if wanted later (not implemented, needs the user): one repeat of a failed canary 2 (failure probability 7 % -> 0.5 %).
+
+## Not changed by this round
+rodovalho (nested subckts) and rajinthan (source-side current pin) are item 2 of the plan (LLM-assisted netlist understanding) and remain blocked. N = 5 is still small.
