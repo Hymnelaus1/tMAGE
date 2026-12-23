@@ -60,11 +60,14 @@ def safe(name):
     return re.sub(r"[^\w\-]+", "_", str(name)).strip("_") or "t"
 
 
-def extract_dut(text, subckt):
+def extract_dut(text, subckt, drop=()):
     """Netlistten yalnızca devreyi alır: .param, .inc ve .subckt ... .ends blokları."""
     keep, depth = [], 0   # v5.5: a .subckt inside a .subckt (layout exports) is closed by its own .ends; the block ends when the depth is back to 0
+    names = {Path(p).name.lower() for p in drop}   # v5.7: model-card includes that the deck header already loads ("user card wins")
     for ln in text.splitlines():
         low = ln.strip().lower()
+        if names and low.startswith((".inc", ".include")) and len(low.split()) > 1 and Path(low.split()[1].strip("'\"")).name in names:
+            continue
         if low.startswith(".subckt"):
             depth += 1
         if depth:
@@ -412,10 +415,16 @@ class Pipeline:
     def assemble(self, test_id, tb, meas):
         src = (self.run / "circuit.sp").read_text()
         try:   # library lines, extra libs (e.g. SAED90 BJT_12) and the explicit nominal temperature (R4) all come from the technology record
-            header = techmod.deck_header(self.tech_rec, self.corner, src, self.tech.get("pdk") or None, temp=self.user_temp())
+            dirs = [Path(self.job.get("circuit", {}).get("path") or "").parent, self.run]
+            header = techmod.deck_header(self.tech_rec, self.corner, src, self.tech.get("pdk") or None, temp=self.user_temp(), user_dirs=dirs)
+            _, msgs, user_files = techmod.apply_user_cards(self.tech_rec, techmod.lib_lines(self.tech_rec, self.corner, self.tech.get("pdk") or None), src, dirs)
         except techmod.TechError as e:
             raise RuntimeError(str(e))
-        dut = extract_dut(src, self.circ["subckt"])
+        if msgs and not getattr(self, "_user_card_logged", False):
+            self._user_card_logged = True
+            for m in msgs:
+                self.lg.info(m, stage="testbench")
+        dut = extract_dut(src, self.circ["subckt"], drop=user_files)
         tb = re.sub(r"(?im)^\s*\.(end|lib|inc|include|meas|measure|temp)\b.*$", "", tb)
         from deckformat import render_deck
         rendered = render_deck(test_id, self.corner, header, dut, tb, meas,

@@ -1835,7 +1835,15 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     log = []
     nlpath = os.path.abspath(netlist)
     try:   # M-14: PDK passive models (MIM cap, poly resistor ...) that the DUT instantiates are loaded, not dropped
-        lib_lines = lib_lines + [ln for ln in techmod.passive_lines(rec, corner, open(nlpath, errors="ignore").read(), pdk) if ln not in lib_lines]
+        dtext = open(nlpath, errors="ignore").read()
+        lib_lines = lib_lines + [ln for ln in techmod.device_lib_lines(rec, corner, dtext, pdk) if ln not in lib_lines]   # v5.7: lvt / 5 V variants
+        lib_lines = lib_lines + [ln for ln in techmod.passive_lines(rec, corner, dtext, pdk) if ln not in lib_lines]
+        dirs = [os.path.dirname(nlpath)]
+        job = os.path.join(dirs[0], "job.json")   # a run folder: relative includes are next to the user's original netlist
+        if os.path.isfile(job):
+            dirs.append(os.path.dirname((json.load(open(job)).get("circuit") or {}).get("path") or ""))
+        lib_lines, card_msgs, _ = techmod.apply_user_cards(rec, lib_lines, dtext, [d for d in dirs if d])
+        log.extend(card_msgs)
     except techmod.TechError as e:
         raise ValueError(str(e))
     nl = parse_netlist(nlpath)

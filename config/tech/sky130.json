@@ -22,13 +22,19 @@
  "extra_libs": {},
  "devices": {
   "nmos": "^sky130_fd_pr__nfet_01v8$",
-  "pmos": "^sky130_fd_pr__pfet_01v8$"
+  "pmos": "^sky130_fd_pr__pfet_01v8$",
+  "nmos_lvt": "^sky130_fd_pr__nfet_01v8_lvt$",
+  "pmos_lvt": "^sky130_fd_pr__pfet_01v8_lvt$",
+  "nmos_5v": "^sky130_fd_pr__nfet_g5v0d10v5$",
+  "pmos_5v": "^sky130_fd_pr__pfet_g5v0d10v5$"
  },
  "device_style": "x",
- "inner_element": "^msky130_fd_pr__[np]fet_01v8$",
- "scale_note": "HSPICE copy of the PDK (brace expressions and subckt parameter defaults converted, see validation/r6_pdk/sky130). Only the TT include is defined (minimal tt include, nfet_01v8/pfet_01v8 only). The PDK sets .option scale=1u: W and L in the netlist are in micrometers (w=1 means 1 um); a netlist in meters (w=1u) would be scaled twice. Passive models (fixed-width poly resistors res_high_po_* / res_xhigh_po_* and MIM caps cap_mim_m3_1/2, TT only) are in the same copy: see validation/r6_pdk/sky130/make_sky130_passives.py. The generic variable-width res_high_po / res_xhigh_po are not converted (HSPICE has no equivalent of their .model parameters).",
+ "inner_element": "^msky130_fd_pr__[np]fet_(01v8(_lvt)?|g5v0d10v5)$",
+ "scale_note": "HSPICE copy of the PDK (brace expressions and subckt parameter defaults converted, see validation/r6_pdk/sky130). Only the TT include is defined (minimal tt include: nfet_01v8/pfet_01v8; 01v8_lvt and g5v0d10v5 models are added only when the netlist uses them, see device_libs). The PDK sets .option scale=1u: W and L in the netlist are in micrometers (w=1 means 1 um); a netlist in meters (w=1u) would be scaled twice. Passive models (fixed-width poly resistors res_high_po_* / res_xhigh_po_* and MIM caps cap_mim_m3_1/2, TT only) are in the same copy: see validation/r6_pdk/sky130/make_sky130_passives.py. The generic variable-width res_xhigh_po is converted with its expressions; the generic res_high_po is deneysel (its voltage coefficients p2 q2 p3 q3 are omitted, no HSPICE equivalent).",
  "mismatch": null,
  "passive_models": [
+  {"id": "sky130_res_high_po_generic", "kind": "R", "terminals": [0, 1], "rx": "^sky130_fd_pr__res_high_po$", "defined_in": ["{pdk}/res_high_po/sky130_fd_pr__res_high_po.model.spice"], "lines": {"TT": [".include '{pdk}/passives/passive_params_tt.spice'", ".include '{pdk}/passives/sky130_fd_pr__model__parasitic__res_po.model.spice'", ".include '{pdk}/res_high_po/sky130_fd_pr__res_high_po.model.spice'"]}},
+  {"id": "sky130_res_xhigh_po_generic", "kind": "R", "terminals": [0, 1], "rx": "^sky130_fd_pr__res_xhigh_po$", "defined_in": ["{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po.model.spice"], "lines": {"TT": [".include '{pdk}/passives/passive_params_tt.spice'", ".include '{pdk}/passives/sky130_fd_pr__model__parasitic__res_po.model.spice'", ".include '{pdk}/res_xhigh_po/sky130_fd_pr__res_xhigh_po.model.spice'"]}},
   {
    "id": "sky130_res_high_po",
    "kind": "R",
@@ -114,5 +120,9 @@
    "vdd": 1.8,
    "source": "model adı sky130_fd_pr__*fet_01v8 (doğrulanmadı)"
   }
- }
+ },
+ "device_libs": [{"rx": "^sky130_fd_pr__nfet_01v8_lvt$", "lines": {"TT": [".include '{pdk}/nfet_01v8_lvt/sky130_fd_pr__nfet_01v8_lvt__tt.corner.spice'", ".include '{pdk}/nfet_01v8_lvt/sky130_fd_pr__nfet_01v8_lvt__mismatch.corner.spice'"]}}, {"rx": "^sky130_fd_pr__pfet_01v8_lvt$", "lines": {"TT": [".include '{pdk}/pfet_01v8_lvt/sky130_fd_pr__pfet_01v8_lvt__tt.corner.spice'", ".include '{pdk}/pfet_01v8_lvt/sky130_fd_pr__pfet_01v8_lvt__mismatch.corner.spice'"]}}, {"rx": "^sky130_fd_pr__nfet_g5v0d10v5$", "lines": {"TT": [".include '{pdk}/nfet_g5v0d10v5/sky130_fd_pr__nfet_g5v0d10v5__tt.corner.spice'", ".include '{pdk}/nfet_g5v0d10v5/sky130_fd_pr__nfet_g5v0d10v5__mismatch.corner.spice'"]}}, {"rx": "^sky130_fd_pr__pfet_g5v0d10v5$", "lines": {"TT": [".include '{pdk}/pfet_g5v0d10v5/sky130_fd_pr__pfet_g5v0d10v5__tt.corner.spice'", ".include '{pdk}/pfet_g5v0d10v5/sky130_fd_pr__pfet_g5v0d10v5__mismatch.corner.spice'"]}}],
+ "device_info": {"nmos_lvt": {"model": "sky130_fd_pr__nfet_01v8_lvt", "corners": ["TT"], "bins": 38, "w_um": [0.42, 7.0], "l_um": [0.15, 8.0], "source": "~/pdks/sky130/ext_src/cells/nfet_01v8_lvt/sky130_fd_pr__nfet_01v8_lvt.bins.csv"}, "pmos_lvt": {"model": "sky130_fd_pr__pfet_01v8_lvt", "corners": ["TT"], "bins": 40, "w_um": [0.42, 7.0], "l_um": [0.35, 20.0], "source": "~/pdks/sky130/ext_src/cells/pfet_01v8_lvt/sky130_fd_pr__pfet_01v8_lvt.bins.csv"}, "nmos_5v": {"model": "sky130_fd_pr__nfet_g5v0d10v5", "corners": ["TT"], "bins": 49, "w_um": [0.42, 20.0], "l_um": [0.5, 20.0], "source": "~/pdks/sky130/ext_src/cells/nfet_g5v0d10v5/sky130_fd_pr__nfet_g5v0d10v5.bins.csv"}, "pmos_5v": {"model": "sky130_fd_pr__pfet_g5v0d10v5", "corners": ["TT"], "bins": 49, "w_um": [0.42, 20.0], "l_um": [0.5, 20.0], "source": "~/pdks/sky130/ext_src/cells/pfet_g5v0d10v5/sky130_fd_pr__pfet_g5v0d10v5.bins.csv"}},
+ "vdd_by_device": {"nmos_5v": {"vdd": 5.0, "source": "device name g5v0 (5.0 V gate) in ~/pdks/sky130/ext_src/cells/nfet_g5v0d10v5; no voltage table in the local PDK copy, deneysel"}, "pmos_5v": {"vdd": 5.0, "source": "device name g5v0 (5.0 V gate) in ~/pdks/sky130/ext_src/cells/pfet_g5v0d10v5; no voltage table in the local PDK copy, deneysel"}},
+ "vdd_by_device_rest": true
 }
