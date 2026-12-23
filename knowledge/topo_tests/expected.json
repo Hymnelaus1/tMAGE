@@ -332,6 +332,16 @@
     "stages": "1",
     "bias": "internal_network"
    }
+  },
+  {
+   "id": "t19",
+   "path": "knowledge/topo_tests/t19_complementary_cascode_tail.sp",
+   "expect": {
+    "class_id": "1s_complementary",
+    "supported": false,
+    "input_pair": "complementary",
+    "output": "single_ended"
+   }
   }
  ]
 }

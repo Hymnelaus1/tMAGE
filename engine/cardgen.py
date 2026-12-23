@@ -1225,6 +1225,39 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
     return res
 
 
+COMP_MAX_MOS = 74   # deneysel: 2 x the largest regress27 / unseen2 dev circuit after flattening (37, analoggym Song_DACFC); above it the complementary search is skipped
+
+
+def complementary_note(n):
+    return "complementary pair not examined (%d devices)" % n
+
+
+def complementary_groups(mos, pair, rails):
+    """Two device-name sets (input pair + the devices with their drain on its source node(s)) when the input gates also drive an opposite-type pair; else None."""
+    if not pair:
+        return None
+    a, b = pair
+    def side(t, g):
+        return [m for m in mos if m.typ == t and m.g == g and m.s not in rails]
+    other = "p" if a.typ == "n" else "n"
+    opp = [(x, y) for x in side(other, a.g) for y in side(other, b.g) if x.s == y.s and x.d != y.d]
+    if not opp:
+        return None
+    out = []
+    for devs in ([a, b], list(opp[0])):
+        nodes = {m.s for m in devs}
+        out.append({m.name for m in devs} | {m.name for m in mos if m.d in nodes and m.typ == devs[0].typ and m.d != m.s})
+    return out
+
+
+def either_pair_range(res, groups):
+    """Longest VCM run where all signal devices below the active margin belong to ONE pair group, i.e. the other group is fully saturated (deneysel:
+    rail-to-rail input, Sansen ADE ch. 11 p.301-303; loads that turn off with a pair still count, so the range is a lower bound)."""
+    rows = [dict(v=r["v"], worst=float("nan"), bad=not any(set(r["fails_m"]) <= g for g in groups)) for r in res]
+    ic = find_icmr(rows, "bad")
+    return [round(ic["lo"], 2), round(ic["hi"], 2)] if ic and ic.get("ok") else None
+
+
 def find_icmr(res, key="fails", thr=0.0):
     """Longest contiguous run with no failing device. Returns dict(lo, hi, run) or best-effort run."""
     n = len(res)
@@ -2142,6 +2175,16 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             margin_counts[cls] = dict(devices=sum(1 for v in dev_report.values() if v["cls"] == cls),
                                       below_0mV=sorted(n for n, m in ms if m < 0), below_50mV=sorted(n for n, m in ms if m < 50),
                                       below_100mV=sorted(n for n, m in ms if m < 100))
+    # ---- complementary input pair only: record the range where EITHER pair is fully saturated; icmr / vcm above are not changed (information)
+    comp_rec = None
+    big = len(mos) > COMP_MAX_MOS
+    if big:
+        comp_rec = dict(note=complementary_note(len(mos)))
+    grp = complementary_groups(mos, A.pair, {A.vdd_pin, A.vss_pin, "0"}) if ic is not None and not big else None
+    if grp:
+        comp_rec = dict(groups=[sorted(g) for g in grp], icmr_all_pairs=icmr,
+                        icmr_either_pair=either_pair_range(vcm_track_res if vcm_track_res is not None else res_fine, grp),
+                        label="deneysel; rail-to-rail input principle: Sansen, Analog Design Essentials, ch. 11 p.301-303")
     # ---- AC polarity check
     if can_sweep and vcm is not None and S.neg_pin:
         try:
@@ -2277,6 +2320,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             devices_never_saturated=result.get("never", []),
             devices_swapped_drain_source=list(getattr(S, "swapped", []) or []),
             vcm_source=vcm_src, **(dict(vcm_check=vcm_check) if vcm_check else {}), **(dict(margin_vcm=margin_vcm_rec) if margin_vcm_rec else {}),
+            **(dict(complementary_input=comp_rec) if comp_rec else {}),
             device_classes=dict((n, c["class"]) for n, c in classes.items()),
             icmr_not_examined_below=getattr(S, "sweep_start_v", None),   # v5.6: sweep restarted at this VCM; nothing below it was examined
             stacks=getattr(S, "stacks", None) or [],   # v5.5: series stacks, judged as one device (devclass.find_stacks)
