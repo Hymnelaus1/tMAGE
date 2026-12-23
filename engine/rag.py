@@ -332,7 +332,7 @@ def card_draft(aid, card, params=None):
             d.add(".op", f".dc Vin {_fmt(vcm - 0.05)} {_fmt(vcm + 0.05)} 0.05")
             return d.text(), [("vos", f".meas dc vos find par('v({op_})-v(vin)') at={_fmt(vcm)}")]
         d.add(".op", f".dc Vin {_fmt(vcm)} {_fmt(vcm)} 0.1")
-        return d.text(), [("power", f".meas dc power find par('-i(vdd)*{_fmt(d.vdd)}') at={_fmt(vcm)}")]
+        return d.text(), [("power", f".meas dc power find par('-i(vdd)*{_fmt(d.vdd - (0.0 if d.gnd else _f(d.b.get('vss'), 0.0)))}') at={_fmt(vcm)}")]
     return None
 
 

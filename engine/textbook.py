@@ -79,7 +79,7 @@ def predict(card, lis_text, cl, vdd=None):
         if t.get("psrr_equals_ad"):  # Avdd ~ 0 dB only for NMOS input + PMOS mirror load (output follows VDD); not for the PMOS-input version
             res["psrr_db"] = res["ad_db"]
         if vdd:
-            res["power_w"] = vdd * (itail + (float((card.get("bias") or {}).get("ibias") or 0.0) if t.get("ref_branch") else 0.0))
+            res["power_w"] = (vdd - float((card.get("bias") or {}).get("vss") or 0.0)) * (itail + (float((card.get("bias") or {}).get("ibias") or 0.0) if t.get("ref_branch") else 0.0))
         return res
     except (KeyError, ZeroDivisionError, ValueError):
         return {}
