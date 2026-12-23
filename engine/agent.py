@@ -141,6 +141,8 @@ class Agent:
                 pl.lg.warn(f"agent {tid}: model proposed vcm={params['vcm']!r}, the user gave {uv:g} V; the user value is used", stage="agent", test=tid)
                 self._vcm_override = getattr(self, "_vcm_override", []) + [{"test": tid, "proposed": params["vcm"], "user": uv}]
             params = dict(params, vcm=uv)
+        if tid in ("cmrr", "psrr") and getattr(self, "_flo_dc", None) is not None and self._flo_dc != M.FLO_DEFAULT:
+            params = dict(params or {}, flo_script=self._flo_dc)   # v5.6: the gain frequency the ac_loop test needed (lowered when the response was not flat at 1 mHz) is used by the ratios too
         p0 = M.resolve(tid, params, self.card)
         ts = self.scales(wd, 0.5 * (p0["vl"] + p0["vh"]) if tid == "tran_slew" else p0["vcm"]) if tid in ("tran_slew", "ac_loop", "cmrr", "psrr") else None
         (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts)
@@ -181,6 +183,38 @@ class Agent:
                     res["obs"]["scale_warning"] = (res["obs"].get("scale_warning", "") + "; " if res["obs"].get("scale_warning") else "") + \
                         f"pulse width searched upwards from the old constant to {pw_try:.3g} s (the old pulse was too short for this circuit)"
                     break
+        # v5.6 (reviewer spec R53; A&H 2e Sec. 6.1 p.247 Eq. 6.1-6): the gain is the low-frequency gain A_v(0), read at the first point of a sweep that starts at 1 mHz.
+        # Script check: gain at f0 and 10 f0 within M.FLAT_DB (deneysel). Rolling off (dominant pole at or below f0): f0 a decade lower (floor M.FLO_MIN). Rising (the DC servo's
+        # high-pass zone, seen on 100 dB amplifiers): f0 a decade higher (ceiling M.FLO_UP_MAX). Each f0 is tried once. The LLM cannot move the point up.
+        if tid == "ac_loop" and vals and not prob["errors"]:
+            seen = {p["flo"]}
+            for _k in range(10):
+                sl = M.flo_slope(vals.get("gain"), vals.get("gain_x10"))
+                nf = M.next_flo(p["flo"], sl)
+                if nf is None or nf in seen:
+                    break
+                seen.add(nf)
+                params = dict(params or {}, flo_script=nf)
+                (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts)
+                res["p"] = p
+                res["obs"].setdefault("flo_retry", []).append({"flo_hz": p["flo"], "gain_prev_dB": _round(vals.get("gain")), "gain_x10_prev_dB": _round(vals.get("gain_x10"))})
+                (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
+                r = sim.run_hspice(wd, f"{name}.sp")
+                prob = sim.lis_problems(wd, name)
+                vals, failed = sim.read_measures(wd, name, with_failed=True)
+                if not vals or prob["errors"]:
+                    break
+            _ws = []
+            if vals and M.flo_slope(vals.get("gain"), vals.get("gain_x10")) != 0:
+                _ws.append("the gain is not flat at the read frequency %.3g Hz (gain %.4g dB, 10x higher %.4g dB): it may not be the low-frequency gain A_v(0)" % (
+                    p["flo"], vals.get("gain"), vals.get("gain_x10")))
+            _w = M.bw_warning(p["flo"], vals.get("bw")) if vals else None
+            if _w:
+                _ws.append(_w)
+            if _ws:
+                res["obs"]["scale_warning"] = (res["obs"].get("scale_warning", "") + "; " if res["obs"].get("scale_warning") else "") + "; ".join(_ws)
+        if tid == "ac_loop" and res["p"].get("flo") is not None:
+            self._flo_dc = res["p"]["flo"]
         for _pass in range(2):   # S3a: pulse shorter than dv/SR_measured + settling -> the measured slope replaces the predicted SR, deck rebuilt (at most twice)
             if not (tid == "tran_slew" and ts and vals and not failed and not prob["errors"] and TS.too_short(ts, vals, abs(p["vh"] - p["vl"]), TS.pulse_pw(body))):
                 break
@@ -416,7 +450,7 @@ class Agent:
             name = f"ac_loop_vcm{k}"
             gain, m = None, None
             try:
-                (body, meas), q = M.build("ac_loop", self.card, self.subckt, {"vcm": v, "flo": p["flo"], "servo": p["servo"]}, ts=self.scales(wd, v))
+                (body, meas), q = M.build("ac_loop", self.card, self.subckt, {"vcm": v, "flo_script": p["flo"], "servo": p["servo"]}, ts=self.scales(wd, v))
                 (wd / f"{name}.sp").write_text(self.pl.assemble("ac_loop", body, meas))
                 sim.run_hspice(wd, f"{name}.sp")
                 gain = sim.read_measures(wd, name).get("gain")
@@ -497,7 +531,7 @@ class Agent:
         return out
 
     # ---- helpers for the skills of engine/skills.py (decision field); the measurement paths above and below do not call them
-    def vcm_scan(self, wd, vcm, flo=10.0, servo=False):
+    def vcm_scan(self, wd, vcm, flo=M.FLO_DEFAULT, servo=False):
         """D5 evidence: the 5-point ac_loop probe of guards.probe_points(vcm) INCLUDING the planned point, each with gain, worst signal margin (mV) and saturated
         (>= 50 mV). Same decks and margin rule as guard_plateau. -> [{vcm, gain, margin_mV, saturated}]. Cached by the caller."""
         out = []
@@ -505,7 +539,7 @@ class Agent:
             name = f"vcmscan_{k}"
             gain, m = None, None
             try:
-                (body, meas), q = M.build("ac_loop", self.card, self.subckt, {"vcm": v, "flo": flo, "servo": servo}, ts=self.scales(wd, v))
+                (body, meas), q = M.build("ac_loop", self.card, self.subckt, {"vcm": v, "flo_script": flo, "servo": servo}, ts=self.scales(wd, v))
                 (wd / f"{name}.sp").write_text(self.pl.assemble("ac_loop", body, meas))
                 sim.run_hspice(wd, f"{name}.sp")
                 gain = sim.read_measures(wd, name).get("gain")

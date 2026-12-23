@@ -195,11 +195,21 @@ def suggestions(card):
     vl, vh = round(max(float(b.get("vss", 0.0)), lo - ext), 3), round(min(vdd, hi + ext), 3)
     if sb is not None:   # tso/fco: the script-computed step (slew_bounds), DA is untouched
         vl, vh = sb["vl_s"], sb["vh_s"]
-    return {"vcm": vcm, "cl": float(b.get("cl", 1e-12)), "flo": 10.0, "servo": False, "vl": vl, "vh": vh, "vdd": vdd}
+    return {"vcm": vcm, "cl": float(b.get("cl", 1e-12)), "flo": FLO_DEFAULT, "servo": False, "vl": vl, "vh": vh, "vdd": vdd}
 
 
 VCM_MARGIN = 0.10   # method: A&H 2e Sec. 5.2 p.186 Eqs. 5.2-14 to 5.2-17 (ICMR: "set vid to zero and vary vic until one of the transistors ... is no longer saturated"); the 10 %: deneysel. E7: the common mode stays this fraction of the input range away from both edges (devices at the edge are barely saturated)
-FLO_MAX = 1e3       # E7: low-frequency gain points well below the -3 dB bandwidth of every circuit seen so far (>= 300 kHz)
+# v5.6 gain frequency (reviewer spec, R53): A_v(0) is the gain as f -> 0 (A&H 2e Sec. 6.1 p.247, Eq. 6.1-6), so every AC sweep starts at FLO_DEFAULT = 1 mHz and the gain is
+# read at the FIRST point. The old 10 Hz default (and "bandwidth >= 300 kHz" for FLO_MAX) is wrong: a two-stage amplifier has fp = GBW/A0 ~ 1 kHz/100 and a
+# three-stage one lies below 1 Hz. The DC servo of the decks (L = 1 GH, C = 1 GF, A&H 2e Sec. 6.6 Fig. 6.6-2 p.311) acts only below ~1 uHz, so the sweep may start
+# that low. The script (never the LLM) checks that the response is flat there: gain at f0 and 10 f0 within FLAT_DB (deneysel), else f0 goes a decade lower, down to FLO_MIN.
+FLO_DEFAULT = 1e-3
+GAIN_MAX_DB = 200   # v5.6 (deneysel): was 140; see pipeline.GAIN_MAX_DB
+FLO_MIN = 1e-6
+FLO_STEP = 10.0
+FLO_UP_MAX = 1.0     # the script may move f0 up (never the LLM) to leave the servo's high-pass zone, at most to the old 1 Hz sweep start
+FLAT_DB = 0.05       # deneysel: |gain(f0) - gain(10 f0)| allowed for "flat"
+BW_RATIO_MIN = 10.0  # deneysel: the measured -3 dB frequency must be above this multiple of the read frequency, else the report warns
 
 
 def user_vcm(card):
@@ -270,7 +280,7 @@ def ranges(card):
     vdd = card_vdd(card)
     m = VCM_MARGIN * (hi - lo)
     cl = float((card.get("bias") or {}).get("cl", 1e-12))
-    r = {"vcm": (round(lo + m, 3), round(hi - m, 3)), "cl": (cl, cl), "flo": (0.1, FLO_MAX), "vl": (0.0, vdd), "vh": (0.0, vdd)}
+    r = {"vcm": (round(lo + m, 3), round(hi - m, 3)), "cl": (cl, cl), "flo": (FLO_MIN, FLO_DEFAULT), "vl": (0.0, vdd), "vh": (0.0, vdd)}
     uv = user_vcm(card)
     if uv is not None:   # LLM-8: user VCM is the only allowed value (schema min = max), the LLM cannot pick inside the script range instead
         r["vcm"] = (uv, uv)
@@ -327,6 +337,13 @@ def resolve(test_id, params, card):
         if k in ("vcm", "flo", "vl", "vh"):   # E7: cl is the card's load, never the model's
             try:
                 p[k] = float(v)
+                if k == "flo":   # v5.6: the read point can only go down from the 1 mHz default (R53), never up
+                    p[k] = min(max(p[k], FLO_MIN), FLO_DEFAULT)
+            except (TypeError, ValueError):
+                pass
+        elif k == "flo_script":   # v5.6: the script's own read point (flatness search, both directions); the LLM's "flo" is clamped to <= 1 mHz above
+            try:
+                p["flo"] = min(max(float(v), FLO_MIN), FLO_UP_MAX)
             except (TypeError, ValueError):
                 pass
         elif k == "servo":
@@ -390,7 +407,7 @@ def build_probe(card, subckt, p, ts=None):
     d = _Deck(card, subckt, q)
     d.common()
     _ac_copy(d, "d", (0.5, 0), (0.5, 180), False)
-    d.lines += [".op", f".ac dec 5 {_g(min(q['flo'], 1.0))} {_fstop(ts, 1e9, '1g')}"]
+    d.lines += [".op", f".ac dec 5 {_g(q['flo'])} {_fstop(ts, 1e9, '1g')}"]
     return "\n".join(d.lines), f".meas ac ad_plain find vdb(out_d) at={_g(q['flo'])}"
 
 
@@ -401,7 +418,7 @@ def build_ac_rejection(card, subckt, p, ts=None):
     _ac_copy(d, "d", (0.5, 0), (0.5, 180), False)
     _ac_copy(d, "c", (1, 0), (1, 0), False)
     _ac_copy(d, "s", None, None, True)
-    d.lines += [".op", f".ac dec 20 {_g(min(p['flo'], 1.0))} {_fstop(ts, 1e9, '1g')}"]
+    d.lines += [".op", f".ac dec 20 {_g(p['flo'])} {_fstop(ts, 1e9, '1g')}"]
     f = _g(p["flo"])
     meas = [f".meas ac ad_db find vdb(out_d) at={f}", f".meas ac acm_db find vdb(out_c) at={f}",
             f".meas ac avdd_db find vdb(out_s) at={f}", ".meas ac cmrr param='ad_db-acm_db'", ".meas ac psrr param='ad_db-avdd_db'"]
@@ -670,9 +687,9 @@ def build_ac_response(card, subckt, p, ts=None):
     _ac_copy(d, "d", (0.5, 0), (0.5, 180), False)
     # R74: .option unwrap = continuous phase (PrimeSim HSPICE Reference Manual, Simulation Control Options, ".OPTION UNWRAP": the default output is wrapped to -180..+180),
     # so PM = 180 + phase at the 0 dB point goes negative past -180 deg instead of reading ~ +359 deg.
-    d.lines += [".option unwrap", ".op", f".ac dec 20 {_g(min(p['flo'], 1.0))} {_fstop(ts, 10e9, '10g')}"]
+    d.lines += [".option unwrap", ".op", f".ac dec 20 {_g(p['flo'])} {_fstop(ts, 10e9, '10g')}"]
     f = _g(p["flo"])
-    meas = [f".meas ac gain find vdb(out_d) at={f}", ".meas ac bw when vdb(out_d)='gain-3.0103' fall=1",
+    meas = [f".meas ac gain find vdb(out_d) at={f}", f".meas ac gain_x10 find vdb(out_d) at={_g(10 * p['flo'])}", ".meas ac bw when vdb(out_d)='gain-3.0103' fall=1",
             ".meas ac ugf when vdb(out_d)=0 fall=1", ".meas ac ph find vp(out_d) when vdb(out_d)=0 fall=1",
             ".meas ac phase_margin param='180+ph'"]
     return "\n".join(d.lines), "\n".join(meas)
@@ -781,8 +798,8 @@ def validate(test_id, vals, p, card, obs=None):
             bad.append("the two gains differ by less than 1 dB: the copies are driven identically")
         if not other < ad:
             bad.append("the common-mode / supply gain must be below the differential gain")
-        if not 0 <= ad <= 140:
-            bad.append(f"differential gain {ad:g} dB outside 0..140 dB" + ("; try servo=true (DC servo) so that the output is not saturated" if not p.get("servo") else ""))
+        if not 0 <= ad <= GAIN_MAX_DB:
+            bad.append(f"differential gain {ad:g} dB outside 0..{GAIN_MAX_DB:g} dB" + ("; try servo=true (DC servo) so that the output is not saturated" if not p.get("servo") else ""))
         o = obs or {}
         plain, ad_plain = o.get("dc_out_plain"), o.get("ad_plain")
         if plain is not None and not p.get("servo") and not 0.1 <= rail_fraction(plain, card) <= 0.9:
@@ -802,9 +819,9 @@ def validate(test_id, vals, p, card, obs=None):
         g, bw, ugf, pm = (vals.get(k) for k in ("gain", "bw", "ugf", "phase_margin"))
         if None in (g, bw, ugf, pm):
             return ["measurement missing: " + ", ".join(k for k, v in zip(("gain", "bw", "ugf", "phase_margin"), (g, bw, ugf, pm)) if v is None)
-                    + " (gain below 0 dB, or no -3 dB / unity-gain crossing inside 1 Hz..10 GHz)"]
-        if not 0 < g <= 140:
-            bad.append(f"gain {g:g} dB outside 0..140 dB" + ("; try servo=true so that the open loop is not saturated" if not p.get("servo") else ""))
+                    + " (gain below 0 dB, or no -3 dB / unity-gain crossing inside the AC sweep (1 mHz..10 GHz))"]
+        if not 0 < g <= GAIN_MAX_DB:
+            bad.append(f"gain {g:g} dB outside 0..{GAIN_MAX_DB:g} dB" + ("; try servo=true so that the open loop is not saturated" if not p.get("servo") else ""))
         if not bw < ugf:
             bad.append("the -3 dB bandwidth must be below the unity-gain frequency")
         if pm <= 0:
@@ -966,7 +983,7 @@ def describe(card):
     out = {
         "methods": {
             "ac_rejection": {"tests": ["cmrr", "psrr"], "idea": "three identical DUT copies at the same DC point: D differential AC (gives Ad), C both inputs on one AC source (Acm), S AC on its own supply (Avdd); CMRR = Ad - Acm, PSRR = Ad - Avdd in dB",
-                             "params": {"flo": f"measurement frequency, {f('flo')} Hz (well below the -3 dB bandwidth); vcm is fixed at the card's balanced point", "servo": "true adds a huge DC feedback (L=C=1G) so a high-gain open loop is not saturated; false for low-gain circuits"}},
+                             "params": {"flo": f"measurement frequency, {f('flo')} Hz (the script's low-frequency point, fixed); vcm is fixed at the card's balanced point", "servo": "true adds a huge DC feedback (L=C=1G) so a high-gain open loop is not saturated; false for low-gain circuits"}},
             "slew_follower": {"tests": ["tran_slew"], "idea": "unity-gain follower, PULSE vl->vh (10 ps edges); slew rate = min of the rising and falling peak slopes inside 20-80 % of the output swing, in V/s; checked against I_tail/C_out,tot, the measured total output-node capacitance incl. C_L (0.90-1.2) and full switching of the input pair",
                               "params": {"vl": f"low level, {f('vl')} V", "vh": f"high level, {f('vh')} V (slew test only: the suggested vl/vh already span the input range; the output may stop earlier, the window follows the output)"}},
             "ac_response": {"tests": ["ac_loop"], "idea": "one DUT copy driven differentially (1 V AC): DC gain, -3 dB bandwidth, unity-gain frequency, phase margin", "params": {"vcm": f"input common mode, {f('vcm')} V", "flo": f"gain frequency, {f('flo')} Hz", "servo": "true for a high-gain open loop (> 60 dB)"}},
@@ -1008,3 +1025,28 @@ def op_nodes(lis_text):
     for name, val, suf in re.findall(r"\d+:(\w+)\s*=\s*([-+]?\d*\.?\d+(?:e[-+]?\d+)?)([a-z]?)", "\n".join(block), re.I):
         out[name.lower()] = float(val) * unit.get(suf.lower(), 1.0)
     return out
+
+
+def flo_slope(gain, gain_x10):
+    """v5.6: +1 when the gain at f0 exceeds the gain at 10 f0 by more than FLAT_DB (still rolling off: dominant pole near or below f0, A&H 2e Sec. 6.1 p.247 Eq. 6.1-6),
+    -1 when it is lower by more than FLAT_DB (the DC servo's high-pass zone: the servo of A&H 2e Sec. 6.6 Fig. 6.6-2 p.311 acts up to ~A0 x its own corner, so f0 = 1 mHz
+    is below the plateau of a 100 dB amplifier; deneysel, seen in unseen2 dev Sau_CFCC / Yan_AZ), 0 when flat or when a value is missing."""
+    if gain is None or gain_x10 is None or abs(gain - gain_x10) <= FLAT_DB:
+        return 0
+    return 1 if gain > gain_x10 else -1
+
+
+def next_flo(flo, slope):
+    """Next gain frequency (Hz): a decade lower for slope +1 (floor FLO_MIN), a decade higher for slope -1 (ceiling FLO_UP_MAX); None at the bound or for slope 0."""
+    if slope > 0 and flo > FLO_MIN * (1 + 1e-9):
+        return max(FLO_MIN, flo / FLO_STEP)
+    if slope < 0 and flo < FLO_UP_MAX * (1 - 1e-9):
+        return min(FLO_UP_MAX, flo * FLO_STEP)
+    return None
+
+
+def bw_warning(flo, bw):
+    """v5.6: text when the measured -3 dB frequency is not above BW_RATIO_MIN x the read frequency (the gain may not be A_v(0)); None otherwise or without bw."""
+    if bw is None or bw != bw or bw > BW_RATIO_MIN * flo:
+        return None
+    return "bandwidth %.3g Hz is not above %g x the gain frequency %.3g Hz: the gain may not be the low-frequency gain A_v(0)" % (bw, BW_RATIO_MIN, flo)
