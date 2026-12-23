@@ -31,15 +31,15 @@ OUT_SWEEP_N = 200              # points of the follower DC sweep over the rails 
 OLD_RAIL = {"td": 20e-9, "te": 50e-12, "pw": 200e-9, "tstop": 400e-9, "step": 20e-12}   # rail-step fallback deck constants (S3a: derived when circuit data exist)
 TE_SLEW = 10e-12        # slew input edge: far shorter than the output transition, the input never limits the slope
 # tso slew step (E16): half-step h = SLEW_K * max(Vov_in, VOV_FLOOR), step vcm +- h clipped to the ICMR edges and the rails.
-# SLEW_K = sqrt(2)/0.4 = 3.54: a MOS pair is fully switched at sqrt(2)*Vov (Razavi, Design of Analog CMOS ICs 2e, Eq. 4.14, p.108: full switching at sqrt(2) times the
-#   equilibrium overdrive, local text knowledge/books_extra/razavi_design_2e.txt; Sansen, Analog Design Essentials, Ch.3 p.102-103). The factor 0.4 (the 20-80 % window
-#   of the output swing in which the slope is measured) and the product 3.54 = sqrt(2)/0.4 are marked "no source".
-# VOV_FLOOR = 2nkT/q ~ 70-80 mV: below it the pair is in weak/moderate inversion and Vov is not the switching scale
+# SLEW_K = sqrt(2)/0.4 = 3.54, derivation: a MOS pair is fully switched at a differential input of sqrt(2)*Vov (Razavi, Design of Analog CMOS ICs 2e, Eq. 4.14 p.108,
+#   local text knowledge/books_extra/razavi_design_2e.txt; Sansen, Analog Design Essentials, Ch.3 p.102-103); the slope is measured between the 20 % and 80 % points of
+#   the output swing (20-80 % rise time, Weste & Harris, CMOS VLSI Design 4e, p.141), a window of 0.6 of the step, and a step of h = 3.54 Vov keeps the pair fully switched
+#   (off side < STEER_MAX) over that window: the factor 0.4 and the product are the tMAGE choice (deneysel), the two ingredients are the books'.
+# VOV_FLOOR = 75 mV ~ 2nkT/q (n ~ 1.4-1.5 at 300 K): below it the pair is in weak/moderate inversion and Vov is not the switching scale
 #   (Sansen, Analog Design Essentials, Ch.1 p.19). Vov_in = mean(Vgs-|Vth|) of the input pair at the card vcm (card auto.vov_in).
 VOV_FLOOR = 0.075
 SLEW_K = 3.54
 SR_BOUND = TS.SR_BOUND  # (0.90, 1.2) defined once in timescale.py; slew (peak dV/dt inside the 20-80 % window) / (I_tail / C_out,tot, S0c; was C_L): textbook SR = I_tail / C_tot; manual check 0.90-1.07 on 9 DAs (docs/47)
-FOLLOW_TOL = 0.03       # V: the follower output must settle within this of both step levels (step inside the output range)
 STEER_MAX = 0.2         # during the 20-80 % window the off-side input device must carry < 20 % of I_tail (pair fully switched)
 RAIL_LO, RAIL_HI = 0.1, 0.9   # DC output inside 10..90 % of the supply is not "at a rail" (empirical; same constant as the "DC output at a supply rail" check, diagnose.RAIL_LO/HI)
 

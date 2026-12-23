@@ -8,6 +8,18 @@ import pipeline as PL
 import report as RP
 
 
+class RuleAuditCleanup(TestCase):
+    def test_dead_constants_gone_and_labels(self):
+        import timescale as TS
+        import provenance as PV
+        self.assertFalse(hasattr(M, "FOLLOW_TOL"))
+        self.assertFalse(hasattr(TS, "K_EDGE"))
+        self.assertEqual(TS.DECK_TEMP_C, PV.TEMP_C)   # the one deck temperature, not 27 C
+        src = open(ROOT / "engine" / "methods.py").read()
+        self.assertIn("Weste & Harris", src)
+        self.assertIn("Ch.1 p.19", src)
+
+
 class PhaseWrap(TestCase):
     def test_wrap_pm(self):
         self.assertAlmostEqual(M.wrap_pm(351.692), -8.308, places=3)   # rohinthram: 180 + (+171.692) wrapped past -180

@@ -192,7 +192,7 @@ def run_noise(pl, wd, tests):
         m.update({"noise_floor": tab["floor"], "noise_floor_f_hz": tab["floor_f"]})
         if tab.get("corner"):
             m["noise_corner_hz"] = tab["corner"]
-        est, note = thermal_estimate(card, _op(card, lis), float((card.get("bias") or {}).get("temp", 27.0)))
+        est, note = thermal_estimate(card, _op(card, lis), float((card.get("bias") or {}).get("temp", 25.0)))   # 25 C = deck temperature (provenance.TEMP_C)
         if est:
             ratio = tab["floor"] / est
             m["noise_thermal_est"], m["noise_thermal_ratio"] = est, ratio

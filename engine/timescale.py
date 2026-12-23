@@ -11,7 +11,7 @@ C_out,tot (captab), tail current, input-pair gm and the currents of the slew-lim
 
 Time scales from these (dv = pulse step in V):
   t_slew = dv / (SR_LOW * SR_pred)   SR_LOW = methods.SR_BOUND[0] = 0.90: the measured slope is >= 0.90 of the textbook limit (docs/47)
-  PW     = K_EDGE * t_slew + N_SETTLE * tau,  tau = 1/(2 pi UGF_pred)   (follower closed-loop first-order time constant, beta = 1, no page located;
+  PW     = t_slew + N_SETTLE * tau,  tau = 1/(2 pi UGF_pred)   (follower closed-loop first-order time constant, beta = 1, no page located;
            Allen & Holberg 2e Sec. 6.1 p.249 Fig. 6.1-7 defines the settling time to a tolerance, p.248-249 says 'a few tenths of a percent': SETTLE_TOL = 0.1 %)
   TD     = TD_FRAC * t_slew                 no source
   TE     = t_slew / EDGE_RATIO              no source (the input edge must be far shorter than the output transition)
@@ -29,7 +29,7 @@ VARIANT = "B"            # "B" or "pure"
 # R24: the one source of the slew-ratio band (methods.SR_BOUND re-exports it; textbook and report read it). It lives here because methods imports timescale (no import cycle).
 SR_BOUND = (0.90, 1.2)   # method: A&H 2e Sec. 5.2 Eq. 5.2-36 p.193 (SR = I_SS/C); the 0.90-1.20 band: deneysel (docs/47)
 SR_LOW = SR_BOUND[0]     # 0.90
-K_EDGE = 1.0             # no cushion on the edge time: t_slew already uses SR_LOW (0.90 of the textbook limit); a pulse that is still too short is caught by the measured-SR pass (too_short / with_measured_sr, agent.evaluate)
+DECK_TEMP_C = 25.0       # same value as provenance.TEMP_C (HSPICE default and the temperature of every tMAGE deck); kept here so timescale stays import-light
 SETTLE_TOL = 1e-3        # Allen & Holberg 2e Sec. 6.1 p.249: settle within a few tenths of a percent
 N_SETTLE = math.log(1.0 / SETTLE_TOL)   # first-order exponential e^(-t/tau) = tolerance (identity, no page)
 TD_FRAC = 0.1            # no source
@@ -82,7 +82,7 @@ def predict(card, lis_text, cl):
         gm = sum(abs(d["gm"]) for d in pair) / len(pair)
         # plausibility (never trust a probe of a circuit that is not biased): in weak inversion g_m/I_D = q/(n k T) <= q/(k T), 1 < n < 3 (Allen & Holberg 2e Sec. 3.5, Eq. 3.5-5, p.97-99);
         # the pair carries I_tail/2 each. A larger ratio means the tail current read is not the current of a biased pair.
-        tk = float((card.get("bias") or {}).get("temp", 27.0)) + 273.15
+        tk = float((card.get("bias") or {}).get("temp", DECK_TEMP_C)) + 273.15   # the deck temperature (card temp, else the 25 C of the decks, provenance.TEMP_C)
         gm_over_id = gm / (itail / 2) if itail > 0 else float("inf")
         if gm_over_id > 1.1 * 1.602176634e-19 / (1.380649e-23 * tk):
             return {"why": "implausible probe: g_m/I_D = %.3g /V of the input pair exceeds q/kT = %.3g /V (I_tail %.3g A, gm_in %.3g S): the circuit is not biased at this point" % (
@@ -129,7 +129,7 @@ def derived(ts, dv):
         return None
     t_slew = dv / (SR_LOW * ts["sr"])
     tau = 1.0 / (2 * math.pi * ts["ugf"])
-    pw = K_EDGE * t_slew + N_SETTLE * tau
+    pw = t_slew + N_SETTLE * tau
     return {"t_slew": t_slew, "pw": pw, "td": TD_FRAC * t_slew, "te": t_slew / EDGE_RATIO, "step": t_slew / N_STEP}
 
 
