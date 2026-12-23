@@ -91,7 +91,29 @@ def extra_lines(rec, corner, dut_text="", pdk=None):
         if not (rx and not re.search(rx, dut_text or "")):
             root = (pdk or rec.get("pdk") or "").rstrip("/")
             out += [ln.replace("{pdk}", root) for ln in rec["extra_libs"][k]]
+    out += [ln for ln in device_lib_lines(rec, corner, dut_text, pdk) if ln not in out]
     return out + [ln for ln in passive_lines(rec, corner, dut_text, pdk) if ln not in out]
+
+
+def device_lib_lines(rec, corner, dut_text=None, pdk=None):
+    """v5.7: model lines of device variants (record `device_libs`: [{rx, lines {corner: [...]}}]), only for the models the DUT instantiates
+    (dut_text None: all variants, used to search the model files). A used variant without lines for the corner raises TechError."""
+    rules = (rec or {}).get("device_libs") or []
+    used = None if dut_text is None else device_models(dut_text)
+    root = (pdk or (rec or {}).get("pdk") or "").rstrip("/")
+    out = []
+    for rule in rules:
+        names = None if used is None else sorted(n for n in used if re.search(rule["rx"], n, re.I))
+        if names == []:
+            continue
+        k = _key(rule.get("lines"), corner)
+        if k is None:
+            if names is None:
+                continue
+            raise TechError("Problem: the device model '%s' has no library line for corner '%s'. | Cause: device_libs in config/tech/%s.json defines only %s. | "
+                            "What to do: (a) use one of these corners, (b) add the corner's model files to the record." % (names[0], corner, rec.get("id"), ", ".join(rule.get("lines") or {})))
+        out += [ln.replace("{pdk}", root) for ln in rule["lines"][k] if ln.replace("{pdk}", root) not in out]
+    return out
 
 
 # ---- M-14: PDK passive models (capacitors, resistors) are carried into the deck, never replaced by an ideal value.
@@ -228,7 +250,7 @@ def context_lib_line(rec, corner, pdk=None):
 def lib_files(rec, corner, pdk=None):
     """Paths that the library lines of a corner point at (for hashing)."""
     out = []
-    for ln in lib_lines(rec, corner, pdk):
+    for ln in lib_lines(rec, corner, pdk) + device_lib_lines(rec, corner, None, pdk):
         m = re.match(r"(?i)^\.(?:lib|inc|include)\s+['\"]?([^'\"\s]+)", ln)
         if m:
             out.append(m.group(1))
@@ -296,6 +318,11 @@ def default_vdd(rec, dut_text=None, user=None):
         role = role_of_model(rec, m)
         if role in by:
             found.setdefault(float(by[role]["vdd"]), []).append(m)
+    if found and (rec or {}).get("vdd_by_device_rest") and rec.get("vdd") is not None:   # v5.7: families without an entry run at the record's vdd
+        for m in sorted(device_models(dut_text or "")):
+            role = role_of_model(rec, m)
+            if role and role not in by:
+                found.setdefault(float(rec["vdd"]), []).append(m)
     if len(found) > 1:
         raise TechError("Problem: the netlist uses transistor families with different nominal VDD (%s). | Cause: the technology record config/tech/%s.json lists %s; one run has one supply and "
                         "tMAGE does not guess. | What to do: (a) give VDD in the job, (b) keep one device family in the DUT, (c) split the circuit by supply domain." %

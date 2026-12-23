@@ -63,3 +63,4 @@ knowledge/books_extra
 
 # Case base derived from third-party circuits (engine/casebase.py build)
 knowledge/llm_memory/cases.jsonl
+config/tech/card_*
