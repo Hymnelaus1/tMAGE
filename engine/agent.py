@@ -526,7 +526,7 @@ class Agent:
             r = DC.decide_vcm(dec)
             row = (dec.env.cands.get("D5") or {}).get(r.get("final_id"))
             if row:
-                v = row["vcm"] if r.get("provenance") == "llm_pick" else float(M.suggestions(self.card)["vcm"])
+                v = row["vcm"] if __import__("provenance").is_llm_choice(r) else float(M.suggestions(self.card)["vcm"])
                 for t in vt:
                     self.forced[t] = {"vcm": v}
 

@@ -367,7 +367,7 @@ def render(d):
     else:
         L += ["| Decision | Question | Script default | Chosen | Origin | Skills called | Reason (LLM, written by the model, checked by the script) |", "|---|---|---|---|---|---|---|"]
         for r in d["decisions"]:
-            why = r.get("why") if r.get("provenance") in ("llm_pick", "llm_agree", "llm_ask_user") else None
+            why = r.get("why") if r.get("provenance") in ("llm_pick", "llm_agree", "llm_ask_user", "vote_majority", "vote_unanimous") else None
             L.append(f"| {r['decision']} | {cell(str(r.get('question'))[:80])} | {r.get('default_id') or '—'} | {r.get('final_id') or '—'} | {r['provenance']}{' (LLM not asked)' if r['provenance'] == 'user_given' else ''} | "
                      f"{', '.join(c['name'] for c in r.get('skill_calls') or []) or '—'} | {cell(why or '—')} |")
         L.append("")

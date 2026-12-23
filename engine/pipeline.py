@@ -1448,17 +1448,17 @@ class Pipeline:
                   {"name": "Simulator", "value": self.tech.get("simulator"), "source": f"PDK default (config/tech/{rec.get('id')}.json)"},
                   {"name": "DUT subcircuit", "value": self.circ.get("subckt"), "source": "user"},
                   {"name": "Pin roles", "value": ", ".join(f"{p}={r}" for p, r in (card.get("roles") or {}).items()) or ", ".join(f"{r}={p}" for r, p in ((self.job.get("pin_map") or {}).get("pins") or {}).items()) or "not determined", "source": "user (pin map)" if (self.job.get("pin_map") or {}).get("pins") else "script (card)"},
-                  {"name": "VCM", "value": f"{b.get('vcm')} V" if b.get("vcm") is not None else nocard[0], "source": nocard[1] if not b else ("user" if vsrc == "user" else ("LLM choice (menu %s, verified by the script)" % picked["D5"]["final_id"] if picked.get("D5", {}).get("provenance") == "llm_pick"
+                  {"name": "VCM", "value": f"{b.get('vcm')} V" if b.get("vcm") is not None else nocard[0], "source": nocard[1] if not b else ("user" if vsrc == "user" else ("LLM choice (menu %s, verified by the script)" % picked["D5"]["final_id"] if provenance.is_llm_choice(picked.get("D5", {}))
                                                                          else f"script rule (card VCM search: {vsrc})"))}]
         for p, src in (card.get("bias_source") or {}).items():
             v = M_bias_text(card, p)
             dd = picked.get("D2:" + p)
-            inputs.append({"name": f"Bias {p}", "value": v, "source": "user" if src == "user" else ("LLM choice (menu %s, verified by the script)" % dd["final_id"] if dd and dd.get("provenance") == "llm_pick" else "script search")})
+            inputs.append({"name": f"Bias {p}", "value": v, "source": "user" if src == "user" else ("LLM choice (menu %s, verified by the script)" % dd["final_id"] if dd and provenance.is_llm_choice(dd) else "script search")})
         inputs.append({"name": "CL", "value": RP.si(b.get("cl"), "F") if b.get("cl") else (nocard[0] if stopped else "—"), "source": "user (job definition)" if b.get("cl") else (nocard[1] if stopped else "script")})
         d3 = picked.get("D3")
         fv = next((m.get("values") for m in (d3 or {}).get("menu") or [] if m["id"] == (d3 or {}).get("final_id")), None)
         inputs.append({"name": "Slew step levels", "value": f"{fv['vl']} … {fv['vh']} V" if fv else ("not applied (run stopped)" if stopped else "script rule; in the deck (tran_slew)"),
-                       "source": nocard[1] if stopped else ("LLM choice (menu %s, verified by the script)" % d3["final_id"]) if d3 and d3.get("provenance") == "llm_pick" else "script rule (methods.slew_bounds)"})
+                       "source": nocard[1] if stopped else ("LLM choice (menu %s, verified by the script)" % d3["final_id"]) if d3 and provenance.is_llm_choice(d3) else "script rule (methods.slew_bounds)"})
         import diagnose as DG
         res = getattr(self, "_diag_res", None) or {"diagnoses": [], "observations": []}
         diag = []

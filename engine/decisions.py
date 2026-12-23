@@ -5,10 +5,11 @@ Rules (user decisions 2026-12-22, docs/62 (a)):
   * the LLM never sends a number the script uses; it answers {"pick": id, "cites": [...], "why": "..."}; numbers in `why` must be in the menu / evidence / skill results;
   * the script re-checks every pick (`check` callback: saturation/.op, guards, slew band, pair_steer) and falls back to the script default with provenance `llm_rejected`;
   * every decision is written to <run>/decisions.json with its skill calls.
-Provenance: llm_pick, llm_agree, llm_ask_user, llm_rejected, script_default, user_given (engine/provenance.py).
+Provenance: llm_pick, llm_agree, llm_ask_user, llm_rejected, script_default, user_given, and with voting (engine/vote.py, docs/72) vote_majority, vote_unanimous, vote_tie_script_default (engine/provenance.py).
 D1 topology, D2 bias, D3 slew step, D4 class of a failed check and fallback, D5 VCM; the builders of D2/D3/D5 menus live in engine/skills.py (shared with the skills).
 """
 import functools
+import threading
 import hashlib
 import json
 import math
@@ -21,6 +22,7 @@ import llm
 import provenance
 import skills as SK
 import d4tables as T4
+import vote as VT
 
 MAX_CALLS = 4            # skill calls per decision (docs/62 design A)
 TIME_BUDGET_S = 150      # seconds of LLM + skills per decision; deneysel (Jetson: one menu answer ~5-10 s, HSPICE skill ~20-60 s)
@@ -235,7 +237,7 @@ def answer_schema(menu):
 
 # ================================================================== preflight and script mode (user addition 2026-12-22)
 PREFLIGHT_N = 4          # mid-run switch: more than half of the first N LLM decisions rejected -> rest of the run in script mode (deneysel)
-LLM_PROV = ("llm_pick", "llm_agree", "llm_ask_user", "llm_rejected")
+LLM_PROV = ("llm_pick", "llm_agree", "llm_ask_user", "llm_rejected", "vote_majority", "vote_unanimous", "vote_tie_script_default")
 SCRIPT_REASON = "LLM precheck failed: "
 _PRE = {}                # (url, model) -> preflight result, one per endpoint+model per process (session/batch)
 _MODE = {}               # str(run) -> {"reason": str, "preflight": dict} when the run was switched to script mode, else {"preflight": dict}
@@ -350,8 +352,10 @@ class Decider:
     chat: injectable chat_message-compatible function (tests); use_skills / use_lessons switch the evaluation conditions (C1 = no lessons)."""
 
     def __init__(self, env, run=None, url=None, model=None, chat=None, use_skills=True, use_lessons=True, max_calls=MAX_CALLS, time_budget_s=TIME_BUDGET_S,
-                 num_ctx=NUM_CTX, protocol="auto", brief_short=None, log=None, preflight=False, think_d4=None):
+                 num_ctx=NUM_CTX, protocol="auto", brief_short=None, log=None, preflight=False, think_d4=None, voters=None):
         self.preflight = preflight
+        self.voters = list(voters) if voters is not None else VT.configured_voters()   # [{"model","url","weight"}]; more than one = voting for decisions called with vote=True
+        self._skill_lock = threading.RLock()
         self.env, self.run = env, Path(run) if run else None
         self.url, self.model, self.chat = url, model, chat
         self.use_skills, self.use_lessons = use_skills, use_lessons
@@ -389,11 +393,13 @@ class Decider:
         return isinstance(a, dict) and not a.get("cites")
 
     # ---- the decision
-    def decide(self, did, question, menu, evidence=None, query="", check=None, user_given=None, ask_stops=False, label=None, deviation_check=None, why_check=None):
+    def decide(self, did, question, menu, evidence=None, query="", check=None, user_given=None, ask_stops=False, label=None, deviation_check=None, why_check=None, vote=False):
         """menu: [{id, label, values, default}] (ask_user is added). check(pick_id) -> (ok: bool, detail: dict) is the script's re-check of a pick that is not the default.
         user_given: when not None the decision is `user_given` and the LLM is not asked. -> record dict; record["final_id"] is the id the script uses;
         record["stop"] is True when the answer was ask_user and ask_stops is set (D1/D2: the run shows the question and stops).
-        deviation_check(pick, cites) -> (ok, reason): evidence rule for a pick different from the default (D4); a failure is llm_rejected with that reason."""
+        deviation_check(pick, cites) -> (ok, reason): evidence rule for a pick different from the default (D4); a failure is llm_rejected with that reason.
+        vote: this decision may be sent to several voters (docs/72) when the Decider has more than one voter (TMAGE_VOTE=1 or voters=...); each vote is validated alone,
+        invalid votes are dropped, the rest is combined by weight (engine/vote.py). With one voter or vote=False the single-model path runs unchanged."""
         t0 = time.time()
         base = {"decision": did, "label": label or did, "question": question, "evidence_keys": sorted((evidence or {}).keys()), "skill_calls": [], "lessons_offered": [],
                 "tokens": {}, "checks": {}, "cites": [], "why": None, "llm_pick_id": None, "stop": False}
@@ -443,87 +449,136 @@ class Decider:
         msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user_msg}]
         think = bool(self.think_d4 and did.startswith("D4"))
         npred = THINK_NUM_PREDICT if think else NUM_PREDICT
-        chat_fn = self.chat or (functools.partial(llm.chat_message, think=True) if think else llm.chat_message)
         est = est_tokens(SYSTEM + user_msg)
         if est > PROMPT_HARD_CAP or est + npred > CTX_FRACTION * self.num_ctx:
             return finish("script_default", f"context budget: prompt ~{est} tokens (cap {PROMPT_HARD_CAP}, 85 % of num_ctx {self.num_ctx})")
         names = SK.decision_skills(did.split(":")[0]) if self.use_skills else ()
-        sk = SK.specs(names)
-        used_hspice = [0]
+        ctx = {"did": did, "rows": rows, "evidence": evidence, "lessons": lessons, "msgs": msgs, "sk": SK.specs(names), "names": names, "think": think, "npred": npred,
+               "check": check, "deviation_check": deviation_check, "why_check": why_check, "default": d, "ask_stops": ask_stops, "up_calls": up_calls}
+        voters = self.voters if (vote and len(self.voters) > 1) else []
+        if not voters:   # the single-model path (also one configured voter): unchanged
+            res = self._ask_one(self.url, self.model, ctx, t0)
+            base["llm_calls"] = res["fields"].get("_rounds", 0)
+            base.update({k: v for k, v in res["fields"].items() if k != "_rounds"})
+            return finish(*res["finish"][:2], **res["finish"][2])
+        # ---- voting (docs/72): every voter answers alone, the script validates each vote, the valid ones are combined by weight
+        vt = VT.timeout_s()
+
+        def ask(v):
+            if self.preflight and self.chat is None:
+                pf = preflight(v["url"], v["model"])
+                if not pf["ok"]:
+                    return {"valid": False, "kind": "script_default", "reason": SCRIPT_REASON + pf["reason"], "final": None, "pick": None}
+            r = self._ask_one(v["url"], v["model"], ctx, time.time(), timeout=vt)
+            return dict(r["vote"], fields=r["fields"], finish=r["finish"])
+
+        votes = VT.run_votes(voters, ask)
+        prov, final, reason, comb, win = VT.choose(votes, d)
+        base["vote"] = VT.summary(votes, comb)
+        base["llm_calls"] = sum(v.get("rounds", 0) for v in votes)
+        base["skill_calls"] = [{"name": c["name"], "args": c["args"], "ok": not (isinstance(c["result"], dict) and "error" in c["result"]), "upfront": True} for c in up_calls]
+        if win is not None:   # the winner's own record fields (cites, why, checks, tokens) describe the decision
+            base.update({k: v for k, v in win["fields"].items() if k != "_rounds"})
+        base["tokens"] = {k: sum((v.get("fields") or {}).get("tokens", {}).get(k, 0) for v in votes) for k in ("prompt", "output")}
+        if prov in VT.VOTE_PROV:
+            base["llm_pick_id"] = final
+            return finish(prov, reason, final=final, pick=final if prov != "vote_tie_script_default" else None, stop=bool(ask_stops and final == ASK))
+        if win is not None:   # one valid vote: identical to what that voter alone would have produced
+            fin = win["finish"]
+            return finish(fin[0], fin[1], **fin[2])
+        return finish(prov, reason)
+
+    def _ask_one(self, url, model, ctx, t0, timeout=None):
+        """One voter (or the single model): the tool loop, parsing, validation and the script's re-checks.
+        -> {"fields": record fields to merge, "finish": (provenance, reason, kwargs for finish()), "vote": {valid, kind, final, pick, reason, rounds}}."""
+        did, rows, evidence, lessons, msgs, sk, names = ctx["did"], ctx["rows"], ctx["evidence"], ctx["lessons"], ctx["msgs"], ctx["sk"], ctx["names"]
+        think, npred, d, up_calls = ctx["think"], ctx["npred"], ctx["default"], ctx["up_calls"]
+        tk = {"timeout": timeout} if timeout else {}
+        fields = {}
+        chat_fn = self.chat or (functools.partial(llm.chat_message, think=True) if think else llm.chat_message)
+
+        def result(prov, reason, **kw):
+            valid = prov in ("llm_pick", "llm_agree", "llm_ask_user")
+            return {"fields": fields, "finish": (prov, reason, kw),
+                    "vote": {"valid": valid, "kind": prov, "reason": reason, "pick": fields.get("llm_pick_id"), "final": kw.get("final", kw.get("pick")) if prov == "llm_pick" else kw.get("pick"),
+                             "rounds": fields.get("_rounds", 0)}}
 
         def run_skill(name, args):
             if name not in names:
                 return {"error": f"skill {name!r} is not available for {did}; available: {list(names)}"}
             if time.time() - t0 > self.time_budget_s:
                 return {"error": "time budget of this decision is used up; answer now"}
-            r = SK.call(self.env, name, args)
-            used_hspice[0] += 1 if SK.SKILLS[name]["hspice"] else 0
-            return r
+            with self._skill_lock:
+                return SK.call(self.env, name, args)
 
         try:
             if sk:
-                out = llm.run_tool_loop(self.url, self.model, msgs, sk, run_skill, max_calls=self.max_calls, protocol=self.protocol, chat=chat_fn, num_ctx=self.num_ctx,
-                                        num_predict=npred, final_schema=answer_schema(rows), time_budget_s=self.time_budget_s)
+                out = llm.run_tool_loop(url, model, msgs, sk, run_skill, max_calls=self.max_calls, protocol=self.protocol, chat=chat_fn, num_ctx=self.num_ctx,
+                                        num_predict=npred, final_schema=answer_schema(rows), time_budget_s=self.time_budget_s, **tk)
             else:
-                r = chat_fn(self.url, self.model, msgs, tools=None, fmt=answer_schema(rows), num_predict=npred, num_ctx=self.num_ctx)
+                r = chat_fn(url, model, msgs, tools=None, fmt=answer_schema(rows), num_predict=npred, num_ctx=self.num_ctx, **tk)
                 out = {"text": r["text"], "calls": [], "protocol": "none", "limit_hit": False, "ms": r.get("ms"), "rounds": 1,
                        "tokens": {"prompt": r.get("prompt_tokens") or 0, "output": r.get("output_tokens") or 0}}
         except Exception as e:
-            return finish("script_default", f"LLM unreachable or failed: {type(e).__name__}: {e}"[:200])
+            return result("script_default", f"LLM unreachable or failed: {type(e).__name__}: {e}"[:200])
+        rounds = out.get("rounds", 1)
         if sk and not out["calls"] and not out["limit_hit"] and self._no_cites(out["text"]):   # one reminder: cite the evidence fields you used, then the answer stands
             msgs2 = msgs + [{"role": "assistant", "content": out["text"][:400]},
                             {"role": "user", "content": "Your answer cites nothing. Cite the evidence fields you used (evidence.<field>, <skill>.<field>, lesson ids) and give the final JSON answer."}]
             try:
-                out2 = llm.run_tool_loop(self.url, self.model, msgs2, sk, run_skill, max_calls=self.max_calls, protocol=self.protocol, chat=chat_fn, num_ctx=self.num_ctx,
-                                         num_predict=npred, final_schema=answer_schema(rows), time_budget_s=self.time_budget_s)
+                out2 = llm.run_tool_loop(url, model, msgs2, sk, run_skill, max_calls=self.max_calls, protocol=self.protocol, chat=chat_fn, num_ctx=self.num_ctx,
+                                         num_predict=npred, final_schema=answer_schema(rows), time_budget_s=self.time_budget_s, **tk)
                 out2["tokens"] = {k: out["tokens"].get(k, 0) + out2["tokens"].get(k, 0) for k in ("prompt", "output")}
                 out2["ms"] = (out.get("ms") or 0) + (out2.get("ms") or 0)
+                rounds += out2.get("rounds", 1)
                 out = out2
-                base["reminded"] = True
+                fields["reminded"] = True
             except Exception:
                 pass
         all_calls = up_calls + out["calls"]
-        base["skill_calls"] = [{"name": c["name"], "args": c["args"], "ok": not (isinstance(c["result"], dict) and "error" in c["result"]), **({"upfront": True} if c.get("upfront") else {})}
-                               for c in all_calls]
-        base["tokens"] = out["tokens"]
-        base["protocol"] = out["protocol"]
-        base["think"] = think
-        base["limit_hit"] = out["limit_hit"]
+        fields["skill_calls"] = [{"name": c["name"], "args": c["args"], "ok": not (isinstance(c["result"], dict) and "error" in c["result"]), **({"upfront": True} if c.get("upfront") else {})}
+                                 for c in all_calls]
+        fields["tokens"] = out["tokens"]
+        fields["protocol"] = out["protocol"]
+        fields["think"] = think
+        fields["limit_hit"] = out["limit_hit"]
         try:
             ans = llm.parse_json(out["text"])
         except Exception:
             ans = None
             try:   # one repair ask without tools, JSON schema enforced
-                r = chat_fn(self.url, self.model, msgs + [{"role": "user", "content": "Reply with the final JSON answer only."}], tools=None, fmt=answer_schema(rows),
-                            num_predict=npred, num_ctx=self.num_ctx)
+                r = chat_fn(url, model, msgs + [{"role": "user", "content": "Reply with the final JSON answer only."}], tools=None, fmt=answer_schema(rows),
+                            num_predict=npred, num_ctx=self.num_ctx, **tk)
+                rounds += 1
                 ans = llm.parse_json(r["text"])
             except Exception:
                 ans = None
+        fields["_rounds"] = rounds
         if isinstance(ans, dict) and isinstance(ans.get("cites"), list):
             ans["cites"] = [normalize_cite(c) for c in ans["cites"]]
         ok, why, pick = validate_answer(ans, rows, evidence, lessons, all_calls)
         if isinstance(ans, dict):
-            base["cites"], base["why"] = ans.get("cites"), ans.get("why")
-        base["llm_pick_id"] = pick
+            fields["cites"], fields["why"] = ans.get("cites"), ans.get("why")
+        fields["llm_pick_id"] = pick
         if not ok:
-            return finish("llm_rejected", why)
-        if why_check is not None and isinstance(ans, dict):   # N1: the text must not name a device or net that is not in the menu / evidence
-            w_ok, w_why = why_check(ans.get("why") or "")
+            return result("llm_rejected", why)
+        if ctx["why_check"] is not None and isinstance(ans, dict):   # N1: the text must not name a device or net that is not in the menu / evidence
+            w_ok, w_why = ctx["why_check"](ans.get("why") or "")
             if not w_ok:
-                return finish("llm_rejected", w_why, pick=pick)
+                return result("llm_rejected", w_why, pick=pick)
         if pick == ASK:
-            return finish("llm_ask_user", "the LLM asked the user", pick=pick, stop=bool(ask_stops))
+            return result("llm_ask_user", "the LLM asked the user", pick=pick, stop=bool(ctx["ask_stops"]))
         if pick == d:
-            return finish("llm_agree", "the LLM chose the script default", pick=pick)
-        if deviation_check is not None:
-            dev_ok, dev_reason = deviation_check(pick, ans.get("cites") or [])
+            return result("llm_agree", "the LLM chose the script default", pick=pick)
+        if ctx["deviation_check"] is not None:
+            dev_ok, dev_reason = ctx["deviation_check"](pick, ans.get("cites") or [])
             if not dev_ok:
-                return finish("llm_rejected", dev_reason, pick=pick)
-        chk_ok, detail = (True, {}) if check is None else check(pick)
-        base["checks"] = detail
+                return result("llm_rejected", dev_reason, pick=pick)
+        chk_ok, detail = (True, {}) if ctx["check"] is None else ctx["check"](pick)
+        fields["checks"] = detail
         if not chk_ok:
-            return finish("llm_rejected", "the script re-check of the pick failed", pick=pick)
-        return finish("llm_pick", "the LLM chose a non-default id and the script check passed", final=pick, pick=pick)
+            return result("llm_rejected", "the script re-check of the pick failed", pick=pick)
+        return result("llm_pick", "the LLM chose a non-default id and the script check passed", final=pick, pick=pick)
 
 
 # ================================================================== D4: class of a failed check and the fallback (docs/62 D4)
@@ -579,7 +634,7 @@ def decide_failed_check(dec, test_id, message, evidence=None, devices=()):
     if "top_cause_class" in d4:
         ev["top_cause_class"] = d4["top_cause_class"]
     ra = dec.decide(f"D4:{test_id}:class", "What kind of problem is this failed check? Pick the script default unless a class-bearing evidence field supports another class.", menu, ev,
-                    query=message or "", label="D4 class", deviation_check=lambda pick, cites: T4.deviation_check(pick, cls0, cites, d4))
+                    query=message or "", label="D4 class", deviation_check=lambda pick, cites: T4.deviation_check(pick, cls0, cites, d4), vote=True)
     cls = ra["final_id"] if ra["final_id"] in CLASSES else cls0
     if ra["final_id"] == ASK:
         cls = ASK
