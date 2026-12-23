@@ -440,6 +440,10 @@ class Agent:
         self._warn100(res, tid, merged)
         self._warn_relaxed(res, tid, merged)
         probs = G.margin_problems(merged, self._relax())
+        if tid == "tran_slew" and tid not in FOLLOWER_MARGIN_BLOCKS:
+            w = G.margin_step_warnings(allm, self._relax())
+            if w:   # v5.7: the non-blocking step-level finding also reaches the report warnings
+                res["obs"]["margin_step_warn"] = w
         if probs and tid not in FOLLOWER_MARGIN_BLOCKS:
             self.pl.lg.warn(f"agent {tid}: margin guard (not blocking) " + "; ".join(probs[:2]), stage="agent", test=tid)
             res["obs"]["margin_not_blocking"] = probs
@@ -528,7 +532,7 @@ class Agent:
             if res["vals"].get(k) is not None:
                 vals[k] = res["vals"][k]
         import topo as T
-        out["problems"] += M.slew_limit_problems({k: v for k, v in vals.items() if k != "pair_steer"}, p, T.classify(self.card), out["obs"])
+        out["problems"] += M.slew_limit_problems({k: v for k, v in vals.items() if k != "pair_steer"}, p, T.classify(self.card), out["obs"], at_max=True)
         if out["problems"]:
             out["obs"]["not_slew_limited"] = True
         if self.pred:

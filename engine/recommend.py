@@ -70,7 +70,8 @@ FIX_TABLE = {
         _fix("widen_input_range", "If the circuit must work at this VCM, widen its input saturation range (input pair / tail current).", source=DG.SRC_ICMR_DEF),
         _fix("keep_user_vcm", "If you keep the VCM on purpose, treat the results as valid for your VCM (the measurement was not changed).", source=DG.SRC_ICMR_DEF)],
     "slew_not_current_limited": [
-        _fix("enlarge_step", "Make the step larger (increase vl-vh inside the input range) by the chosen factor.", choices=FACTOR_STEP, source=DG.SRC_SLEW),
+        _fix("enlarge_step", "Make the step larger (increase vl-vh inside the input range) by the chosen factor.", ("!at_max",), choices=FACTOR_STEP, source=DG.SRC_SLEW),
+        _fix("check_slewing_current", "The step is already at the largest legal value: check the current that charges the output node (carrier / fold-branch bias, a device in triode).", ("at_max",), source=DG.SRC_SLEW),
         _fix("rederive_time_scale", "Derive the pulse width and time scale again.", source=DG.SRC_SLEW),
         _fix("rail_step_fallback", "Use the rail-step fallback (0 to VDD).", source=DG.SRC_SLEW)],
     "slew_window_small": [
@@ -78,7 +79,8 @@ FIX_TABLE = {
         _fix("choose_wider_follower_vcm", "Choose a VCM/step pair with a wider follower output range.", source=DG.SRC_SLEW + "; " + SE),
         _fix("accept_narrow_range", "If the range really is narrow, accept it as a design observation.", source=DG.SRC_SLEW + "; " + SE)],
     "slew_feedthrough": [
-        _fix("keep_window_clear_of_spike", "Keep the 20-80 % window clear of the spike and make the step larger by the chosen factor.", choices=FACTOR_STEP, source=DG.SRC_SLEW),
+        _fix("keep_window_clear_of_spike", "Keep the 20-80 % window clear of the spike and make the step larger by the chosen factor.", ("!at_max",), choices=FACTOR_STEP, source=DG.SRC_SLEW),
+        _fix("keep_window_clear_at_max_step", "Keep the 20-80 % window clear of the spike (the step is already at the largest legal value).", ("at_max",), source=DG.SRC_SLEW),
         _fix("check_measurement_node", "Check the measurement node (output) and C_out,tot.", source=DG.SRC_SLEW),
         _fix("lengthen_edge_time", "Lengthen the step edge time.", source=DG.SRC_SLEW)],
     "slew_window_too_narrow": [
@@ -211,7 +213,7 @@ def fixes_for(cause_id, ev):
     out = []
     f = _fmt_ev(ev)
     for pr, x in enumerate(FIX_TABLE.get(cause_id, ()), 1):
-        if any(k not in f for k in x["needs"]):
+        if any((k[1:] in f) if k.startswith("!") else (k not in f) for k in x["needs"]):   # "!key": only when the evidence is absent
             continue
         try:
             text = x["text"].format(**f)
@@ -238,7 +240,7 @@ def _warning_cause(text):
     m = re.search(r"WARN device (\S+) margin (-?\d+(?:\.\d+)?) mV", text)
     if m:
         mv = float(m.group(2))
-        return ("sat_thin_margin" if mv >= 0 else "sat_device_sizing"), {"device": m.group(1), "margin_mV": mv, "limit_mV": DG.MARGIN_MIN_MV, "warn_mV": DG.MARGIN_GRAY_MV}
+        return ("sat_thin_margin" if mv >= 0 else "sat_step_level" if "at step level" in text else "sat_device_sizing"), {"device": m.group(1), "margin_mV": mv, "limit_mV": DG.MARGIN_MIN_MV, "warn_mV": DG.MARGIN_GRAY_MV}
     if re.search(r"bias \S+ was moved", text):
         return "bias_moved", {}
     return None

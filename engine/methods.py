@@ -983,18 +983,37 @@ def validate(test_id, vals, p, card, obs=None):
             bad.append(f"the output swing {lo:.3g}..{hi:.3g} V is below {min_step(card):g} V for a {p['vl']:.3g}..{p['vh']:.3g} V input step: "
                        f"use the whole input range so the output can slew")
         import topo as _T
-        bad += slew_limit_problems(vals, p, _T.classify(card), obs)
+        bad += slew_limit_problems(vals, p, _T.classify(card), obs, at_max=step_at_bounds(p, card))
     return bad
 
 
-def slew_limit_problems(vals, p, t=None, obs=None):
+def step_at_bounds(p, card):
+    """True when vl / vh already sit at the legal bounds (ranges(card)): no larger step exists."""
+    if not card or p.get("vl") is None or p.get("vh") is None:
+        return False
+    rg = ranges(card)
+    return float(p["vl"]) <= rg["vl"][0] + 1e-3 and float(p["vh"]) >= rg["vh"][1] - 1e-3
+
+
+AT_MAX_TEXT = ("off-side current remains at the largest legal step (circuit property) "
+               "[current limit: Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36]")
+
+
+AT_MAX_RATIO_TEXT = ("already at the largest legal step (circuit property): check the current that charges the output node "
+                     "(output carrier / fold-branch bias, a device in triode) [Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36]")
+
+
+def slew_limit_problems(vals, p, t=None, obs=None, at_max=False):
     """Physical check of a slew value (no golden). S3b: each edge against ITS OWN limit (Allen & Holberg 2e Sec. 6.6 p.317: slew rate = slope of the output
     waveform during the rise or fall; Example 6.6-1 p.319-321: the negative slew is limited by the current left to discharge C_L), limits from topo.slew_edges
     (I/C_out,tot, Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36; C_out,tot measured by the agent at mid swing, vals["cout_tot"], includes C_L). `slewrate` = min of
     the two edges is kept for backward compatibility. Also full switching of the input pair. Without vals["cout_tot"] (or without both edge values) the old single
     check against the deck's C_L-only limit is used and the messages say so ("C_L only (parasitics not measured)").
-    t = topo.classify(card) (carriers). obs (optional dict) receives obs["slew_edges"]."""
+    t = topo.classify(card) (carriers). obs (optional dict) receives obs["slew_edges"]. at_max (step_at_bounds): no message asks for a larger step."""
     bad, sr, it, steer = [], vals.get("slewrate"), vals.get("itail"), vals.get("pair_steer")
+    larger = AT_MAX_TEXT if at_max else "make the step larger"
+    spike_tail = "; the step is already at the largest legal step" if at_max else ""
+    low_tail = f"not current-limited, {AT_MAX_RATIO_TEXT}" if at_max else "the step is not current-limited (make the step larger)"
     cl = float(p.get("cl") or 0)
     cout = vals.get("cout_tot")
     import topo as T
@@ -1007,9 +1026,9 @@ def slew_limit_problems(vals, p, t=None, obs=None):
             qs.append(q)
             what = f"{d['binds']}" + (f" (carrier {d['carrier']})" if d.get("carrier") else "")
             if q > SR_BOUND[1]:
-                bad.append(f"{e} slew rate {d['sr']:.3g} V/s is {q:.2f}x the tail-current limit {what} = {d['limit']:.3g} V/s: faster than physically possible (spike or wrong node)")
+                bad.append(f"{e} slew rate {d['sr']:.3g} V/s is {q:.2f}x the tail-current limit {what} = {d['limit']:.3g} V/s: faster than physically possible (spike or wrong node){spike_tail}")
             elif q < SR_BOUND[0]:
-                bad.append(f"{e} slew rate {d['sr']:.3g} V/s is only {q:.2f}x {what} = {d['limit']:.3g} V/s: the step is not current-limited (make the step larger)")
+                bad.append(f"{e} slew rate {d['sr']:.3g} V/s is only {q:.2f}x {what} = {d['limit']:.3g} V/s: {low_tail}")
         vals["sr_limit_rise"], vals["sr_limit_fall"] = edges["rise"]["limit"], edges["fall"]["limit"]
         vals["sr_ratio_rise"], vals["sr_ratio_fall"] = qs
         vals["sr_limit"] = sr / min(qs)   # limit of the binding edge expressed against slewrate = min(rise, fall) (old meaning)
@@ -1028,20 +1047,20 @@ def slew_limit_problems(vals, p, t=None, obs=None):
         vals["sr_limit_cl"] = lim_cl
         q = sr / lim
         if q > SR_BOUND[1]:
-            bad.append(f"slew rate {sr:.3g} V/s is {q:.2f}x the tail-current limit {what} = {lim:.3g} V/s: faster than physically possible (spike or wrong node)")
+            bad.append(f"slew rate {sr:.3g} V/s is {q:.2f}x the tail-current limit {what} = {lim:.3g} V/s: faster than physically possible (spike or wrong node){spike_tail}")
         elif q < SR_BOUND[0]:
-            bad.append(f"slew rate {sr:.3g} V/s is only {q:.2f}x {what} = {lim:.3g} V/s: the step is not current-limited (make the step larger)")
+            bad.append(f"slew rate {sr:.3g} V/s is only {q:.2f}x {what} = {lim:.3g} V/s: {low_tail}")
     if steer is not None and steer > STEER_MAX:
         se = edge_steer(vals) if edges else None
         if se is None:   # no per-edge data: the old rule for the whole transition
-            bad.append(f"the input pair is not fully switched during the transition (off-side device keeps {steer:.0%} of I_tail): not slew-limited, make the step larger")
+            bad.append(f"the input pair is not fully switched during the transition (off-side device keeps {steer:.0%} of I_tail): not slew-limited, {larger}")
         else:
             lim_by = {e: carrier_limited(edges[e], vals.get("itail"), cout) for e in ("rise", "fall")}
             for e in ("rise", "fall"):
                 if lim_by[e]:
                     continue   # judged by its own carrier ratio above; the pair need not switch fully for an edge a smaller fixed source limits
                 if se[e] > STEER_MAX:
-                    bad.append(f"the input pair is not fully switched during the {e} edge (off-side device keeps {se[e]:.0%} of I_tail): not slew-limited, make the step larger")
+                    bad.append(f"the input pair is not fully switched during the {e} edge (off-side device keeps {se[e]:.0%} of I_tail): not slew-limited, {larger}")
             if obs is not None:
                 obs["steer_edges"] = {e: {"steer": round(se[e], 4), "judged_by": ("own carrier ratio (bias-fixed source < I_tail)" if lim_by[e] else "pair steer check (I_tail-limited)")} for e in se}
     return bad
