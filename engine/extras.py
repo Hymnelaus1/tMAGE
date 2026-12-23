@@ -312,6 +312,16 @@ def swing_estimate(card, lis, vss, vdd):
     return res
 
 
+def _swing_reason(side, diff):
+    """Script sentence for an edge that differs from the saturation estimate by more than SWING_EST_TOL (empty when it agrees)."""
+    if abs(diff) <= SWING_EST_TOL:
+        return ""
+    beyond = diff > 0 if side == "hi" else diff < 0   # measured edge closer to the rail than the saturation limit
+    if beyond:
+        return "; the edge lies beyond the saturation limit: the output device goes into triode while the closed-loop gain is still inside the band (high open-loop gain)"
+    return "; the edge lies inside the saturation limit: the closed-loop gain left the band before the output device reached Vdsat (low open-loop gain near the edge, or another device limits)"
+
+
 def run_swing(pl, wd, tests):
     card, subckt = pl.card, pl.circ["subckt"]
     ok, why = M.applicable(card)
@@ -346,7 +356,7 @@ def run_swing(pl, wd, tests):
                 m["est_" + side], m["est_" + side + "_devs"] = est[side], est[side + "_devs"]
                 m["est_" + side + "_diff"] = diff
                 checks.append({"name": f"output {'high' if side == 'hi' else 'low'} limit vs book estimate", "value": diff, "ok": abs(diff) <= SWING_EST_TOL,
-                               "text": f"measured {meas_v:.3f} V, estimate {est[side]:.3f} V from {'VDD' if side == 'hi' else 'VSS'} {'-' if side == 'hi' else '+'} Vdsat of {', '.join(est[side + '_devs'])}{' (input-pair device: VCM -/+ (|Vgs| - |Vdsat|), Eq. 5.2-12)' if est.get(side + '_pair') else ''} (difference {diff * 1e3:+.0f} mV, accepted +-{SWING_EST_TOL * 1e3:.0f} mV, deneysel)",
+                               "text": f"measured {meas_v:.3f} V, estimate {est[side]:.3f} V from {'VDD' if side == 'hi' else 'VSS'} {'-' if side == 'hi' else '+'} Vdsat of {', '.join(est[side + '_devs'])}{' (input-pair device: VCM -/+ (|Vgs| - |Vdsat|), Eq. 5.2-12)' if est.get(side + '_pair') else ''} (difference {diff * 1e3:+.0f} mV, accepted +-{SWING_EST_TOL * 1e3:.0f} mV, deneysel){_swing_reason(side, diff)}",
                                "source": SRC_SWING_LIMIT})
     return {"status": "measured", "measures": m, "checks": checks, "files": ["swing.sp", "swing.lis"],
             "method": f"inverting gain -1, R = {SWING_R:g} ohm, DC sweep; range where the closed-loop gain is within {SWING_TOL * 100:g} % of the mid value ({SRC_SWING_METHOD})"}
