@@ -60,15 +60,15 @@ def safe(name):
 
 def extract_dut(text, subckt):
     """Netlistten yalnızca devreyi alır: .param, .inc ve .subckt ... .ends blokları."""
-    keep, in_sub = [], False
+    keep, depth = [], 0   # v5.5: a .subckt inside a .subckt (layout exports) is closed by its own .ends; the block ends when the depth is back to 0
     for ln in text.splitlines():
         low = ln.strip().lower()
         if low.startswith(".subckt"):
-            in_sub = True
-        if in_sub:
+            depth += 1
+        if depth:
             keep.append(ln)
             if low.startswith(".ends"):
-                in_sub = False
+                depth -= 1
             continue
         if low.startswith(".param"):
             keep.append(ln)
