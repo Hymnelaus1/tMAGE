@@ -46,7 +46,7 @@ class PerMetric(TestCase):
 
     def test_gain_or_ugf_out_of_range_is_not_salvaged(self):
         s = self._pl()
-        m = {"gain": 150.0, "phase_margin": 60.0, "slewrate": 1e7}
+        m = {"gain": 250.0, "phase_margin": 60.0, "slewrate": 1e7}
         self.assertEqual(PL.Pipeline.prune_implausible(s, m), {})
         self.assertIn("gain", m)
         self.assertTrue(PL.Pipeline.rules_check(types.SimpleNamespace(phys=[]), m))   # whole run still rejected

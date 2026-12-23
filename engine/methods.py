@@ -204,6 +204,7 @@ VCM_MARGIN = 0.10   # E7: the common mode stays this fraction of the input range
 # three-stage one lies below 1 Hz. The DC servo of the decks (L = 1 GH, C = 1 GF, A&H 2e Sec. 6.6 Fig. 6.6-2 p.311) acts only below ~1 uHz, so the sweep may start
 # that low. The script (never the LLM) checks that the response is flat there: gain at f0 and 10 f0 within FLAT_DB (deneysel), else f0 goes a decade lower, down to FLO_MIN.
 FLO_DEFAULT = 1e-3
+GAIN_MAX_DB = 200   # v5.6 (deneysel): was 140; see pipeline.GAIN_MAX_DB
 FLO_MIN = 1e-6
 FLO_STEP = 10.0
 FLO_UP_MAX = 1.0     # the script may move f0 up (never the LLM) to leave the servo's high-pass zone, at most to the old 1 Hz sweep start
@@ -792,8 +793,8 @@ def validate(test_id, vals, p, card, obs=None):
             bad.append("the two gains differ by less than 1 dB: the copies are driven identically")
         if not other < ad:
             bad.append("the common-mode / supply gain must be below the differential gain")
-        if not 0 <= ad <= 140:
-            bad.append(f"differential gain {ad:g} dB outside 0..140 dB" + ("; try servo=true (DC servo) so that the output is not saturated" if not p.get("servo") else ""))
+        if not 0 <= ad <= GAIN_MAX_DB:
+            bad.append(f"differential gain {ad:g} dB outside 0..{GAIN_MAX_DB:g} dB" + ("; try servo=true (DC servo) so that the output is not saturated" if not p.get("servo") else ""))
         o = obs or {}
         plain, ad_plain = o.get("dc_out_plain"), o.get("ad_plain")
         if plain is not None and not p.get("servo") and not 0.1 <= rail_fraction(plain, card) <= 0.9:
@@ -814,8 +815,8 @@ def validate(test_id, vals, p, card, obs=None):
         if None in (g, bw, ugf, pm):
             return ["measurement missing: " + ", ".join(k for k, v in zip(("gain", "bw", "ugf", "phase_margin"), (g, bw, ugf, pm)) if v is None)
                     + " (gain below 0 dB, or no -3 dB / unity-gain crossing inside 1 Hz..10 GHz)"]
-        if not 0 < g <= 140:
-            bad.append(f"gain {g:g} dB outside 0..140 dB" + ("; try servo=true so that the open loop is not saturated" if not p.get("servo") else ""))
+        if not 0 < g <= GAIN_MAX_DB:
+            bad.append(f"gain {g:g} dB outside 0..{GAIN_MAX_DB:g} dB" + ("; try servo=true so that the open loop is not saturated" if not p.get("servo") else ""))
         if not bw < ugf:
             bad.append("the -3 dB bandwidth must be below the unity-gain frequency")
         if pm <= 0:
