@@ -20,7 +20,7 @@ class Servo(unittest.TestCase):
         self.assertTrue(M.servo_gain_problems({"servo": False}, o, CARD))
 
     def test_inside_rail_old_rule(self):
-        for ad, want in ((70.0, True), (40.0, False)):
+        for ad, want in ((70.0, False), (40.0, False)):   # R61: inside the linear range the plain method holds whatever the gain (no 60 dB switch)
             o = {"ad_plain": ad, "dc_out_plain": 0.6}
             self.assertEqual(M.default_servo(o, CARD), want)
             self.assertEqual(bool(M.servo_gain_problems({"servo": not want}, o, CARD)), True)
