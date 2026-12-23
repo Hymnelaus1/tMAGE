@@ -84,8 +84,16 @@ def reject_reasons(card, accept_unsaturated=False):
             why.append("open question: " + q)
     ic = card.get("icmr")
     min_icmr = MIN_ICMR_V_TEL if topo.startswith("auto:telescopic_cascode_OTA") else MIN_ICMR_V
-    if not ic or ic[1] - ic[0] < min_icmr - 1e-9:
+    if not ic:
         why.append("no usable input common-mode range (%s)" % ic)
+    elif ic[1] - ic[0] < min_icmr - 1e-9:
+        if auto.get("vcm_source") == "user":
+            # v5.6 (deneysel, planner decision): a VCM the user gave wins; a narrow ICMR is a property of the design (A&H 2e Sec. 5.2 p.186: ICMR is the range
+            # where all devices stay saturated, it can be small), so the amplifier is measured at the user's VCM and the report warns (methods.vcm_user_warning)
+            card["narrow_icmr_warning"] = "input common-mode range %.3f-%.3f V is narrower than %.2f V; measured at the user's VCM %s V" % (
+                ic[0], ic[1], min_icmr, (card.get("bias") or {}).get("vcm"))
+        else:
+            why.append("no usable input common-mode range (%s)" % ic)
     ok, msg = M.applicable(card)
     if not ok:
         why.append(msg)

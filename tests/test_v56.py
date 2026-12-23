@@ -47,5 +47,30 @@ class SweepLadder(TestCase):
             self._run(lambda d: False)
 
 
+class NarrowIcmrUserVcm(TestCase):
+    def card(self, src):
+        return {"topology": "auto:two_stage_OTA", "icmr": [0.42, 0.5], "roles": {}, "bias": {"vcm": 0.3},
+                "auto": {"confidence": {"overall": 0.9}, "devices": [], "open_questions": [], "vcm_source": src}}
+
+    def test_user_vcm_wins_over_narrow_icmr(self):
+        with mock.patch.object(autocard.M, "applicable", return_value=(True, "")):
+            c = self.card("user")
+            why = autocard.reject_reasons(c)
+        self.assertEqual(why, [])
+        self.assertIn("0.420-0.500", c["narrow_icmr_warning"])
+
+    def test_without_user_vcm_still_stops(self):
+        with mock.patch.object(autocard.M, "applicable", return_value=(True, "")):
+            why = autocard.reject_reasons(self.card("fixed-output sweep"))
+        self.assertTrue(any("no usable input common-mode range" in w for w in why), why)
+
+    def test_missing_icmr_still_stops_with_user_vcm(self):
+        c = self.card("user")
+        c["icmr"] = None
+        with mock.patch.object(autocard.M, "applicable", return_value=(True, "")):
+            why = autocard.reject_reasons(c)
+        self.assertTrue(any("no usable input common-mode range" in w for w in why), why)
+
+
 if __name__ == "__main__":
     unittest.main()
