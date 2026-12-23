@@ -1911,8 +1911,11 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
         pt_info = res_fine[k]["info"]
         icmr = [round(lo, 2), round(hi, 2)]
         if not ic["ok"] and vcm_track is None and vcm_user is None:
+            def _by(dv):   # v5.2: by how much (|Vds| - |Vdsat|, mV) each device misses saturation at this VCM; no parentheses (diagnose.py parses "(n: devices)")
+                m_ = (pt_info.get(dv) or {}).get("margin")
+                return dv if m_ is None or m_ != m_ else "%s at %.0f mV margin" % (dv, m_ * 1e3)
             open_q.append("no VCM saturates all signal-path MOSFETs (output held at %.2f V); VCM %.2f V has the fewest "
-                          "non-saturated devices (%d: %s)" % (hold, vcm, ic["nfail"], ", ".join(triode) or "-"))
+                          "non-saturated devices (%d: %s)" % (hold, vcm, ic["nfail"], ", ".join(_by(d_) for d_ in triode) or "-"))
         # which devices end the range at both edges
         i, j = ic["i"], ic["j"]
         below = res_fine[i - 1]["fails"] if i > 0 else []

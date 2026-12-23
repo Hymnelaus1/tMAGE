@@ -102,8 +102,9 @@ def build_context(job: dict, catalog: dict) -> dict:
                    if gref else None)
     ctx = {
         "job_id": job.get("name"), "created": job.get("created"),
-        "technology": {"id": tech.get("id"), "label": tech_en.get(tech.get("id"), tech.get("label")), "simulator": jt.get("simulator"), "vdd": jt.get("vdd"), "vss": jt.get("vss"),
-                       "supply_mode": tech.get("supply", {}).get("mode"), "vss": tech.get("supply", {}).get("vss"),
+        "technology": {"id": tech.get("id"), "label": tech_en.get(tech.get("id"), tech.get("label")), "simulator": jt.get("simulator"), "vdd": jt.get("vdd"),
+                       "supply_mode": tech.get("supply", {}).get("mode"),
+                       "vss": jt.get("vss") if str(jt.get("vss", "")).strip() != "" else tech.get("supply", {}).get("vss"),   # v5.2: the user's VSS (dual supply) wins; the record's vss is the default
                        "pdk": jt.get("pdk"), "corners": corners, "temps": jt.get("temps"),
                        "lib_lines": {c: lib_line({"id": jt["id"], "pdk": jt.get("pdk") or tech.get("pdk", "")}, c) for c in corners},
                        "devices": tech.get("devices", {}), "notes": tech.get("notes_en") or tech.get("notes", [])},

@@ -65,5 +65,33 @@ class PerMetric(TestCase):
         self.assertIn("not recognised", PL.Pipeline.topology_label(s))
 
 
+NET = ".subckt amp inp inn out vdd vss\nm1 out inp vss vss nch\n.ends\n"
+
+
+class DualSupply(TestCase):
+    def test_user_vss_reaches_context(self):
+        import handoff
+        import json
+        cat = json.loads((ROOT / "config/catalog.json").read_text())
+        j = {"name": "x", "topology": "x", "netlist_text": NET, "circuit": {"name": "a.sp", "parsed": {"subckts": [{"name": "amp", "ports": ["inp", "inn", "out", "vdd", "vss"]}], "params": []}},
+             "technology": {"id": "sky130", "vdd": "1.8", "vss": "-1.8", "corners": ["TT"]}}
+        self.assertEqual(handoff.build_context(j, cat)["technology"]["vss"], "-1.8")
+        j["technology"].pop("vss")
+        self.assertIn(handoff.build_context(j, cat)["technology"]["vss"], (0, 0.0, None))   # record default when the user gave none
+
+    def test_unsaturated_stops_by_default_and_continues_when_accepted(self):
+        import autocard
+        card = {"topology": "auto:two_stage_OTA", "icmr": [0.5, 1.0], "roles": {}, "auto": {"confidence": {"overall": 0.9}, "devices": [],
+                "open_questions": ["no VCM saturates all signal-path MOSFETs (output held at 0.90 V); VCM 0.77 V has the fewest non-saturated devices (1: xm5 at -40 mV margin)"]}}
+        from unittest import mock
+        with mock.patch.object(autocard.M, "applicable", return_value=(True, "")):
+            why = autocard.reject_reasons(dict(card))
+            self.assertTrue(any("no VCM saturates" in w and "xm5" in w for w in why), why)
+            c2 = dict(card)
+            why2 = autocard.reject_reasons(c2, accept_unsaturated=True)
+        self.assertFalse(any("no VCM saturates" in w for w in why2), why2)
+        self.assertIn("xm5", c2["unsaturated_warning"])
+
+
 if __name__ == "__main__":
     unittest.main()

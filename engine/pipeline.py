@@ -1217,6 +1217,9 @@ class Pipeline:
         """R3: report/log label. A card recognised as two-stage or folded cascode shows that topology, not the job's catalogue entry
         ("DA" from the matrix harness). DA runs and runs without a card are unchanged. Used for the report and the log only, never for decks or prompts."""
         base = self.ctx['topology'].get(key if key == "label" else "id")
+        if (self.card or {}).get("unsaturated_warning"):
+            flags.append("WARNING: the user accepted a design in which no VCM saturates every signal-path MOSFET: " + self.card["unsaturated_warning"]
+                         + ". Measurements are at the best VCM with at least one device outside saturation; treat them as indicative (A&H 2e Sec. 5.2 p.186: ICMR needs every device saturated).")
         card = self.card or {}
         names = {"tso": ("TSO", "Two-stage Miller OTA (TSO)"), "fco": ("FCO", "Folded-cascode OTA (FCO)"),
                  "sym": ("SYM", "Symmetrical (current-mirror) OTA (SYM)"), "tel": ("TEL", "Telescopic cascode OTA (TEL)")}

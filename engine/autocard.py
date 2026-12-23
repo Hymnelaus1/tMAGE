@@ -65,7 +65,10 @@ def textbook_roles(card):
             "tail": tail[0]["name"], "psrr_equals_ad": ptype == "n", "ref_branch": bool(ref)}
 
 
-def reject_reasons(card):
+def reject_reasons(card, accept_unsaturated=False):
+    """Reasons to refuse the card. accept_unsaturated (v5.2, the user's explicit choice in the pin map): a "no VCM saturates all signal-path MOSFETs" question is not a
+    reason; the run continues at the best VCM and says so (card["unsaturated_warning"]). Default False: ICMR is defined as the range where every device
+    stays saturated (A&H 2e Sec. 5.2 p.186), so a design with no such VCM is stopped unless the user accepts it."""
     why = []
     auto = card.get("auto") or {}
     topo = str(card.get("topology", ""))
@@ -74,7 +77,11 @@ def reject_reasons(card):
     conf = (auto.get("confidence") or {}).get("overall", 0)
     if conf < MIN_CONFIDENCE:
         why.append("pin-role confidence %.2f is below %.2f" % (conf, MIN_CONFIDENCE))
-    why += ["open question: " + q for q in auto.get("open_questions", []) if "inconclusive" in q or "no VCM saturates" in q or "contradicts" in q]
+    for q in auto.get("open_questions", []):
+        if "no VCM saturates" in q and accept_unsaturated:
+            card["unsaturated_warning"] = q
+        elif "inconclusive" in q or "no VCM saturates" in q or "contradicts" in q:
+            why.append("open question: " + q)
     ic = card.get("icmr")
     min_icmr = MIN_ICMR_V_TEL if topo.startswith("auto:telescopic_cascode_OTA") else MIN_ICMR_V
     if not ic or ic[1] - ic[0] < min_icmr - 1e-9:
@@ -213,7 +220,10 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
                 card["bias_current_dir"] = "source" if d[0]["type"] == "n" else "sink"
             if card.get("bias_current_dirs", {}).get(pin):   # M-22: per-pin direction from the card search (pins behind a series resistor, several current pins)
                 card["bias_current_dir"] = card["bias_current_dirs"][pin]
-    why = reject_reasons(card)
+    accept_unsat = str((pin_map or {}).get("accept_unsaturated", "")).strip().lower() in ("1", "true", "yes")
+    why = reject_reasons(card, accept_unsat)
+    if card.get("unsaturated_warning"):
+        lg.warn("autocard: continuing at the best VCM although " + card["unsaturated_warning"] + " (the user chose accept_unsaturated)", stage="spec")
     summary = "roles " + ", ".join(f"{p}={r}" for p, r in card["roles"].items()) + f"; ICMR {card.get('icmr')}, VCM {card['bias'].get('vcm')} ({(card.get('auto') or {}).get('vcm_source')})"
     bsrc = card.get("bias_source") or {}
     if bsrc:
