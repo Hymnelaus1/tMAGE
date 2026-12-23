@@ -1432,7 +1432,7 @@ class Pipeline:
                                                            ("Band", "0.90 … 1.20"), ("pair steering", RP.si(ms.get("pair_steer"), ""))]}
         sec = [l[2:] for l in self.vcm_safe_lines(win or (cands[0] if cands else None)) if l.startswith("- ")]
         inp = {"meta": meta, "inputs": inputs, "card": {"lines": card_lines}, "tests": tests, "metrics": (win or {}).get("metrics") or {}, "analyses": [r for r in summary["analyses"] if not win or r["candidate"] == win["candidate"]],
-               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "flags": list(ver.get("flags") or []) + BM.warnings(self.card or {}), "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
+               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "flags": list(ver.get("flags") or []) + BM.warnings(self.card or {}) + ["NOTE: " + t for t in BM.search_notes(self.card or {}, M_bias_text)], "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
                "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None, "card_full": card,
                "files": ["work/cand*/*.sp, *.lis (decks and HSPICE outputs)", "diagnostics.json", "decisions.json" if decs else "decisions.json (decision field off)", "report_data.json", "report_legacy.md (old format)", "logs/llm (prompts and replies)"]}
         if stopped:

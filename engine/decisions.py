@@ -37,12 +37,12 @@ ASK = "ask_user"
 # slew I/C limit Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36 and Sec. 6.3 (band 0.90-1.20: deneysel, docs/47); telescopic Razavi 2e Sec. 9.2 p.350-351.
 FLOW = (
     "tMAGE flow: "
-    "1) The user gives the netlist, DUT, pins and pin roles, PDK/tech id, VDD/VSS, temperature and optionally VCM, bias, CL and step levels. User values are final. "
-    "2) The script builds the circuit card: topology class, ICMR scan, safe VCM range (ICMR minus 10 % per side), bias search with fine passes, PDK passive values measured by HSPICE. "
-    "3) For each of the 6 tests (ac_loop, cmrr, psrr, tran_slew, offset, power_area) the script builds the HSPICE deck from method + parameters; a DC servo is used when the plain gain is high or the DC output sits on a rail. "
-    "4) HSPICE runs; the script measures and checks: saturation margin VDS-VDSAT (50 mV fail, 100 mV warn), slew ratio band 0.90-1.20 against the topology's I/C limit, pair steering, signs; a user VCM outside the safe range gets a warning and a second run at the script VCM. "
-    "5) A failed test goes to diagnosis (script-ranked causes) and to the fallback table. "
-    "6) The report shows results, warnings, observations and decisions with provenance; every value comes from the script, your only role in it is the comment fields. "
+    "1) The user gives the netlist, DUT, pins and roles, PDK, VDD/VSS, temperature and optionally VCM, bias, CL and step levels. User values are final. "
+    "2) The script builds the circuit card: topology class, ICMR scan, safe VCM range (ICMR minus 10 % per side), bias search with fine passes, PDK passives measured by HSPICE. "
+    "3) For each of the 6 tests (ac_loop, cmrr, psrr, tran_slew, offset, power_area) the script builds the HSPICE deck; a DC servo is used when the gain is high or the output sits on a rail. "
+    "4) HSPICE runs; the script checks saturation margin VDS-VDSAT (50 mV fail, 100 mV warn), slew ratio band 0.90-1.20, pair steering, signs; a user VCM outside the safe range gets a warning and a second run at the script VCM. "
+    "5) A failed test goes to diagnosis and the fallback table. "
+    "6) The report shows results, warnings, observations and decisions with provenance; every value is the script's, you only write comments. "
     "You are called only at these decision points: D1 topology (card unsure), D2 bias (user gave none), D3 slew step, D4 failed-check class + fallback, D5 VCM (user gave none), R1 report recommendations, and the tech brief. "
     "At each point: read the evidence, call the matching skill(s), pick a menu id or ask_user, cite fields/lesson ids, never write a new number, never change a user value. The script re-checks your pick and may reject it. "
     "D4: the script maps causes and message flags to classes (script_class, class_support); keep the script_class unless a cited class_support field supports another class, else the script rejects the pick.")
@@ -51,7 +51,8 @@ SKILL_LIST = (
     "slew_window (step options), saturation_check (margin of a candidate), bias_candidates (bias values), diagnose_rank (causes), lessons_lookup (lessons), similar_runs (old runs, cite case_id), tech_brief (tech facts, checks), fix_candidates (fixes of an item).")
 SYSTEM_TOKEN_BUDGET = 800   # tokens (chars/3.5); docs/62 (d) planned 450 for the system prompt, the flow adds the rest; the whole prompt stays under PROMPT_HARD_CAP
 ROLE = ("The script's default is the normal answer; you are a reviewer, not the planner. Keep the default unless an evidence field contradicts it; then cite that field. "
-        "If unsure keep the default; ask_user only when the evidence itself is contradictory or a user value is missing. "
+        "If unsure keep the default; ask_user only when the evidence itself is contradictory. "
+        "HARD RULE: If a bias value is not given, call the script's bias search (bias_candidates / the script search) and use its result; never stop and never invent a value. "
         "Never change a user value, never write a new number; your roles are only the decision points and report comments.")
 SYSTEM = (
     "You are the decision assistant of tMAGE. The script built a MENU of options; every number in it is the script's. " + FLOW + " " + SKILL_LIST + " " + ROLE +
@@ -640,14 +641,14 @@ def decide_bias(dec, pin, ask_stops=True):
         r = next(x for x in rows if x["id"] == pick)
         return bool(r["saturated_ok"]), {"saturated_ok": r["saturated_ok"], "n_fail": r["n_fail"]}
 
-    return dec.decide(f"D2:{pin}", f"Which bias value for pin {pin}? (the user gave none)", menu, {"pin": pin, "topology": env.card.get("topology")}, query="bias_current source-side no diode device bias",
+    return dec.decide(f"D2:{pin}", f"Which bias value for pin {pin}? (the user gave none) HARD RULE: use the script's bias search result (bias_candidates); never stop, never invent a value.", menu, {"pin": pin, "topology": env.card.get("topology")}, query="bias_current source-side no diode device bias",
                       check=chk, ask_stops=ask_stops, label="D2 bias")
 
 
 def _all_fail(dec, pin):
     rec = {"decision": f"D2:{pin}", "label": "D2 bias", "question": "Which bias value?", "provenance": "script_default", "default_id": None,
-           "pick_id": None, "final_id": None, "stop": True, "menu_hash": None, "skill_calls": [], "lessons_offered": [], "tokens": {}, "checks": {}, "cites": [], "why": None,
-           "llm_pick_id": None, "reason": "no candidate keeps every signal device saturated: the user is asked for the value (Problem / Cause / options in the report)", "seconds": 0.0}
+           "pick_id": None, "final_id": None, "stop": False, "menu_hash": None, "skill_calls": [], "lessons_offered": [], "tokens": {}, "checks": {}, "cites": [], "why": None,
+           "llm_pick_id": None, "reason": "no candidate keeps every signal device saturated: the script's bias search result is used (never a stop; the report notes it)", "seconds": 0.0}
     return dec._record(rec)
 
 
@@ -682,12 +683,11 @@ def bias_decider(dec, lg=None):
     def f(pin, rows):
         dec.env.bias_tables[pin] = rows
         dec.env.card.setdefault("roles", {}).setdefault(pin, "bias_voltage" if rows and rows[0].get("unit") == "V" else "bias_current")
-        r = decide_bias(dec, pin, ask_stops=True)
-        if r.get("stop"):
-            raise ValueError(
-                f"Problem: the bias value of pin '{pin}' is not given and the script's candidates do not decide it ({r['reason']}). | Cause: no candidate keeps every signal device "
-                f"saturated, or the evidence is a tie (decision D2, decisions.json). | What to do: (a) type the bias value of '{pin}' next to the pin map, (b) pick one of the scanned "
-                f"values listed in decisions.json, or (c) check that the pin role is right (a bias_current pin needs a diode-connected device).")
+        # D2 never stops the run (user decision 2026-12-23): ask_user, a rejected pick, an unreachable LLM or no saturated candidate all end in the script's bias search result
+        r = decide_bias(dec, pin, ask_stops=False)
+        if r.get("provenance") == "llm_ask_user":   # the answer is not a stop: the script's search result stands, logged as the script's
+            r.update(provenance="script_default", final_id=r.get("default_id"), stop=False, reason="the LLM asked the user; D2 never stops: the script's bias search result is used")
+            dec._save()
         if r["final_id"] and r["final_id"] != r["default_id"]:
             return dec.env.cands["D2:" + pin][r["final_id"]]["value"]
         return None

@@ -382,8 +382,34 @@ class Flows(TestCase):
         env = SK.SkillEnv(card=c, bias_tables={"ibias": [{"value": 20.0, "ok": False, "nfail": 3, "width": 0.1}]})
         d2, _ = decider(fake, env=env)
         r = DC.decide_bias(d2, "ibias")
-        self.assertTrue(r["stop"])
+        self.assertFalse(r["stop"])   # 2026-12-23: D2 never stops; the script's bias search result is used
+        self.assertEqual((r["provenance"], r["final_id"]), ("script_default", None))
         self.assertEqual(fake.seen, [])
+
+    def test_d2_bias_decider_never_stops(self):
+        c = card("TSO90")
+        c["bias_source"] = {"ibias": "search"}
+        rows = [{"value": 20.0, "unit": "uA", "ok": False, "nfail": 3, "width": 0.1, "vov": 0.1}]
+        for fake in (Fake(reply({"pick": "ask_user", "cites": ["evidence.pin"], "why": "x"})), Fake(reply({"pick": "zzz", "cites": [], "why": "x"})), Fake()):
+            d, _ = decider(fake, env=SK.SkillEnv(card=c))
+            f = DC.bias_decider(d)
+            self.assertIsNone(f("ibias", rows))   # no exception, the script's pick stays
+        okrows = [{"value": 20.0, "unit": "uA", "ok": True, "nfail": 0, "width": 0.5, "vov": 0.1}, {"value": 40.0, "unit": "uA", "ok": True, "nfail": 0, "width": 0.4, "vov": 0.1}]
+        d, _ = decider(Fake(reply({"pick": "ask_user", "cites": ["evidence.pin"], "why": "x"})), env=SK.SkillEnv(card=c))
+        self.assertIsNone(DC.bias_decider(d)("ibias", okrows))
+        self.assertEqual(d.records[-1]["provenance"], "script_default")
+        self.assertFalse(d.records[-1]["stop"])
+
+    def test_d2_user_given_bias_is_never_asked_or_changed(self):
+        c = card("TSO90")   # bias_source user
+        fake = Fake()
+        d, _ = decider(fake, env=SK.SkillEnv(card=c))
+        self.assertEqual(DC.decide_bias(d, "ibias")["provenance"], "user_given")
+        self.assertEqual(fake.seen, [])
+
+    def test_hard_rule_in_prompts(self):
+        self.assertIn("never stop and never invent a value", DC.SYSTEM)
+        self.assertLessEqual(DC.est_tokens(DC.SYSTEM), DC.SYSTEM_TOKEN_BUDGET)
 
     def test_d2_menu_pick_requires_saturated_candidate(self):
         c = card("TSO90")
@@ -456,3 +482,16 @@ class D3Margin(TestCase):
         r = DC.decide_slew_step(d)
         self.assertEqual(r["provenance"], "llm_rejected")
         self.assertIn("worst margin", json.dumps(r["checks"]))
+
+
+class BiasSearchNote(unittest.TestCase):
+    def test_note_for_search_bias_only(self):
+        import biasmoves as BM
+        txt = lambda c, p: "40 \u00b5A"
+        c = {"bias_source": {"ibias": "search", "ib2": "user"}, "bias_moves": [{"pin": "ibias", "kind": "current", "coarse": 80e-6, "final": 40e-6, "factor": 0.5, "moved_by": "fine pass", "reason": "x"}]}
+        n = BM.search_notes(c, txt)
+        self.assertEqual(len(n), 1)
+        self.assertIn("Bias ibias was not given; found by the script bias search: 40", n[0])
+        self.assertIn("coarse 80 \u00b5A, fine pass \u00d70.5", n[0])
+        self.assertEqual(BM.search_notes({"bias_source": {"ibias": "user"}}, txt), [])
+        self.assertIn("did not move", BM.search_notes({"bias_source": {"ibias": "search"}}, txt)[0])

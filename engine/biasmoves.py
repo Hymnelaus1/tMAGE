@@ -28,3 +28,17 @@ def warnings(card):
                        "compare it with your design value (threshold ×2 / ×0.5: empirical, no source)." % (
                            m["pin"], f, _val(m, m["coarse"]), _val(m, m["final"]), m["moved_by"]))
     return out
+
+
+def search_notes(card, text_of):
+    """[text] one per bias pin the user did not give (card bias_source 'search'): the value the script's bias search found (coarse search, then the fine pass), as a report note.
+    text_of(card, pin) -> value text (pipeline.M_bias_text). Numbers come from the card only. The same note is used whether the decision field is on or off (D2 never stops the run)."""
+    out = []
+    moves = {m["pin"]: m for m in (card or {}).get("bias_moves") or []}
+    for p, src in ((card or {}).get("bias_source") or {}).items():
+        if src != "search":
+            continue
+        m = moves.get(p)
+        how = ("coarse %s, fine pass ×%.3g" % (_val(m, m["coarse"]), m["factor"])) if m else "coarse search; the fine pass did not move it"
+        out.append("Bias %s was not given; found by the script bias search: %s (%s). Check it against your design value." % (p, text_of(card, p), how))
+    return out
