@@ -677,13 +677,15 @@ def build_ac_response(card, subckt, p, ts=None):
 
 
 def build_supply_power(card, subckt, p):
-    """Static supply power of one DUT copy at the common-mode input: vdd * |i(supply)| (bias sources that draw from the supply are included)."""
+    """Static supply power of one DUT copy at the common-mode input: (VDD - VSS) * |i(vdd)| (bias sources that draw from the supply are included).
+    The full supply span is counted so that a dual supply (VSS < 0) is not under-counted: Allen & Holberg 2e Eq. 5.2-47, Pdiss = (VDD + |VSS|) * I (p.197, sayfa kontrol edilecek);
+    the two-stage case (Sec. 6.3) is the same sum of branch currents (example p.278, VSS = 0). With VSS = 0 the span is VDD, identical to the old vdd * |i(vdd)|."""
     d = _Deck(card, subckt, p)
     d.lines.append("* tMAGE supply_power (method card): DC supply current of one DUT copy at the chosen input level")
     d.common()
     _ac_copy(d, "d", None, None, False)
     d.lines += [f".dc vcm_d {_g(p['vcm'] - 0.01)} {_g(p['vcm'] + 0.01)} 0.01"]
-    meas = [f".meas dc isup find par('abs(i(vdd_d))') at={_g(p['vcm'])}", f".meas dc power param='isup*{_g(p['vdd'])}'",
+    meas = [f".meas dc isup find par('abs(i(vdd_d))') at={_g(p['vcm'])}", f".meas dc power param='isup*{_g(p['vdd'] - (0.0 if d.gnd else d.vss))}'",
             f".meas dc vout_dc find v(out_d) at={_g(p['vcm'])}"]
     return "\n".join(d.lines), "\n".join(meas)
 
