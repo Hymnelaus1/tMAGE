@@ -1,4 +1,5 @@
 """engA (M-22 servo rail rule, series-resistor current pins, fine bias pass, bias info line, M-20 report cleanup). Layer 1, no HSPICE, no LLM."""
+import math
 import unittest
 from unittest import mock
 
@@ -49,6 +50,11 @@ class SeriesR(unittest.TestCase):
         self.assertEqual([m.name for m in CG.current_pin_diodes(mos, pas, "ibp")], ["m3"])
         self.assertEqual(CG.current_pin_diodes(mos, [], "ibn"), [])   # no resistor: still rejected
         self.assertEqual(CG.current_pin_diodes([N("m9", "vdd", "vdd")], [{"kind": "r", "nodes": ["ibn", "vdd"]}], "ibn"), [])  # never through a rail
+        # R67: a supply pin with another name (vdda) is a rail through the card roles, not through a literal name list
+        mos2 = [N("m9", "vdda", "vdda")]
+        pas2 = [{"kind": "r", "nodes": ["ibn", "vdda"]}]
+        self.assertEqual([m.name for m in CG.current_pin_diodes(mos2, pas2, "ibn")], ["m9"])   # no rail info: walked through (old behaviour)
+        self.assertEqual(CG.current_pin_diodes(mos2, pas2, "ibn", CG.role_rails({"vdda": "supply_pos", "vss": "supply_neg"})), [])
 
     def test_per_pin_current(self):
         c = {"bias": {"ibias": {"ibn": 1e-5, "ibp": 2e-5}}, "bias_current_dirs": {"ibn": "source", "ibp": "sink"}}
@@ -79,6 +85,44 @@ class FineBias(unittest.TestCase):
     def test_kept_coarse_when_still_triode(self):
         v, calls = self.run_pass(lambda v, t: -0.3 if abs(v - 0.9) < 1e-9 else -0.1)
         self.assertEqual(v, 0.9)   # improved but still negative: coarse pick restored
+
+
+class IbiasGrid(unittest.TestCase):
+    """R65: the 5..320 uA octave grid grows by one octave while the pick sits on its edge (absolute limits IBIAS_MIN..IBIAS_MAX)."""
+    def run_search(self, width):
+        class A:
+            mos, pas, roles = [N("m1", "ibn", "ibn")], [], {"ibn": "bias_current"}
+        class S:
+            ibias = {"ibn": ("sink", 20e-6)}
+        scanned = []
+        def fake_icmr(res):
+            i = S.ibias["ibn"][1]
+            scanned.append(i)
+            return dict(ok=True, nfail=0, width=width(i), lo=0.2, hi=0.2 + width(i))
+        sweep = lambda *a, **k: [{"v": 0.5, "fails": [], "info": {"m1": {"vgs": 0.52, "vth": 0.4}}}]
+        with mock.patch.object(CG, "run_vcm_sweep", side_effect=sweep), mock.patch.object(CG, "find_icmr", side_effect=fake_icmr), \
+                mock.patch.object(CG, "_fine_ibias_pass"):
+            CG.search_ibias(S, A, [], {}, [])
+        return S.ibias["ibn"][1], scanned
+
+    def test_inner_peak_is_unchanged(self):
+        i, scanned = self.run_search(lambda i: 1.0 - abs(math.log2(i / 20e-6)) * 0.1)
+        self.assertEqual((i, len(scanned)), (20e-6, 7))   # old grid, no extension
+
+    def test_low_edge_extends_down_to_the_limit(self):
+        i, scanned = self.run_search(lambda i: 1.0 - abs(math.log2(i / 0.3125e-6)) * 0.1)
+        self.assertAlmostEqual(i, 0.3125e-6, delta=1e-12)
+        self.assertGreaterEqual(min(scanned), CG.IBIAS_MIN)
+
+    def test_high_edge_stops_at_the_upper_limit(self):
+        i, scanned = self.run_search(lambda i: math.log2(i / 1e-9) * 0.2)
+        self.assertEqual(i, 640e-6)
+        self.assertLessEqual(max(scanned), CG.IBIAS_MAX)
+
+    def test_low_limit(self):
+        i, scanned = self.run_search(lambda i: -math.log2(i / 1e-9) * 0.2)
+        self.assertAlmostEqual(i, 5e-6 / 32, delta=1e-12)
+        self.assertGreaterEqual(min(scanned), CG.IBIAS_MIN)
 
 
 class InfoAndReport(unittest.TestCase):

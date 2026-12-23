@@ -46,6 +46,15 @@ class CauseTable(TestCase):
         self.assertNotIn("error", r)
 
 
+class ToolLimitRegex(TestCase):
+    def test_real_negative_margin_is_not_a_tool_limit(self):
+        self.assertEqual(DC.script_class("device xm4 margin -1050 mV < 50 mV"), "real_circuit_property")
+
+    def test_remaining_tool_limit_cases(self):
+        for msg in ("second PSP Operation Point block", "the official PSP-free Operation Point table", "second block of the .op", "0 subckts found", "device xm4 margin -1048 mV < 50 mV while the .op table says Saturation", "netlist.sch is not a netlist"):
+            self.assertEqual(DC.script_class(msg), "tool_limit_known", msg)
+
+
 class Labels(TestCase):
     def test_ids_unchanged_and_no_overlap_words(self):
         self.assertEqual(DC.CLASSES, ("param_fixable", "structural_card", "structural_pin_or_bias", "structural_tech", "real_circuit_property", "tool_limit_known"))

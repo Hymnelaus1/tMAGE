@@ -408,7 +408,7 @@ def _groups_of(ctx, tid, t):
     return out
 
 
-VOS_SYS_MV = 10.0   # M-26: |vos| above this at an all-saturated measured point reads as a systematic (sizing) offset; the 10 mV offset limit of the report, deneysel for this use
+VOS_SYS_MV = 10.0   # M-26: |vos| above this at an all-saturated measured point reads as a systematic (sizing) offset; the 10 mV offset limit of the report; method: A&H 2e Sec. 5.2 p.181 ("Typically, the input offset voltage of a CMOS differential amplifier is 5-20 mV"), balance Sec. 6.3 Eq. 6.3-18 p.272; the 10 mV: deneysel
 SRC_SYSOFF = ("Allen & Holberg, CMOS Analog Circuit Design 2e, Sec. 6.3: Eq. 6.3-18 p.272 (Vsg4 = Vsg6 mirror balance, S6 = S4 gm6/gm4) and Eq. 6.3-21 p.273 "
               "(S7 balance); the term 'systematic offset' is used in Sec. 6.6 p.312; the 10 mV limit is deneysel")
 

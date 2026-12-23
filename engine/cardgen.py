@@ -34,6 +34,7 @@ import sim as simmod     # stdlib only: the 'no MOSFET' check
 SAED_LIB = "/opt/synopsys/edk/SAED90nm_PDK_10222017/hspice/SAED90nm.lib"
 ENV_SH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "env.sh")
 DEFAULT_WORK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "work", "cardgen")
+OFF_VGS_OFFSET = 0.1   # V: a device counts as "off" when Vgs < |Vth| - 0.1 V (clearly below threshold); deneysel, no book source (R04)
 
 # ----------------------------------------------------------------------------------------------
 # numbers and expressions
@@ -1188,7 +1189,7 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
             if d in swapped:
                 vgs, vds = vgs - vds, -vds
             margin = vds - abs(vdsat)
-            off = vgs < (abs(vth) - 0.1)
+            off = vgs < (abs(vth) - OFF_VGS_OFFSET)
             info[d] = dict(vds=vds, vdsat=vdsat, vgs=vgs, vth=vth, id=idd, margin=margin, off=off)
             if d in stack_of:   # v5.5: judged below as one device per series stack (devclass.find_stacks)
                 continue
@@ -1202,7 +1203,7 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
                 fails_m.append(d)
             if not math.isnan(margin) and margin < worst:
                 worst, wdev = margin, d
-        for st in stacks:   # v5.5 (deneysel): a series stack of one-gate units is one long transistor; its drain-end unit (largest Vds) must be saturated, its source-end unit (smallest Vds, full Vgs) must be on
+        for st in stacks:   # v5.5 (method: Gray, Hurst, Lewis, Meyer 4e Problem 2.18 p.166 Fig. 2.79, series = one transistor of length L1+L2): a series stack of one-gate units is one long transistor; its drain-end unit (largest Vds) must be saturated, its source-end unit (smallest Vds, full Vgs) must be on
             mem = [m for m in st if m in info]
             if len(mem) < 2:
                 continue
@@ -1352,12 +1353,22 @@ def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False, servo=False):
     return res
 
 
-def current_pin_diodes(mos, pas, pin):
+RAIL_STOP = {"0", "gnd", "gnd!", "vdd", "vss"}   # R67: the net names the reference-current walk never crosses even when no card role is known (fallback; the card's supply pins are added)
+
+
+def role_rails(roles):
+    """R67: the rail nets of a card = its supply_pos / supply_neg pins (devclass.classify does the same) plus the ground names."""
+    return {str(p).lower() for p, r in (roles or {}).items() if r in ("supply_pos", "supply_neg")} | RAIL_STOP
+
+
+def current_pin_diodes(mos, pas, pin, rails=None):
     """Diode-connected MOSFETs (gate = drain) that a bias_current pin feeds: directly on the pin, or behind series resistor(s) pin -> R -> ... -> diode
     (the reference current flows through the resistor into the diode; empirical rule, M-22, unseen T1/T4). The walk follows resistors only, never through a rail or ground.
+    R67: `rails` = the card's supply pins (role_rails(card roles) or the block finder's supply nets), so vdda / avdd / vpwr stop the walk too; default RAIL_STOP names.
     v5.4: it also follows a series PASS device (enable switch): a MOSFET with one channel terminal on the walked node whose gate is an enable net (a net that only
     drives gates) or is tied to its own bulk (a supply); the current goes through its channel to the other terminal (rajinthan_ttsky_opamp: Iref -> XM9(gate EN) -> VGref diode)."""
     pin = pin.lower()
+    rails = {str(r).lower() for r in rails} | RAIL_STOP if rails else RAIL_STOP
     nodes = {pin}
     todo = [pin]
     res = [[n.lower() for n in p["nodes"][:2]] for p in (pas or []) if str(p.get("kind", "")).lower().startswith("r") and len(p.get("nodes", [])) >= 2]
@@ -1368,12 +1379,12 @@ def current_pin_diodes(mos, pas, pin):
         n = todo.pop()
         for a, b in res:
             for u, v in ((a, b), (b, a)):
-                if u == n and v not in nodes and v not in ("0", "gnd", "vdd", "vss"):
+                if u == n and v not in nodes and v not in rails:
                     nodes.add(v)
                     todo.append(v)
         for m in passdev:
             for u, v in ((m.d, m.s), (m.s, m.d)):
-                if u == n and v not in nodes and v not in ("0", "gnd", "vdd", "vss") and v != m.b:
+                if u == n and v not in nodes and v not in rails and v != m.b:
                     nodes.add(v)
                     todo.append(v)
     return [m for m in mos if m.g == m.d and m.g in nodes]
@@ -1529,7 +1540,8 @@ def _fine_bias_pass(S, pins_v, devs, mos_by_name, log):
             _record_bias_move(S, p, "voltage", start[p], S.vbias[p], "fine voltage pass", why0.get("w"))
 
 
-IBIAS_GRID = (5e-6, 10e-6, 20e-6, 40e-6, 80e-6, 160e-6, 320e-6)
+IBIAS_GRID = (5e-6, 10e-6, 20e-6, 40e-6, 80e-6, 160e-6, 320e-6)   # first scan: octave steps; deneysel (no book value; a mirror reference of a 1-2 V CMOS amplifier)
+IBIAS_MIN, IBIAS_MAX = 0.1e-6, 1e-3   # R65: the grid grows by one octave at a time while the pick sits on its edge, within these absolute limits (deneysel: nA-level micropower .. 1 mA)
 
 
 def search_ibias(S, A, devs, mos_by_name, log):
@@ -1539,31 +1551,50 @@ def search_ibias(S, A, devs, mos_by_name, log):
     first-round values when a chosen row had a device outside saturation (empirical); a single pin is scanned once, as before."""
     def scan(p):
         direction = S.ibias[p][0]
-        diode = current_pin_diodes(A.mos, getattr(A, "pas", None), p)
+        diode = current_pin_diodes(A.mos, getattr(A, "pas", None), p, role_rails(A.roles))
         table = []
-        for i in IBIAS_GRID:
+
+        def measure(i):
             S.ibias[p] = (direction, i)
             try:
-                res = run_vcm_sweep(S, "ibias_%s_%d" % (re.sub(r"\W", "_", p), int(round(i * 1e6))), devs, mos_by_name, 0.05)
+                res = run_vcm_sweep(S, "ibias_%s_%d" % (re.sub(r"\W", "_", p), int(round(i * 1e9))), devs, mos_by_name, 0.05)
             except SimError as e:
                 log.append("ibias sweep %s=%g failed: %s" % (p, i, e))
-                continue
+                return
             ic = find_icmr(res)
             mid = 0.5 * (ic["lo"] + ic["hi"])
             k = min(range(len(res)), key=lambda q: abs(res[q]["v"] - mid))
             vovs = [res[k]["info"][m.name]["vgs"] - abs(res[k]["info"][m.name]["vth"]) for m in diode if res[k]["info"].get(m.name)]
             table.append(dict(i=i, ok=ic["ok"], nfail=ic["nfail"], width=ic["hi"] - ic["lo"], vov=min(vovs) if vovs else None))
+
+        def choose():
+            good = [t for t in table if t["ok"]]
+            pool = good if good else sorted(table, key=lambda t: (t["nfail"], -t["width"]))[:3]
+            sel = [t for t in pool if t["vov"] is not None and 0.08 <= abs(t["vov"]) <= 0.3]
+            pool = sel or pool
+            wmax = max(t["width"] for t in pool)
+            near = [t for t in pool if t["width"] >= wmax - 0.04]
+            near.sort(key=lambda t: abs(abs(t["vov"] if t["vov"] is not None else 0.12) - 0.12))
+            return near
+        for i in IBIAS_GRID:
+            measure(i)
+        while table:   # R65: the pick on the edge of the scanned range -> one more octave in that direction (absolute limits IBIAS_MIN..IBIAS_MAX)
+            lo_i, hi_i, best = min(t["i"] for t in table), max(t["i"] for t in table), choose()[0]["i"]
+            if best <= lo_i * 1.0001 and lo_i / 2 >= IBIAS_MIN * 0.999:
+                measure(lo_i / 2)
+                log.append("bias_current %s: the pick is at the low edge of the grid, scanning %g uA (R65)" % (p, lo_i / 2 * 1e6))
+            elif best >= hi_i * 0.9999 and hi_i * 2 <= IBIAS_MAX * 1.001:
+                measure(hi_i * 2)
+                log.append("bias_current %s: the pick is at the high edge of the grid, scanning %g uA (R65)" % (p, hi_i * 2 * 1e6))
+            else:
+                break
+            if len(table) and min(t["i"] for t in table) == lo_i and max(t["i"] for t in table) == hi_i:
+                break   # the extra point failed to simulate: stop
         if not table:
             S.ibias[p] = (direction, 20e-6)
             log.append("ibias search for %s failed completely; using 20 uA" % p)
             return True
-        good = [t for t in table if t["ok"]]
-        pool = good if good else sorted(table, key=lambda t: (t["nfail"], -t["width"]))[:3]
-        sel = [t for t in pool if t["vov"] is not None and 0.08 <= abs(t["vov"]) <= 0.3]
-        pool = sel or pool
-        wmax = max(t["width"] for t in pool)
-        near = [t for t in pool if t["width"] >= wmax - 0.04]
-        near.sort(key=lambda t: abs(abs(t["vov"] if t["vov"] is not None else 0.12) - 0.12))
+        near = choose()
         if BIAS_DECIDER is not None:   # decision field D2, see search_bias
             v = BIAS_DECIDER(p, [{"value": t["i"] * 1e6, "unit": "uA", "ok": t["ok"], "nfail": t["nfail"], "width": t["width"], "vov": t["vov"]} for t in near[:3]])
             near = sorted(near, key=lambda t: abs(t["i"] * 1e6 - v) > 1e-9 * max(1.0, abs(v))) if v is not None else near
@@ -1888,7 +1919,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     # bias_current pins: direction from the diode device type
     for p in S.pins:
         if A.roles.get(p) == "bias_current":
-            diodes = current_pin_diodes(mos, pas, p)   # M-22: directly on the pin or behind a series resistor
+            diodes = current_pin_diodes(mos, pas, p, role_rails(A.roles))   # M-22: directly on the pin or behind a series resistor
             if not diodes:   # N2 (S3fix): raised as ValueError, autocard.generate turns it into a CardError (user-facing text)
                 touch = sorted(m.name for m in mos if p in (m.g, m.d, m.s))
                 raise ValueError(

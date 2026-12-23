@@ -485,7 +485,7 @@ print(json.dumps(out))
             if isinstance(e, str):
                 e = re.sub(r'"flo": [0-9.e-]+', '"flo": F0', e)
                 out.append("\n".join(_flo_norm(l) for l in e.splitlines() if not l.lstrip().startswith("*") and not re.match(r"\s*\.meas\s+tran\s+sr_avg_f\b", l)
-                                     and not re.match(r"\s*\.meas\s+ac\s+gain_x10\b", l)))
+                                     and not re.match(r"\s*\.meas\s+ac\s+gain_x10\b", l) and l.strip() != ".option unwrap"))   # R74: .option unwrap is a documented change of the ac_loop deck
             else:
                 out.append(e)
         return out

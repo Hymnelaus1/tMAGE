@@ -31,18 +31,18 @@ OUT_SWEEP_N = 200              # points of the follower DC sweep over the rails 
 OLD_RAIL = {"td": 20e-9, "te": 50e-12, "pw": 200e-9, "tstop": 400e-9, "step": 20e-12}   # rail-step fallback deck constants (S3a: derived when circuit data exist)
 TE_SLEW = 10e-12        # slew input edge: far shorter than the output transition, the input never limits the slope
 # tso slew step (E16): half-step h = SLEW_K * max(Vov_in, VOV_FLOOR), step vcm +- h clipped to the ICMR edges and the rails.
-# SLEW_K = sqrt(2)/0.4 = 3.54: a MOS pair is fully switched at sqrt(2)*Vov (Razavi, Design of Analog CMOS ICs 2e, Eq. 4.14, p.108: full switching at sqrt(2) times the
-#   equilibrium overdrive, local text knowledge/books_extra/razavi_design_2e.txt; Sansen, Analog Design Essentials, Ch.3 p.102-103). The factor 0.4 (the 20-80 % window
-#   of the output swing in which the slope is measured) and the product 3.54 = sqrt(2)/0.4 are marked "no source".
-# VOV_FLOOR = 2nkT/q ~ 70-80 mV: below it the pair is in weak/moderate inversion and Vov is not the switching scale
+# SLEW_K = sqrt(2)/0.4 = 3.54, derivation: a MOS pair is fully switched at a differential input of sqrt(2)*Vov (Razavi, Design of Analog CMOS ICs 2e, Eq. 4.14 p.108,
+#   local text knowledge/books_extra/razavi_design_2e.txt; Sansen, Analog Design Essentials, Ch.3 p.102-103); the slope is measured between the 20 % and 80 % points of
+#   the output swing (20-80 % rise time, Weste & Harris, CMOS VLSI Design 4e, p.141), a window of 0.6 of the step, and a step of h = 3.54 Vov keeps the pair fully switched
+#   (off side < STEER_MAX) over that window: the factor 0.4 and the product are the tMAGE choice (deneysel), the two ingredients are the books'.
+# VOV_FLOOR = 75 mV ~ 2nkT/q (n ~ 1.4-1.5 at 300 K): below it the pair is in weak/moderate inversion and Vov is not the switching scale
 #   (Sansen, Analog Design Essentials, Ch.1 p.19). Vov_in = mean(Vgs-|Vth|) of the input pair at the card vcm (card auto.vov_in).
 VOV_FLOOR = 0.075
 SLEW_K = 3.54
-SR_BOUND = (0.90, 1.2)  # slew (peak dV/dt inside the 20-80 % window) / (I_tail / C_out,tot, S0c; was C_L): textbook SR = I_tail / C_tot; manual check 0.90-1.07 on 9 DAs (docs/47)
-FOLLOW_TOL = 0.03       # V: the follower output must settle within this of both step levels (step inside the output range)
+SR_BOUND = TS.SR_BOUND  # (0.90, 1.2) defined once in timescale.py; slew (peak dV/dt inside the 20-80 % window) / (I_tail / C_out,tot, S0c; was C_L): textbook SR = I_tail / C_tot; manual check 0.90-1.07 on 9 DAs (docs/47)
 STEER_MAX = 0.2         # during the 20-80 % window the off-side input device must carry < 20 % of I_tail (pair fully switched)
 RAIL_LO, RAIL_HI = 0.1, 0.9   # DC output inside 10..90 % of the supply is not "at a rail" (empirical; same constant as the "DC output at a supply rail" check, diagnose.RAIL_LO/HI)
-HIGH_GAIN_DB = 60.0      # above this the open-loop operating point needs a DC servo (observed on 5T, two-stage and folded-cascode OTAs)
+HIGH_GAIN_DB = 60.0      # method: A&H 2e Sec. 6.6 p.311 (plain open loop only for moderate gain, servo otherwise); the 60 dB split is deneysel; open: compare servo vs plain against the Golden90 golden testbench values for TSO90/FCO90 before changing
 
 
 def _g(x):
@@ -198,7 +198,7 @@ def suggestions(card):
     return {"vcm": vcm, "cl": float(b.get("cl", 1e-12)), "flo": FLO_DEFAULT, "servo": False, "vl": vl, "vh": vh, "vdd": vdd}
 
 
-VCM_MARGIN = 0.10   # E7: the common mode stays this fraction of the input range away from both edges (devices at the edge are barely saturated)
+VCM_MARGIN = 0.10   # method: A&H 2e Sec. 5.2 p.186 Eqs. 5.2-14 to 5.2-17 (ICMR: "set vid to zero and vary vic until one of the transistors ... is no longer saturated"); the 10 %: deneysel. E7: the common mode stays this fraction of the input range away from both edges (devices at the edge are barely saturated)
 # v5.6 gain frequency (reviewer spec, R53): A_v(0) is the gain as f -> 0 (A&H 2e Sec. 6.1 p.247, Eq. 6.1-6), so every AC sweep starts at FLO_DEFAULT = 1 mHz and the gain is
 # read at the FIRST point. The old 10 Hz default (and "bandwidth >= 300 kHz" for FLO_MAX) is wrong: a two-stage amplifier has fp = GBW/A0 ~ 1 kHz/100 and a
 # three-stage one lies below 1 Hz. The DC servo of the decks (L = 1 GH, C = 1 GF, A&H 2e Sec. 6.6 Fig. 6.6-2 p.311) acts only below ~1 uHz, so the sweep may start
@@ -685,7 +685,9 @@ def build_ac_response(card, subckt, p, ts=None):
     d.lines.append("* tMAGE ac_response (method card): one DUT copy, differential AC drive 1 V, optional DC servo")
     d.common()
     _ac_copy(d, "d", (0.5, 0), (0.5, 180), False)
-    d.lines += [".op", f".ac dec 20 {_g(p['flo'])} {_fstop(ts, 10e9, '10g')}"]
+    # R74: .option unwrap = continuous phase (PrimeSim HSPICE Reference Manual, Simulation Control Options, ".OPTION UNWRAP": the default output is wrapped to -180..+180),
+    # so PM = 180 + phase at the 0 dB point goes negative past -180 deg instead of reading ~ +359 deg.
+    d.lines += [".option unwrap", ".op", f".ac dec 20 {_g(p['flo'])} {_fstop(ts, 10e9, '10g')}"]
     f = _g(p["flo"])
     meas = [f".meas ac gain find vdb(out_d) at={f}", f".meas ac gain_x10 find vdb(out_d) at={_g(10 * p['flo'])}", ".meas ac bw when vdb(out_d)='gain-3.0103' fall=1",
             ".meas ac ugf when vdb(out_d)=0 fall=1", ".meas ac ph find vp(out_d) when vdb(out_d)=0 fall=1",
@@ -694,13 +696,15 @@ def build_ac_response(card, subckt, p, ts=None):
 
 
 def build_supply_power(card, subckt, p):
-    """Static supply power of one DUT copy at the common-mode input: vdd * |i(supply)| (bias sources that draw from the supply are included)."""
+    """Static supply power of one DUT copy at the common-mode input: (VDD - VSS) * |i(vdd)| (bias sources that draw from the supply are included).
+    The full supply span is counted so that a dual supply (VSS < 0) is not under-counted: Allen & Holberg 2e Eq. 5.2-47, Pdiss = (VDD + |VSS|) * I (p.197, sayfa kontrol edilecek);
+    the two-stage case (Sec. 6.3) is the same sum of branch currents (example p.278, VSS = 0). With VSS = 0 the span is VDD, identical to the old vdd * |i(vdd)|."""
     d = _Deck(card, subckt, p)
     d.lines.append("* tMAGE supply_power (method card): DC supply current of one DUT copy at the chosen input level")
     d.common()
     _ac_copy(d, "d", None, None, False)
     d.lines += [f".dc vcm_d {_g(p['vcm'] - 0.01)} {_g(p['vcm'] + 0.01)} 0.01"]
-    meas = [f".meas dc isup find par('abs(i(vdd_d))') at={_g(p['vcm'])}", f".meas dc power param='isup*{_g(p['vdd'])}'",
+    meas = [f".meas dc isup find par('abs(i(vdd_d))') at={_g(p['vcm'])}", f".meas dc power param='isup*{_g(p['vdd'] - (0.0 if d.gnd else d.vss))}'",
             f".meas dc vout_dc find v(out_d) at={_g(p['vcm'])}"]
     return "\n".join(d.lines), "\n".join(meas)
 
@@ -754,14 +758,15 @@ def servo_gain_problems(p, obs, card=None):
     return bad
 
 
-PM_SRC = "Razavi 2e Sec. 10.3 p.416-417: PM = 180 deg + phase(beta*H) at the gain crossover (page: sayfa kontrol edilecek); Allen & Holberg 2e Sec. 6.2 p.255"
+PM_SRC = "Razavi 2e Sec. 10.3 p.418: PM = 180 deg + angle(beta*H) at the gain crossover, stability calls for a positive PM; Allen & Holberg 2e Sec. 6.2 p.255"
+PM_NOTE = "for a loop with three or more stages a negative PM alone does not prove instability (conditionally stable loop; Razavi 2e Sec. 10.8.1 p.439): the Nyquist criterion decides"
 
 
 def wrap_pm(pm):
-    """Phase margin in the physical range (-180, 180] deg: the simulator's phase is the principal value (-180..180), so 180 + ph can land in 0..360.
-    A value above 180 deg is the same phase minus 360 deg (the phase has wrapped past -180 before the unity-gain crossing): PM = 180 + ph - 360 < 0,
-    i.e. a loop that is unstable in unity feedback (Razavi 2e Sec. 10.3 p.416-417: stability calls for a positive PM)."""
-    return ((pm + 180.0) % 360.0) - 180.0 if pm > 180.0 or pm <= -180.0 else pm
+    """Phase margin from a PHASE THAT MAY BE WRAPPED. The AC decks now carry .option unwrap (continuous phase, R74), so 180 + phase is already the physical PM and a
+    negative value (also below -180) is genuine: it is returned as is. Only a value above 180 deg can come from a wrapped phase (older decks / records without unwrap: the
+    phase passed -180 before the crossover); it is the same phase minus 360 deg, i.e. a negative PM (Razavi 2e Sec. 10.3 p.418)."""
+    return pm - 360.0 if pm > 180.0 else pm
 
 
 def normalise_phase(vals, obs=None):
@@ -820,7 +825,7 @@ def validate(test_id, vals, p, card, obs=None):
         if not bw < ugf:
             bad.append("the -3 dB bandwidth must be below the unity-gain frequency")
         if pm <= 0:
-            bad.append(f"phase margin {pm:g} deg is not positive: the open loop is unstable in unity feedback" + (f" (the raw 180 + phase was {obs['phase_wrap']['raw_pm_deg']:g} deg: the phase had wrapped past -180 deg and was normalised)" if obs and obs.get("phase_wrap") else "") + f" [{PM_SRC}]")
+            bad.append(f"phase margin {pm:g} deg is not positive: the open loop is unstable in unity feedback by the Bode criterion" + (f" (the raw 180 + phase was {obs['phase_wrap']['raw_pm_deg']:g} deg: the phase had wrapped past -180 deg and was normalised)" if obs and obs.get("phase_wrap") else "") + f"; {PM_NOTE} [{PM_SRC}]")
         elif pm >= 180:
             bad.append(f"phase margin {pm:g} deg is not below 180 (wrong polarity or output node)")
         bad += servo_gain_problems(p, obs, card)

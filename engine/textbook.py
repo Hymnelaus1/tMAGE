@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from score_golden import parse_op  # noqa: E402  (read-only use: the .lis operating-point parser)
 import mospath  # noqa: E402  (device key of a table entry, S2)
+from timescale import SR_BOUND  # noqa: E402  (R24: one slew-ratio band)
 
 DB_BAND, REL_BAND = 1.5, 0.15
 
@@ -79,7 +80,7 @@ def predict(card, lis_text, cl, vdd=None):
         if t.get("psrr_equals_ad"):  # Avdd ~ 0 dB only for NMOS input + PMOS mirror load (output follows VDD); not for the PMOS-input version
             res["psrr_db"] = res["ad_db"]
         if vdd:
-            res["power_w"] = vdd * (itail + (float((card.get("bias") or {}).get("ibias") or 0.0) if t.get("ref_branch") else 0.0))
+            res["power_w"] = (vdd - float((card.get("bias") or {}).get("vss") or 0.0)) * (itail + (float((card.get("bias") or {}).get("ibias") or 0.0) if t.get("ref_branch") else 0.0))
         return res
     except (KeyError, ZeroDivisionError, ValueError):
         return {}
@@ -89,7 +90,7 @@ def predict(card, lis_text, cl, vdd=None):
 CHECKS = {"gain": ("ad_db", 1.0, "db"), "bw": ("bw_hz", 1.0, "rel"), "ugf": ("ugf_hz", 1.0, "rel"), "phase_margin": ("pm_deg", 1.0, "deg"),
           "ad_db": ("ad_db", 1.0, "db"), "cmrr": ("cmrr_db", 1.0, "db"), "psrr": ("psrr_db", 1.0, "db"),
           "slewrate": ("sr_vus", 1e-6, "slew"), "power": ("power_w", 1.0, "rel")}
-SLEW_BAND = (0.90, 1.2)  # 20-80 % slew vs I_tail/C_tot: same bound as methods.SR_BOUND (docs/47)
+SLEW_BAND = SR_BOUND  # 20-80 % slew vs I_tail/C_tot: methods.SR_BOUND (docs/47), defined once in timescale.py
 
 
 def compare(pred, vals):

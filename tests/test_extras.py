@@ -136,3 +136,14 @@ class Report(TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SrBoundOneSource(TestCase):
+    """R24: methods, timescale, textbook and report share one slew-ratio band; the numbers are unchanged."""
+    def test_same_band_everywhere(self):
+        import methods, timescale, textbook
+        self.assertEqual(methods.SR_BOUND, (0.90, 1.2))
+        self.assertIs(timescale.SR_BOUND, methods.SR_BOUND)
+        self.assertIs(textbook.SLEW_BAND, methods.SR_BOUND)
+        self.assertIs(RP.SR_BOUND, methods.SR_BOUND)
+        self.assertEqual(timescale.SR_LOW, 0.90)

@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MIN_SHARE = 0.6          # winner weight share of the valid weight; deneysel: 3 equal voters accept 2:1, 2 voters need agreement
+MIN_SHARE = 0.6          # winner weight share of the valid weight (= strict majority for equal weights); method: Wang et al., Self-Consistency Improves Chain of Thought Reasoning in Language Models, ICLR 2023 (arXiv 2203.11171), majority vote over sampled answers; the 0.6: deneysel. 3 equal voters accept 2:1, 2 voters need agreement
 DEFAULT_TIMEOUT_S = 150  # per LLM call of one voter; deneysel (Jetson 8B models answer in 5-60 s)
 DEFAULT_VOTERS = ("qwen3:8b@http://127.0.0.1:11434", "llama3.1:8b@http://127.0.0.1:11434", "glm4:9b@http://127.0.0.1:11434")
 WEIGHTS_FILE = ROOT / "config" / "vote_weights.json"
