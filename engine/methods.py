@@ -668,7 +668,9 @@ def build_ac_response(card, subckt, p, ts=None):
     d.lines.append("* tMAGE ac_response (method card): one DUT copy, differential AC drive 1 V, optional DC servo")
     d.common()
     _ac_copy(d, "d", (0.5, 0), (0.5, 180), False)
-    d.lines += [".op", f".ac dec 20 {_g(min(p['flo'], 1.0))} {_fstop(ts, 10e9, '10g')}"]
+    # R74: .option unwrap = continuous phase (PrimeSim HSPICE Reference Manual, Simulation Control Options, ".OPTION UNWRAP": the default output is wrapped to -180..+180),
+    # so PM = 180 + phase at the 0 dB point goes negative past -180 deg instead of reading ~ +359 deg.
+    d.lines += [".option unwrap", ".op", f".ac dec 20 {_g(min(p['flo'], 1.0))} {_fstop(ts, 10e9, '10g')}"]
     f = _g(p["flo"])
     meas = [f".meas ac gain find vdb(out_d) at={f}", ".meas ac bw when vdb(out_d)='gain-3.0103' fall=1",
             ".meas ac ugf when vdb(out_d)=0 fall=1", ".meas ac ph find vp(out_d) when vdb(out_d)=0 fall=1",
@@ -737,14 +739,15 @@ def servo_gain_problems(p, obs, card=None):
     return bad
 
 
-PM_SRC = "Razavi 2e Sec. 10.3 p.416-417: PM = 180 deg + phase(beta*H) at the gain crossover (page: sayfa kontrol edilecek); Allen & Holberg 2e Sec. 6.2 p.255"
+PM_SRC = "Razavi 2e Sec. 10.3 p.418: PM = 180 deg + angle(beta*H) at the gain crossover, stability calls for a positive PM; Allen & Holberg 2e Sec. 6.2 p.255"
+PM_NOTE = "for a loop with three or more stages a negative PM alone does not prove instability (conditionally stable loop; Razavi 2e Sec. 10.8.1 p.439): the Nyquist criterion decides"
 
 
 def wrap_pm(pm):
-    """Phase margin in the physical range (-180, 180] deg: the simulator's phase is the principal value (-180..180), so 180 + ph can land in 0..360.
-    A value above 180 deg is the same phase minus 360 deg (the phase has wrapped past -180 before the unity-gain crossing): PM = 180 + ph - 360 < 0,
-    i.e. a loop that is unstable in unity feedback (Razavi 2e Sec. 10.3 p.416-417: stability calls for a positive PM)."""
-    return ((pm + 180.0) % 360.0) - 180.0 if pm > 180.0 or pm <= -180.0 else pm
+    """Phase margin from a PHASE THAT MAY BE WRAPPED. The AC decks now carry .option unwrap (continuous phase, R74), so 180 + phase is already the physical PM and a
+    negative value (also below -180) is genuine: it is returned as is. Only a value above 180 deg can come from a wrapped phase (older decks / records without unwrap: the
+    phase passed -180 before the crossover); it is the same phase minus 360 deg, i.e. a negative PM (Razavi 2e Sec. 10.3 p.418)."""
+    return pm - 360.0 if pm > 180.0 else pm
 
 
 def normalise_phase(vals, obs=None):
@@ -803,7 +806,7 @@ def validate(test_id, vals, p, card, obs=None):
         if not bw < ugf:
             bad.append("the -3 dB bandwidth must be below the unity-gain frequency")
         if pm <= 0:
-            bad.append(f"phase margin {pm:g} deg is not positive: the open loop is unstable in unity feedback" + (f" (the raw 180 + phase was {obs['phase_wrap']['raw_pm_deg']:g} deg: the phase had wrapped past -180 deg and was normalised)" if obs and obs.get("phase_wrap") else "") + f" [{PM_SRC}]")
+            bad.append(f"phase margin {pm:g} deg is not positive: the open loop is unstable in unity feedback by the Bode criterion" + (f" (the raw 180 + phase was {obs['phase_wrap']['raw_pm_deg']:g} deg: the phase had wrapped past -180 deg and was normalised)" if obs and obs.get("phase_wrap") else "") + f"; {PM_NOTE} [{PM_SRC}]")
         elif pm >= 180:
             bad.append(f"phase margin {pm:g} deg is not below 180 (wrong polarity or output node)")
         bad += servo_gain_problems(p, obs, card)
