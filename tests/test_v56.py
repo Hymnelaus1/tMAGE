@@ -81,34 +81,38 @@ class NarrowIcmrUserVcm(TestCase):
 
 
 class GainFrequency(TestCase):
-    def test_flat_classic_response_is_kept(self):
-        self.assertFalse(M.flo_not_flat(10.0, 2e4))        # 20 kHz bandwidth: flat at 10 Hz
-        self.assertFalse(M.flo_not_flat(10.0, 66.0))       # exactly the 0.1 dB limit (66 Hz)
-        self.assertFalse(M.flo_not_flat(10.0, None))       # bw not found: cannot judge, deck kept
+    CARD = {"roles": {"vinp": "input_pos", "vinn": "input_neg", "vout": "output", "vdd": "supply_pos", "vss": "supply_neg"},
+            "pins": ["vinp", "vinn", "vout", "vdd", "vss"], "bias": {"vdd": 1.8, "vcm": 0.9, "cl": 1e-12}, "icmr": [0.3, 1.2]}
 
-    def test_dominant_pole_below_flo_is_not_flat(self):
-        self.assertTrue(M.flo_not_flat(10.0, 14.0))        # rolled off at 10 Hz (bw measured against the already lower gain ~ 1.4 f)
-        self.assertTrue(M.flo_not_flat(10.0, 3.0))
+    def test_flat_check(self):
+        self.assertFalse(M.flo_not_flat(100.0, 99.96))   # 0.04 dB: flat
+        self.assertTrue(M.flo_not_flat(100.0, 99.9))     # 0.1 dB: still rolling off
+        self.assertFalse(M.flo_not_flat(None, 99.9))     # missing value: cannot judge
 
     def test_ladder_has_a_floor(self):
-        self.assertAlmostEqual(M.lower_flo(10.0), 0.1)
-        self.assertAlmostEqual(M.lower_flo(0.1), 1e-3)
-        self.assertIsNone(M.lower_flo(1e-3))
+        self.assertAlmostEqual(M.lower_flo(1e-3), 1e-4)
+        self.assertAlmostEqual(M.lower_flo(1e-5), 1e-6)
+        self.assertIsNone(M.lower_flo(1e-6))
 
-    def test_single_pole_tolerance_matches_ratio(self):
-        import math
-        err = 10 * math.log10(1 + (1.0 / M.BW_FLAT_RATIO) ** 2)   # |A(f)| = A0/sqrt(1+(f/fp)^2) at f = fp / BW_FLAT_RATIO
-        self.assertLess(err, 0.1)
+    def test_bandwidth_warning(self):
+        self.assertIsNone(M.bw_warning(1e-3, 1e3))
+        self.assertIn("low-frequency gain", M.bw_warning(1e-3, 5e-3))
+        self.assertIsNone(M.bw_warning(1e-3, None))
 
-    def test_deck_uses_lowered_flo_and_sweep_start(self):
-        card = {"roles": {"vinp": "input_pos", "vinn": "input_neg", "vout": "output", "vdd": "supply_pos", "vss": "supply_neg"},
-                "pins": ["vinp", "vinn", "vout", "vdd", "vss"], "bias": {"vdd": 1.8, "vcm": 0.9, "cl": 1e-12}, "icmr": [0.3, 1.2]}
-        (body, meas), p = M.build("ac_loop", card, "amp", {"flo": 0.1})
-        self.assertIn(".ac dec 20 0.1 ", body)
-        self.assertIn("at=0.1", meas)
-        (body, meas), p = M.build("ac_loop", card, "amp", {})
-        self.assertIn(".ac dec 20 1 ", body)
-        self.assertIn("at=10", meas)
+    def test_decks_start_at_1mhz_and_read_the_first_point(self):
+        for tid, key in (("ac_loop", "gain"), ("cmrr", "cmrr"), ("psrr", "psrr")):
+            (body, meas), p = M.build(tid, self.CARD, "amp", {})
+            self.assertRegex(body, r"\.ac dec 20 0.001 ")
+            self.assertIn("at=0.001", meas)
+        (body, meas), p = M.build("ac_loop", self.CARD, "amp", {})
+        self.assertIn(".meas ac gain_x10 find vdb(out_d) at=0.01", meas)
+
+    def test_llm_cannot_move_the_read_point_up(self):
+        (body, meas), p = M.build("ac_loop", self.CARD, "amp", {"flo": 1000})
+        self.assertEqual(p["flo"], M.FLO_DEFAULT)
+        (body, meas), p = M.build("ac_loop", self.CARD, "amp", {"flo": 1e-5})
+        self.assertIn("at=1e-05", meas)
+        self.assertTrue(M.check_params("ac_loop", {"flo": 1000}, dict(self.CARD)))   # reported as an error to the model
 
 
 if __name__ == "__main__":

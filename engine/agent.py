@@ -142,7 +142,7 @@ class Agent:
                 self._vcm_override = getattr(self, "_vcm_override", []) + [{"test": tid, "proposed": params["vcm"], "user": uv}]
             params = dict(params, vcm=uv)
         if tid in ("cmrr", "psrr") and getattr(self, "_flo_dc", None) is not None and self._flo_dc < M.resolve(tid, params, self.card)["flo"]:
-            params = dict(params or {}, flo=self._flo_dc)   # v5.6: the gain frequency the ac_loop test needed (dominant pole below 10 Hz) is used by the ratios too
+            params = dict(params or {}, flo=self._flo_dc)   # v5.6: the gain frequency the ac_loop test needed (lowered when the response was not flat at 1 mHz) is used by the ratios too
         p0 = M.resolve(tid, params, self.card)
         ts = self.scales(wd, 0.5 * (p0["vl"] + p0["vh"]) if tid == "tran_slew" else p0["vcm"]) if tid in ("tran_slew", "ac_loop", "cmrr", "psrr") else None
         (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts)
@@ -183,24 +183,26 @@ class Agent:
                     res["obs"]["scale_warning"] = (res["obs"].get("scale_warning", "") + "; " if res["obs"].get("scale_warning") else "") + \
                         f"pulse width searched upwards from the old constant to {pw_try:.3g} s (the old pulse was too short for this circuit)"
                     break
-        # v5.6 (deneysel threshold; A&H 2e Sec. 6.1 p.247 Eq. 6.1-6): the gain is the low-frequency gain A_v(0), read where the response is flat. A three-stage amplifier
-        # can have its dominant pole below the default 10 Hz (unseen2 dev: Leung_DFCFC1, Ramos_PFC); then the deck is rebuilt with the gain frequency (and sweep start)
-        # 100 times lower, at most twice (floor 1 mHz). Circuits whose -3 dB frequency is >= 6.6 x 10 Hz keep the old deck.
+        # v5.6 (reviewer spec R53; A&H 2e Sec. 6.1 p.247 Eq. 6.1-6): the gain is the low-frequency gain A_v(0), read at the first point of a sweep that starts at 1 mHz.
+        # Script check: gain at f0 and 10 f0 within M.FLAT_DB (deneysel), else f0 goes a decade lower (floor M.FLO_MIN); the LLM cannot move the point up.
         if tid == "ac_loop" and vals and not prob["errors"]:
-            for _k in range(2):
-                nf = M.lower_flo(p["flo"]) if M.flo_not_flat(p["flo"], vals.get("bw")) else None
+            for _k in range(int(math.log10(M.FLO_DEFAULT / M.FLO_MIN)) + 1):
+                nf = M.lower_flo(p["flo"]) if M.flo_not_flat(vals.get("gain"), vals.get("gain_x10")) else None
                 if nf is None:
                     break
                 params = dict(params or {}, flo=nf)
                 (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts)
                 res["p"] = p
-                res["obs"].setdefault("flo_retry", []).append({"flo_hz": p["flo"], "bw_prev_hz": _round(vals.get("bw"))})
+                res["obs"].setdefault("flo_retry", []).append({"flo_hz": p["flo"], "gain_prev_dB": _round(vals.get("gain")), "gain_x10_prev_dB": _round(vals.get("gain_x10"))})
                 (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
                 r = sim.run_hspice(wd, f"{name}.sp")
                 prob = sim.lis_problems(wd, name)
                 vals, failed = sim.read_measures(wd, name, with_failed=True)
                 if not vals or prob["errors"]:
                     break
+            _w = M.bw_warning(p["flo"], vals.get("bw")) if vals else None
+            if _w:
+                res["obs"]["scale_warning"] = (res["obs"].get("scale_warning", "") + "; " if res["obs"].get("scale_warning") else "") + _w
         if tid == "ac_loop" and res["p"].get("flo") is not None:
             self._flo_dc = min(getattr(self, "_flo_dc", float("inf")), res["p"]["flo"])
         for _pass in range(2):   # S3a: pulse shorter than dv/SR_measured + settling -> the measured slope replaces the predicted SR, deck rebuilt (at most twice)
@@ -519,7 +521,7 @@ class Agent:
         return out
 
     # ---- helpers for the skills of engine/skills.py (decision field); the measurement paths above and below do not call them
-    def vcm_scan(self, wd, vcm, flo=10.0, servo=False):
+    def vcm_scan(self, wd, vcm, flo=M.FLO_DEFAULT, servo=False):
         """D5 evidence: the 5-point ac_loop probe of guards.probe_points(vcm) INCLUDING the planned point, each with gain, worst signal margin (mV) and saturated
         (>= 50 mV). Same decks and margin rule as guard_plateau. -> [{vcm, gain, margin_mV, saturated}]. Cached by the caller."""
         out = []

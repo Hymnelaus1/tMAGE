@@ -423,6 +423,12 @@ class BuildWithTs(_Variant):
         self.assertTrue(M.build_probe(c, c["subckt"], p, ts={"sr": 1, "ugf": 5e9})[0].endswith("1e+11"))
 
 
+def _flo_norm(l):
+    """v5.6 (R53, documented): the AC sweep start and the gain read point are now 1 mHz (A&H 2e Sec. 6.1 p.247) instead of 1 Hz / 10 Hz; the frequency tokens are masked on both sides."""
+    l = re.sub(r"^(\s*\.ac dec \d+ )\S+", r"\1F0", l)
+    return re.sub(r"^(\s*\.meas ac \w+ find vdb\(\w+\) at=)\S+", r"\1F0", l)
+
+
 class Saed90WithoutTsReproducesOldDecks(TestCase):
     """build(..., ts=None) of the S3a engine gives the same deck text as the engine at tag tech-S2 (before S3a), for all 15 SAED90 cards and every builder."""
 
@@ -477,7 +483,9 @@ print(json.dumps(out))
         out = []
         for e in v:
             if isinstance(e, str):
-                out.append("\n".join(l for l in e.splitlines() if not l.lstrip().startswith("*") and not re.match(r"\s*\.meas\s+tran\s+sr_avg_f\b", l)))
+                e = re.sub(r'"flo": [0-9.e-]+', '"flo": F0', e)
+                out.append("\n".join(_flo_norm(l) for l in e.splitlines() if not l.lstrip().startswith("*") and not re.match(r"\s*\.meas\s+tran\s+sr_avg_f\b", l)
+                                     and not re.match(r"\s*\.meas\s+ac\s+gain_x10\b", l)))
             else:
                 out.append(e)
         return out
