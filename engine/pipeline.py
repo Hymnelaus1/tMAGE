@@ -1450,7 +1450,7 @@ class Pipeline:
                   {"name": "Simulator", "value": self.tech.get("simulator"), "source": f"PDK default (config/tech/{rec.get('id')}.json)"},
                   {"name": "DUT subcircuit", "value": self.circ.get("subckt"), "source": "user"},
                   {"name": "Pin roles", "value": ", ".join(f"{p}={r}" for p, r in (card.get("roles") or {}).items()) or ", ".join(f"{r}={p}" for r, p in ((self.job.get("pin_map") or {}).get("pins") or {}).items()) or "not determined", "source": "user (pin map)" if (self.job.get("pin_map") or {}).get("pins") else "script (card)"},
-                  {"name": "VCM", "value": f"{b.get('vcm')} V" if b.get("vcm") is not None else nocard[0], "source": nocard[1] if not b else ("user" if vsrc == "user" else ("LLM choice (menu %s, verified by the script)" % picked["D5"]["final_id"] if provenance.is_llm_choice(picked.get("D5", {}))
+                  {"name": "VCM", "value": f"{b.get('vcm')} V" if b.get("vcm") is not None else nocard[0], "source": nocard[1] if not b else RP.vcm_row_source(card, "user" if vsrc == "user" else ("LLM choice (menu %s, verified by the script)" % picked["D5"]["final_id"] if provenance.is_llm_choice(picked.get("D5", {}))
                                                                          else f"script rule (card VCM search: {vsrc})"))}]
         for p, src in (card.get("bias_source") or {}).items():
             v = M_bias_text(card, p)
@@ -1745,6 +1745,8 @@ class Pipeline:
 
 if __name__ == "__main__":
     run_path = Path(sys.argv[1]).resolve()
+    import autocard
+    autocard.ALLOW_VCM_PROMPT = True   # v5.7: CLI run; asks only on a terminal without TMAGE_NONINTERACTIVE=1
     with (run_path / '.pipeline.lock').open('a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -170,6 +170,23 @@ def extra_summary(ex, stopped):
     return rows
 
 
+VCM_MID_NOTE = ("deneysel: ICMR midpoint; A&H 2e p.311 Fig. 6.6-2 sets VCM from the bench; "
+                "Golden90 study runs/v57/vcm_study: designer VCM 27/27 vs midpoint 19/27")
+
+
+def vcm_row_source(card, text):
+    """v5.7: the source column of the VCM input row. text: the source wording so far; card["vcm_source"] adds where the value came from."""
+    src = card.get("vcm_source")
+    if src == "testbench":
+        return "testbench (condition read from the designer's testbench/document, confirmed by the user)"
+    if src == "user_given":
+        return "user (user_given)"
+    if src == "script_icmr_mid":
+        moved = ((card.get("auto") or {}).get("margin_vcm") or {}).get("how") == "moved"
+        return text + "; script_icmr_mid, " + VCM_MID_NOTE + ("; moved from the midpoint for the active margin (Section 3)" if moved else "")
+    return text
+
+
 # ================================================================== data
 def build(inp):
     """inp: plain dict from the pipeline (see Pipeline.report_inputs). -> report_data dict (JSON-serialisable, deterministic)."""

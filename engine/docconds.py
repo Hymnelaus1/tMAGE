@@ -551,6 +551,7 @@ def to_overrides(res, choose=None):
             ov["pin_map"].setdefault("bias", {})["ibias_ua"] = v * 1e6
         elif f == "vcm":
             ov["pin_map"]["vcm_v"] = v
+            ov["pin_map"]["vcm_from"] = "testbench"   # v5.7: card["vcm_source"] then says testbench, not user_given
         elif f == "temperature":
             ov["temp"] = v
         else:

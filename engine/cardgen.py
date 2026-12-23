@@ -1391,6 +1391,7 @@ def current_pin_diodes(mos, pas, pin, rails=None):
 
 
 N1_DECIDER = None     # decision N1 (docs/71): set by autocard.build when the decision field is on and the user gave no pin map; callable(ctx) -> {"roles", "label", "record"} or None
+VCM_ASKER = None      # v5.7: set by autocard.build only in an interactive CLI run; callable(script_vcm, icmr) -> the designer VCM in volts, or None (Enter)
 BIAS_DECIDER = None   # decision field D2: set by autocard.build only when the decision field is on; callable(pin, rows) -> chosen value or None
 
 
@@ -2100,6 +2101,11 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                 notes.append("; ".join(parts) + ".")
     elif can_sweep is False and simulate:
         open_q.append("HSPICE sweep could not be run: " + "; ".join(log[-2:]))
+    if VCM_ASKER is not None and ic is not None and vcm is not None and vcm_user is None and not str(card_id or "").startswith("N1V"):
+        # v5.7: the script picked the VCM (vcm_source script_icmr_mid); ask the designer once. An answer is handled exactly like a given VCM (R3, runs/v57/vcm_study)
+        vcm_user = VCM_ASKER(vcm, icmr)
+        if vcm_user is not None:
+            open_q[:] = [q for q in open_q if "no VCM saturates" not in q]
     if margin_vcm_rec and margin_vcm_rec.get("question") and vcm_user is None:   # S3d-b: information, never refuses the card (reject_reasons matches other texts)
         open_q.append(margin_vcm_rec["question"])
         notes.append("Active signal-device margin: " + margin_vcm_rec["question"] + ".")
@@ -2281,6 +2287,8 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                        criterion="all MOSFETs: sign(Vds)*Vds >= |Vdsat| and Vgs above Vth - 0.1 V"),
             warnings=warn, log=log),
     )
+    if vcm is not None:   # v5.7: who chose the VCM: user_given | testbench (set by autocard) | script_icmr_mid (R0, deneysel); auto.vcm_source keeps the detail
+        card["vcm_source"] = "user_given" if vcm_user is not None else "script_icmr_mid"
     if temp_source == "user":   # M-12: only a user temperature is recorded (shown in report.md); absent = the record's temp_nom, the card stays as before
         card["temp_source"] = "user"
     return card
