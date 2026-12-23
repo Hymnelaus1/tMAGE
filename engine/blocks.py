@@ -34,6 +34,7 @@ SOURCES = {
     "source_follower": "Allen & Holberg 2e Sec. 5.5 p.222-223 Fig. 5.5-3, 5.5-4 (source follower output stage); Razavi 2e Sec. 3.4 p.68 Fig. 3.34",
     "miller_compensation": "Allen & Holberg 2e Sec. 6.3 p.268-270 Fig. 6.3-1, Eq. 6.3-1 (Cc of the two-stage op amp); nulling resistor Fig. 6.3-4 p.278; Razavi 2e Sec. 10.? p.427 Fig. 10.27 (Miller compensation of a two-stage op amp)",
     "folded_cascode_branch": "Razavi 2e Sec. 9.3 p.355-357 Fig. 9.13-9.15 (folded-cascode op amp); Allen & Holberg 2e Sec. 6.5 (folded-cascode op amp, page %s)" % CHECK,
+    "complementary_input": "Sansen, Analog Design Essentials, ch. 11 p.301-303 (rail-to-rail input: nMOST and pMOST pairs on the same inputs)",
     "diode_load": "Allen & Holberg 2e Sec. 5.1 p.168 Fig. 5.1-1 (diode-connected load); Razavi 2e Sec. 4.4 p.124 Fig. 4.37 (differential pair with diode-connected loads)",
     "bias_network": "Allen & Holberg 2e Sec. 4.4 p.134 (current mirror from a reference current); Razavi 2e Sec. 5.1 p.137 Fig. 5.8; Sec. 6.3 p.278 bias circuit of the two-stage op amp (page %s)" % CHECK,
 }
@@ -150,6 +151,12 @@ def _find_blocks(M):
     for k, p in enumerate(pairs):
         add(_B("diff_pair", [p.a.name, p.b.name], _pair_score(p) - (0.15 if k else 0.0), {"gates": sorted([p.a.g, p.b.g]), "source": p.a.s if p.a.s == p.b.s else None,
                                                                                          "drains": sorted([p.a.d, p.b.d])}, polarity=("nmos" if p.a.typ == "n" else "pmos")))
+    # ---- complementary input: n pair and p pair on the same two gate nets (only fires then; topology scores are not changed here)
+    for k, p in enumerate(pairs):
+        q = next((q for q in pairs[k + 1:] if q.a.typ != p.a.typ and {q.a.g, q.b.g} == {p.a.g, p.b.g}), None)
+        if q:
+            add(_B("complementary_input", [p.a.name, p.b.name, q.a.name, q.b.name], min(_pair_score(p), _pair_score(q)), {"gates": sorted([p.a.g, p.b.g])}))
+            break
     pair_names = set()
     if M.pair:
         pair_names = {M.pair.a.name, M.pair.b.name}
