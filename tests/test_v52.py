@@ -8,12 +8,40 @@ import pipeline as PL
 import report as RP
 
 
+class RuleAuditCleanup(TestCase):
+    def test_dead_constants_gone_and_labels(self):
+        import timescale as TS
+        import provenance as PV
+        self.assertFalse(hasattr(M, "FOLLOW_TOL"))
+        self.assertFalse(hasattr(TS, "K_EDGE"))
+        self.assertEqual(TS.DECK_TEMP_C, PV.TEMP_C)   # the one deck temperature, not 27 C
+        src = open(ROOT / "engine" / "methods.py").read()
+        self.assertIn("Weste & Harris", src)
+        self.assertIn("Ch.1 p.19", src)
+
+
 class PhaseWrap(TestCase):
     def test_wrap_pm(self):
         self.assertAlmostEqual(M.wrap_pm(351.692), -8.308, places=3)   # rohinthram: 180 + (+171.692) wrapped past -180
         self.assertEqual(M.wrap_pm(78.6), 78.6)
         self.assertEqual(M.wrap_pm(-30.0), -30.0)
-        self.assertAlmostEqual(M.wrap_pm(-200.0), 160.0)
+        self.assertEqual(M.wrap_pm(-200.0), -200.0)   # R74: unwrapped phase, a PM below -180 is genuine
+
+    def test_unwrap_in_ac_decks_and_note(self):
+        """R74: the PM decks carry .option unwrap; a genuinely negative PM stays negative and carries the Razavi p.439 note."""
+        import json
+        c = json.loads((ROOT / "knowledge/golden90/circuits/DA90.json").read_text())
+        c["dut_file"] = str(ROOT / c["dut_file"])
+        (body, meas), _ = M.build("ac_loop", c, c["subckt"], {})
+        self.assertIn(".option unwrap", body)
+        self.assertLess(body.index(".option unwrap"), body.index(".ac "))
+        self.assertIn("p.418", M.PM_SRC)
+        self.assertIn("p.439", M.PM_NOTE)
+        vals = {"phase_margin": -8.3}
+        self.assertIsNone(M.normalise_phase(vals, {}))
+        self.assertEqual(vals["phase_margin"], -8.3)
+        bad = M.validate("ac_loop", {"gain": 61.0, "bw": 1e4, "ugf": 1e8, "phase_margin": -8.3}, {"servo": True}, None, {})
+        self.assertTrue(any("p.439" in b and "p.418" in b for b in bad), bad)
 
     def test_normalise_keeps_raw_in_obs(self):
         vals, obs = {"phase_margin": 351.692}, {}

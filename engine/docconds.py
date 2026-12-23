@@ -27,7 +27,7 @@ CARD_TARGET = dict(vdd="context.technology.vdd [V]", vss="technology record vss 
                    ibias="analyses[].params.ibias [uA] / pin_map.bias.ibias_ua [uA]", temperature="generate_card(temp=) [degC]",
                    corner="context.technology.corners[0]", vcm="pin_map.vcm_v [V]", rl="(no card field yet; reported only)")
 
-# Plausibility ranges, all "deneysel" (no book source): lo, hi in SI units.
+# Plausibility ranges, all "deneysel": lo, hi in SI units. Temperature -55..150 C: method Weste & Harris, CMOS VLSI Design 4e Sec. 7.2.2 Table 7.1 p.243 (military -55..125 C); upper 150 C: AEC-Q100 Grade 0 ambient -40..+150 C.
 RANGE_LABEL = "deneysel"
 RANGES = dict(cl=(1e-15, 1e-9), ibias=(1e-9, 1e-2), temperature=(-55.0, 150.0), rl=(10.0, 1e10), vss=(-6.0, 1.0),
               gain=(-20.0, 200.0), ugf=(1.0, 1e11), pm=(-180.0, 360.0), sr=(1e2, 1e12), power=(1e-9, 10.0), cmrr=(-200.0, 200.0),

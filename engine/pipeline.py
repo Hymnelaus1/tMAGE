@@ -831,7 +831,7 @@ class Pipeline:
                 continue
             why = f"{k} = {v:g} is outside the plausible range {lo_hi[0]:g} .. {lo_hi[1]:g}"
             if k == "phase_margin" and v <= 0:
-                why = f"phase margin {v:.1f} deg is not positive: the open loop is unstable in unity feedback (Razavi 2e Sec. 10.3 p.416-417; sayfa kontrol edilecek)"
+                why = f"phase margin {v:.1f} deg is not positive: the open loop is unstable in unity feedback (Razavi 2e Sec. 10.3 p.418); with three or more stages a negative PM alone does not prove instability (Razavi 2e Sec. 10.8.1 p.439)"
             rej[k] = why
             metrics.pop(k)
             self.lg.warn(f"metric {k} not measured: {why}; the other metrics are kept", code="W_METRIC_REJECTED")

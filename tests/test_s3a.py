@@ -477,7 +477,7 @@ print(json.dumps(out))
         out = []
         for e in v:
             if isinstance(e, str):
-                out.append("\n".join(l for l in e.splitlines() if not l.lstrip().startswith("*") and not re.match(r"\s*\.meas\s+tran\s+sr_avg_f\b", l)))
+                out.append("\n".join(l for l in e.splitlines() if not l.lstrip().startswith("*") and not re.match(r"\s*\.meas\s+tran\s+sr_avg_f\b", l) and l.strip() != ".option unwrap"))   # R74: .option unwrap is the one documented change of the ac_loop deck
             else:
                 out.append(e)
         return out

@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+from timescale import SR_BOUND  # R24: one slew-ratio band (= methods.SR_BOUND)
+
 SYSTEM_LABEL = "LLM not used"
 TEST_ORDER = ("ac_loop", "cmrr", "psrr", "tran_slew", "offset", "power_area")
 STATUS_TR = {"not_run": "Not applied", "measured": "Measured", "failed": "Failed", "unmeasurable": "Unmeasurable (N)", "missing": "Missing", "measured_warn": "Measured-warning"}
@@ -195,8 +197,8 @@ def build(inp):
         rng = rules.get(code)
         status = "info" if code in SYSTEMATIC else ("—" if rng is None and code != "sr_ratio" else None)
         if code == "sr_ratio":
-            status = "ok" if 0.90 <= raw <= 1.20 else "out of band"
-            lim = "0.90 … 1.20"
+            status = "ok" if SR_BOUND[0] <= raw <= SR_BOUND[1] else "out of band"
+            lim = "%.2f … %.2f" % SR_BOUND
         elif code in SYSTEMATIC:
             lim = "info, not graded (no mismatch, " + inp["meta"].get("systematic_label", "") + ")"
         elif rng:

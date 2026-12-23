@@ -271,7 +271,7 @@ def card_draft(aid, card, params=None):
             d.add(f"Vin {ip} 0 dc {_fmt(vcm)} ac 1")
             d.dut("X0", "", vp, ip, im, op_)
             d.add(f"Lfb {op_} {im} 1g", f"Cfb {im} 0 1g")
-        d.add(".op", ac)
+        d.add(".option unwrap", ".op", ac)   # R74: continuous phase (HSPICE .OPTION UNWRAP), so 180 + phase is negative past -180 deg
         v = f"vdb({op_})"
         ms = [("gain", f".meas ac gain find {v} at=10"), ("bw", f".meas ac bw when {v}='gain-3.0103' fall=1"),
               ("ugf", f".meas ac ugf when {v}=0 fall=1"), ("ph_ugf", f".meas ac ph_ugf find vp({op_}) when {v}=0 fall=1"),

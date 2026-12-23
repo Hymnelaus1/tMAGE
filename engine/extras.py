@@ -25,13 +25,13 @@ NOISE_F_LOW = 1e3          # spot frequency 1 (inside the 1/f region of most CMO
 NOISE_F_HIGH_MAX = 1e6     # spot frequency 2 (thermal region); lowered to a decade below UGF/3 when the UGF is lower
 NOISE_BAND = (1.0, 1e5)    # integration band; A&H 2e Example 7.5-1 p.407-408 integrates 1 Hz to 100 kHz
 NOISE_FSTOP = 1e9
-THERMAL_BAND = (0.5, 2.5)  # measured floor / book estimate accepted band (deneysel: one factor of 2 on the voltage density; first-stage-only estimate)
-FLICKER_SLOPE = (-1.5, -0.6)   # log-log slope of e^2 vs f in the 1/f region; book: e^2 = B/(W L f) -> -1 (A&H 2e Eq. 7.5-6 p.405); the window is deneysel
-SWING_TOL = 0.10           # closed-loop gain within 10 % of its mid value (deneysel; A&H 2e p.315 says only "the linear part of the transfer curve")
+THERMAL_BAND = (0.5, 2.5)  # method: A&H 2e Sec. 5.2 Eq. 5.2-39 and Eq. 5.2-41 p.194 (equivalent-input thermal noise); the 0.5-2.5 band: deneysel. Measured floor / book estimate accepted band (deneysel: one factor of 2 on the voltage density; first-stage-only estimate)
+FLICKER_SLOPE = (-1.5, -0.6)   # log-log slope of e^2 vs f in the 1/f region; book: e^2 = B/(W L f) -> -1 (A&H 2e Sec. 7.5 Eq. 7.5-6 p.405; Gray, Hurst, Lewis, Meyer 4e Sec. 11.2.3 Eq. 11.7 p.753: i^2 = K1 I^a/f^b, "b = constant of about unity"); the -1.5..-0.6 window: deneysel
+SWING_TOL = 0.10           # closed-loop gain within 10 % of its mid value (method: A&H 2e Sec. 6.6 p.315 Fig. 6.6-11 "the linear part of the transfer curve corresponds to the output-voltage swing"; the 10 %: deneysel)
 SWING_R = 1e6              # feedback / input resistor (ohm): light load, the swing is the output stage limit, not a resistive-load limit (A&H 2e Sec. 6.6 p.315)
 SWING_N = 600
-SWING_GAIN_BAND = (0.7, 1.3)   # |mid closed-loop gain| must be near 1 for the inverting gain -1 loop to be valid (deneysel)
-SWING_EST_TOL = 0.15       # |measured edge - (rail -/+ sum of Vdsat of the output stack)| accepted, V (deneysel; Vdsat of the DC point, edges are at the large-signal point)
+SWING_GAIN_BAND = (0.7, 1.3)   # |mid closed-loop gain| must be near 1 for the inverting gain -1 loop to be valid (method: Sedra/Smith/Carusone/Gaudet 8e Sec. 2.2.2 Eq. 2.5 p.67 G = -(R2/R1)/(1+(1+R2/R1)/A); A&H 2e Sec. 6.6 p.315 Fig. 6.6-11 uses gain -10, tMAGE uses -1, input CM fixed in both; the 0.7-1.3 band: deneysel)
+SWING_EST_TOL = 0.15       # method: A&H 2e Sec. 5.2 Eq. 5.2-12 and Eq. 5.2-13 p.185 (output limits = rail minus VDS,sat of the stack); the 0.15 V: deneysel. |measured edge - (rail -/+ sum of Vdsat of the output stack)| accepted, V (deneysel; Vdsat of the DC point, edges are at the large-signal point)
 FIXED = "script rule"
 
 SRC_NOISE = ("A&H 2e Sec. 5.2 Eq. 5.2-39 and Eq. 5.2-41 p.194 (differential amplifier, equivalent-input thermal noise), e_n^2 = 8kT(1+eta)/(3 gm) from Sec. 3.2 Eq. 3.2-13 p.86, "
@@ -192,7 +192,7 @@ def run_noise(pl, wd, tests):
         m.update({"noise_floor": tab["floor"], "noise_floor_f_hz": tab["floor_f"]})
         if tab.get("corner"):
             m["noise_corner_hz"] = tab["corner"]
-        est, note = thermal_estimate(card, _op(card, lis), float((card.get("bias") or {}).get("temp", 27.0)))
+        est, note = thermal_estimate(card, _op(card, lis), float((card.get("bias") or {}).get("temp", 25.0)))   # 25 C = deck temperature (provenance.TEMP_C)
         if est:
             ratio = tab["floor"] / est
             m["noise_thermal_est"], m["noise_thermal_ratio"] = est, ratio

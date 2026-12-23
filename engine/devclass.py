@@ -13,8 +13,8 @@ classify(devs, roles, pair=None) -> {device: {"class": "signal" | "bias" | "dumm
 Devices are never removed from the netlist; only the checks use this."""
 
 # One margin for the card VCM search (cardgen) and the guards (guards.py imports these): the same numbers everywhere.
-MARGIN_ACTIVE = 0.050   # V: |Vds| - |Vdsat| every signal-path device needs (blocks). No book source / empirical.
-MARGIN_WARN = 0.100     # V: warning level, Gray, Hurst, Lewis, Meyer 4e printed p.483 (100 mV). Never blocks.
+MARGIN_ACTIVE = 0.050   # V: |Vds| - |Vdsat| every signal-path device needs (blocks). Method: Gray, Hurst, Lewis, Meyer 4e Ch.6 Problem 6.20 p.483 (Vds margin over overdrive); 50 mV appears in Razavi, Design of Analog CMOS ICs 2e Ch.3 Problem 3.23(a) p.96 ("Choose Vb such that M1 is 50 mV away from the triode region"); the value: deneysel.
+MARGIN_WARN = 0.100     # V: warning level, Gray, Hurst, Lewis, Meyer 4e Ch.6 Problem 6.20 p.483 (|Vds| exceeds |overdrive| by at least 100 mV). Never blocks.
 
 RAIL_NAMES = {"0", "gnd", "gnd!"}
 
@@ -81,7 +81,7 @@ def classify(devs, roles, pair=None):
 
 
 def find_stacks(devs, ports=()):
-    """v5.5 (deneysel, no book source): series stacks of identical-gate MOSFETs, as layout extractions write a long-L device (one unit finger after the other).
+    """v5.5 (method: Gray, Hurst, Lewis, Meyer 4e, Ch.2 Problem 2.18 p.166 Fig. 2.79: series transistors of equal W = one transistor of length L1+L2; the detection rule itself is deneysel): series stacks of identical-gate MOSFETs, as layout extractions write a long-L device (one unit finger after the other).
     A chain is a run of >= 2 devices of one type with the same gate and bulk whose joining nodes touch nothing but the two channel terminals (no gate, bulk,
     other channel, port). Electrically such a chain is ONE transistor of length sum(L): only its drain-end unit has to be saturated (the pinch-off sits at
     the drain end of the long channel); the units in between are in triode by construction and are not faults. Returns [[names ...], ...] (each chain in

@@ -28,7 +28,8 @@ def margins(lis_text, mos_paths=None, swapped=None, stacks=None):
     (`xm2` for `xdut.xm2.m0`), else by the element name as before.
     margin = sign(Vdsat)*Vds - |Vdsat|: positive when the device is in saturation, negative in triode or with reversed Vds.
     stacks (v5.5, card auto.stacks, devclass.find_stacks): series chains of one-gate units are one long transistor; each chain is reported once,
-    by its drain-end unit (largest Vds), the units in between are left out (deneysel, no book source)."""
+    by its drain-end unit (largest Vds), the units in between are left out.
+    Source: Gray, Hurst, Lewis, Meyer 4e, Ch.2 Problem 2.18 p.166 Fig. 2.79 (two series MOS transistors with identical W are one transistor of length L1+L2; body effect and channel-length modulation ignored in the book); drain-end saturation = pinch-off at the drain end of the long channel."""
     out = {}
     vds_of = {}
     if mos_paths:

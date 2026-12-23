@@ -192,7 +192,7 @@ def passive_lines(rec, corner, dut_text="", pdk=None):
     return out
 
 
-TEMP_RANGE = (-55.0, 150.0)   # degC; same range as engine/docconds.py RANGES["temperature"] (labelled "deneysel" there: plausibility range, no book source)
+TEMP_RANGE = (-55.0, 150.0)   # degC; same range as engine/docconds.py RANGES["temperature"]: Weste & Harris, CMOS VLSI Design 4e Sec. 7.2.2 Table 7.1 p.243 (-55..125 C military) + AEC-Q100 Grade 0 (150 C)
 
 
 def user_temp(*vals):

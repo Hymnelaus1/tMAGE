@@ -589,9 +589,9 @@ CLASS_LABEL = {"param_fixable": "a number of the plan fixes it: step size, vcm r
                "structural_tech": "model names, PDK or technology id is wrong (example: 'Definition of model/subckt is not found')",
                "real_circuit_property": "the measurement is right and the design has this property: thin or negative margins, slew not switched by design (example: 'margin -248 mV < 50 mV')",
                "tool_limit_known": "a known limit of the tool: parser, PSP table, name cutting, spikes (example: '.op table says Saturation but the margin is negative')"}
-# message regex -> default class; first match wins; the order puts specific tool limits before generic margin text. deneysel: derived from the lessons L05-L33 triggers, no book source.
+# message regex -> default class; first match wins; the order puts specific tool limits before generic margin text. deneysel: derived from the lessons L05-L33 triggers, no book source. (The bare "-10dd mV" pattern was removed: it was fitted to one lesson and would class a real -1050 mV margin as a tool limit.)
 CLASS_RULES = (
-    ("tool_limit_known", r"-10\d\d mV|PSP|official .* Operation Point|second block|0 subckts|\.sch\b"),
+    ("tool_limit_known", r"PSP|\.op table says Saturation|official .* Operation Point|second block|0 subckts|\.sch\b"),
     ("structural_tech", r"not found for the element|model/subckt|inner MOSFET name|Definition of model|mosfets = 0|detect_tech|not unique in the model"),
     ("structural_pin_or_bias", r"bias_current|list index out of range|gate and drain on that pin|bias pin|has no bias"),
     ("structural_card", r"pin-role confidence|no VCM saturates|no usable input common-mode|dummy|appears twice|margin unavailable|time scales: not derived|no input pair|first sub-?circuit|multi-finger|not derived"),

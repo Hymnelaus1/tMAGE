@@ -16,7 +16,7 @@ import methods as M
 
 MIN_CONFIDENCE, MIN_ICMR_V = 0.65, 0.10
 # Telescopic cascode: the input common-mode range is intrinsically narrow, Vin,CM "must be controlled tightly" (Razavi, Design of Analog CMOS ICs 2e Sec. 9.2 p.351);
-# a hand design of the SAED90 T1 has 0.05 V at the 50 mV margin rule. The smallest accepted width is 4 sweep steps of 0.01 V: deneysel (no book value).
+# a hand design of the SAED90 T1 has 0.05 V at the 50 mV margin rule. The smallest accepted width is 4 sweep steps of 0.01 V: deneysel (no book value). Citation: Razavi 2e Sec. 9.2 p.351 Fig. 9.8: "Thus, Vin,CM (and Vb1 and Vb2) must be controlled tightly, a serious issue." (supports "narrow", not the 0.04 V floor).
 MIN_ICMR_V_TEL = 0.04
 
 

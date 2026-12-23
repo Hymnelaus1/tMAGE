@@ -11,7 +11,7 @@ import tech as techmod
 
 ROOT = Path(__file__).resolve().parent.parent
 BRIEF_VERSION = 1
-SUPPLY_TOL = 0.10        # c4: relative supply difference; proposed, kaynak yok (deneysel)
+SUPPLY_TOL = 0.10        # c4: relative supply difference; Weste & Harris, CMOS VLSI Design 4e Sec. 7.2.1 "Supply Voltage" p.242: "typically the supply is specified at +-10% around nominal at each logic gate"
 TEMP_TOL = 10.0          # c5: degrees C; proposed, kaynak yok (deneysel)
 TESTS = ("ac_loop", "cmrr", "psrr", "tran_slew", "offset", "power_area")
 SUPPLY_NODES = re.compile(r"^(a?v?dd\w*|vcc\w*|avdd\w*|vpos\w*)$", re.I)
