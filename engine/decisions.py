@@ -42,8 +42,8 @@ FLOW = (
     "3) For each of the 6 tests (ac_loop, cmrr, psrr, tran_slew, offset, power_area) the script builds the HSPICE deck; a DC servo is used when the gain is high or the output sits on a rail. "
     "4) HSPICE runs; the script checks saturation margin VDS-VDSAT (50 mV fail, 100 mV warn), slew ratio band 0.90-1.20, pair steering, signs; a user VCM outside the safe range gets a warning and a second run at the script VCM. "
     "5) A failed test goes to diagnosis and the fallback table. "
-    "6) The report shows results, warnings, observations and decisions with provenance; every value is the script's, you only write comments. "
-    "You are called only at these decision points: D1 topology (card unsure), D2 bias (user gave none), D3 slew step, D4 failed-check class + fallback, D5 VCM (user gave none), R1 report recommendations, and the tech brief. "
+    "6) The report shows results, warnings, observations and decisions with provenance; values are the script's, you only write comments. "
+    "You are called only at these decision points: D1 topology (via N1: roles + topology), D2 bias (user gave none), D3 slew step, D4 failed-check class + fallback, D5 VCM (user gave none), R1 report recommendations, and the tech brief. "
     "At each point: read the evidence, call the matching skill(s), pick a menu id or ask_user, cite fields/lesson ids, never write a new number, never change a user value. The script re-checks your pick and may reject it. "
     "D4: the script maps causes and message flags to classes (script_class, class_support); keep the script_class unless a cited class_support field supports another class, else the script rejects the pick.")
 SKILL_LIST = (
@@ -381,7 +381,7 @@ class Decider:
         return isinstance(a, dict) and not a.get("cites")
 
     # ---- the decision
-    def decide(self, did, question, menu, evidence=None, query="", check=None, user_given=None, ask_stops=False, label=None, deviation_check=None):
+    def decide(self, did, question, menu, evidence=None, query="", check=None, user_given=None, ask_stops=False, label=None, deviation_check=None, why_check=None):
         """menu: [{id, label, values, default}] (ask_user is added). check(pick_id) -> (ok: bool, detail: dict) is the script's re-check of a pick that is not the default.
         user_given: when not None the decision is `user_given` and the LLM is not asked. -> record dict; record["final_id"] is the id the script uses;
         record["stop"] is True when the answer was ask_user and ask_stops is set (D1/D2: the run shows the question and stops).
@@ -499,6 +499,10 @@ class Decider:
         base["llm_pick_id"] = pick
         if not ok:
             return finish("llm_rejected", why)
+        if why_check is not None and isinstance(ans, dict):   # N1: the text must not name a device or net that is not in the menu / evidence
+            w_ok, w_why = why_check(ans.get("why") or "")
+            if not w_ok:
+                return finish("llm_rejected", w_why, pick=pick)
         if pick == ASK:
             return finish("llm_ask_user", "the LLM asked the user", pick=pick, stop=bool(ask_stops))
         if pick == d:
@@ -652,13 +656,11 @@ def _all_fail(dec, pin):
     return dec._record(rec)
 
 
-def decide_topology(dec, scores, user_roles_note=None):
-    """D1: topology when the card generator is unsure. scores = {"da": s, "tso": s, ...} from the script's structural classifier (>0 = plausible).
-    Pick must be in the menu; the script re-runs topo.classify with the constraint (checked by the caller via `check`). ask_user stops the run."""
-    rows = sorted(((k, v) for k, v in scores.items() if v and v > 0), key=lambda kv: -kv[1])
-    menu = [{"id": k, "label": k, "values": {"score": round(v, 3)}, "default": i == 0} for i, (k, v) in enumerate(rows)]
-    return dec.decide("D1", "Which topology is this circuit?", menu, {"scores": scores, "pin_roles_note": user_roles_note}, query="topology guess_topology pair not found multi-finger dummy",
-                      ask_stops=True, label="D1 topology")
+def decide_topology(dec, res, G=None, verify=None):
+    """D1 topology from N1 (docs/71): N1 builds the hypotheses (role assignment + topology label) from the block library result `res` (blocks.analyze), the LLM picks an id,
+    a pick that is not the script default is verified by `verify(row)` (DC check, engine/n1.verify_pick). -> (record, final row or None). ask_user stops (D1)."""
+    import n1
+    return n1.decide(dec, res, G=G, verify=verify, ask_stops=True)
 
 
 # ================================================================== wiring helpers (the engine calls these only when the field is on)
@@ -691,4 +693,26 @@ def bias_decider(dec, lg=None):
         if r["final_id"] and r["final_id"] != r["default_id"]:
             return dec.env.cands["D2:" + pin][r["final_id"]]["value"]
         return None
+    return f
+
+
+def n1_decider(dec, lg=None):
+    """cardgen.N1_DECIDER callable: ctx -> {"roles": {pin: role} or None, "record": ..., "label": topology label} (None when there is nothing to decide).
+    Runs only when the user gave no pin map (user roles are final). The roles are replaced only by a verified LLM pick (llm_pick); every other result keeps the card generator's own roles."""
+    import blocks as BL
+    import n1
+
+    def f(ctx):
+        G, name = BL.TC._load_graph((ctx["mos"], ctx["pas"], ctx["srcs"], ctx["pins"]), ctx.get("subckt"))
+        res = BL.analyze_graph(G, name)
+        gen = ctx.get("gen")
+        ver = (lambda row: n1.verify_pick(res, row, gen)) if gen else None
+        rec, row = decide_topology(dec, res, G=G, verify=ver)
+        out = {"record": {k: rec.get(k) for k in ("provenance", "default_id", "pick_id", "final_id", "reason", "cites", "why")}, "label": row["values"]["topology"] if row else None,
+               "roles": None}
+        if row is not None and rec.get("provenance") == "llm_pick":
+            out["roles"] = n1.user_roles_of(row)
+        if lg is not None:
+            lg.info("N1 netlist understanding: %s -> %s (%s)" % (rec.get("provenance"), out["label"], rec.get("reason", "")[:100]), stage="decision")
+        return out
     return f
