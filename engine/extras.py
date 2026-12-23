@@ -3,6 +3,8 @@
 noise  : one DUT copy (differential drive, DC servo when the plain open-loop gain is high), HSPICE .noise from 1 Hz. Spot densities at script-chosen frequencies,
          integrated noise over a script-chosen band, thermal floor and 1/f corner read from the printed table. Book check: thermal floor of the input stage,
          Allen & Holberg 2e Sec. 5.2 Eq. 5.2-39/5.2-41 (p.194), Sec. 3.2 Eq. 3.2-13 (p.86), Sec. 7.5 Eq. 7.5-5/7.5-11 (p.405-406); 1/f slope e^2 ~ 1/f, Eq. 5.2-40 / 7.5-6.
+stb_loop (v5.7 WP08b): unity-gain follower, HSPICE .lstb loop gain: loop_t0_db, loop_ugf, loop_pm. Informational only, never graded; the servo/plain 60 dB rule is unchanged.
+         Sources in methods.build_stb_loop.
 swing  : inverting amplifier (gain -1, R = 1 Mohm) around the DUT, DC sweep of the input over twice the supply range; output range where the closed-loop
          incremental gain stays within SWING_TOL of its mid value (A&H 2e Sec. 6.6 p.315 Fig. 6.6-11: "the linear part of the transfer curve corresponds to the
          output-voltage swing"). Book check: VDD - VSD,sat and VSS + VDS,sat of the output-node device stacks, A&H 2e Sec. 5.2 p.185 Eq. 5.2-13 and Sec. 6.3 p.272.
@@ -362,6 +364,42 @@ def run_swing(pl, wd, tests):
             "method": f"inverting gain -1, R = {SWING_R:g} ohm, DC sweep; range where the closed-loop gain is within {SWING_TOL * 100:g} % of the mid value ({SRC_SWING_METHOD})"}
 
 
+# ====================================================================== loop gain (informational)
+SRC_LSTB = ("HSPICE User Guide X-2025.06 .lstb pp.297-299; Middlebrook 1975 DOI 10.1080/00207217508920421; Tian et al. 2001 DOI 10.1109/101.900125")
+
+
+def run_stb_loop(pl, wd, tests):
+    card, subckt = pl.card, pl.circ["subckt"]
+    ok, why = M.applicable(card)
+    if not ok:
+        return {"status": "not_measured", "reason": "the measurement methods are not applicable to this card: " + why}
+    p = M.resolve("ac_loop", {}, card)
+    ac_deck = wd / "ac_loop_agent.sp"   # the same common mode and start frequency as the ac_loop result, when that deck exists
+    if ac_deck.exists():
+        txt = ac_deck.read_text(errors="replace")
+        for key, rx in (("vcm", r"(?m)^vcm_d cm_d 0 dc (\S+)"), ("flo", r"(?m)^\.ac dec \d+ (\S+)")):
+            found = re.search(rx, txt)
+            if found:
+                p[key] = M._num_si(found.group(1))
+    body, meas = M.build_stb_loop(card, subckt, p)
+    (wd / "stb_loop.sp").write_text(pl.assemble("stb_loop", body, meas))
+    r = sim.run_hspice(wd, "stb_loop.sp")
+    lis = (wd / "stb_loop.lis").read_text(errors="replace") if (wd / "stb_loop.lis").exists() else ""
+    if "Unable to checkout" in r["stdout"] or "Unable to checkout" in lis:
+        raise RuntimeError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
+    prob = sim.lis_problems(wd, "stb_loop")
+    vals, failed = sim.read_measures(wd, "stb_loop", with_failed=True)
+    m = {k: vals[k] for k in ("loop_t0_db", "loop_ugf", "loop_pm") if k in vals}
+    if prob["errors"] or not m:
+        return {"status": "not_measured", "reason": "stb_loop deck: " + " | ".join((prob["errors"] + ([f"failed .meas: {', '.join(failed)}"] if failed else []))[:3] or ["no .meas result"])}
+    m["vcm"] = p["vcm"]
+    vout = M.op_nodes(lis).get("out_d")
+    if vout is not None:
+        m["vout_dc"] = vout
+    return {"status": "measured", "measures": m, "checks": [], "files": ["stb_loop.sp", "stb_loop.lis"], "failed": failed,
+            "method": f".lstb on a unity follower (includes input loading), informational, not graded ({SRC_LSTB})"}
+
+
 # ====================================================================== driver
 def enabled(pl):
     import os
@@ -371,9 +409,9 @@ def enabled(pl):
 
 
 def run_all(pl, ci, wd, tests):
-    """{"noise": {...}, "swing": {...}} for one candidate. Never raises (except the licence error, which stops every run alike)."""
+    """{"noise": {...}, "swing": {...}, "stb_loop": {...}} for one candidate. Never raises (except the licence error, which stops every run alike)."""
     out = {}
-    for name, fn in (("noise", run_noise), ("swing", run_swing)):
+    for name, fn in (("noise", run_noise), ("swing", run_swing), ("stb_loop", run_stb_loop)):
         if not pl.card:
             out[name] = {"status": "not_measured", "reason": "no circuit card (the run stopped before the card was built)"}
             continue

@@ -154,6 +154,16 @@ def extra_rows(ex):
             out.append({"code": code, "name": nm, "raw": m[code], "text": si(m[code], "V"), "unit": "V", "limit": lim, "status": st, "method": "swing; output at the ends of the linear region", "test": "swing"})
     else:
         out.append({"code": "swing", "name": "Output swing", "raw": None, "text": "not measured", "unit": "", "limit": "—", "status": "not measured", "method": "swing; " + (w.get("reason") or "not run"), "test": "swing"})
+    s = ex.get("stb_loop")   # v5.7 WP08b: loop gain, informational only (never graded)
+    if s and s.get("status") == "measured":
+        m = s["measures"]
+        vout = f", follower output {m['vout_dc']:.3f} V at VCM {m['vcm']:.3f} V" if "vout_dc" in m else ""
+        how = f"stb_loop; HSPICE .lstb, unity follower (includes input loading){vout}; User Guide X-2025.06 pp.297-299, Middlebrook 1975, Tian et al. 2001"
+        for code, name, unit in (("loop_t0_db", "Loop gain at low frequency T(0)", "dB"), ("loop_ugf", "Loop unity-gain frequency", "Hz"), ("loop_pm", "Loop phase margin", "deg")):
+            if code in m:
+                out.append({"code": code, "name": name, "raw": m[code], "text": si(m[code], unit), "unit": unit, "limit": "info, not graded", "status": "info", "method": how, "test": "stb_loop"})
+    elif s:
+        out.append({"code": "stb_loop", "name": "Loop gain", "raw": None, "text": "not measured", "unit": "", "limit": "info, not graded", "status": "not measured", "method": "stb_loop; " + (s.get("reason") or "not run"), "test": "stb_loop"})
     return out
 
 
@@ -175,6 +185,13 @@ def extra_summary(ex, stopped):
             rows.append({"test": t, "status": "Measured", "main": f"{lab} = {si(x['measures'][key], unit)}" + (" at 1 kHz" if t == "noise" else ""), "note": "—"})
         else:
             rows.append({"test": t, "status": "Not measured", "main": "—", "note": (x.get("reason") or "not run")[:160]})
+    s = ex.get("stb_loop")
+    if s and s.get("status") == "measured":
+        m = s["measures"]
+        main = f"Loop phase margin = {si(m['loop_pm'], 'deg')}" if "loop_pm" in m else f"Loop gain T(0) = {si(m.get('loop_t0_db'), 'dB')}"
+        rows.append({"test": "stb_loop", "status": "Measured", "main": main, "note": "informational, not graded"})
+    elif s:
+        rows.append({"test": "stb_loop", "status": "Not measured", "main": "—", "note": (s.get("reason") or "not run")[:160]})
     return rows
 
 
