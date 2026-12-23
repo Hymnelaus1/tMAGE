@@ -80,6 +80,41 @@ def classify(devs, roles, pair=None):
     return out
 
 
+def find_stacks(devs, ports=()):
+    """v5.5 (deneysel, no book source): series stacks of identical-gate MOSFETs, as layout extractions write a long-L device (one unit finger after the other).
+    A chain is a run of >= 2 devices of one type with the same gate and bulk whose joining nodes touch nothing but the two channel terminals (no gate, bulk,
+    other channel, port). Electrically such a chain is ONE transistor of length sum(L): only its drain-end unit has to be saturated (the pinch-off sits at
+    the drain end of the long channel); the units in between are in triode by construction and are not faults. Returns [[names ...], ...] (each chain in
+    the order found). devs = list of dicts name/type/d/g/s/b (ports are not known here: a node that is also a pin of the subcircuit is only an internal
+    node when the caller removes it from `ports`)."""
+    D = [{k: (_lo(v) if k in ("name", "d", "g", "s", "b", "type") else v) for k, v in d.items()} for d in devs]
+    ports = {_lo(x) for x in ports}
+    use = {}
+    for d in D:
+        for t in ("d", "s", "g", "b"):
+            use.setdefault(d[t], []).append((d["name"], t))
+    link = {}
+    for n, u in use.items():
+        if n not in ports and len(u) == 2 and all(t in ("d", "s") for _, t in u) and u[0][0] != u[1][0]:
+            a = next(d for d in D if d["name"] == u[0][0]); b = next(d for d in D if d["name"] == u[1][0])
+            if a["type"] == b["type"] and a["g"] == b["g"] and a["b"] == b["b"] and a["d"] != a["s"] and b["d"] != b["s"]:
+                link.setdefault(a["name"], set()).add(b["name"]); link.setdefault(b["name"], set()).add(a["name"])
+    seen, out = set(), []
+    for n in sorted(link):
+        if n in seen:
+            continue
+        comp, todo = [], [n]
+        seen.add(n)
+        while todo:
+            x = todo.pop(); comp.append(x)
+            for y in link.get(x, ()):
+                if y not in seen:
+                    seen.add(y); todo.append(y)
+        if len(comp) >= 2:
+            out.append(sorted(comp))
+    return out
+
+
 def signal_names(classes):
     return {n for n, v in classes.items() if v["class"] == "signal"}
 

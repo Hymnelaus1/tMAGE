@@ -159,6 +159,28 @@ class Agent:
         if "Unable to checkout" in r["stdout"]:
             raise RuntimeError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
         vals, failed = sim.read_measures(wd, name, with_failed=True)
+        # v5.5 (deneysel, no book source): no derived time scales (the card has no input pair / tail, e.g. a complementary composite pair) and the old SAED90-sized
+        # pulse (20-100 ns) never lets the edge of a slow circuit complete (the 20 %/80 % crossings fail): retry with a pulse 10, 100, 1000 times longer, at most three
+        # times. The synthetic scales only set the window (t_slew = pw/2, settling = pw/2, timescale.derived); the pass below that replaces the predicted SR by the
+        # measured one then refines it as for any other circuit. The result carries the note.
+        if tid == "tran_slew" and not ts and failed and {"t20", "t80", "f20", "f80"} & set(failed) and not prob["errors"]:
+            dv_ = abs(p["vh"] - p["vl"])
+            pw0 = TS.pulse_pw(body) or TS.OLD["pw_slew"]
+            for mult in (10, 100, 1000):
+                pw_try = pw0 * mult
+                ts_try = {"sr": dv_ / (TS.SR_LOW * 0.5 * pw_try), "ugf": TS.N_SETTLE / (2 * math.pi * 0.5 * pw_try), "c_out": None, "i_tail": None, "gm_in": None}
+                (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts_try)
+                (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
+                r = sim.run_hspice(wd, f"{name}.sp")
+                prob = sim.lis_problems(wd, name)
+                vals, failed = sim.read_measures(wd, name, with_failed=True)
+                res["p"] = p
+                res["obs"].setdefault("timescale_retry", []).append({"pulse_width_s": pw_try, "failed": list(failed)})
+                if not failed or prob["errors"]:
+                    ts = ts_try
+                    res["obs"]["scale_warning"] = (res["obs"].get("scale_warning", "") + "; " if res["obs"].get("scale_warning") else "") + \
+                        f"pulse width searched upwards from the old constant to {pw_try:.3g} s (the old pulse was too short for this circuit)"
+                    break
         for _pass in range(2):   # S3a: pulse shorter than dv/SR_measured + settling -> the measured slope replaces the predicted SR, deck rebuilt (at most twice)
             if not (tid == "tran_slew" and ts and vals and not failed and not prob["errors"] and TS.too_short(ts, vals, abs(p["vh"] - p["vl"]), TS.pulse_pw(body))):
                 break
@@ -279,7 +301,7 @@ class Agent:
     def _margins(self, lis_text):
         """S3d-a: margins of the signal-path devices only; bias-chain and dummy devices go to self._other (information, never blocking)."""
         sw = {str(x).lower() for x in ((self.card.get("auto") or {}).get("devices_swapped_drain_source") or [])}
-        marg = G.margins(lis_text, self.card.get("mos_paths"), sw or None)
+        marg = G.margins(lis_text, self.card.get("mos_paths"), sw or None, (self.card.get("auto") or {}).get("stacks"))
         classes = (self.card.get("auto") or {}).get("device_classes")
         sig, self._other = G.split_by_class(marg, classes)
         return sig
