@@ -1203,7 +1203,7 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
                 fails_m.append(d)
             if not math.isnan(margin) and margin < worst:
                 worst, wdev = margin, d
-        for st in stacks:   # v5.5 (deneysel): a series stack of one-gate units is one long transistor; its drain-end unit (largest Vds) must be saturated, its source-end unit (smallest Vds, full Vgs) must be on
+        for st in stacks:   # v5.5 (method: Gray, Hurst, Lewis, Meyer 4e Problem 2.18 p.166 Fig. 2.79, series = one transistor of length L1+L2): a series stack of one-gate units is one long transistor; its drain-end unit (largest Vds) must be saturated, its source-end unit (smallest Vds, full Vgs) must be on
             mem = [m for m in st if m in info]
             if len(mem) < 2:
                 continue

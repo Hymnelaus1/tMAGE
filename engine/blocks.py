@@ -42,7 +42,7 @@ TOPOLOGY_SOURCES = {
     "two-stage Miller": "Allen & Holberg 2e Sec. 6.3 p.268 Fig. 6.3-1; with a folded-cascode first stage: Allen & Holberg 2e Sec. 7.3 p.389 Fig. 7.3-7 (first stage = attribute first_stage); Razavi 2e Sec. 10 p.427 Fig. 10.27 (page %s)" % CHECK,
     "folded cascode": "Razavi 2e Sec. 9.3 p.356 Fig. 9.14(b), p.357 Fig. 9.15",
     "telescopic": "Razavi 2e Sec. 9.2 p.350-351 Fig. 9.8-9.9; p.356 Fig. 9.14(a)",
-    "three-stage (nested Miller)": "Gray & Hurst 4e Sec. 9.4.5 p.656 (nested Miller compensation of three or more cascaded gain stages); Allen & Holberg 2e Sec. 7.2 p.384 Fig. 7.2-15; Sansen Analog Design Essentials Ch.9 (three-stage amplifier); class name for the stage count: deneysel",
+    "three-stage (nested Miller)": "Gray & Hurst 4e Sec. 9.4.5 p.656 (nested Miller compensation of three or more cascaded gain stages); Allen & Holberg 2e Sec. 7.2 p.384 Fig. 7.2-15; Sansen Analog Design Essentials Ch.9 (three-stage amplifier); the stage-count criterion (>= 3 gain stages) is the book's; the class name is only a label",
     "symmetrical OTA": "Sansen Analog Design Essentials Ch.7 p.215-216; Allen & Holberg 2e Sec. 7.4 p.395-396 Fig. 7.4-2 (as in engine/topo.py)",
     "unknown": "no source (abstention)",
 }

@@ -158,7 +158,7 @@ FIX_TABLE.update({
         _fix("check_output_stage_current", "Check that the output-stage current can charge and discharge the load (second-stage current limit).", source=DG.SRC_SLEW)],
     "spec_cmrr_low": [
         _fix("raise_tail_rout", "Raise the tail output resistance (longer tail device or a cascode tail): CMRR = gm1 gm3 rds / ... grows with it.", source="A&H 2e Sec. 5.2 p.191 Eq. 5.2-28"),
-        _fix("match_mirror", "Improve the matching of the mirror load and the input pair (layout, larger area); a mismatch limits the CMRR.", source="A&H 2e Sec. 5.2 p.191 Eq. 5.2-28; matching is deneysel here"),
+        _fix("match_mirror", "Improve the matching of the mirror load and the input pair (layout, larger area); a mismatch limits the CMRR.", source="Razavi, Design of Analog CMOS ICs 2e Sec. 5.3.3 pp.158-159 Eq. 5.57; Gray, Hurst, Lewis, Meyer 4e p.299 Eqs. 4.184-4.187 (sub-section: sayfa kontrol edilecek); A&H 2e Sec. 5.2 p.191 Eq. 5.2-28"),
         _fix("accept_systematic_cmrr", "If the value is a simulation without mismatch, treat it as an upper bound.", source=EMP)],
     "spec_psrr_low": [
         _fix("cascode_second_stage", "Raise the PSRR with a cascode in the second stage (the A&H two-stage op amp with M8/M9 cascodes).", source="A&H 2e Sec. 6.4 p.287 Eq. 6.4-1 (definition) and Fig. 7.5-1 p.403 (cascode devices improve the PSRR)"),
@@ -171,7 +171,7 @@ FIX_TABLE.update({
     "spec_swing_low": [
         _fix("lower_vdsat_output", "Lower the VDS,sat of the output devices (wider W/L or less current); the limits are VDD - VSD,sat and VSS + VDS,sat (value {value_text}, limit {limit_text}).",
              ("value_text", "limit_text"), source="A&H 2e Sec. 6.3 p.272 Eq. 6.3-20; Sec. 5.2 p.185 Eq. 5.2-13"),
-        _fix("fewer_stacked_devices", "Use an output stage with fewer stacked devices (a cascode output stack costs one VDS,sat per device).", source="A&H 2e Sec. 5.2 p.185 Eq. 5.2-13; the stack count is deneysel"),
+        _fix("fewer_stacked_devices", "Use an output stage with fewer stacked devices (a cascode output stack costs one VDS,sat per device).", source="A&H 2e Sec. 5.2 p.185 Eq. 5.2-13; Razavi 2e Sec. 9.2 p.351 (telescopic swing 2[VDD - (VOD1 + VOD3 + VISS + |VOD5| + |VOD7|)]: each stacked device costs one overdrive)"),
         _fix("move_vcm_for_input_limit", "If the low (or high) limit is set by the input pair (Vcm - Vgs + Vdsat), move the VCM away from that limit.", source="A&H 2e Sec. 5.2 p.185 Eq. 5.2-12")],
     "spec_power_high": [
         _fix("lower_bias_currents", "Lower the bias currents: power is VDD times the supply current (value {value_text}, limit {limit_text}); the output stage current usually dominates.",

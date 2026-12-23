@@ -198,7 +198,7 @@ def suggestions(card):
     return {"vcm": vcm, "cl": float(b.get("cl", 1e-12)), "flo": 10.0, "servo": False, "vl": vl, "vh": vh, "vdd": vdd}
 
 
-VCM_MARGIN = 0.10   # E7: the common mode stays this fraction of the input range away from both edges (devices at the edge are barely saturated)
+VCM_MARGIN = 0.10   # method: A&H 2e Sec. 5.2 p.186 Eqs. 5.2-14 to 5.2-17 (ICMR: "set vid to zero and vary vic until one of the transistors ... is no longer saturated"); the 10 %: deneysel. E7: the common mode stays this fraction of the input range away from both edges (devices at the edge are barely saturated)
 FLO_MAX = 1e3       # E7: low-frequency gain points well below the -3 dB bandwidth of every circuit seen so far (>= 300 kHz)
 
 
