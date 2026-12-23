@@ -138,6 +138,30 @@ class Golden(TestCase):
         self.assertEqual(R2["n_golden_regressions"], 0)
 
 
+class NoiseMargin(TestCase):
+    def test_small_gain_move_is_noise_and_golden_ok(self):
+        # 0.0014 dB is below the default equality tolerance (no metric row), the Golden90 check still sees it
+        R = cmp([rec("TSO90", {"gain": 84.1695})], [rec("TSO90", {"gain": 84.1681})])
+        g = R["golden"][0]
+        self.assertEqual((g["noise"], g["regression"], R["ok"]), (True, False, True))
+        md = D.to_markdown(R)
+        self.assertIn("ok (within noise margin)", md); self.assertIn("0.05 dB", md)
+
+    def test_gain_move_within_margin_has_noise_class(self):
+        R = cmp([rec("TSO90", {"gain": 84.17})], [rec("TSO90", {"gain": 84.14})])
+        self.assertEqual(classes(R)[("ac_loop", "gain")], D.C_NOISE)
+        self.assertEqual((R["n_unexplained"], R["n_golden_regressions"], R["ok"]), (0, 0, True))
+
+    def test_larger_gain_move_is_unexplained_and_regression(self):
+        R = cmp([rec("TSO90", {"gain": 84.17})], [rec("TSO90", {"gain": 83.97})])
+        self.assertEqual(classes(R)[("ac_loop", "gain")], D.C_UNX)
+        self.assertEqual((R["n_golden_regressions"], R["ok"]), (1, False))
+
+    def test_margins_by_unit(self):
+        self.assertEqual((D.noise_margin("acm_db", -20.0), D.noise_margin("phase_margin", 60.0)), (0.05, 0.1))
+        self.assertAlmostEqual(D.noise_margin("bw", 2585.0), 25.85)
+
+
 class Decks(TestCase):
     def cls(self, a, b):
         return sorted({c for c, _, _ in D.diff_deck(a, b)})
