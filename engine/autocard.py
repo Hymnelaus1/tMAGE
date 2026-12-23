@@ -202,6 +202,8 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
             dec = decisions.for_ctx(ctx, run_dir, lg, card={"roles": roles or {}, "bias_source": {}})
         if dec is not None:   # decision field D2: the LLM may pick among the script's bias candidates for pins the user did not give
             cardgen.BIAS_DECIDER = decisions.bias_decider(dec, lg)
+            if not roles:   # N1 (docs/71): only when the user gave no pin map
+                cardgen.N1_DECIDER = decisions.n1_decider(dec, lg)
         card = cardgen.generate_card(str(run_dir / "circuit.sp"), subckt=(ctx.get("circuit") or {}).get("subckt"), user_roles=roles,
                                  vdd=vdd, vss=vss, tech_rec=rec, corner=corner, pdk=tech.get("pdk") or None, cl=cl * 1e-12 if cl else 1e-12,
                                      ibias=ibias * 1e-6 if ibias else None, card_id="AUTO", work=str(wd), out_dir=str(wd),
@@ -210,6 +212,7 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
         raise CardError(str(e))
     finally:
         cardgen.BIAS_DECIDER = None
+        cardgen.N1_DECIDER = None
     card["vss_ground"] = vss_is_ground(card)   # M-13
     card["vdd_source"] = vdd_source   # R1: where VDD came from (report input table)
     devs = (card.get("auto") or {}).get("devices") or []

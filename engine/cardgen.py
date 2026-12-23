@@ -253,6 +253,7 @@ def parse_netlist(path, nl=None, depth=0):
     base = os.path.dirname(os.path.abspath(path))
     cur = None
     started = False
+    stack = []   # nested .subckt definitions (xschem/magic style: a sub-subckt defined between the header and the body of its parent)
     for ln in logical_lines(text):
         toks = split_tokens(ln)
         if not toks:
@@ -262,13 +263,15 @@ def parse_netlist(path, nl=None, depth=0):
             d = head
             if d == ".subckt":
                 kv, pos = _kv(toks[1:])
+                if cur is not None:
+                    stack.append(cur)
                 cur = Subckt(pos[0], pos[1:], kv)
                 nl.subckts[cur.name] = cur
                 nl.order.append(cur.name)
                 started = True
                 continue
             if d == ".ends":
-                cur = None
+                cur = stack.pop() if stack else None
                 continue
             if d in (".param", ".parameter", ".params"):
                 kv, _ = _kv(toks[1:])
@@ -1296,11 +1299,16 @@ def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False, servo=False):
 
 def current_pin_diodes(mos, pas, pin):
     """Diode-connected MOSFETs (gate = drain) that a bias_current pin feeds: directly on the pin, or behind series resistor(s) pin -> R -> ... -> diode
-    (the reference current flows through the resistor into the diode; empirical rule, M-22, unseen T1/T4). The walk follows resistors only, never through a rail or ground."""
+    (the reference current flows through the resistor into the diode; empirical rule, M-22, unseen T1/T4). The walk follows resistors only, never through a rail or ground.
+    v5.4: it also follows a series PASS device (enable switch): a MOSFET with one channel terminal on the walked node whose gate is an enable net (a net that only
+    drives gates) or is tied to its own bulk (a supply); the current goes through its channel to the other terminal (rajinthan_ttsky_opamp: Iref -> XM9(gate EN) -> VGref diode)."""
     pin = pin.lower()
     nodes = {pin}
     todo = [pin]
     res = [[n.lower() for n in p["nodes"][:2]] for p in (pas or []) if str(p.get("kind", "")).lower().startswith("r") and len(p.get("nodes", [])) >= 2]
+    full = [m for m in mos if all(hasattr(m, a) for a in ("d", "g", "s", "b"))]
+    channel = {n for m in full for n in (m.d, m.s)}
+    passdev = [m for m in full if m.g != m.d and m.g != m.s and m.d != m.s and (m.g not in channel or m.g == m.b)]   # enable / supply-tied gate
     while todo:
         n = todo.pop()
         for a, b in res:
@@ -1308,9 +1316,15 @@ def current_pin_diodes(mos, pas, pin):
                 if u == n and v not in nodes and v not in ("0", "gnd", "vdd", "vss"):
                     nodes.add(v)
                     todo.append(v)
+        for m in passdev:
+            for u, v in ((m.d, m.s), (m.s, m.d)):
+                if u == n and v not in nodes and v not in ("0", "gnd", "vdd", "vss") and v != m.b:
+                    nodes.add(v)
+                    todo.append(v)
     return [m for m in mos if m.g == m.d and m.g in nodes]
 
 
+N1_DECIDER = None     # decision N1 (docs/71): set by autocard.build when the decision field is on and the user gave no pin map; callable(ctx) -> {"roles", "label", "record"} or None
 BIAS_DECIDER = None   # decision field D2: set by autocard.build only when the decision field is on; callable(pin, rows) -> chosen value or None
 
 
@@ -1758,6 +1772,25 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     if user_roles:
         apply_user_roles(A, mos, user_roles)
     topology, family = classify_topology(A, mos, pas)
+    n1_rec = None
+    if N1_DECIDER is not None and not user_roles and simulate:   # N1: only for roles the script guessed; the user's pin map is final
+        _gk = dict(subckt=subckt, vdd=vdd, vss=vss, cl=cl, ibias=ibias, out_dir=out_dir, temp=temp, tech_rec=rec, corner=corner, pdk=pdk, vcm_user=vcm_user, vbias_user=vbias_user)
+        _cnt = [0]
+
+        def _gen(roles):
+            _cnt[0] += 1
+            return generate_card(netlist, card_id="N1V%d" % _cnt[0], work=os.path.join(work, "n1_verify%d" % _cnt[0]), user_roles=roles, simulate=True, **_gk)
+        try:
+            n1r = N1_DECIDER(dict(mos=mos, pas=pas, srcs=srcs, pins=sc.pins, subckt=top, gen=_gen))
+        except Exception as e:   # N1 never stops the card build
+            n1r = None
+            warn.append("N1 netlist understanding failed: %s: %s" % (type(e).__name__, e))
+        if n1r:
+            n1_rec = dict(n1r["record"], label=n1r.get("label"))
+            if n1r.get("roles"):
+                apply_user_roles(A, mos, n1r["roles"])
+                topology, family = classify_topology(A, mos, pas)
+                n1_rec["roles_applied"] = n1r["roles"]
     # S3d-a: signal path / bias chain / dummy (engine/devclass.py). Every device stays in the netlist and is probed; only the saturation checks use the signal set.
     classes = devclass.classify([dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b) for m in mos], A.roles,
                                 [m.name for m in A.pair] if A.pair else None)
@@ -2129,6 +2162,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             open_questions=open_q,
             triode_devices_at_vcm=triode,
             source_netlist=nlpath,
+            **(dict(n1=n1_rec) if n1_rec else {}),
             technology=tech,
             adaptation=adapt,
             mos_count=len(mos),

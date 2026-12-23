@@ -230,7 +230,7 @@ class Graph(object):
                 continue
             p = _Pair()
             p.a, p.b, p.known = a, b, known
-            p.internal = (a.g in self.byd) or (b.g in self.byd)
+            p.internal = bool(self.byd.get(a.g)) or bool(self.byd.get(b.g))   # .get: byd is a defaultdict, an earlier byd[net] lookup must not make a net look like a drain net
             p.degen = None
             if a.s == b.s:
                 p.kind = "supply_source" if self.is_sup(a.s) else "plain"
@@ -851,7 +851,7 @@ def _parse_with_includes(path, depth=0):
     return nl
 
 
-def _load_graph(netlist, subckt=None):
+def _load_graph(netlist, subckt=None, rec=None):
     """netlist: path | SPICE text | (mos, pas, srcs, pins) tuple | cardgen.Netlist -> (Graph, name)."""
     if isinstance(netlist, tuple) and len(netlist) == 4:
         mos, pas, srcs, pins = netlist
@@ -878,14 +878,14 @@ def _load_graph(netlist, subckt=None):
     if nl.subckts:
         top = cardgen.pick_top(nl, subckt)
         sc = nl.subckts[top]
-        mos, pas, srcs, insts = cardgen.flatten(nl, top)
+        mos, pas, srcs, insts = cardgen.flatten(nl, top, rec=rec)
         pins = sc.pins
         name = top
     else:
         sc = cardgen.Subckt("__top__", [], {})
         sc.elems = list(nl.top_elems)
         nl.subckts["__top__"] = sc
-        mos, pas, srcs, insts = cardgen.flatten(nl, "__top__")
+        mos, pas, srcs, insts = cardgen.flatten(nl, "__top__", rec=rec)
         nets = set()
         for m in mos:
             nets.update((m.d, m.g, m.s))
