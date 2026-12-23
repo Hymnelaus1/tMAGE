@@ -253,6 +253,7 @@ def parse_netlist(path, nl=None, depth=0):
     base = os.path.dirname(os.path.abspath(path))
     cur = None
     started = False
+    stack = []   # nested .subckt definitions (xschem/magic style: a sub-subckt defined between the header and the body of its parent)
     for ln in logical_lines(text):
         toks = split_tokens(ln)
         if not toks:
@@ -262,13 +263,15 @@ def parse_netlist(path, nl=None, depth=0):
             d = head
             if d == ".subckt":
                 kv, pos = _kv(toks[1:])
+                if cur is not None:
+                    stack.append(cur)
                 cur = Subckt(pos[0], pos[1:], kv)
                 nl.subckts[cur.name] = cur
                 nl.order.append(cur.name)
                 started = True
                 continue
             if d == ".ends":
-                cur = None
+                cur = stack.pop() if stack else None
                 continue
             if d in (".param", ".parameter", ".params"):
                 kv, _ = _kv(toks[1:])
@@ -1296,16 +1299,26 @@ def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False, servo=False):
 
 def current_pin_diodes(mos, pas, pin):
     """Diode-connected MOSFETs (gate = drain) that a bias_current pin feeds: directly on the pin, or behind series resistor(s) pin -> R -> ... -> diode
-    (the reference current flows through the resistor into the diode; empirical rule, M-22, unseen T1/T4). The walk follows resistors only, never through a rail or ground."""
+    (the reference current flows through the resistor into the diode; empirical rule, M-22, unseen T1/T4). The walk follows resistors only, never through a rail or ground.
+    v5.4: it also follows a series PASS device (enable switch): a MOSFET with one channel terminal on the walked node whose gate is an enable net (a net that only
+    drives gates) or is tied to its own bulk (a supply); the current goes through its channel to the other terminal (rajinthan_ttsky_opamp: Iref -> XM9(gate EN) -> VGref diode)."""
     pin = pin.lower()
     nodes = {pin}
     todo = [pin]
     res = [[n.lower() for n in p["nodes"][:2]] for p in (pas or []) if str(p.get("kind", "")).lower().startswith("r") and len(p.get("nodes", [])) >= 2]
+    full = [m for m in mos if all(hasattr(m, a) for a in ("d", "g", "s", "b"))]
+    channel = {n for m in full for n in (m.d, m.s)}
+    passdev = [m for m in full if m.g != m.d and m.g != m.s and m.d != m.s and (m.g not in channel or m.g == m.b)]   # enable / supply-tied gate
     while todo:
         n = todo.pop()
         for a, b in res:
             for u, v in ((a, b), (b, a)):
                 if u == n and v not in nodes and v not in ("0", "gnd", "vdd", "vss"):
+                    nodes.add(v)
+                    todo.append(v)
+        for m in passdev:
+            for u, v in ((m.d, m.s), (m.s, m.d)):
+                if u == n and v not in nodes and v not in ("0", "gnd", "vdd", "vss") and v != m.b:
                     nodes.add(v)
                     todo.append(v)
     return [m for m in mos if m.g == m.d and m.g in nodes]

@@ -229,5 +229,65 @@ class Verify(TestCase):
         self.assertEqual(r["vout"], "output")
 
 
+NESTED_DEF = """* synthetic: sub-subckt defined inside its parent (header, nested definition, then the parent body), magic / xschem style
+.subckt amp inm inp out avdd avss ibias
+.subckt amp_slice inm inp o avdd avss bn
+X0 ypp inm tl avss n12 w=2u l=0.2u
+X1 ypm inp tl avss n12 w=2u l=0.2u
+X2 ypp ypp avdd avdd p12 w=2u l=0.2u
+X3 ypm ypp avdd avdd p12 w=2u l=0.2u
+X4 tl bn avss avss n12 w=2u l=0.2u
+X5 o ypm avdd avdd p12 w=4u l=0.2u
+X6 o bn avss avss n12 w=4u l=0.2u
+.ends
+Xamp_slice_0 inm inp out avdd avss ibias amp_slice
+X9 ibias ibias avss avss n12 w=2u l=0.2u
+.ends
+"""
+PASS_GATED = """* synthetic: Iref reaches the diode only through a pass transistor whose gate is the enable pin EN
+.subckt pg inp inn out vdd vss iref en
+mp0 iref en vg vss n12 w=2u l=0.5u
+m1 vg vg vss vss n12 w=4u l=0.5u
+m2 tail vg vss vss n12 w=8u l=0.5u
+m3 d1 inp tail vss n12 w=4u l=0.2u
+m4 out inn tail vss n12 w=4u l=0.2u
+m5 d1 d1 vdd vdd p12 w=4u l=0.2u
+m6 out d1 vdd vdd p12 w=4u l=0.2u
+.ends
+"""
+
+
+class ExtraRobustness(TestCase):
+    """docs/71 E1, E2 (unseen benchmark findings, synthetic netlists written here)"""
+
+    def test_e1_nested_subckt_definition_is_flattened_with_hierarchical_names(self):
+        r = BL.analyze(NESTED_DEF, "amp")
+        self.assertEqual(r["devices"], 8)
+        self.assertEqual(BL.best_topology(r), "two-stage Miller")
+        pair = [b for b in r["blocks"] if b["kind"] == "diff_pair"][0]["devices"]
+        self.assertTrue(all(d.startswith("xamp_slice_0.") for d in pair), pair)
+        self.assertEqual(r["roles"][0]["out"], "out")
+
+    def test_e1_parent_body_after_nested_definition_is_not_lost(self):
+        import cardgen
+        d = tempfile.mkdtemp()
+        open(d + "/n.sp", "w").write(NESTED_DEF)
+        nl = cardgen.parse_netlist(d + "/n.sp")
+        self.assertEqual(len(nl.subckts["amp"].elems), 2)
+        self.assertEqual(len(nl.subckts["amp_slice"].elems), 7)
+
+    def test_e2_pass_gated_bias_pin(self):
+        import cardgen
+        d = tempfile.mkdtemp()
+        open(d + "/p.sp", "w").write(PASS_GATED)
+        nl = cardgen.parse_netlist(d + "/p.sp")
+        mos = cardgen.flatten(nl, "pg")[0]
+        self.assertEqual([m.name for m in cardgen.current_pin_diodes(mos, [], "iref")], ["m1"])
+        r = BL.analyze(PASS_GATED, "pg")
+        kinds_ = {b["pin"]: b["kind"] for b in r["roles"][0]["bias"]}
+        self.assertEqual(kinds_["iref"], "bias_current")
+        self.assertEqual(kinds_["en"], "bias_voltage")
+
+
 if __name__ == "__main__":
     unittest.main()
