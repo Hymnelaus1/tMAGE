@@ -22,12 +22,15 @@ PLATEAU_DB = 3.0            # dB below the probe maximum
 PROBE_OFFSETS = (-0.040, -0.020, 0.0, 0.020, 0.040)   # V around the planned vcm
 
 
-def margins(lis_text, mos_paths=None, swapped=None):
+def margins(lis_text, mos_paths=None, swapped=None, stacks=None):
     """{device: margin_V} (worst copy of each device) from the first .op mosfet table of a .lis; {} if there is none.
     mos_paths: the card's {device: path below the DUT} (wrapper technologies, S2): devices are then keyed by the DUT-level name
     (`xm2` for `xdut.xm2.m0`), else by the element name as before.
-    margin = sign(Vdsat)*Vds - |Vdsat|: positive when the device is in saturation, negative in triode or with reversed Vds."""
+    margin = sign(Vdsat)*Vds - |Vdsat|: positive when the device is in saturation, negative in triode or with reversed Vds.
+    stacks (v5.5, card auto.stacks, devclass.find_stacks): series chains of one-gate units are one long transistor; each chain is reported once,
+    by its drain-end unit (largest Vds), the units in between are left out (deneysel, no book source)."""
     out = {}
+    vds_of = {}
     if mos_paths:
         items = [((copy, key), d) for copy, key, d in mospath.keyed(lis_text, mos_paths)]
     else:
@@ -42,6 +45,14 @@ def margins(lis_text, mos_paths=None, swapped=None):
             vds = -vds
         m = s * vds - abs(vdsat)
         out[key] = min(out.get(key, m), m)
+        vds_of[key] = min(vds_of.get(key, vds), vds)
+    for st in stacks or []:
+        mem = [str(x).lower() for x in st if str(x).lower() in out]
+        if len(mem) >= 2:
+            rep = max(mem, key=lambda x: vds_of[x])
+            for x in mem:
+                if x != rep:
+                    del out[x]
     return out
 
 

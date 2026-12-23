@@ -1166,6 +1166,8 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
         if v_ and n and sum(1 for x in v_[:n] if x < 0) >= 0.9 * n:
             swapped.add(d)
     S.swapped = sorted(swapped)
+    stacks = [[m for m in st if m in devs] for st in (getattr(S, "stacks", None) or [])]
+    stack_of = {m: i for i, st in enumerate(stacks) for m in st}
     for k in range(n):
         fails = []
         fails_m = []   # S3d-b: signal devices under the active guard margin (or off): the same 50 mV the guards use
@@ -1188,6 +1190,8 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
             margin = vds - abs(vdsat)
             off = vgs < (abs(vth) - 0.1)
             info[d] = dict(vds=vds, vdsat=vdsat, vgs=vgs, vth=vth, id=idd, margin=margin, off=off)
+            if d in stack_of:   # v5.5: judged below as one device per series stack (devclass.find_stacks)
+                continue
             if check is not None and d not in check:   # S3d-a: bias-chain and dummy devices are probed and reported, never counted
                 if margin < 0 or off or math.isnan(margin):
                     other_fails.append(d)
@@ -1198,6 +1202,24 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
                 fails_m.append(d)
             if not math.isnan(margin) and margin < worst:
                 worst, wdev = margin, d
+        for st in stacks:   # v5.5 (deneysel): a series stack of one-gate units is one long transistor; its drain-end unit (largest Vds) must be saturated, its source-end unit (smallest Vds, full Vgs) must be on
+            mem = [m for m in st if m in info]
+            if len(mem) < 2:
+                continue
+            rep = max(mem, key=lambda m: info[m]["vds"])
+            src = min(mem, key=lambda m: info[m]["vds"])
+            margin = info[rep]["margin"]
+            off = info[src]["off"]
+            if check is not None and not any(m in check for m in mem):
+                if margin < 0 or off or math.isnan(margin):
+                    other_fails.append(rep)
+                continue
+            if margin < 0 or off or math.isnan(margin):
+                fails.append(rep)
+            if margin < devclass.MARGIN_ACTIVE or off or math.isnan(margin):
+                fails_m.append(rep)
+            if not math.isnan(margin) and margin < worst:
+                worst, wdev = margin, rep
         res.append(dict(v=sweep[k], fails=fails, fails_m=fails_m, worst=worst, wdev=wdev, info=info, other_fails=other_fails))
     return res
 
@@ -1280,6 +1302,9 @@ def margin_vcm(res, vcm_old):
 # ----------------------------------------------------------------------------------------------
 # simulation steps
 # ----------------------------------------------------------------------------------------------
+RETRY_START_FRAC = 0.1   # deneysel: restart point of a VCM sweep whose first value does not converge, as a fraction of the supply span
+
+
 def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False, servo=False):
     vref = getattr(S, "vref", None)
     if vref is None:
@@ -1290,6 +1315,17 @@ def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False, servo=False):
     deck = build_deck(S, body, an, "cardgen vcm sweep " + tag)
     lis = run_hspice(S.work, tag, deck)
     sweep, cols = parse_dc_prints(lis)
+    # v5.5 (deneysel, no book source; a simulator convergence aid): the first sweep value sits exactly on the VSS rail, the least benign start point for a
+    # large bias network (rodovalho lpopamp, gf180: "no convergence in dc sweep curves at 0.0000" although the circuit converges at every VCM from 0.5 V up, the
+    # DC operating point at 0 V included). When the first point does not converge, start the sweep a little inside the rails and say so in the log; the
+    # ICMR below that start is then not examined (the low edge reads as the start value).
+    if not sweep and re.search(r"no convergence in dc sweep", lis) and hi - lo > 1.0:
+        lo2 = round(lo + RETRY_START_FRAC * (hi - lo), 2)
+        an = [".dc vcg_sw %s %s %s" % (fmt(lo2), fmt(hi), fmt(step))] + probe_lines(devs, getattr(S, "mos_paths", None))
+        lis = run_hspice(S.work, tag, build_deck(S, body, an, "cardgen vcm sweep %s (start %s V)" % (tag, fmt(lo2))))
+        sweep, cols = parse_dc_prints(lis)
+        if sweep:
+            S.sweep_start_note = "VCM sweep %s: no DC convergence at %s V, sweep started at %s V" % (tag, fmt(lo), fmt(lo2))
     if not sweep:
         err = [l for l in lis.splitlines() if "error" in l.lower()][:2]
         raise SimError("no sweep data in %s: %s" % (tag, " | ".join(err)))
@@ -1827,6 +1863,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     pos = [p for p, r in A.roles.items() if r == "input_pos"]
     neg = [p for p, r in A.roles.items() if r == "input_neg"]
     S.check = devclass.signal_names(classes) or None
+    S.stacks = devclass.find_stacks([dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b) for m in mos], ports=sc.pins)   # v5.5
     S.pos_pin = pos[0] if (pos and neg) else None
     S.neg_pin = neg[0] if (pos and neg) else None
     # bias_current pins: direction from the diode device type
@@ -1924,6 +1961,8 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             can_sweep = False
     # ---- VCM, ICMR, triode list
     notes = []
+    if getattr(S, "sweep_start_note", None):
+        notes.append(S.sweep_start_note)
     open_q = list(A.questions)
     vcm = None
     icmr = None
@@ -2180,6 +2219,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             devices_swapped_drain_source=list(getattr(S, "swapped", []) or []),
             vcm_source=vcm_src, **(dict(vcm_check=vcm_check) if vcm_check else {}), **(dict(margin_vcm=margin_vcm_rec) if margin_vcm_rec else {}),
             device_classes=dict((n, c["class"]) for n, c in classes.items()),
+            stacks=getattr(S, "stacks", None) or [],   # v5.5: series stacks, judged as one device (devclass.find_stacks)
             device_class_reasons=dict((n, c["why"]) for n, c in classes.items() if c["class"] != "signal"),
             bias_saturation=dict(signal_ok=(ic is not None and ic["ok"]), margin_counts=margin_counts, devices=dev_report,
                                  rule="saturation margin applies to signal-path devices only; bias-chain and dummy devices are information"),
