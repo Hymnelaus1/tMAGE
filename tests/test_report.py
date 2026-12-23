@@ -121,6 +121,12 @@ class UserLabels(TestCase):
         self.assertIn("empirical", t)
         self.assertIn("page to be checked", t)
 
+    def test_decision_warning_line_is_english(self):
+        inp = dict(INP, decisions=[{"decision": "D4:ac_loop:class", "question": "q", "default_id": "a", "final_id": "a", "provenance": "llm_rejected", "reason": "no contradicting evidence", "skill_calls": [], "why": ""}])
+        md = RP.render(RP.build(inp))
+        self.assertIn("Decision D4:ac_loop:class: llm_rejected", md)
+        self.assertNotIn("Karar", md)
+
     def test_rendered_report_has_no_turkish_labels_or_letters(self):
         d = RP.build(INP)
         d["inputs"] = [{"name": "VDD", "value": "1.2 V", "source": "PDK default"}]
@@ -128,6 +134,7 @@ class UserLabels(TestCase):
         md = RP.render(d)
         self.assertNotIn("deneysel", md)
         self.assertNotIn("sayfa kontrol edilecek", md)
+        self.assertNotIn("Karar", md)
         self.assertIn("empirical", md)
         self.assertIn("page to be checked", md)
         import re

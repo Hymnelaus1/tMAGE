@@ -164,7 +164,7 @@ def build(inp):
                 W.append({"text": f"{t}: {w}", "source": "script (guards.py)"})
     for r in d["decisions"]:
         if r.get("provenance") in ("llm_rejected", "llm_ask_user"):
-            W.append({"text": f"Karar {r['decision']}: {r['provenance']} ({str(r.get('reason') or '')[:120]})", "source": "script (decisions.json)"})
+            W.append({"text": f"Decision {r['decision']}: {r['provenance']} ({str(r.get('reason') or '')[:120]})", "source": "script (decisions.json)"})
     for n, w in enumerate(W, 1):
         w["id"] = f"W{n}"
     d["warnings"] = W
