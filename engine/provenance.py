@@ -186,14 +186,23 @@ def analysis_summary(run, candidates):
 
 
 # ---------------------------------------------------------------- decision field (docs/62 (a)); the old values above are unchanged
-DECISION_PROVENANCE = ("llm_pick", "llm_agree", "llm_ask_user", "llm_rejected", "script_default", "user_given")
+DECISION_PROVENANCE = ("llm_pick", "llm_agree", "llm_ask_user", "llm_rejected", "script_default", "user_given",
+                       "vote_majority", "vote_unanimous", "vote_tie_script_default")
 DECISION_PROVENANCE_TEXT = {
     "llm_pick": "the LLM chose an id different from the script default and the script check passed",
     "llm_agree": "the LLM chose the script default",
     "llm_ask_user": "the LLM answered 'ask the user'",
     "llm_rejected": "the LLM answer broke a validation rule or the script check failed; the script default is used",
     "script_default": "no LLM call (disabled, one option, budget exceeded or LLM unreachable); the script default is used",
-    "user_given": "the user gave this value; it is final and the LLM was not asked"}
+    "user_given": "the user gave this value; it is final and the LLM was not asked",
+    "vote_majority": "several LLMs of different families voted; the weighted majority of the valid votes won (every vote was checked by the script)",
+    "vote_unanimous": "several LLMs of different families voted and all valid votes agreed (every vote was checked by the script)",
+    "vote_tie_script_default": "several LLMs voted, no clear weighted majority; the script default is used"}
+
+
+def is_llm_choice(rec):
+    """True when the LLM side (one model or a vote) decided on an id different from the script default: used by callers that apply a non-default pick."""
+    return rec.get("provenance") in ("llm_pick", "vote_majority", "vote_unanimous") and rec.get("final_id") != rec.get("default_id")
 
 
 def decision_counts(decisions):
