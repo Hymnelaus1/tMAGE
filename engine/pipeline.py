@@ -774,7 +774,7 @@ class Pipeline:
                 self.lg.warn(f"{tid}: {R['source']} result kept with open findings: " + " | ".join(probs[:2]), test=tid, source=R["source"])
             tests[tid] = {"measures": vals, "errors": probs, "fallback": False, "source": R["source"], "plan": R["plan"], "rounds": R["rounds"],
                           "history": R["history"], "textbook": fin["obs"].get("textbook"),
-                          "warnings": ([fin["obs"]["scale_warning"]] if fin["obs"].get("scale_warning") else []) + list(fin["obs"].get("margin_warn_100mV") or []) + list(fin["obs"].get("margin_relaxed") or []),
+                          "warnings": ([fin["obs"]["scale_warning"]] if fin["obs"].get("scale_warning") else []) + list(fin["obs"].get("margin_warn_100mV") or []) + list(fin["obs"].get("margin_relaxed") or []) + list(fin["obs"].get("margin_step_warn") or []),
                           "obs": {k: fin["obs"][k] for k in DIAG_OBS_KEYS if fin["obs"].get(k) is not None}}   # evidence for engine/diagnose.py
 
     def run_det_test(self, ci, wd, tid, model_text, mode, metrics, issues, tests):

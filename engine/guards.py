@@ -96,6 +96,19 @@ def margin_warnings(marg):
             f"{MARGIN_GRAY * 1e3:.0f} mV margin of Gray, Hurst, Lewis, Meyer 4e p.483 (warning only)" for m, n in near]
 
 
+def margin_step_warnings(allm, relax=None):
+    """v5.7: one WARN per signal device under MARGIN_MIN at a slew step level (worst level), not blocking. allm = {level: (input_V, {device: margin_V})}.
+    50 mV is deneysel; Gray, Hurst, Lewis, Meyer 4e p.483 (100 mV level) is the cited neighbour. With relax, 0 <= margin is left to margin_relaxed_warnings."""
+    worst_at = {}
+    for tag, (v, marg) in allm.items():
+        for n, m in marg.items():
+            if n not in worst_at or m < worst_at[n][0]:
+                worst_at[n] = (m, tag, v)
+    low = sorted((m, n, tag, v) for n, (m, tag, v) in worst_at.items() if m < MARGIN_MIN and not (relax and m >= 0))
+    return [f"WARN device {n} margin {m * 1e3:.0f} mV < {MARGIN_MIN * 1e3:.0f} mV at step level {tag}={v:g} V (not blocking; {MARGIN_MIN * 1e3:.0f} mV is deneysel, "
+            f"Gray, Hurst, Lewis, Meyer 4e p.483 gives the {MARGIN_GRAY * 1e3:.0f} mV level)" for m, n, tag, v in low]
+
+
 def relax_record(auto):
     """S3d-c: the card's margin_vcm record when it says no VCM gives every signal device MARGIN_ACTIVE (how == "none" with a best margin), else None.
     Cards without the record (forced / golden) and cards that found a >= 50 mV VCM return None: no relaxation."""
