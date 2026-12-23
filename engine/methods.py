@@ -695,6 +695,21 @@ def build_ac_response(card, subckt, p, ts=None):
     return "\n".join(d.lines), "\n".join(meas)
 
 
+def build_stb_loop(card, subckt, p, ts=None):
+    """WP08b (informational, not graded): loop gain of the unity-gain follower, HSPICE .lstb at the 0 V source vbrk_d in the feedback wire (successive injection,
+    HSPICE User Guide: Basic Simulation and Analysis X-2025.06, "Using .LSTB for Loop Stability Analysis", pp.297-299; Middlebrook, Int. J. Electronics 38(4):485-512, 1975,
+    DOI 10.1080/00207217508920421; Tian et al., IEEE Circuits and Devices Mag. 17(1):31-41, 2001, DOI 10.1109/101.900125). Same DUT, bias, load, VCM as ac_loop; deck pattern
+    as runs/v57/lstb_golden. The loop includes the input loading of the inverting pin, so T(0) is not the open-loop A0 and must not share its field. No servo L/C: the follower sets the DC point."""
+    d = _Deck(card, subckt, p)
+    d.lines.append("* tMAGE stb_loop (method card): unity-gain follower, loop broken for AC by .lstb at vbrk_d")
+    d.common()
+    d.lines += [f"vdd_d vdd_d 0 dc {_g(p['vdd'])}", f"vcm_d cm_d 0 dc {_g(p['vcm'])}", "vp_d inp_d cm_d dc 0 ac 1", "vbrk_d out_d inn_d 0"]
+    d.instance("d", {"input_pos": "inp_d", "input_neg": "inn_d", "output": "out_d", "supply_pos": "vdd_d", "supply_neg": d.vssn}, "out_d")
+    d.lines += [".option unwrap", ".op", f".ac dec 20 {_g(p['flo'])} {_fstop(ts, 10e9, '10g')}", ".lstb mode=single vsource=vbrk_d", ".probe ac lstb(db) lstb(p)"]
+    meas = [".meas lstb loop_pm phase_margin", ".meas lstb loop_ugf unity_gain_freq", ".meas lstb loop_t0_db loop_gain_minifreq"]
+    return "\n".join(d.lines), "\n".join(meas)
+
+
 def build_supply_power(card, subckt, p):
     """Static supply power of one DUT copy at the common-mode input: (VDD - VSS) * |i(vdd)| (bias sources that draw from the supply are included).
     The full supply span is counted so that a dual supply (VSS < 0) is not under-counted: Allen & Holberg 2e Eq. 5.2-47, Pdiss = (VDD + |VSS|) * I (p.197, sayfa kontrol edilecek);
