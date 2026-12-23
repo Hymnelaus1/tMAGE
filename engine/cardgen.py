@@ -1311,6 +1311,7 @@ def current_pin_diodes(mos, pas, pin):
     return [m for m in mos if m.g == m.d and m.g in nodes]
 
 
+N1_DECIDER = None     # decision N1 (docs/71): set by autocard.build when the decision field is on and the user gave no pin map; callable(ctx) -> {"roles", "label", "record"} or None
 BIAS_DECIDER = None   # decision field D2: set by autocard.build only when the decision field is on; callable(pin, rows) -> chosen value or None
 
 
@@ -1758,6 +1759,25 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     if user_roles:
         apply_user_roles(A, mos, user_roles)
     topology, family = classify_topology(A, mos, pas)
+    n1_rec = None
+    if N1_DECIDER is not None and not user_roles and simulate:   # N1: only for roles the script guessed; the user's pin map is final
+        _gk = dict(subckt=subckt, vdd=vdd, vss=vss, cl=cl, ibias=ibias, out_dir=out_dir, temp=temp, tech_rec=rec, corner=corner, pdk=pdk, vcm_user=vcm_user, vbias_user=vbias_user)
+        _cnt = [0]
+
+        def _gen(roles):
+            _cnt[0] += 1
+            return generate_card(netlist, card_id="N1V%d" % _cnt[0], work=os.path.join(work, "n1_verify%d" % _cnt[0]), user_roles=roles, simulate=True, **_gk)
+        try:
+            n1r = N1_DECIDER(dict(mos=mos, pas=pas, srcs=srcs, pins=sc.pins, subckt=top, gen=_gen))
+        except Exception as e:   # N1 never stops the card build
+            n1r = None
+            warn.append("N1 netlist understanding failed: %s: %s" % (type(e).__name__, e))
+        if n1r:
+            n1_rec = dict(n1r["record"], label=n1r.get("label"))
+            if n1r.get("roles"):
+                apply_user_roles(A, mos, n1r["roles"])
+                topology, family = classify_topology(A, mos, pas)
+                n1_rec["roles_applied"] = n1r["roles"]
     # S3d-a: signal path / bias chain / dummy (engine/devclass.py). Every device stays in the netlist and is probed; only the saturation checks use the signal set.
     classes = devclass.classify([dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b) for m in mos], A.roles,
                                 [m.name for m in A.pair] if A.pair else None)
@@ -2126,6 +2146,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             open_questions=open_q,
             triode_devices_at_vcm=triode,
             source_netlist=nlpath,
+            **(dict(n1=n1_rec) if n1_rec else {}),
             technology=tech,
             adaptation=adapt,
             mos_count=len(mos),
