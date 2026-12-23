@@ -39,13 +39,14 @@ SOURCES = {
 }
 TOPOLOGY_SOURCES = {
     "5T OTA": "Allen & Holberg 2e Sec. 5.2 p.184 Fig. 5.2-5 (CMOS differential amplifier with current-mirror load)",
-    "two-stage Miller": "Allen & Holberg 2e Sec. 6.3 p.268 Fig. 6.3-1; Razavi 2e Sec. 10 p.427 Fig. 10.27 (page %s)" % CHECK,
+    "two-stage Miller": "Allen & Holberg 2e Sec. 6.3 p.268 Fig. 6.3-1; with a folded-cascode first stage: Allen & Holberg 2e Sec. 7.3 p.389 Fig. 7.3-7 (first stage = attribute first_stage); Razavi 2e Sec. 10 p.427 Fig. 10.27 (page %s)" % CHECK,
     "folded cascode": "Razavi 2e Sec. 9.3 p.356 Fig. 9.14(b), p.357 Fig. 9.15",
     "telescopic": "Razavi 2e Sec. 9.2 p.350-351 Fig. 9.8-9.9; p.356 Fig. 9.14(a)",
+    "three-stage (nested Miller)": "Gray & Hurst 4e Sec. 9.4.5 p.656 (nested Miller compensation of three or more cascaded gain stages); Allen & Holberg 2e Sec. 7.2 p.384 Fig. 7.2-15; Sansen Analog Design Essentials Ch.9 (three-stage amplifier); class name for the stage count: deneysel",
     "symmetrical OTA": "Sansen Analog Design Essentials Ch.7 p.215-216; Allen & Holberg 2e Sec. 7.4 p.395-396 Fig. 7.4-2 (as in engine/topo.py)",
     "unknown": "no source (abstention)",
 }
-LABELS = ("5T OTA", "two-stage Miller", "folded cascode", "telescopic", "symmetrical OTA", "unknown")
+LABELS = ("5T OTA", "two-stage Miller", "three-stage (nested Miller)", "folded cascode", "telescopic", "symmetrical OTA", "unknown")
 
 
 def _wl(m):
@@ -428,7 +429,10 @@ def _topologies(M, blocks, info):
     # 5T: pair + mirror on the pair drains, output on a pair drain, nothing after
     out_on_pair = bool(info.get("outputs")) and info["outputs"][0][0] in pd
     s5 = 0.3 * ps + 0.4 * (mir_load and not sym) + 0.15 * tail + 0.15 * out_on_pair
-    if ext_cs or fold or len(tel) >= 2 or sym or not dmir:
+    # the load must be the plain two-transistor mirror (A&H 2e Sec. 5.2 p.184 Fig. 5.2-5): a cascode device stacked on a mirror device (improved Wilson / cascoded load) is not
+    ldev = {d for b in dmir for d in b.devices}
+    plain_load = not any(set(c.nets["stacked_on"]) & ldev for c in by["cascode_device"])
+    if ext_cs or fold or len(tel) >= 2 or sym or not dmir or not plain_load:
         s5 *= 0.2
     sc["5T OTA"] = s5
     s2 = 0.35 * ps + 0.3 * (1.0 if cs_any else 0.0) + 0.2 * (1.0 if mil else 0.0) + 0.1 * (mir_load or sym) + 0.05 * tail
@@ -436,8 +440,17 @@ def _topologies(M, blocks, info):
         s2 = 0.0
     if sym:
         s2 *= 0.6
+    # third gain level: a CS stage whose gate is on the output level of the second stage (Gray/Hurst 4e Sec. 9.4.5 p.656: three or more cascaded gain stages)
+    three = any(b.nets.get("level", 0) >= 2 for b in by["cs_gain_stage"] if b.nets["gate"] not in M.diode_nets)
+    s3 = (0.35 * ps + 0.3 + 0.2 * (1.0 if mil else 0.0) + 0.1 * (mir_load or sym) + 0.05 * tail) if three else 0.0
+    if three:
+        s2 *= 0.2
+    sc["three-stage (nested Miller)"] = s3
     sc["two-stage Miller"] = s2
     sf = 0.2 * ps + 0.5 * (len(fold) >= 2) + 0.1 * (len(fold) == 1) + 0.15 * bool(fold) + 0.1 * (tail > 0) + 0.05 * (mir_load or bool(by["current_mirror"]))
+    # a folded-cascode first stage followed by a gain stage is the first stage of a multi-stage amplifier (A&H 2e Sec. 7.3 p.389 Fig. 7.3-7), not a single-stage folded cascode
+    if fold and ext_cs:
+        sf *= 0.3
     sc["folded cascode"] = sf
     st = 0.2 * ps + 0.45 * (len(tel) >= 2) + 0.1 * (len(tel) == 1) + 0.2 * bool(cmir or mir_load or by["current_mirror"]) + 0.1 * (tail > 0) + 0.05 * (out_on_pair or bool(tel))
     if fold or ext_cs or not tel:
@@ -463,7 +476,8 @@ def _topologies(M, blocks, info):
     sc["unknown"] = max(0.0, 1.0 - top)
     sc = {k: round(min(1.0, v), 3) for k, v in sc.items()}
     ev = {"mirror_on_pair_drain": mir_load, "second_stage_cs": ext_cs, "miller": bool(mil), "fold_branches": len(fold), "telescopic_cascodes": len(tel),
-          "mirrors_on_both_pair_drains": sym, "differential_output": bool(fd), "pairs": len(M.pairs)}
+          "mirrors_on_both_pair_drains": sym, "differential_output": bool(fd), "pairs": len(M.pairs), "third_stage": three, "plain_mirror_load": plain_load,
+          "first_stage": "folded cascode" if fold else ("telescopic" if len(tel) >= 2 else "simple")}
     return sc, ev
 
 
@@ -506,6 +520,38 @@ def structural_supplies(G):
     return sp, sn
 
 
+def _model_candidates(netlist):
+    """model names used by transistor-like instance lines (m... or x... with w=/l= parameters) of the netlist text (path or text); {} when it cannot be read"""
+    import re
+    try:
+        text = open(netlist, errors="ignore").read() if isinstance(netlist, str) and "\n" not in netlist and os.path.exists(netlist) else (netlist if isinstance(netlist, str) else "")
+    except OSError:
+        return {}
+    out = {}
+    for ln in text.splitlines():
+        t = ln.split()
+        if len(t) < 6 or t[0][0].lower() not in "mx" or not re.search(r"(?i)\bw\s*=", ln):
+            continue
+        i = next((k for k, x in enumerate(t) if "=" in x), len(t))
+        if i >= 2:
+            out[t[i - 1]] = out.get(t[i - 1], 0) + 1
+    return out
+
+
+def _no_mosfet_error(netlist, subckt):
+    """no MOSFET found with any technology record: Problem / Cause / options instead of a silent empty circuit (docs/71 5.3 item 4)"""
+    import tech as techmod
+    mods = _model_candidates(netlist)
+    if not mods:
+        return   # no transistor-like line at all: not a model-name problem, keep the empty result
+    ids = sorted(p.stem for p in techmod.TECH_DIR.glob("*.json"))
+    raise ValueError("Problem: no MOSFET recognised in %s; device model(s) %s are not in any technology record (%s).\n"
+                     "Cause: the technology record lists device models as name patterns (config/tech/<id>.json, key devices); none of these model names matches, so every instance is read as an unknown element.\n"
+                     "Options: (1) add an alias or pattern for the model to the record of your PDK; (2) give a model map (model name -> nmos/pmos) with the netlist; "
+                     "(3) rename the models in the netlist to the names the record lists; (4) pass the technology record of the right PDK explicitly if the circuit belongs to a different PDK."
+                     % (subckt or "the netlist", ", ".join("%s (x%d)" % kv for kv in sorted(mods.items())[:6]), ", ".join(ids)))
+
+
 def load_graph(netlist, subckt=None, rec=None):
     """Graph of the netlist. rec = technology record of the user's PDK (engine/tech.py) so that model names of sky130 / gf180 / ptm130 are classified as n/p;
     without it the SAED90 name rules apply and, when no MOSFET is found, every technology record of config/tech is tried (the one that gives the most MOSFETs wins)."""
@@ -533,6 +579,8 @@ def load_graph(netlist, subckt=None, rec=None):
                 if len(g2.mos) > best[0]:
                     best = (len(g2.mos), g2, n2)
         G, name = best[1], best[2]
+        if not G.mos:
+            _no_mosfet_error(netlist, subckt)
     sp, sn = structural_supplies(G)
     if sp or sn:
         G.sup_pos = sp or G.sup_pos

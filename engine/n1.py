@@ -22,6 +22,7 @@ def _row(rid, label, roles, topo, score, res):
 
 _TOPO_KINDS = {"5T OTA": ("diff_pair", "current_mirror", "tail_current_source"),
                "two-stage Miller": ("diff_pair", "cs_gain_stage", "miller_compensation", "current_mirror"),
+               "three-stage (nested Miller)": ("diff_pair", "cs_gain_stage", "miller_compensation", "current_mirror"),
                "folded cascode": ("diff_pair", "folded_cascode_branch", "cascode_device"),
                "telescopic": ("diff_pair", "cascode_device", "cascode_mirror"),
                "symmetrical OTA": ("diff_pair", "current_mirror"), "unknown": ()}

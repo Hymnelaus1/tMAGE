@@ -295,3 +295,66 @@ class ExtraRobustness(TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Round2Rules(TestCase):
+    """docs/71 part 5: two-stage with a folded-cascode first stage, three-stage, 5T with a cascoded load, missing model message (own netlists, inline)."""
+    FC2 = """.subckt fc2 vbn vbp vbc vbn2 ibs vdd vinn vinp vout vss
+mtail tail vbn vss vss n12 w=8u l=0.3u nf=2
+m1 n1 vinp tail vss n12 w=4u l=0.3u nf=2
+m2 n2 vinn tail vss n12 w=4u l=0.3u nf=2
+mf1 n1 vbp vdd vdd p12 w=12u l=0.3u nf=2
+mf2 n2 vbp vdd vdd p12 w=12u l=0.3u nf=2
+mpc1 n3 vbc n1 vdd p12 w=12u l=0.3u nf=2
+mpc2 o1 vbc n2 vdd p12 w=12u l=0.3u nf=2
+mnc1 n3 vbn2 n5 vss n12 w=4u l=0.3u nf=2
+mnc2 o1 vbn2 n6 vss n12 w=4u l=0.3u nf=2
+mnb1 n5 n3 vss vss n12 w=4u l=0.3u nf=2
+mnb2 n6 n3 vss vss n12 w=4u l=0.3u nf=2
+m6 vout o1 vdd vdd p12 w=32u l=0.5u nf=8
+m7 vout ibs vss vss n12 w=16u l=0.5u nf=8
+cc o1 vout 1p
+.ends fc2
+"""
+    THREE = FC2.replace("m6 vout o1 vdd vdd p12 w=32u l=0.5u nf=8\nm7 vout ibs vss vss n12 w=16u l=0.5u nf=8\ncc o1 vout 1p\n",
+                        "m6 o2 o1 vdd vdd p12 w=32u l=0.5u nf=8\nm7 o2 ibs vss vss n12 w=16u l=0.5u nf=8\nm8 vout o2 vss vss n12 w=32u l=0.5u nf=8\nm9 vout ibs2 vdd vdd p12 w=32u l=0.5u nf=8\ncc o1 o2 1p\ncc2 o2 vout 1p\n").replace("ibs vdd", "ibs ibs2 vdd")
+    WILSON = """.subckt wl vb vdd vinn vinp vout vss
+mtail tail vb vss vss n12 w=8u l=0.5u nf=2
+m1 d1 vinp tail vss n12 w=8u l=0.5u nf=2
+m2 vout vinn tail vss n12 w=8u l=0.5u nf=2
+mp1 d1 d1 vdd vdd p12 w=8u l=0.5u nf=2
+mp2 x d1 vdd vdd p12 w=8u l=0.5u nf=2
+mpc vout vb x vdd p12 w=8u l=0.5u nf=2
+.ends wl
+"""
+
+    def _an(self, text):
+        d = tempfile.mkdtemp(prefix="v54ext2_t_")
+        p = d + "/c.sp"
+        open(p, "w").write(text)
+        return BL.analyze(p)
+
+    def test_two_stage_with_folded_cascode_first_stage(self):
+        r = self._an(self.FC2)
+        self.assertEqual(BL.best_topology(r), "two-stage Miller")
+        self.assertEqual(r["topology_evidence"]["first_stage"], "folded cascode")
+
+    def test_three_stage_is_its_own_class(self):
+        r = self._an(self.THREE)
+        self.assertEqual(BL.best_topology(r), "three-stage (nested Miller)")
+        self.assertIn("three-stage (nested Miller)", BL.TOPOLOGY_SOURCES)
+
+    def test_cascoded_mirror_load_is_not_5t(self):
+        r = self._an(self.WILSON)
+        self.assertNotEqual(BL.best_topology(r), "5T OTA")
+        self.assertFalse(r["topology_evidence"]["plain_mirror_load"])
+
+    def test_unknown_model_gives_problem_cause_options(self):
+        d = tempfile.mkdtemp(prefix="v54ext2_t_")
+        p = d + "/c.sp"
+        open(p, "w").write(".subckt a i1 i2 o vdd vss\nX1 o i1 vss vss mystery_nfet w=1 l=1\nX2 o i2 vss vss mystery_nfet w=1 l=1\n.ends a\n")
+        with self.assertRaises(ValueError) as cm:
+            BL.analyze(p)
+        msg = str(cm.exception)
+        for k in ("Problem:", "Cause:", "Options:", "mystery_nfet"):
+            self.assertIn(k, msg)
