@@ -187,7 +187,7 @@ def make_job(card, name, opts, api_get, api_post):
             params["vcm"] = "%g" % b["vcm"]
         an.append({"id": x["id"], "label": x["label"], "spice": x["spice"], "metrics": GOLDEN_ANALYSES[x["id"]], "params": params})
     return {"name": name, "topology": "DA90",
-            "technology": {"id": "saed90", "simulator": "hspice", "vdd": "%g" % b["vdd"], "pdk": PDK, "temps": "27", "corners": ["TT"]},
+            "technology": {"id": "saed90", "simulator": "hspice", "vdd": "%g" % b["vdd"], "pdk": PDK, "temps": "25", "corners": ["TT"]},
             "circuit": {"path": card["dut_file"], "name": "dut.inc", "parsed": parsed["parsed"]},
             "netlist_text": text, "netlist_original": text,
             "analyses": an, "golden_card": card,

@@ -68,6 +68,32 @@ class PerMetric(TestCase):
 NET = ".subckt amp inp inn out vdd vss\nm1 out inp vss vss nch\n.ends\n"
 
 
+class Temperature(TestCase):
+    def _t(self, job):
+        warns = []
+        s = types.SimpleNamespace(job=job, lg=types.SimpleNamespace(warn=lambda m, **k: warns.append(m)))
+        return PL.Pipeline.job_temp(s), warns
+
+    def test_single_temps_value_is_honoured(self):
+        self.assertEqual(self._t({"technology": {"temps": "27"}})[0], "27")
+        self.assertEqual(self._t({"technology": {"temps": ["85"]}})[0], "85")
+
+    def test_temp_c_wins_over_temps(self):
+        self.assertEqual(self._t({"temp_c": 40, "technology": {"temps": "27"}})[0], 40)
+
+    def test_list_or_empty_keeps_nominal_and_warns(self):
+        t, w = self._t({"technology": {"temps": "-40, 27, 125"}})
+        self.assertIsNone(t)
+        self.assertTrue(w and "nominal" in w[0])
+        self.assertEqual(self._t({"technology": {"temps": ""}}), (None, []))
+
+    def test_value_reaches_deck_header_via_user_temp(self):
+        import autocard
+        import tech as techmod
+        self.assertEqual(autocard.user_temp({}, PL.Pipeline.job_temp(types.SimpleNamespace(job={"technology": {"temps": "27"}}, lg=None))), 27.0)
+        self.assertIn(".temp 27\n", techmod.deck_header(techmod.require("sky130"), "TT", "", None, temp=27.0))
+
+
 class DualSupply(TestCase):
     def test_user_vss_reaches_context(self):
         import handoff

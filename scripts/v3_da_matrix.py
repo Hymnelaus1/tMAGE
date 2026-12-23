@@ -86,7 +86,7 @@ def user_job(name, run, model, url):
                 params["ibias"] = "%g" % (ibias * 1e6)
             an.append({"id": x["id"], "label": x["label"], "spice": x["spice"], "metrics": da_lab_llm.GOLDEN_ANALYSES[x["id"]], "params": params})
     job = {"name": run.name, "topology": "DA",
-           "technology": {"id": "saed90", "simulator": "hspice", "vdd": "1.2", "pdk": da_lab_llm.PDK, "temps": "27", "corners": ["TT"]},
+           "technology": {"id": "saed90", "simulator": "hspice", "vdd": "1.2", "pdk": da_lab_llm.PDK, "temps": "25", "corners": ["TT"]},
            "circuit": {"path": str(run / "circuit.sp"), "name": Path(name).name + ".inc", "parsed": parsed, "subckt": sub.get("name")},
            "netlist_text": text, "netlist_original": text, "analyses": an,
            "rag": {"prompt": "v4", "rag": "cards_books", "loo": True, "drafts": False, "num_ctx": 8192, "detdecks": "agent"},

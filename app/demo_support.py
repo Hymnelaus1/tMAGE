@@ -78,7 +78,7 @@ def build_job(sid, llm_url, model, srv=None):
                 params["cl"] = "%g" % s["cl_pf"]
             an.append({"id": x["id"], "label": x["label"], "spice": x["spice"], "metrics": TESTS[x["id"]], "params": params})
     job = {"name": "demo_" + re.sub(r"\W+", "_", s["id"]), "topology": s["topo"],
-           "technology": {"id": s["tech"], "simulator": "hspice", "vdd": str(s["vdd"]), "pdk": s.get("pdk", ""), "temps": "27", "corners": ["TT"]},
+           "technology": {"id": s["tech"], "simulator": "hspice", "vdd": str(s["vdd"]), "pdk": s.get("pdk", ""), "temps": "25", "corners": ["TT"]},
            "circuit": {"path": "", "name": s["id"] + ".inc", "parsed": p["parsed"], "subckt": sub["name"]},
            "netlist_text": text, "netlist_original": text, "analyses": an,
            "rag": {"prompt": "v4", "rag": "cards", "loo": True, "drafts": False, "num_ctx": 8192, "detdecks": "agent"},

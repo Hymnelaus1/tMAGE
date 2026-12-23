@@ -78,7 +78,7 @@ def make_job(topo, fname, aids, name, n):
     parsed = api("/api/parse", {"text": ad["text"], "name": fname})
     an = [x for x in cat["analyses"] if x["id"] in aids]
     job = {"name": name, "topology": topo,
-           "technology": {"id": "saed90", "simulator": "hspice", "vdd": "%g" % _SAED["vdd"], "pdk": _SAED["pdk"], "temps": "27", "corners": ["TT"]},
+           "technology": {"id": "saed90", "simulator": "hspice", "vdd": "%g" % _SAED["vdd"], "pdk": _SAED["pdk"], "temps": "25", "corners": ["TT"]},
            "circuit": {"path": str(INPUTS / fname), "name": fname, "parsed": parsed["parsed"]},
            "netlist_text": ad["text"], "netlist_original": text, "adaptation": {"tech": "saed90", "report": ad["report"]},
            "analyses": [{"id": x["id"], "label": x["label"], "spice": x["spice"], "metrics": x["metrics"],
@@ -111,7 +111,7 @@ def make_job_golden(topo, name, n):
             params["vcm"] = f"{b['vcm']:g}"
         an.append({"id": x["id"], "label": x["label"], "spice": x["spice"], "metrics": GOLDEN_ANALYSES[x["id"]], "params": params})
     job = {"name": name, "topology": topo,
-           "technology": {"id": "saed90", "simulator": "hspice", "vdd": f"{b['vdd']:g}", "pdk": _SAED["pdk"], "temps": "27", "corners": ["TT"]},
+           "technology": {"id": "saed90", "simulator": "hspice", "vdd": f"{b['vdd']:g}", "pdk": _SAED["pdk"], "temps": "25", "corners": ["TT"]},
            "circuit": {"path": str(dut), "name": dut.name, "parsed": parsed["parsed"]},
            "netlist_text": text, "netlist_original": text,
            "analyses": an, "golden_card": card,

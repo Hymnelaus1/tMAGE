@@ -189,7 +189,7 @@ class Pipeline:
             return
         import autocard
         try:
-            card = autocard.build(self.ctx, self.run, self.lg, self.job.get("pin_map"), self.job.get("vcm_v"), self.job.get("temp_c"))
+            card = autocard.build(self.ctx, self.run, self.lg, self.job.get("pin_map"), self.job.get("vcm_v"), self.job_temp())
         except autocard.CardError as e:
             raise PrecheckError(str(e))
         self.card = card
@@ -199,6 +199,22 @@ class Pipeline:
         self.ctx["rag"] = dict(self.ctx.get("rag") or {}, prompt="v4")
         (self.run / "context.json").write_text(json.dumps(self.ctx, ensure_ascii=False, indent=2))
         (self.run / "card.json").write_text(json.dumps(card, ensure_ascii=False, indent=1))
+
+    def job_temp(self):
+        """v5.2: the job's temperature in degC: job["temp_c"], else technology.temps when it holds exactly ONE value ("27"); None when empty (the record's
+        temp_nom applies). A list of several values (the UI prefills the catalogue's "-40, 27, 125") is not a user temperature: the engine runs one temperature,
+        so the list is not honoured, the nominal one is used, and a warning says so. Before v5.2 technology.temps was ignored altogether (the unseen benchmark
+        ran at 25 C against the authors' 27 C)."""
+        if str(self.job.get("temp_c", "")).strip() != "":
+            return self.job.get("temp_c")
+        t = (self.job.get("technology") or {}).get("temps")
+        parts = list(t) if isinstance(t, (list, tuple)) else re.split(r"[,;\s]+", str(t or ""))
+        parts = [x for x in parts if str(x).strip() != ""]
+        if len(parts) > 1:
+            self.lg.warn("technology.temps has %d values (%s): one run uses one temperature, so the technology's nominal temperature is used; "
+                         "give a single value or temp_c to choose it" % (len(parts), ", ".join(str(x) for x in parts)))
+            return None
+        return parts[0] if parts else None
 
     def user_temp(self):
         """M-12: the temperature the user entered (degC) when the card was built with it, else None (the record's temp_nom applies)."""
@@ -1201,6 +1217,9 @@ class Pipeline:
         if not groups:
             flags.append("No candidate passed the sanity rules.")
         winner = groups[0][0]["candidate"] if groups else None
+        if (self.card or {}).get("unsaturated_warning"):
+            flags.append("WARNING: the user accepted a design in which no VCM saturates every signal-path MOSFET: " + self.card["unsaturated_warning"]
+                         + ". Measurements are at the best VCM with at least one device outside saturation; treat them as indicative (A&H 2e Sec. 5.2 p.186: ICMR needs every device saturated).")
         if len(cands) == 1:
             flags.append("Single candidate: no voting (N=1). Low confidence, no cross-check beyond the sanity rules.")
         elif groups and len(groups[0]) * 2 <= len(cands):
@@ -1217,9 +1236,6 @@ class Pipeline:
         """R3: report/log label. A card recognised as two-stage or folded cascode shows that topology, not the job's catalogue entry
         ("DA" from the matrix harness). DA runs and runs without a card are unchanged. Used for the report and the log only, never for decks or prompts."""
         base = self.ctx['topology'].get(key if key == "label" else "id")
-        if (self.card or {}).get("unsaturated_warning"):
-            flags.append("WARNING: the user accepted a design in which no VCM saturates every signal-path MOSFET: " + self.card["unsaturated_warning"]
-                         + ". Measurements are at the best VCM with at least one device outside saturation; treat them as indicative (A&H 2e Sec. 5.2 p.186: ICMR needs every device saturated).")
         card = self.card or {}
         names = {"tso": ("TSO", "Two-stage Miller OTA (TSO)"), "fco": ("FCO", "Folded-cascode OTA (FCO)"),
                  "sym": ("SYM", "Symmetrical (current-mirror) OTA (SYM)"), "tel": ("TEL", "Telescopic cascode OTA (TEL)")}

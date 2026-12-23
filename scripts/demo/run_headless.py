@@ -85,7 +85,7 @@ def main():
                     params["cl"] = "%g" % s["cl_pf"]
                 analyses.append({"id": x["id"], "label": x["label"], "spice": x["spice"], "metrics": TESTS[x["id"]], "params": params})
         job = {"name": "demo_" + re.sub(r"\W+", "_", s["name"]), "topology": s["topo"],
-               "technology": {"id": s["tech"], "simulator": "hspice", "vdd": s["vdd"], "pdk": s["pdk"], "temps": "27", "corners": ["TT"]},
+               "technology": {"id": s["tech"], "simulator": "hspice", "vdd": s["vdd"], "pdk": s["pdk"], "temps": "25", "corners": ["TT"]},
                "circuit": {"path": "", "name": s["name"] + ".inc", "parsed": p["parsed"], "subckt": sub["name"]},
                "netlist_text": s["text"], "netlist_original": s["text"], "analyses": analyses,
                "rag": {"prompt": "v4", "rag": "cards", "loo": True, "drafts": False, "num_ctx": 8192, "detdecks": "agent"},
