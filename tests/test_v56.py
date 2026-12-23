@@ -37,11 +37,18 @@ class SweepLadder(TestCase):
         self.assertIn("gain 1e2", S.sweep_gain_note)
         self.assertTrue(any("cg_ref 1e3 " in d for d in decks))
 
-    def test_start_restart_keeps_gain(self):
-        r, decks, S = self._run(lambda d: ".dc vcg_sw 0.18 " in d)
-        self.assertEqual(len(decks), 2)
+    def test_start_offset_steps_up_from_one_percent(self):
+        r, decks, S = self._run(lambda d: ".dc vcg_sw 0.09 " in d)
+        self.assertEqual(len(decks), 3)   # rail, 1 % (0.02 V), 5 % (0.09 V)
+        self.assertIn(".dc vcg_sw 0.02 ", decks[1])
         self.assertFalse(getattr(S, "sweep_gain_note", None))
-        self.assertIn("started at 0.18", S.sweep_start_note)
+        self.assertIn("started at 0.09", S.sweep_start_note)
+        self.assertIn("below 0.09 V is not examined", S.sweep_start_note)
+        self.assertEqual(S.sweep_start_v, 0.09)
+
+    def test_smallest_offset_is_enough(self):
+        r, decks, S = self._run(lambda d: ".dc vcg_sw 0.02 " in d)
+        self.assertEqual(S.sweep_start_v, 0.02)
 
     def test_never_converging_is_an_error_not_an_icmr(self):
         with self.assertRaises(cardgen.SimError):

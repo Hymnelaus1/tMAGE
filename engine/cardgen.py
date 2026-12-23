@@ -1302,7 +1302,7 @@ def margin_vcm(res, vcm_old):
 # ----------------------------------------------------------------------------------------------
 # simulation steps
 # ----------------------------------------------------------------------------------------------
-RETRY_START_FRAC = 0.1   # deneysel: restart point of a VCM sweep whose first value does not converge, as a fraction of the supply span
+RETRY_START_FRACS = (0.01, 0.05, 0.1)   # deneysel: restart points of a VCM sweep whose first value does not converge, as fractions of the supply span (smallest offset first)
 
 
 def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False, servo=False):
@@ -1320,23 +1320,25 @@ def run_vcm_sweep(S, tag, devs, mos_by_name, step, track=False, servo=False):
         return lis_, sw_, cols_
 
     lis, sweep, cols = _try("1e4", lo)
-    # v5.5 (deneysel, no book source; a simulator convergence aid): the first sweep value sits exactly on the VSS rail, the least benign start point for a
-    # large bias network (rodovalho lpopamp, gf180: "no convergence in dc sweep curves at 0.0000" although the circuit converges at every VCM from 0.5 V up, the
-    # DC operating point at 0 V included). When the first point does not converge, start the sweep a little inside the rails and say so in the log; the
-    # ICMR below that start is then not examined (the low edge reads as the start value).
+    # v5.5/v5.6 (deneysel): a sweep whose first value (the VSS rail) does not converge is restarted a little inside the rails; HSPICE User Guide X-2025.06-SP2 Ch.10
+    # p.285 recommends offsetting a non-converging DC sweep slightly. The offset starts at 1 % of the supply span and steps up (5 %, 10 %) only when needed, so
+    # as little of the low end as possible is lost; the range below the start is NOT examined, and the note and the card say so (never presented as complete)
+    # (rodovalho lpopamp, gf180: "no convergence in dc sweep curves at 0.0000" although the circuit converges from 0.5 V up).
     # v5.6 (deneysel): a three-stage amplifier in the held-output loop (1e4 VCVS) can fail at every start value (unseen2 dev, Peng_TCFC, Sau_CFCC: the
     # same deck converges with the gain at 1e2 or with the DC servo); the held-output gain is then lowered (1e3, 1e2: precedent of the 1e3 in sweep_body track mode)
     # before the sweep is given up. The output is then held to vref within (offset / gain), still a held-output sweep. A non-converged sweep is never an ICMR result.
     if not sweep and re.search(r"no convergence in dc sweep", lis) and hi - lo > 1.0:
-        lo2 = round(lo + RETRY_START_FRAC * (hi - lo), 2)
+        starts = [round(lo + f * (hi - lo), 2) for f in RETRY_START_FRACS]
         gains = ("1e4",) if (servo or track) else ("1e4", "1e3", "1e2")
         done = False
         for g in gains:
-            for st in ((lo, lo2) if g != "1e4" else (lo2,)):
+            for st in ((starts) if g == "1e4" else ([lo] + starts)):
                 lis, sweep, cols = _try(g, st, " (start %s V)" % fmt(st) if g == "1e4" else " (start %s V, gain %s)" % (fmt(st), g))
                 if sweep:
                     if st != lo:
-                        S.sweep_start_note = "VCM sweep %s: no DC convergence at %s V, sweep started at %s V" % (tag, fmt(lo), fmt(st))
+                        S.sweep_start_v = st
+                        S.sweep_start_note = ("VCM sweep %s: no DC convergence at %s V, sweep started at %s V; the input range below %s V is not examined"
+                                              % (tag, fmt(lo), fmt(st), fmt(st)))
                     if g != "1e4":
                         S.sweep_gain_note = "VCM sweep %s: no DC convergence with the held-output gain 1e4, gain %s used" % (tag, g)
                     done = True
@@ -2237,6 +2239,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             devices_swapped_drain_source=list(getattr(S, "swapped", []) or []),
             vcm_source=vcm_src, **(dict(vcm_check=vcm_check) if vcm_check else {}), **(dict(margin_vcm=margin_vcm_rec) if margin_vcm_rec else {}),
             device_classes=dict((n, c["class"]) for n, c in classes.items()),
+            icmr_not_examined_below=getattr(S, "sweep_start_v", None),   # v5.6: sweep restarted at this VCM; nothing below it was examined
             stacks=getattr(S, "stacks", None) or [],   # v5.5: series stacks, judged as one device (devclass.find_stacks)
             device_class_reasons=dict((n, c["why"]) for n, c in classes.items() if c["class"] != "signal"),
             bias_saturation=dict(signal_ok=(ic is not None and ic["ok"]), margin_counts=margin_counts, devices=dev_report,
