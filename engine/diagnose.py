@@ -208,12 +208,14 @@ def _menu_slew(ctx, tid, t):
     low = (qmin is not None and qmin < M.SR_BOUND[0]) or "not current-limited" in msgs or "not fully switched" in msgs
     hi = (qmax is not None and qmax > M.SR_BOUND[1]) or "faster than physically possible" in msgs
     small = "output swing" in msgs and "below" in msgs
+    at_max = "largest legal step" in msgs   # methods.slew_limit_problems: no larger step exists
+    ev["at_max"] = 1 if at_max else None
     um = t.get("unmeasurable") if isinstance(t.get("unmeasurable"), dict) else {}
     ev.update(window_V=_r(um.get("window_V")), offside_pct=_r(um.get("offside_pct")), unmeasurable_why=um.get("why"))
-    C = [_cause("slew_not_current_limited", "The step is not current-limited (the step is too small)",
+    C = [_cause("slew_not_current_limited", "The slew current limit is not reached at the largest legal step" if at_max else "The step is not current-limited (the step is too small)",
                 [_chk("ratio_low", low, "measured SR below 0.90 x the current limit or pair not fully switched"),
                  _chk("steer", steer is not None and steer > M.STEER_MAX, "off-side pair device keeps > 20 % of I_tail")],
-                ["ratio_low"], ev, ["Make the step larger (increase vl-vh inside the input range).", "Derive the pulse width/time scale again.", "Use the rail-step fallback (0 -> VDD)."],
+                ["ratio_low"], ev, ["The step is already the largest legal one: check the current that charges the output node (carrier / fold-branch bias, a device in triode)." if at_max else "Make the step larger (increase vl-vh inside the input range).", "Derive the pulse width/time scale again.", "Use the rail-step fallback (0 -> VDD)."],
                 SRC_SLEW, "SR ratio {sr_ratio_min} (lower bound {ratio_low_bound}); the step is not current-limited, SR {slewrate_Vus} V/us."),
          _cause("slew_window_small", "Output window/step window is too small",
                 [_chk("swing_msg", small, "the guard says the output swing is below its minimum"),
@@ -223,7 +225,7 @@ def _menu_slew(ctx, tid, t):
          _cause("slew_feedthrough", "Capacitive feedthrough/spike, SR faster than is physically possible",
                 [_chk("ratio_high", hi, "measured SR above 1.2 x the current limit"),
                  _chk("big_ratio", qmax is not None and qmax > 3, "more than 3x: a spike, not a slope")],
-                ["ratio_high"], ev, ["Keep the 20-80 % window clear of the spike / make the step larger.", "Check the measurement node (output) and C_out,tot.", "Lengthen the step edge time."],
+                ["ratio_high"], ev, ["Keep the 20-80 % window clear of the spike (the step is already the largest legal one)." if at_max else "Keep the 20-80 % window clear of the spike / make the step larger.", "Check the measurement node (output) and C_out,tot.", "Lengthen the step edge time."],
                 SRC_SLEW, "SR ratio {sr_ratio_max} (upper bound {ratio_high_bound}); the measured slope is above the current limit: a spike."),
          _other(msgs)]
     c_narrow = (_cause("slew_window_too_narrow", "The step window does not switch the pair fully (slew cannot be measured, not a FAIL)",

@@ -870,15 +870,21 @@ AT_MAX_TEXT = ("off-side current remains at the largest legal step (circuit prop
                "[current limit: Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36]")
 
 
+AT_MAX_RATIO_TEXT = ("already at the largest legal step (circuit property): check the current that charges the output node "
+                     "(output carrier / fold-branch bias, a device in triode) [Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36]")
+
+
 def slew_limit_problems(vals, p, t=None, obs=None, at_max=False):
     """Physical check of a slew value (no golden). S3b: each edge against ITS OWN limit (Allen & Holberg 2e Sec. 6.6 p.317: slew rate = slope of the output
     waveform during the rise or fall; Example 6.6-1 p.319-321: the negative slew is limited by the current left to discharge C_L), limits from topo.slew_edges
     (I/C_out,tot, Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36; C_out,tot measured by the agent at mid swing, vals["cout_tot"], includes C_L). `slewrate` = min of
     the two edges is kept for backward compatibility. Also full switching of the input pair. Without vals["cout_tot"] (or without both edge values) the old single
     check against the deck's C_L-only limit is used and the messages say so ("C_L only (parasitics not measured)").
-    t = topo.classify(card) (carriers). obs (optional dict) receives obs["slew_edges"]. at_max (step_at_bounds): the pair-steer messages do not ask for a larger step."""
+    t = topo.classify(card) (carriers). obs (optional dict) receives obs["slew_edges"]. at_max (step_at_bounds): no message asks for a larger step."""
     bad, sr, it, steer = [], vals.get("slewrate"), vals.get("itail"), vals.get("pair_steer")
     larger = AT_MAX_TEXT if at_max else "make the step larger"
+    spike_tail = "; the step is already at the largest legal step" if at_max else ""
+    low_tail = f"not current-limited, {AT_MAX_RATIO_TEXT}" if at_max else "the step is not current-limited (make the step larger)"
     cl = float(p.get("cl") or 0)
     cout = vals.get("cout_tot")
     import topo as T
@@ -891,9 +897,9 @@ def slew_limit_problems(vals, p, t=None, obs=None, at_max=False):
             qs.append(q)
             what = f"{d['binds']}" + (f" (carrier {d['carrier']})" if d.get("carrier") else "")
             if q > SR_BOUND[1]:
-                bad.append(f"{e} slew rate {d['sr']:.3g} V/s is {q:.2f}x the tail-current limit {what} = {d['limit']:.3g} V/s: faster than physically possible (spike or wrong node)")
+                bad.append(f"{e} slew rate {d['sr']:.3g} V/s is {q:.2f}x the tail-current limit {what} = {d['limit']:.3g} V/s: faster than physically possible (spike or wrong node){spike_tail}")
             elif q < SR_BOUND[0]:
-                bad.append(f"{e} slew rate {d['sr']:.3g} V/s is only {q:.2f}x {what} = {d['limit']:.3g} V/s: the step is not current-limited (make the step larger)")
+                bad.append(f"{e} slew rate {d['sr']:.3g} V/s is only {q:.2f}x {what} = {d['limit']:.3g} V/s: {low_tail}")
         vals["sr_limit_rise"], vals["sr_limit_fall"] = edges["rise"]["limit"], edges["fall"]["limit"]
         vals["sr_ratio_rise"], vals["sr_ratio_fall"] = qs
         vals["sr_limit"] = sr / min(qs)   # limit of the binding edge expressed against slewrate = min(rise, fall) (old meaning)
@@ -912,9 +918,9 @@ def slew_limit_problems(vals, p, t=None, obs=None, at_max=False):
         vals["sr_limit_cl"] = lim_cl
         q = sr / lim
         if q > SR_BOUND[1]:
-            bad.append(f"slew rate {sr:.3g} V/s is {q:.2f}x the tail-current limit {what} = {lim:.3g} V/s: faster than physically possible (spike or wrong node)")
+            bad.append(f"slew rate {sr:.3g} V/s is {q:.2f}x the tail-current limit {what} = {lim:.3g} V/s: faster than physically possible (spike or wrong node){spike_tail}")
         elif q < SR_BOUND[0]:
-            bad.append(f"slew rate {sr:.3g} V/s is only {q:.2f}x {what} = {lim:.3g} V/s: the step is not current-limited (make the step larger)")
+            bad.append(f"slew rate {sr:.3g} V/s is only {q:.2f}x {what} = {lim:.3g} V/s: {low_tail}")
     if steer is not None and steer > STEER_MAX:
         se = edge_steer(vals) if edges else None
         if se is None:   # no per-edge data: the old rule for the whole transition
