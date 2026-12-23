@@ -123,6 +123,8 @@ def build_context(job: dict, catalog: dict) -> dict:
         ctx["rag"] = job["rag"]
     if isinstance(job.get("specs"), dict) and job["specs"]:   # v5.3: the user's specification limits (engine/specs.py); the script compares them with the measurements
         ctx["specs"] = job["specs"]
+    if job.get("sr_bench_step") is not None:   # v5.7 L2: optional second SR deck with a designer bench's small step (engine/methods.sr_bench_option)
+        ctx["sr_bench_step"] = job["sr_bench_step"]
     return ctx
 
 

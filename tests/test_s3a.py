@@ -24,6 +24,15 @@ def card(name):
 TS1 = {"sr": 1e6, "ugf": 1e6, "c_out": 1e-12, "i_tail": 1e-6, "gm_in": 1e-4, "sr_src": "x", "ugf_src": "y"}
 
 
+
+_RAIL_COPY = re.compile(r"(?:(?:vdd|vss|vcm|vp|vn|lfb|cfb|cl)_t |ib_\S+_t |xt )")
+
+
+def _optional_meas(line):
+    import methods as M
+    t = line.split()
+    return t[:1] == [".meas"] and len(t) > 2 and t[2] in M.OPTIONAL_MEAS
+
 class _Variant(TestCase):
     def setUp(self):
         self._v = TS.VARIANT
@@ -485,7 +494,9 @@ print(json.dumps(out))
             if isinstance(e, str):
                 e = re.sub(r'"flo": [0-9.e-]+', '"flo": F0', e)
                 out.append("\n".join(_flo_norm(l) for l in e.splitlines() if not l.lstrip().startswith("*") and not re.match(r"\s*\.meas\s+tran\s+sr_avg_f\b", l)
-                                     and not re.match(r"\s*\.meas\s+ac\s+gain_x10\b", l) and l.strip() != ".option unwrap"))   # R74: .option unwrap is a documented change of the ac_loop deck
+                                     and not re.match(r"\s*\.meas\s+ac\s+gain_x10\b", l) and l.strip() != ".option unwrap"
+                                     and not _optional_meas(l)     # v5.7 WP05/WP06: added diagnostic measures (methods.OPTIONAL_MEAS)
+                                     and not _RAIL_COPY.match(l)))   # v5.7 WP06: the added negative-rail copy T of ac_rejection   # R74: .option unwrap is a documented change of the ac_loop deck
             else:
                 out.append(e)
         return out

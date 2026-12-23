@@ -20,6 +20,14 @@ METRICS = (("gain", "Gain", "dB", "ac_loop; .ac, low-frequency gain"), ("ugf", "
            ("slewrate", "Slew rate (min edge)", "V/s", "tran_slew; the smaller of the two edges"), ("sr_ratio", "SR ratio (measured / I/C limit)", "", "tran_slew; band 0.90-1.20 (deneysel, docs/47); limit A&H 2e Sec. 5.2 p.193 Eq. 5.2-36"),
            ("vos", "Input offset", "V", "offset; DC output / gain"), ("power", "Power", "W", "power_area; VDD x current"))
 SYSTEMATIC = ("cmrr", "psrr", "vos")
+# v5.7: second definitions, reported in their own table below the measurements (not graded, not part of the LLM prompt): (test, code, name, unit, definition and source)
+SECOND = (("tran_slew", "sr_peak", "Slew rate, maximum dV/dt (min edge)", "V/s", "same number as the headline SR; book definition: maximum output-voltage rate (A&H 2e Sec. 5.2 p.193 Eq. 5.2-36, Sec. 6.6 p.317)"),
+          ("tran_slew", "sr_1090", "Slew rate 10-90 % average (min edge)", "V/s", "vendor convention, TI AN-1516 (SNOA475F) Sec. 2.2 p.4; not a textbook definition"),
+          ("tran_slew", "t_half_step", "Time to half step (slower edge)", "s", "input 50 % to output 50 % (Weste & Harris 4e p.141) at this run's input step; depends on the step size"),
+          ("tran_slew", "sr_bench", "SR (bench definition), not book SR", "V/s", "option sr_bench_step: 0.5*step / time from the input edge to 50 % of the output step, small-step deck (designer bench definition)"),
+          ("psrr", "psrr_vdd_db", "PSRR+ (positive supply)", "dB", "same number as PSRR above; Ad / A+ (Gray-Hurst 4e p.422 Eqs. 6.49-6.51)"),
+          ("psrr", "psrr_vss_db", "PSRR- (negative supply)", "dB", "Ad / A- with AC on the negative rail (Gray-Hurst 4e p.422 Eqs. 6.49-6.51; A&H 2e Sec. 6.4 pp.290-292); PSRR- bias referred to node 0, deneysel (v5.8 revisit)"),
+          ("psrr", "psrr_worst_db", "PSRR, worse rail", "dB", "the smaller of PSRR+ and PSRR- (A&H 2e Sec. 6.4 p.292: the worse rail depends on the input pair)"))
 CODE_TEST = {"gain": "ac_loop", "ugf": "ac_loop", "phase_margin": "ac_loop", "bw": "ac_loop", "cmrr": "cmrr", "psrr": "psrr", "sr_rise": "tran_slew", "sr_fall": "tran_slew",
              "slewrate": "tran_slew", "sr_ratio": "tran_slew", "vos": "offset", "power": "power_area"}
 PREFIX = ((1e9, "G"), (1e6, "M"), (1e3, "k"), (1.0, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p"), (1e-15, "f"))
@@ -226,6 +234,17 @@ def build(inp):
             txt = f"user specification: {'>=' if u['direction'] == 'min' else '<='} {u['limit_text']}"
             r["limit"] = txt if r["limit"] == "—" else r["limit"] + "; " + txt
     d["measurements"] = rows
+    second = []
+    for t, code, name, unit, how in SECOND:
+        ms = (tests.get(t) or {}).get("measures") or {}
+        if isinstance(ms.get(code), (int, float)):
+            second.append({"code": code, "name": name, "raw": ms[code], "text": si(ms[code], unit), "unit": unit, "test": t, "method": how})
+        elif code == "sr_bench" and ((tests.get(t) or {}).get("sr_bench") or {}).get("reason"):
+            second.append({"code": code, "name": name, "raw": None, "text": "not measured: " + tests[t]["sr_bench"]["reason"], "unit": unit, "test": t, "method": how})
+        elif code == "psrr_vss_db" and (tests.get(t) or {}).get("psrr_vss"):
+            second.append({"code": code, "name": name, "raw": None, "text": "not measured: " + tests[t]["psrr_vss"]["reason"], "unit": unit, "test": t, "method": how})
+    if second:
+        d["second_measures"] = second
     d["extras"] = ex
     d["checks"]["extras"] = extra_checks(ex)
     # summary rows
@@ -316,6 +335,9 @@ def render(d):
             continue
         L.append(f"| {r['name']} ({r['code']}) | {r['text'].split(' ')[0]} | {' '.join(r['text'].split(' ')[1:]) or '—'} | {cell(r['limit'])} | {r['status']} | {cell(r['method'])} | {cell(cm)} |")
     L.append("")
+    if d.get("second_measures"):
+        L += ["### Second definitions (information, not graded)", "", "| Measurement | Value | Definition and source |", "|---|---|---|"]
+        L += [f"| {r['name']} ({r['code']}) | {r['text']} | {cell(r['method'])} |" for r in d["second_measures"]] + [""]
     if d.get("second_run"):
         L += ["### V1: Second measurement at the safe VCM (info)", ""] + [f"- {x}" for x in d["second_run"]] + [""]
     sc = d.get("spec_compliance") or {}

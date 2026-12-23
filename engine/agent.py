@@ -50,12 +50,17 @@ def first_messages(card, tests):
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": json.dumps(user, ensure_ascii=False, separators=(",", ":"))}]
 
 
+def _read_measures(wd, name):
+    """(vals, failed) of an agent deck; the optional second slew measures never make a result fail (methods.clean_optional)."""
+    return M.clean_optional(*sim.read_measures(wd, name, with_failed=True))
+
+
 def _round(x):
     return float("%.5g" % x) if isinstance(x, (int, float)) else x
 
 
 def observation(tid, plan, res):
-    o = {"test": tid, "params_used": {k: _round(v) for k, v in res["p"].items() if k != "vdd"}, "measured": {k: _round(v) for k, v in res["vals"].items()},
+    o = {"test": tid, "params_used": {k: _round(v) for k, v in res["p"].items() if k != "vdd"}, "measured": {k: _round(v) for k, v in res["vals"].items() if k not in M.OPTIONAL_MEAS},
          "verdict": "ok" if not res["problems"] else res["problems"]}
     for k in ("ad_plain", "dc_out_plain"):
         if res["obs"].get(k) is not None:
@@ -160,7 +165,7 @@ class Agent:
         prob = sim.lis_problems(wd, name)
         if "Unable to checkout" in r["stdout"]:
             raise RuntimeError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
-        vals, failed = sim.read_measures(wd, name, with_failed=True)
+        vals, failed = _read_measures(wd, name)
         # v5.5 (deneysel, no book source): no derived time scales (the card has no input pair / tail, e.g. a complementary composite pair) and the old SAED90-sized
         # pulse (20-100 ns) never lets the edge of a slow circuit complete (the 20 %/80 % crossings fail): retry with a pulse 10, 100, 1000 times longer, at most three
         # times. The synthetic scales only set the window (t_slew = pw/2, settling = pw/2, timescale.derived); the pass below that replaces the predicted SR by the
@@ -175,7 +180,7 @@ class Agent:
                 (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
                 r = sim.run_hspice(wd, f"{name}.sp")
                 prob = sim.lis_problems(wd, name)
-                vals, failed = sim.read_measures(wd, name, with_failed=True)
+                vals, failed = _read_measures(wd, name)
                 res["p"] = p
                 res["obs"].setdefault("timescale_retry", []).append({"pulse_width_s": pw_try, "failed": list(failed)})
                 if not failed or prob["errors"]:
@@ -201,7 +206,7 @@ class Agent:
                 (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
                 r = sim.run_hspice(wd, f"{name}.sp")
                 prob = sim.lis_problems(wd, name)
-                vals, failed = sim.read_measures(wd, name, with_failed=True)
+                vals, failed = _read_measures(wd, name)
                 if not vals or prob["errors"]:
                     break
             _ws = []
@@ -225,10 +230,12 @@ class Agent:
             (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
             r = sim.run_hspice(wd, f"{name}.sp")
             prob = sim.lis_problems(wd, name)
-            vals, failed = sim.read_measures(wd, name, with_failed=True)
+            vals, failed = _read_measures(wd, name)
         if tid == "tran_slew" and ts and vals and not failed and TS.too_short(ts, vals, abs(p["vh"] - p["vl"]), TS.pulse_pw(body)):
             res["problems"].append("pulse width %.3g s is still shorter than the measured slew time plus settling: the edge may not be complete" % TS.pulse_pw(body))
         res["vals"] = vals
+        if tid in ("cmrr", "psrr") and vals and vals.get("psrr_vss_db") is None:   # v5.7 WP06: never a silent hole
+            res["obs"]["psrr_vss_reason"] = M.VSS_NO_PIN if not M.vss_is_pin(self.card) else "the negative-rail .meas gave no value"
         if vals and tid == "ac_loop":
             M.normalise_phase(vals, res["obs"])   # v5.2: PM in the physical range before any check
         if prob["errors"]:
@@ -502,7 +509,7 @@ class Agent:
             body, meas = M.build_slew_rail(self.card, self.subckt, p, levels, ts=self.scales(wd, 0.5 * (p["vl"] + p["vh"])))
             (wd / f"{name}.sp").write_text(pl.assemble("tran_slew", body, meas))
             sim.run_hspice(wd, f"{name}.sp")
-            got = sim.read_measures(wd, name)
+            got = M.clean_optional(sim.read_measures(wd, name), [])[0]
             vals.update(got)
             if levels is None:
                 lo, hi = got.get("vout_lo"), got.get("vout_hi")
@@ -586,12 +593,48 @@ class Agent:
                 for t in vt:
                     self.forced[t] = {"vcm": v}
 
+    def sr_bench(self, wd, res):
+        """v5.7 L2 (option sr_bench_step, off by default): a second follower deck with the bench's small step; the script computes sr_bench by the bench definition
+        (methods.SR_BENCH_DEF). Adds sr_bench / sr_bench_step beside the headline slewrate, never changes it; a failure is recorded with its reason."""
+        opt = M.sr_bench_option(getattr(self.pl, "ctx", {}))
+        if opt is None or not res:
+            return
+        info = {"label": M.SR_BENCH_LABEL, "definition": M.SR_BENCH_DEF, "sr_bench": None}
+        res["obs"]["sr_bench"] = info
+        try:
+            p = res["p"]
+            lo, hi, why = M.sr_bench_levels(opt, self.card, p)
+            if why is None:
+                info.update(vl=round(lo, 4), vh=round(hi, 4), step_v=round(hi - lo, 6))
+                body, meas = M.build_sr_bench(self.card, self.subckt, p, lo, hi, ts=self.scales(wd, 0.5 * (lo + hi)))
+                name = "tran_slew_bench"
+                (wd / f"{name}.sp").write_text(self.pl.assemble("tran_slew", body, meas))
+                r = sim.run_hspice(wd, f"{name}.sp")
+                if "Unable to checkout" in r["stdout"]:
+                    raise RuntimeError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
+                errs = sim.lis_problems(wd, name)["errors"]
+                if errs:
+                    why = "HSPICE error: " + " | ".join(errs[:2])
+                else:
+                    rate, th, why = M.sr_bench_rate(sim.read_measures(wd, name), hi - lo)
+                    if why is None:
+                        info.update(sr_bench=rate, t_half_s=th)
+                        if res["vals"]:
+                            res["vals"].update(sr_bench=rate, sr_bench_step=info["step_v"])
+        except RuntimeError:
+            raise
+        except Exception as e:
+            why = f"small-step deck failed ({e})"
+        if why:
+            info["reason"] = why
+            self.pl.lg.warn(f"agent tran_slew: {M.SR_BENCH_LABEL} not measured ({why})", stage="agent", test="tran_slew")
+
     def decide_failure(self, tid, res, rnd):
         """D4 for one failing test of the planning loop: the class of the failed check and the fallback (decisions.decide_failed_check)."""
         import decisions as DC
         msg = "; ".join(res["problems"])[:600]
         ev = {"round": rnd, "rounds_max": ROUNDS, "worst_margin": res["obs"].get("margin") if isinstance(res["obs"].get("margin"), dict) else None,
-              "measured": {k: _round(v) for k, v in list(res["vals"].items())[:6]}}
+              "measured": {k: _round(v) for k, v in [x for x in res["vals"].items() if x[0] not in M.OPTIONAL_MEAS][:6]}}
         return DC.decide_failed_check(self.decider, tid, msg, ev)
 
     def probe(self, wd, tid, p):
@@ -734,6 +777,8 @@ class Agent:
         out = {}
         for tid in test_ids:
             res, source = self.default_one(wd, tid)
+            if tid == "tran_slew":
+                self.sr_bench(wd, res)
             out[tid] = {"final": res, "source": source, "plan": None, "rounds": 0, "history": []}
         return out
 
@@ -869,6 +914,8 @@ class Agent:
                 R["final"], R["source"] = res, source
             else:
                 R["source"] = "agent_plan"
+            if tid == "tran_slew":
+                self.sr_bench(wd, R["final"])
             out[tid] = R
             callback = getattr(pl, '_agent_result_callback', None)
             if callback:

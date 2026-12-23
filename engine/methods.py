@@ -8,6 +8,7 @@ what it saw. HSPICE decks are written here, the model never writes element lines
 Roles used from the card: input_pos, input_neg, output, supply_pos, supply_neg (required), bias_voltage, bias_current
 (optional, any number). Any other role makes the methods not applicable (the caller then falls back to the model deck).
 """
+import os
 import re
 
 import timescale as TS   # S3a: time/frequency scales from the circuit's own numbers (B10)
@@ -382,13 +383,19 @@ class _Deck:
                 if ibias_dir(self.card, pin) == "source":
                     self.lines.append(f"ib_{pin}_{tag} {nodes['supply_pos']} ib_{pin}_{tag} dc {_g(ibias_of(self.card, pin))}")
                 else:
-                    self.lines.append(f"ib_{pin}_{tag} ib_{pin}_{tag} {self.vssn} dc {_g(ibias_of(self.card, pin))}")
+                    self.lines.append(f"ib_{pin}_{tag} ib_{pin}_{tag} {nodes['supply_neg']} dc {_g(ibias_of(self.card, pin))}")
         self.lines.append(f"x{tag} " + " ".join(pinnode[p] for p in self.card["pins"]) + f" {self.subckt}")
         self.lines.append(f"cl_{tag} {out} 0 {_g(self.p['cl'])}")
 
 
-def _ac_copy(d, tag, ac_p, ac_n, vdd_ac):
-    """One DUT copy: own supply, input common mode vcm; vinp = cm + series AC source, vinn = (cm or servo node) + series AC source."""
+def vss_is_pin(card):
+    """True when the DUT's negative rail is a subcircuit pin (else it is node 0 inside the netlist and cannot be driven)."""
+    return len(pins_by_role(card).get("supply_neg", [])) == 1
+
+
+def _ac_copy(d, tag, ac_p, ac_n, vdd_ac, vss_ac=False):
+    """One DUT copy: own supply, input common mode vcm; vinp = cm + series AC source, vinn = (cm or servo node) + series AC source.
+    vss_ac: the copy also gets its own negative supply source with AC 1 (the other copies share the global `vss`)."""
     p, out = d.p, f"out_{tag}"
     d.lines += [f"vdd_{tag} vdd_{tag} 0 dc {_g(p['vdd'])}" + (" ac 1" if vdd_ac else ""), f"vcm_{tag} cm_{tag} 0 dc {_g(p['vcm'])}"]
     d.lines.append(f"vp_{tag} inp_{tag} cm_{tag} dc 0" + (f" ac {ac_p[0]:g} {ac_p[1]:g}" if ac_p else ""))
@@ -398,7 +405,11 @@ def _ac_copy(d, tag, ac_p, ac_n, vdd_ac):
     else:
         base = f"cm_{tag}"
     d.lines.append(f"vn_{tag} inn_{tag} {base} dc 0" + (f" ac {ac_n[0]:g} {ac_n[1]:g}" if ac_n else ""))
-    d.instance(tag, {"input_pos": f"inp_{tag}", "input_neg": f"inn_{tag}", "output": out, "supply_pos": f"vdd_{tag}", "supply_neg": d.vssn}, out)
+    vssn = d.vssn
+    if vss_ac:
+        vssn = f"vss_{tag}"
+        d.lines.append(f"vss_{tag} vss_{tag} 0 dc {_g(d.vss)} ac 1")
+    d.instance(tag, {"input_pos": f"inp_{tag}", "input_neg": f"inn_{tag}", "output": out, "supply_pos": f"vdd_{tag}", "supply_neg": vssn}, out)
 
 
 def build_probe(card, subckt, p, ts=None):
@@ -413,15 +424,21 @@ def build_probe(card, subckt, p, ts=None):
 
 def build_ac_rejection(card, subckt, p, ts=None):
     d = _Deck(card, subckt, p)
-    d.lines.append("* tMAGE ac_rejection (method card): D differential, C common mode, S supply; same DC point in all copies")
+    d.lines.append("* tMAGE ac_rejection (method card): D differential, C common mode, S positive supply, T negative supply (v5.7, when it is a pin); same DC point in all copies")
     d.common()
     _ac_copy(d, "d", (0.5, 0), (0.5, 180), False)
     _ac_copy(d, "c", (1, 0), (1, 0), False)
     _ac_copy(d, "s", None, None, True)
+    two_rails = vss_is_pin(card)
+    if two_rails:
+        _ac_copy(d, "t", None, None, False, vss_ac=True)
     d.lines += [".op", f".ac dec 20 {_g(p['flo'])} {_fstop(ts, 1e9, '1g')}"]
     f = _g(p["flo"])
     meas = [f".meas ac ad_db find vdb(out_d) at={f}", f".meas ac acm_db find vdb(out_c) at={f}",
             f".meas ac avdd_db find vdb(out_s) at={f}", ".meas ac cmrr param='ad_db-acm_db'", ".meas ac psrr param='ad_db-avdd_db'"]
+    meas.append(".meas ac psrr_vdd_db param='ad_db-avdd_db'")
+    if two_rails:
+        meas += [f".meas ac avss_db find vdb(out_t) at={f}", ".meas ac psrr_vss_db param='ad_db-avss_db'", ".meas ac psrr_worst_db param='min(psrr_vdd_db,psrr_vss_db)'"]
     return "\n".join(d.lines), "\n".join(meas)
 
 
@@ -473,9 +490,53 @@ def _ip(card, x, dev):
     return f"{x}.{mospath.rel(card.get('mos_paths'), dev)}"
 
 
-def _slew_meas(card, p, a, b, t_op, tag="dut"):
-    """Measures of one slew deck: 20-80 % average slope on both edges, SR = min of the two, peak slope (diagnostic),
-    tail current before the step, off-side current of the input pair inside each window (pair fully switched?)."""
+# v5.7 WP05: SECOND slew measures, reported next to `slewrate` (never instead of it). They are diagnostics: a failed one must not make the slew result fail.
+#   sr_peak      = min(sr_rise, sr_fall), the MAXIMUM dV/dt (same number as `slewrate`, named by its definition): Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36
+#                  ("maximum output-voltage rate"), Sec. 6.6 p.317 Fig. 6.6-14; Gray-Hurst 4e Sec. 9.6 p.682 Eq. 9.127; Razavi 2e Sec. 9.9 p.392.
+#   sr_1090*     = 10-90 % average slope of the output step, both edges, min: a VENDOR convention, TI AN-1516 (SNOA475F) Sec. 2.2 p.4; no textbook gives it.
+#   t_half_*     = time from the 50 % point of the input edge to the 50 % point of the output step (propagation-delay points, Weste & Harris 4e Sec. 4.1.1 p.141); t_half_step =
+#                  the slower edge. It lets the script recompute a designer "half step / time" slew figure; it depends on the step size of the deck (deneysel use).
+SR_SECOND = ("sr_peak", "sr_1090_rise", "sr_1090_fall", "sr_1090", "t_half_rise", "t_half_fall", "t_half_step")
+SR_HELPERS = ("lv10", "lv50", "lv90", "t10", "t90", "f90", "f10", "t50in_r", "t50in_f", "t50_r", "t50_f")
+# v5.7 WP06: the two supply rails separately, A- = gain from the negative supply (Gray-Hurst 4e Sec. 6.2.6 p.422 Eqs. 6.49-6.51: PSRR+ = Adm/A+, PSRR- = Adm/A-;
+# Allen & Holberg 2e Sec. 6.4 pp.287-292, p.292: which rail is worse depends on the input-pair type). `psrr` keeps its meaning (positive supply, the Golden90 definition);
+# psrr_vdd_db is the same number under its rail name, psrr_vss_db the negative rail (copy T), psrr_worst_db the smaller of the two.
+# Bias-voltage pins stay referred to node 0 in every copy (as before): A&H Sec. 6.4 p.290: PSRR- depends on what the bias voltage is connected to.
+RAIL_MEAS = ("avss_db", "psrr_vdd_db", "psrr_vss_db", "psrr_worst_db")
+VSS_NO_PIN = "rail not a pin"
+OPTIONAL_MEAS = frozenset(SR_SECOND + SR_HELPERS + RAIL_MEAS)
+_NEEDS = (("sr_1090_rise", ("t10", "t90")), ("sr_1090_fall", ("f90", "f10")), ("sr_1090", ("t10", "t90", "f90", "f10")),
+          ("t_half_rise", ("t50in_r", "t50_r")), ("t_half_fall", ("t50in_f", "t50_f")), ("t_half_step", ("t50in_r", "t50_r", "t50in_f", "t50_f")), ("psrr_vss_db", ("avss_db",)), ("psrr_worst_db", ("avss_db",)))
+
+
+def clean_optional(vals, failed):
+    """(vals, failed) of a slew deck: a second measure whose crossing times are missing is dropped (never a value built on a failed .meas), and the failed names of
+    the optional measures are removed from `failed` (they do not make the slew test fail). Decks without them are returned unchanged."""
+    for name, need in _NEEDS:
+        if name in vals and any(k not in vals for k in need):
+            vals = {k: v for k, v in vals.items() if k != name}
+    return vals, [f for f in failed if f.lower() not in OPTIONAL_MEAS]
+
+
+def _second_slew_meas(a, b, vin_mid):
+    """.meas lines of the second slew definitions. a, b: the 20 % / 80 % output levels (numbers or measure names); vin_mid: 50 % level of the input pulse."""
+    mid = _g(vin_mid)
+    return ["* v5.7 second slew definitions (diagnostic): 10-90 % average slope (TI AN-1516 p.4, vendor) and input-50 % to output-50 % time (Weste & Harris 4e p.141)",
+            f".meas tran lv10 param='({a})-(({b})-({a}))/6'", f".meas tran lv90 param='({b})+(({b})-({a}))/6'", f".meas tran lv50 param='0.5*(({a})+({b}))'",
+            ".meas tran t10 when v(out)='lv10' rise=1", ".meas tran t90 when v(out)='lv90' rise=1",
+            ".meas tran f90 when v(out)='lv90' fall=1", ".meas tran f10 when v(out)='lv10' fall=1",
+            ".meas tran sr_1090_rise param='(lv90-lv10)/(t90-t10)'", ".meas tran sr_1090_fall param='(lv90-lv10)/(f10-f90)'",
+            ".meas tran sr_1090 param='min(sr_1090_rise,sr_1090_fall)'",
+            f".meas tran t50in_r when v(vin)={mid} rise=1", f".meas tran t50in_f when v(vin)={mid} fall=1",
+            ".meas tran t50_r when v(out)='lv50' rise=1", ".meas tran t50_f when v(out)='lv50' fall=1",
+            ".meas tran t_half_rise param='t50_r-t50in_r'", ".meas tran t_half_fall param='t50_f-t50in_f'",
+            ".meas tran t_half_step param='max(t_half_rise,t_half_fall)'"]
+
+
+def _slew_meas(card, p, a, b, t_op, tag="dut", vin_mid=None):
+    """Measures of one slew deck. Headline `slewrate` = the smaller of the two edges' PEAK dV/dt inside the 20-80 % window of the output swing (maximum
+    output-voltage rate, A&H 2e Sec. 5.2 p.193 Eq. 5.2-36). Diagnostics: sr_avg / sr_avg_f = 20-80 % average slope per edge (deneysel, not scored); sr_1090* =
+    vendor definition (TI AN-1516, cross-check grade only). Also: supply and tail current, off-side current of the input pair inside each window."""
     # a, b: 20 % / 80 % levels (numbers, or measure names of the output swing reached). Slew rate (Sedra 2.8.3, Razavi):
     # the slope while the tail current alone charges the load = peak dV/dt inside the 20-80 % window, both edges, SR = min.
     m = [f".meas tran t20 when v(out)='{a}' rise=1", f".meas tran t80 when v(out)='{b}' rise=1",
@@ -484,11 +545,13 @@ def _slew_meas(card, p, a, b, t_op, tag="dut"):
          ".meas tran sr_fall_n min deriv('v(out)') from='f80' to='f20'",
          ".meas tran sr_fall param='abs(sr_fall_n)'",
          ".meas tran slewrate param='min(sr_rise,sr_fall)'",
-         "* 20-80 % average slope (datasheet style, TI definition: average rate over the step), rising edge (sr_avg) and falling edge (sr_avg_f): lower than the peak when part of the window is linear settling",
+         "* 20-80 % average slope (diagnostic, deneysel: no book window), rising edge (sr_avg) and falling edge (sr_avg_f): lower than the peak when part of the window is linear settling",
          f".meas tran sr_avg param='(({b})-({a}))/(t80-t20)'",
          f".meas tran sr_avg_f param='(({b})-({a}))/(f20-f80)'",
          "* slewrate = min(sr_rise, sr_fall), kept for backward compatibility; the per-edge values are checked against their own limits (S3b)",
+         ".meas tran sr_peak param='min(sr_rise,sr_fall)'",
          f".meas tran isupply find par('abs(i(vdd))') at={_g(t_op)}"]
+    m += _second_slew_meas(a, b, 0.5 * (p["vl"] + p["vh"]) if vin_mid is None else vin_mid)
     sd = slew_devices(card)
     if sd:
         x = f"x{tag}"
@@ -664,8 +727,73 @@ def build_slew_rail(card, subckt, p, levels=None, ts=None):
         meas = [f".meas tran vout_hi max v(out) {w_hi}", f".meas tran vout_lo min v(out) {w_lo}"]
     else:  # same definition as the in-range step: 20-80 % of the output swing, both edges, SR = min
         a, b = (levels[0] + f * (levels[1] - levels[0]) for f in (0.2, 0.8))
-        meas = [x for x in _slew_meas(card, p, _g(a), _g(b), t_op) if "itail" not in x and "ioff" not in x and "pair_steer" not in x]
+        meas = [x for x in _slew_meas(card, p, _g(a), _g(b), t_op, vin_mid=0.5 * p["vdd"]) if "itail" not in x and "ioff" not in x and "pair_steer" not in x]
     return "\n".join(d.lines), "\n".join(meas)
+
+
+# v5.7 L2: SR with a designer bench's own SMALL step (PREREG rule R-f). Off by default; a second follower deck, never the headline `slewrate`.
+SR_BENCH_LABEL = "SR (bench definition), not book SR"
+SR_BENCH_DEF = "0.5*step / time from the input edge (50 %) to 50 % of the output step, rising edge"
+
+
+def sr_bench_option(ctx=None):
+    """Option sr_bench_step: context.json "sr_bench_step", else env TMAGE_SR_BENCH_STEP. A number = step in V (centred on the card VCM); [lo, hi] or "lo,hi" =
+    explicit input levels. None = off. An unreadable value is returned as text so that the run reports it (never silently ignored)."""
+    v = (ctx or {}).get("sr_bench_step")
+    if v is None:
+        v = os.environ.get("TMAGE_SR_BENCH_STEP")
+    if v is None or v == "":
+        return None
+    try:
+        if isinstance(v, str) and "," in v:
+            v = v.split(",")
+        if isinstance(v, (list, tuple)):
+            lo, hi = (float(x) for x in v)
+            return (lo, hi)
+        return float(v)
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def sr_bench_levels(opt, card, p):
+    """(lo, hi, None) of the small-step deck, or (None, None, reason)."""
+    b = card.get("bias") or {}
+    vss, vdd = float(b.get("vss", 0.0)), card_vdd(card)
+    if isinstance(opt, str):
+        return None, None, f"sr_bench_step {opt!r} is neither a step in V nor lo,hi"
+    if isinstance(opt, tuple):
+        lo, hi = opt
+    else:
+        vcm = float(b["vcm"]) if b.get("vcm") is not None else 0.5 * (p["vl"] + p["vh"])
+        lo, hi = vcm - 0.5 * opt, vcm + 0.5 * opt
+    if not vss <= lo < hi <= vdd:
+        return None, None, f"step levels {lo:g}..{hi:g} V are not an upward step inside the rails {vss:g}..{vdd:g} V"
+    return lo, hi, None
+
+
+def build_sr_bench(card, subckt, p, lo, hi, ts=None):
+    """Unity-gain follower with the input step lo->hi of the designer bench; crossing times only, the script computes the rate (sr_bench_rate)."""
+    d = _Deck(card, subckt, p)
+    d.lines.append(f"* tMAGE slew_follower, {SR_BENCH_LABEL}: unity-gain follower, small input step of the bench definition")
+    d.common()
+    d.lines.append(f"vdd vdd 0 {_g(p['vdd'])}")
+    TD_, TE_, PW_, tstop, step, _d = TS.slew_times(ts, hi - lo, PW_SLEW, {"td": TD, "te": TE_SLEW, "pw": PW_SLEW, "step": 1e-12})
+    _follower(d, f"vin vin 0 pulse {_g(lo)} {_g(hi)} {_g(TD_)} {_g(TE_)} {_g(TE_)} {_g(PW_)} {_g(tstop)}")
+    d.lines += [".option method=gear", f".tran {'1p' if step == 1e-12 else _g(step)} {_g(tstop)}"]
+    meas = [f".meas tran vout_hi find v(out) at={_g(TD_ + PW_ - 1e-9)}", f".meas tran vout_lo find v(out) at={_g(tstop - 1e-9)}",
+            ".meas tran lv50 param='0.5*(vout_lo+vout_hi)'", f".meas tran t50in_r when v(vin)={_g(0.5 * (lo + hi))} rise=1",
+            ".meas tran t50_r when v(out)='lv50' rise=1"]
+    return "\n".join(d.lines), "\n".join(meas)
+
+
+def sr_bench_rate(vals, step):
+    """(V/s, t_half s, None) from the measures of the small-step deck, or (None, None, reason). SR_BENCH_DEF."""
+    a, b = vals.get("t50in_r"), vals.get("t50_r")
+    if a is None or b is None:
+        return None, None, "the output never crossed 50 % of its step"
+    if not b > a:
+        return None, None, f"non-positive time to half step ({b - a:g} s)"
+    return 0.5 * step / (b - a), b - a, None
 
 
 def build_offset_follower(card, subckt, p):

@@ -205,5 +205,62 @@ class Cli(TestCase):
             self.assertEqual(D.main([str(ra), str(ra)]), 0)
 
 
+class V57(TestCase):
+    AC0 = ".ac dec 20 1 10g\n.meas ac gain find vdb(o) at=10\n"
+    AC1 = ".option unwrap\n.ac dec 20 1m 10g\n.meas ac gain find vdb(o) at=1m\n"
+
+    def declared(self, tmp, text):
+        p = Path(tmp) / "d.yaml"; p.write_text(text); return str(p)
+
+    def test_deck_change_class_inside_margin_without_noise(self):
+        o, n = [rec("c1", {"gain": 40.0, "bw": 1000.0})], [rec("c1", {"gain": 39.97, "bw": 1005.0})]
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            ra = tree(Path(a) / "x", o, {"c1": {"work/cand0/ac.sp": self.AC0}}); rb = tree(Path(b) / "x", n, {"c1": {"work/cand0/ac.sp": self.AC1}})
+            R = D.build(ra, rb, noise=False)
+            self.assertEqual(set(classes(R).values()), {"deck_change:read_point"}); self.assertTrue(R["ok"])
+            # another deck line in the circuit: the class does not apply
+            (rb / "nollm/c1/work/cand0/ac.sp").write_text(self.AC1 + "r1 a b 1k\n")
+            self.assertEqual(set(classes(D.build(ra, rb, noise=False)).values()), {D.C_UNX})
+
+    def test_deck_change_keeps_the_margin_and_no_noise_without_decks(self):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            ra = tree(Path(a) / "x", [rec("c1", {"gain": 40.0})], {"c1": {"work/cand0/ac.sp": self.AC0}})
+            rb = tree(Path(b) / "x", [rec("c1", {"gain": 39.5})], {"c1": {"work/cand0/ac.sp": self.AC1}})
+            self.assertEqual(classes(D.build(ra, rb))[("ac_loop", "gain")], D.C_UNX)
+        self.assertEqual(classes(cmp([rec("c1", {"gain": 40.0})], [rec("c1", {"gain": 39.99})]))[("ac_loop", "gain")], D.C_NOISE)
+
+    def test_new_meas_line_and_declared_deck_lines(self):
+        self.assertEqual({c for c, _, _ in D.diff_deck(".end\n", ".meas tran t10 when v(out)=1\n.end\n")}, {D.D_NEWMEAS})
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            (Path(a) / "c__psrr.sp").write_text(".end\n"); (Path(b) / "c__psrr.sp").write_text("vss_t vss_t 0 dc 0 ac 1\n.end\n")
+            self.assertFalse(D.build(Path(a), Path(b), a, b)["ok"])
+            y = self.declared(b, "decks:\n  - {wp: WPx, files: ['*psrr*.sp'], lines: ['^vss_t ']}\n")
+            R = D.build(Path(a), Path(b), a, b, declared=y)
+            self.assertEqual(R["gate"][0]["classes"], [D.D_DECL]); self.assertTrue(R["ok"])
+            (Path(a) / "c__psrr.sp").write_text("vss_t vss_t 0 dc 1\n.end\n")   # a CHANGED line is not covered without allow_change
+            self.assertFalse(D.build(Path(a), Path(b), a, b, declared=y)["ok"])
+
+    def test_declared_metric(self):
+        with tempfile.TemporaryDirectory() as t:
+            y = self.declared(t, "metrics:\n  - {wp: WPx, tests: [ac_loop], fields: ['bw*']}\n")
+            ra = tree(Path(t) / "a", [rec("c1", {"bw": 1e6})]); rb = tree(Path(t) / "b", [rec("c1", {"bw": 2e6})])
+            R = D.build(ra, rb, declared=y)
+            self.assertEqual(classes(R)[("ac_loop", "bw")], "declared_change (WPx)"); self.assertTrue(R["ok"])
+            with self.assertRaises(ValueError):
+                D.load_declared(self.declared(t, "metrics:\n  - {wp: WPx}\n"))
+
+    def test_shipped_declared_file_loads(self):
+        D.load_declared(ROOT / "validation/diag/declared_changes/v5.7.yaml")
+
+    def test_card_classes(self):
+        old = {"notes": ["pair", "ICMR", "below", "Pin order"], "auto": {"log": ["bias sweep v=1 failed: no sweep data in x", "bias_voltage v: scanned 18 values, chose 0.5 V"]}}
+        new = {"notes": ["pair", "VCM sweep bias_a: no DC convergence at 0 V", "VCM sweep bias_b: no DC convergence with x", "ICMR"],
+               "auto": {"log": ["bias_voltage v: scanned 21 values, chose 0.5 V"], "icmr_not_examined_below": 0.06}}
+        self.assertEqual({c[0] for c in D.card_changes(old, new)}, {D.D_CARD_NEW, D.D_ICMR})
+        self.assertEqual({c[0] for c in D.card_changes({"icmr": [0.1, 1.0]}, {"icmr": [0.2, 1.0]})}, {D.D_OTHER})
+        bad = dict(new, auto={"log": ["bias_voltage v: scanned 21 values, chose 0.6 V"]})   # the chosen value moved: not a restart message
+        self.assertIn(D.D_OTHER, {c[0] for c in D.card_changes(old, bad)})
+
+
 if __name__ == "__main__":
     unittest.main()
