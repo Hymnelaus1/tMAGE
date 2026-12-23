@@ -34,6 +34,7 @@ import sim as simmod     # stdlib only: the 'no MOSFET' check
 SAED_LIB = "/opt/synopsys/edk/SAED90nm_PDK_10222017/hspice/SAED90nm.lib"
 ENV_SH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "env.sh")
 DEFAULT_WORK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "work", "cardgen")
+OFF_VGS_OFFSET = 0.1   # V: a device counts as "off" when Vgs < |Vth| - 0.1 V (clearly below threshold); deneysel, no book source (R04)
 
 # ----------------------------------------------------------------------------------------------
 # numbers and expressions
@@ -1188,7 +1189,7 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
             if d in swapped:
                 vgs, vds = vgs - vds, -vds
             margin = vds - abs(vdsat)
-            off = vgs < (abs(vth) - 0.1)
+            off = vgs < (abs(vth) - OFF_VGS_OFFSET)
             info[d] = dict(vds=vds, vdsat=vdsat, vgs=vgs, vth=vth, id=idd, margin=margin, off=off)
             if d in stack_of:   # v5.5: judged below as one device per series stack (devclass.find_stacks)
                 continue
