@@ -19,14 +19,13 @@ class Servo(unittest.TestCase):
         self.assertEqual(M.servo_gain_problems({"servo": True}, o, CARD), [])
         self.assertTrue(M.servo_gain_problems({"servo": False}, o, CARD))
 
-    def test_inside_rail_servo_always(self):
-        """R61: no 60 dB switch any more; servo=true is the default and the only accepted value (A&H 2e p.311)."""
-        for ad in (70.0, 40.0):
+    def test_inside_rail_old_rule(self):
+        for ad, want in ((70.0, True), (40.0, False)):
             o = {"ad_plain": ad, "dc_out_plain": 0.6}
-            self.assertTrue(M.default_servo(o, CARD))
-            self.assertTrue(M.servo_gain_problems({"servo": False}, o, CARD))
-            self.assertEqual(M.servo_gain_problems({"servo": True}, o, CARD), [])
-        self.assertTrue(M.default_servo({}, CARD))
+            self.assertEqual(M.default_servo(o, CARD), want)
+            self.assertEqual(bool(M.servo_gain_problems({"servo": not want}, o, CARD)), True)
+            self.assertEqual(M.servo_gain_problems({"servo": want}, o, CARD), [])
+        self.assertFalse(M.default_servo({}, CARD))
 
     def test_cmrr_rule(self):
         v = {"ad_db": 60.0, "acm_db": -20.0, "cmrr": 80.0}

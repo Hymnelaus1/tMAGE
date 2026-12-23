@@ -42,6 +42,7 @@ SLEW_K = 3.54
 SR_BOUND = TS.SR_BOUND  # (0.90, 1.2) defined once in timescale.py; slew (peak dV/dt inside the 20-80 % window) / (I_tail / C_out,tot, S0c; was C_L): textbook SR = I_tail / C_tot; manual check 0.90-1.07 on 9 DAs (docs/47)
 STEER_MAX = 0.2         # during the 20-80 % window the off-side input device must carry < 20 % of I_tail (pair fully switched)
 RAIL_LO, RAIL_HI = 0.1, 0.9   # DC output inside 10..90 % of the supply is not "at a rail" (empirical; same constant as the "DC output at a supply rail" check, diagnose.RAIL_LO/HI)
+HIGH_GAIN_DB = 60.0      # above this the open-loop operating point needs a DC servo (observed on 5T, two-stage and folded-cascode OTAs)
 
 
 def _g(x):
@@ -713,23 +714,29 @@ def plain_at_rail(obs, card):
     return bool(plain is not None and card is not None and not RAIL_LO <= rail_fraction(plain, card) <= RAIL_HI)
 
 
-SERVO_SRC = "Allen & Holberg 2e Sec. 6.6 p.311, Figs. 6.6-2 and 6.6-3: the DC-feedback (servo) method works well for both simulation and measurement; the plain open-loop configuration only where the gain is not large"
+def default_servo(obs, card):
+    """Script default of the servo parameter: true when the plain DC output is at a rail (ad_plain invalid), else plain gain above HIGH_GAIN_DB."""
+    if plain_at_rail(obs, card):
+        return True
+    ad = (obs or {}).get("ad_plain")
+    return bool(ad is not None and ad > HIGH_GAIN_DB)
 
 
-def default_servo(obs=None, card=None):
-    """R61: the open-loop tests (ac_loop, cmrr, psrr, power_area, noise) always use the DC servo (L = C = 1 G, invisible above ~uHz, no cost for a low-gain circuit; SERVO_SRC).
-    The plain copy D probe (obs ad_plain, dc_out_plain) stays an observation only; the former 60 dB threshold is gone. Arguments kept for the callers."""
-    return True
-
-
-def servo_gain_problems(p, obs=None, card=None):
-    """The servo verdict of the LLM path (ac_loop, power_area, cmrr, psrr): servo=true is the method (SERVO_SRC), whatever the plain probe reads. The plain gain and
-    the rail test are observations (shown in the report), not a switch. Schema unchanged: servo stays a boolean parameter, the script default is true."""
-    if p.get("servo"):
-        return []
-    plain = (obs or {}).get("ad_plain")
-    seen = (f" (the plain probe reads {plain:.0f} dB" + (", output at a supply rail" if plain_at_rail(obs, card) else "") + ")") if plain is not None else ""
-    return [f"use servo=true: the open-loop tests always use the DC servo{seen} [{SERVO_SRC}]"]
+def servo_gain_problems(p, obs, card=None):
+    """The gain/servo verdict of the LLM path (ac_loop, power_area): plain open-loop gain (obs["ad_plain"], from the plain copy D probe) above HIGH_GAIN_DB needs
+    servo=true, at or below it servo=false. Threshold and rule: empirical (HIGH_GAIN_DB, observed on 5T, two-stage and folded-cascode OTAs); no book page is behind the 60 dB number. Script-computed; the model only chooses servo. Without the probe no verdict is given."""
+    ad, bad = (obs or {}).get("ad_plain"), []
+    if plain_at_rail(obs, card):   # M-22: ad_plain is invalid at a rail, the only valid verdict is servo=true
+        if not p.get("servo"):
+            bad.append("the plain DC output sits at a supply rail, so the plain gain is not valid: the open loop is saturated, use servo=true")
+        return bad
+    if ad is None:
+        return bad
+    if not p.get("servo") and ad > HIGH_GAIN_DB:
+        bad.append(f"the plain open-loop gain is {ad:.0f} dB (> {HIGH_GAIN_DB} dB): use servo=true")
+    if p.get("servo") and ad <= HIGH_GAIN_DB:
+        bad.append(f"the plain open-loop gain is only {ad:.0f} dB: servo=false")
+    return bad
 
 
 PM_SRC = "Razavi 2e Sec. 10.3 p.418: PM = 180 deg + angle(beta*H) at the gain crossover, stability calls for a positive PM; Allen & Holberg 2e Sec. 6.2 p.255"
@@ -775,11 +782,14 @@ def validate(test_id, vals, p, card, obs=None):
         if not 0 <= ad <= 140:
             bad.append(f"differential gain {ad:g} dB outside 0..140 dB" + ("; try servo=true (DC servo) so that the output is not saturated" if not p.get("servo") else ""))
         o = obs or {}
-        plain = o.get("dc_out_plain")
+        plain, ad_plain = o.get("dc_out_plain"), o.get("ad_plain")
         if plain is not None and not p.get("servo") and not 0.1 <= rail_fraction(plain, card) <= 0.9:
             bad.append(f"without servo the DC output sits at {plain:.3g} V, at a supply rail: the open loop is saturated, use servo=true")
-        if not p.get("servo") and not (plain is not None and not 0.1 <= rail_fraction(plain, card) <= 0.9):   # R61: servo is the method; the rail text above already says it
-            bad += servo_gain_problems(p, o, card)
+        if ad_plain is not None and not plain_at_rail(o, card):   # M-22: at a rail ad_plain is invalid (the rail rule above decides)
+            if not p.get("servo") and ad_plain > HIGH_GAIN_DB:
+                bad.append(f"the plain open-loop gain is {ad_plain:.0f} dB (> {HIGH_GAIN_DB} dB): the DC operating point of a high-gain open loop is not reliable, use servo=true")
+            if p.get("servo") and ad_plain <= HIGH_GAIN_DB:
+                bad.append(f"the plain open-loop gain is only {ad_plain:.0f} dB (<= {HIGH_GAIN_DB} dB): the servo moves the operating point and changes CMRR/PSRR, use servo=false")
         r = vals.get(test_id)
         lo, hi = (20, 160) if test_id == "cmrr" else (0, 160)
         if r is None:
@@ -957,8 +967,8 @@ def describe(card):
                              "params": {"flo": f"measurement frequency, {f('flo')} Hz (well below the -3 dB bandwidth); vcm is fixed at the card's balanced point", "servo": "true adds a huge DC feedback (L=C=1G) so a high-gain open loop is not saturated; false for low-gain circuits"}},
             "slew_follower": {"tests": ["tran_slew"], "idea": "unity-gain follower, PULSE vl->vh (10 ps edges); slew rate = min of the rising and falling peak slopes inside 20-80 % of the output swing, in V/s; checked against I_tail/C_out,tot, the measured total output-node capacitance incl. C_L (0.90-1.2) and full switching of the input pair",
                               "params": {"vl": f"low level, {f('vl')} V", "vh": f"high level, {f('vh')} V (slew test only: the suggested vl/vh already span the input range; the output may stop earlier, the window follows the output)"}},
-            "ac_response": {"tests": ["ac_loop"], "idea": "one DUT copy driven differentially (1 V AC): DC gain, -3 dB bandwidth, unity-gain frequency, phase margin", "params": {"vcm": f"input common mode, {f('vcm')} V", "flo": f"gain frequency, {f('flo')} Hz", "servo": "true (default): DC servo around the open loop, A&H 2e p.311"}},
-            "supply_power": {"tests": ["power_area"], "idea": "static supply power vdd*|i(supply)| of one DUT copy at the common-mode input", "params": {"vcm": f"input common mode, {f('vcm')} V", "servo": "true (default): DC servo around the open loop, A&H 2e p.311"}},
+            "ac_response": {"tests": ["ac_loop"], "idea": "one DUT copy driven differentially (1 V AC): DC gain, -3 dB bandwidth, unity-gain frequency, phase margin", "params": {"vcm": f"input common mode, {f('vcm')} V", "flo": f"gain frequency, {f('flo')} Hz", "servo": "true for a high-gain open loop (> 60 dB)"}},
+            "supply_power": {"tests": ["power_area"], "idea": "static supply power vdd*|i(supply)| of one DUT copy at the common-mode input", "params": {"vcm": f"input common mode, {f('vcm')} V", "servo": "true for a high-gain open loop (> 60 dB)"}},
             "offset_follower": {"tests": ["offset"], "idea": "unity-gain follower, DC sweep around vcm, vos = v(out) - v(vin) at vcm", "params": {}, "note": "no parameters: measured at the card's balanced common mode"},
         },
         "suggested": {k: v for k, v in s.items() if k != "vdd"},
