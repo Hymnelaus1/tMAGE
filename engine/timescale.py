@@ -26,7 +26,9 @@ import math
 import re
 
 VARIANT = "B"            # "B" or "pure"
-SR_LOW = 0.90            # methods.SR_BOUND[0]
+# R24: the one source of the slew-ratio band (methods.SR_BOUND re-exports it; textbook and report read it). It lives here because methods imports timescale (no import cycle).
+SR_BOUND = (0.90, 1.2)   # method: A&H 2e Sec. 5.2 Eq. 5.2-36 p.193 (SR = I_SS/C); the 0.90-1.20 band: deneysel (docs/47)
+SR_LOW = SR_BOUND[0]     # 0.90
 K_EDGE = 1.0             # no cushion on the edge time: t_slew already uses SR_LOW (0.90 of the textbook limit); a pulse that is still too short is caught by the measured-SR pass (too_short / with_measured_sr, agent.evaluate)
 SETTLE_TOL = 1e-3        # Allen & Holberg 2e Sec. 6.1 p.249: settle within a few tenths of a percent
 N_SETTLE = math.log(1.0 / SETTLE_TOL)   # first-order exponential e^(-t/tau) = tolerance (identity, no page)
