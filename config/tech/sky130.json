@@ -119,10 +119,11 @@
   "pmos": {
    "vdd": 1.8,
    "source": "model adı sky130_fd_pr__*fet_01v8 (doğrulanmadı)"
-  }
+  },
+  "nmos_5v": {"vdd": 5.0, "source": "device name g5v0 (5.0 V gate) in ~/pdks/sky130/ext_src/cells/nfet_g5v0d10v5; no voltage table in the local PDK copy, deneysel"},
+  "pmos_5v": {"vdd": 5.0, "source": "device name g5v0 (5.0 V gate) in ~/pdks/sky130/ext_src/cells/pfet_g5v0d10v5; no voltage table in the local PDK copy, deneysel"}
  },
  "device_libs": [{"rx": "^sky130_fd_pr__nfet_01v8_lvt$", "lines": {"TT": [".include '{pdk}/nfet_01v8_lvt/sky130_fd_pr__nfet_01v8_lvt__tt.corner.spice'", ".include '{pdk}/nfet_01v8_lvt/sky130_fd_pr__nfet_01v8_lvt__mismatch.corner.spice'"]}}, {"rx": "^sky130_fd_pr__pfet_01v8_lvt$", "lines": {"TT": [".include '{pdk}/pfet_01v8_lvt/sky130_fd_pr__pfet_01v8_lvt__tt.corner.spice'", ".include '{pdk}/pfet_01v8_lvt/sky130_fd_pr__pfet_01v8_lvt__mismatch.corner.spice'"]}}, {"rx": "^sky130_fd_pr__nfet_g5v0d10v5$", "lines": {"TT": [".include '{pdk}/nfet_g5v0d10v5/sky130_fd_pr__nfet_g5v0d10v5__tt.corner.spice'", ".include '{pdk}/nfet_g5v0d10v5/sky130_fd_pr__nfet_g5v0d10v5__mismatch.corner.spice'"]}}, {"rx": "^sky130_fd_pr__pfet_g5v0d10v5$", "lines": {"TT": [".include '{pdk}/pfet_g5v0d10v5/sky130_fd_pr__pfet_g5v0d10v5__tt.corner.spice'", ".include '{pdk}/pfet_g5v0d10v5/sky130_fd_pr__pfet_g5v0d10v5__mismatch.corner.spice'"]}}],
  "device_info": {"nmos_lvt": {"model": "sky130_fd_pr__nfet_01v8_lvt", "corners": ["TT"], "bins": 38, "w_um": [0.42, 7.0], "l_um": [0.15, 8.0], "source": "~/pdks/sky130/ext_src/cells/nfet_01v8_lvt/sky130_fd_pr__nfet_01v8_lvt.bins.csv"}, "pmos_lvt": {"model": "sky130_fd_pr__pfet_01v8_lvt", "corners": ["TT"], "bins": 40, "w_um": [0.42, 7.0], "l_um": [0.35, 20.0], "source": "~/pdks/sky130/ext_src/cells/pfet_01v8_lvt/sky130_fd_pr__pfet_01v8_lvt.bins.csv"}, "nmos_5v": {"model": "sky130_fd_pr__nfet_g5v0d10v5", "corners": ["TT"], "bins": 49, "w_um": [0.42, 20.0], "l_um": [0.5, 20.0], "source": "~/pdks/sky130/ext_src/cells/nfet_g5v0d10v5/sky130_fd_pr__nfet_g5v0d10v5.bins.csv"}, "pmos_5v": {"model": "sky130_fd_pr__pfet_g5v0d10v5", "corners": ["TT"], "bins": 49, "w_um": [0.42, 20.0], "l_um": [0.5, 20.0], "source": "~/pdks/sky130/ext_src/cells/pfet_g5v0d10v5/sky130_fd_pr__pfet_g5v0d10v5.bins.csv"}},
- "vdd_by_device": {"nmos_5v": {"vdd": 5.0, "source": "device name g5v0 (5.0 V gate) in ~/pdks/sky130/ext_src/cells/nfet_g5v0d10v5; no voltage table in the local PDK copy, deneysel"}, "pmos_5v": {"vdd": 5.0, "source": "device name g5v0 (5.0 V gate) in ~/pdks/sky130/ext_src/cells/pfet_g5v0d10v5; no voltage table in the local PDK copy, deneysel"}},
  "vdd_by_device_rest": true
 }
