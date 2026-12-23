@@ -94,10 +94,10 @@ def start_run(d, resume=False):
                 elif target.exists():
                     target.unlink()
             handoff.init_run(d, json.loads((d / 'job.json').read_text()), load_catalog())
-        env = dict(os.environ, TMAGE_IMPROVED=os.environ.get('TMAGE_IMPROVED', '1'))
+        env = dict(os.environ, TMAGE_IMPROVED=os.environ.get('TMAGE_IMPROVED', '1'), TMAGE_NONINTERACTIVE='1')   # v5.7: the UI run has no terminal to ask on
         with (d / 'pipeline.err').open('a' if resume else 'w') as err:
             proc = subprocess.Popen([sys.executable, str(ROOT / 'engine' / 'pipeline.py'), str(d)],
-                                    start_new_session=True, env=env, stdout=subprocess.DEVNULL, stderr=err)
+                                    start_new_session=True, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err)
         # Publish ownership before releasing the launch lock.
         from provenance import atomic_json
         atomic_json(sf, {'state': 'running', 'stage': 'starting', 'pid': proc.pid, 'resume': resume})

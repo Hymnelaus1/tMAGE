@@ -7,6 +7,7 @@ with the reasons. No golden number is involved.
 """
 import json
 import os
+import sys
 import re
 from pathlib import Path
 
@@ -170,6 +171,44 @@ def vss_is_ground(card):
     return not neg or all(p.lower() in GROUND_NAMES for p in neg)
 
 
+ALLOW_VCM_PROMPT = False   # v5.7: only engine/pipeline.py run as a program sets it; in-process drivers (regress, held-out, benches) never ask
+
+
+def vcm_prompt_on():
+    """True when the designer may be asked for the VCM: CLI entry, a terminal on stdin and stdout, and TMAGE_NONINTERACTIVE not set to 1."""
+    try:
+        return bool(ALLOW_VCM_PROMPT and os.environ.get("TMAGE_NONINTERACTIVE") != "1" and sys.stdin.isatty() and sys.stdout.isatty())
+    except (AttributeError, ValueError):
+        return False
+
+
+def vcm_asker(lg, state, vss, vdd):
+    """cardgen.VCM_ASKER: asks once; state["skipped"] = True when the run is not interactive (the script value is used)."""
+    def ask(mid, icmr, label="script_icmr_mid"):
+        what = "ICMR midpoint" if label == "script_icmr_mid" else "script pick in the ICMR"
+        if not vcm_prompt_on():
+            state["skipped"] = True
+            lg.info("vcm_prompt_skipped: non-interactive run, VCM %.3f V (%s, deneysel)" % (mid, what), stage="spec")
+            return None
+        if "answer" not in state:
+            try:
+                text = input("Designer VCM? [Enter = %s %.3f V, deneysel] " % (what, mid)).strip().replace(",", ".")
+            except EOFError:
+                text = ""
+            v = None
+            if text:
+                try:
+                    v = float(text.rstrip("Vv "))
+                except ValueError:
+                    v = None
+                if v is None or not vss <= v <= vdd:
+                    lg.warn("autocard: VCM '%s' is not a number between %g and %g V; the script value %.3f V is used" % (text, vss, vdd, mid), stage="spec")
+                    v = None
+            state["answer"] = v
+        return state["answer"]
+    return ask
+
+
 def user_temp(pin_map, job_temp=None):
     """M-12: the temperature (degC) the user gave: pin_map["temp_c"], else job["temp_c"]; None when empty (the record's temp_nom is used).
     Outside -55..150 C (engine/docconds.py RANGES) it is refused with a Problem / Cause / Options message."""
@@ -204,6 +243,7 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
         (run_dir / "pin_map.json").write_text(json.dumps(pin_map, ensure_ascii=False, indent=1))
         lg.info("autocard: pin roles from the user's pin map (pin_map.json), checked in HSPICE", stage="spec")
     dec = None
+    vcm_state = {}
     try:
         if os.environ.get("TMAGE_DECISIONS") == "1" or (ctx.get("llm") or {}).get("decisions"):   # off: the module is not even imported
             import decisions
@@ -212,6 +252,7 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
             cardgen.BIAS_DECIDER = decisions.bias_decider(dec, lg)
             if not roles:   # N1 (docs/71): only when the user gave no pin map
                 cardgen.N1_DECIDER = decisions.n1_decider(dec, lg)
+        cardgen.VCM_ASKER = vcm_asker(lg, vcm_state, vss, vdd)
         card = cardgen.generate_card(str(run_dir / "circuit.sp"), subckt=(ctx.get("circuit") or {}).get("subckt"), user_roles=roles,
                                  vdd=vdd, vss=vss, tech_rec=rec, corner=corner, pdk=tech.get("pdk") or None, cl=cl * 1e-12 if cl else 1e-12,
                                      ibias=ibias * 1e-6 if ibias else None, card_id="AUTO", work=str(wd), out_dir=str(wd),
@@ -221,6 +262,11 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
     finally:
         cardgen.BIAS_DECIDER = None
         cardgen.N1_DECIDER = None
+        cardgen.VCM_ASKER = None
+    if vcm_state.get("skipped"):
+        card["vcm_prompt_skipped"] = True
+    if card.get("vcm_source") == "user_given" and (pin_map or {}).get("vcm_from") == "testbench" and str((pin_map or {}).get("vcm_v") or "").strip():
+        card["vcm_source"] = "testbench"
     card["vss_ground"] = vss_is_ground(card)   # M-13
     card["vdd_source"] = vdd_source   # R1: where VDD came from (report input table)
     devs = (card.get("auto") or {}).get("devices") or []

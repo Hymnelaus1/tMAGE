@@ -271,6 +271,7 @@ def safe_card(card):
     c = copy.deepcopy(card)
     c["bias"]["vcm"] = sv[0]
     c.setdefault("auto", {})["vcm_source"] = "tmage_safe"
+    c.pop("vcm_source", None)   # v5.7: the top-level label describes the replaced VCM
     for k in ("out_range", "out_range_basis", "out_range_status"):
         c.pop(k, None)
     return c
