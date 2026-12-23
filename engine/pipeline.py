@@ -26,10 +26,11 @@ import rag  # noqa: E402
 import sim  # noqa: E402
 from log import RunLogger  # noqa: E402
 
+# v5.6 (deneysel): the bw lower bound is 1 uHz (the AC sweep now starts at 1 mHz and may go to 1 uHz, a dominant pole below 1 Hz is real: Yan_AZ 0.10 Hz), was 1 Hz
 GAIN_MAX_DB = 200   # v5.6 (deneysel): was 140; a low-frequency gain read at 1 mHz is the true A_v(0) and can exceed 140 dB (unseen2 dev Yan_AZ, reference 150.5 dB); the cmrr/psrr limit is 220 dB
 # Sağlamlık kuralları: bir ölçüm bu aralığın dışındaysa aday elenir (LLM gerekmez)
 RULES = {"gain": (0, GAIN_MAX_DB), "gainvv": (0, GAIN_MAX_DB), "phase_margin": (0, 180), "cmrr": (0, 220), "psrr": (0, 220),
-         "zpower": (1e-12, 1), "ugf": (1, 1e12), "power": (1e-9, 1), "bw": (1, 1e12), "gbw": (1, 1e12), "bw_3db": (1, 1e12), "ppm": (0, 1e4), "slewrate": (0, 1e12),
+         "zpower": (1e-12, 1), "ugf": (1, 1e12), "power": (1e-9, 1), "bw": (1e-6, 1e12), "gbw": (1, 1e12), "bw_3db": (1e-6, 1e12), "ppm": (0, 1e4), "slewrate": (0, 1e12),
          "cl_gain": (-60, 60), "cl_gain_err": (0, 30), "cl_bw": (1, 1e12), "vos": (-0.3, 0.3), "vos_max": (-0.3, 0.3),
          "vos_min": (-0.3, 0.3), "vos_drift": (0, 1e5), "tsettle": (0, 1e-3)}
 # R4 (docs/57): CMRR, PSRR and Vos of one TT deck are systematic (no mismatch) values: reported, labelled, never pass/fail.

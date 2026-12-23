@@ -814,7 +814,7 @@ def validate(test_id, vals, p, card, obs=None):
         g, bw, ugf, pm = (vals.get(k) for k in ("gain", "bw", "ugf", "phase_margin"))
         if None in (g, bw, ugf, pm):
             return ["measurement missing: " + ", ".join(k for k, v in zip(("gain", "bw", "ugf", "phase_margin"), (g, bw, ugf, pm)) if v is None)
-                    + " (gain below 0 dB, or no -3 dB / unity-gain crossing inside 1 Hz..10 GHz)"]
+                    + " (gain below 0 dB, or no -3 dB / unity-gain crossing inside the AC sweep (1 mHz..10 GHz))"]
         if not 0 < g <= GAIN_MAX_DB:
             bad.append(f"gain {g:g} dB outside 0..{GAIN_MAX_DB:g} dB" + ("; try servo=true so that the open loop is not saturated" if not p.get("servo") else ""))
         if not bw < ugf:
