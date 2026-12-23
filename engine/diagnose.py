@@ -255,17 +255,17 @@ def _menu_rail(ctx, tid, t):
         plain = float(mm.group(1)) if mm else None
     prf = _rail_frac(plain, ctx) if plain is not None else None
     sv = ((card.get("auto") or {}).get("ac_sign_check") or {}).get("verdict") or (card.get("ac_sign_check") or {}).get("verdict")
-    ev = {"vout_dc_V": _r(vout), "rail_fraction": _r(rf), "rail_lo": RAIL_LO, "rail_hi": RAIL_HI, "ad_plain_dB": _r(ad), "high_gain_dB": M.HIGH_GAIN_DB,
+    ev = {"vout_dc_V": _r(vout), "rail_fraction": _r(rf), "rail_lo": RAIL_LO, "rail_hi": RAIL_HI, "ad_plain_dB": _r(ad),
           "plain_rail_fraction": _r(prf), "ac_sign_verdict": sv}
     msgs = " | ".join(_msgs(t))
     at_rail = (rf is not None and not RAIL_LO <= rf <= RAIL_HI) or (prf is not None and not RAIL_LO <= prf <= RAIL_HI)
     rfx = rf if rf is not None and not RAIL_LO <= rf <= RAIL_HI else prf
     ev["rail_fraction"] = _r(rfx)
     C = [_cause("servo_missing", "No DC servo / open loop is saturated",
-                [_chk("gain_high", ad is not None and ad > M.HIGH_GAIN_DB, "plain open-loop gain above 60 dB"),
+                [_chk("servo_off", "use servo=true" in msgs, "the test ran without the DC servo (A&H 2e Sec. 6.6 p.311)"),
                  _chk("plain_rail", (prf is not None and not RAIL_LO <= prf <= RAIL_HI) or "use servo=true" in msgs or "open loop is saturated" in msgs, "without servo the DC output sits at a rail")],
-                ["gain_high", "plain_rail"], ev, ["Add a servo (DC feedback + AC break).", "Run the test in the follower (unity-gain) setup.", "Set the input VCM to the open-loop balance point."],
-                SRC_EMP + " (methods.HIGH_GAIN_DB)", "Plain open-loop gain {ad_plain_dB} dB (above {high_gain_dB} dB) and the DC output is at a rail: a servo is needed."),
+                ["servo_off", "plain_rail"], ev, ["Add a servo (DC feedback + AC break).", "Run the test in the follower (unity-gain) setup.", "Set the input VCM to the open-loop balance point."],
+                M.SERVO_SRC, "Plain open-loop gain {ad_plain_dB} dB and the plain DC output is not balanced: the DC servo is needed."),
          _cause("ac_polarity_swapped", "Input polarity is swapped (inp/inn exchanged)",
                 [_chk("sign_flip", sv == "flip", "the card's AC sign check says the pin roles are flipped"),
                  _chk("not_confirmed", sv not in (None, "confirmed"), "the card could not confirm the polarity"),
@@ -274,7 +274,7 @@ def _menu_rail(ctx, tid, t):
                 SRC_EMP + " (cardgen.ac_sign_check)", "The follower output is at a rail (fraction {rail_fraction}) and the card polarity check says '{ac_sign_verdict}': the feedback is positive."),
          _cause("no_valid_op", "No valid DC operating point",
                 [_chk("rail", at_rail, "DC output outside 10..90 % of the supply"),
-                 _chk("servoed", ad is None or ad <= M.HIGH_GAIN_DB, "no servo explanation (gain not high)")],
+                 _chk("servoed", "use servo=true" not in msgs, "no servo explanation (the servo was used)")],
                 ["rail"], ev, ["Check the bias and the VCM (the card-search point).", "Check that the bias source/supply is connected in the circuit.", "Add an initial condition (.nodeset) to verify the solution."],
                 SRC_EMP, "DC output supply fraction {rail_fraction} (valid range {rail_lo}..{rail_hi}): the operating point is invalid."),
          _other(msgs)]
