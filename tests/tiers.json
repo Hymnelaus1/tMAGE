@@ -1,0 +1,12 @@
+{
+ "categories": {
+  "parse": ["test_s1", "test_s2", "test_blocks", "test_m12_14", "test_m19", "test_s3da", "test_v55", "test_engB"],
+  "measure": ["test_s0c", "test_s3a", "test_s3b", "test_s3db", "test_s3dc", "test_s3fix", "test_pwr_servo", "test_t1t4", "test_engA", "test_m11_llm8", "test_m20", "test_extras", "test_v52"],
+  "llm": ["test_llm_retry", "test_skills", "test_decisions", "test_d4", "test_r1", "test_vote", "test_techbrief", "test_casebase", "test_diag"],
+  "report": ["test_report", "test_recommend", "test_docconds", "test_m26"],
+  "infra": ["test_gate", "test_laneb", "test_mini"]
+ },
+ "mini": ["test_s1", "test_v55", "test_s3dc", "test_s3db", "test_r1", "test_d4", "test_m26", "test_laneb", "test_mini"],
+ "smoke_reference": "~/tmagev3/runs/v55int/regress27/nollm/DA90_golden.record.json",
+ "faults": ["faults/F1_t3_saed90", "faults/F2_t3_saed90", "faults/F3_t3_saed90", "faults/F4_t3_saed90", "faults/F1_t4_sky130", "faults/F2_t4_sky130", "faults/F3_t4_sky130", "faults/F4_t4_sky130"]
+}
