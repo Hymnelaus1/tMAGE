@@ -269,6 +269,20 @@ class Preflight(TestCase):
         self.assertFalse(r["ok"])
         self.assertIn("canary2", r["reason"])
 
+    def test_failed_canary_is_asked_once_more(self):
+        wrong_once = {"n": 0}
+        good = canary_fake()
+        bad = canary_fake(bad="canary2_evidence_contradicts_default")
+
+        def chat(url, model, msgs, **k):
+            if json.loads(msgs[1]["content"])["decision"] == "canary2_evidence_contradicts_default":
+                wrong_once["n"] += 1
+                return (bad if wrong_once["n"] == 1 else good)(url, model, msgs, **k)
+            return good(url, model, msgs, **k)
+        r = DC.preflight("u6", "m", chat=chat)
+        self.assertTrue(r["ok"], r)
+        self.assertEqual([c["attempts"] for c in r["canaries"]], [1, 2, 1])
+
     def test_cached_per_endpoint_and_model(self):
         n = []
         DC.preflight("u5", "m", chat=canary_fake(calls=n))

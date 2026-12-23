@@ -279,19 +279,27 @@ def preflight(url, model, chat=None, force=False):
     t0 = time.time()
     res = {"ok": True, "reason": "", "canaries": [], "url": url, "model": model}
     for c in CANARIES:
-        try:
-            ans, rows, bad = _canary_ask(url, model, c, chat)
-        except Exception as e:
-            res.update(ok=False, reason=f"endpoint unreachable or failed: {type(e).__name__}: {e}"[:200])
+        attempts = 0
+        while True:   # v5.2: a canary the model fails is asked once more before the run falls back to script mode (qwen3:8b canary 2 failed about 6 % of single tries, then 0.4 % twice in a row)
+            attempts += 1
+            try:
+                ans, rows, bad = _canary_ask(url, model, c, chat)
+            except Exception as e:
+                res.update(ok=False, reason=f"endpoint unreachable or failed: {type(e).__name__}: {e}"[:200])
+                bad, ans = "unreachable", None
+                break
+            if bad is None:
+                ok, why, pick = validate_answer(ans, rows, c["evidence"], [], [])
+                bad = None if ok else "the reply failed the script's answer check: " + why
+                if ok and c["expect"] is not None and pick != c["expect"]:
+                    bad = f"canary answer {pick!r}, expected {c['expect']!r}"
+                if ok and c["expect"] == "b" and not ans.get("cites"):
+                    bad = "canary 2: the pick contradicting the default cites no evidence field"
+            if bad is None or attempts >= 2:
+                break
+        if bad == "unreachable":
             break
-        if bad is None:
-            ok, why, pick = validate_answer(ans, rows, c["evidence"], [], [])
-            bad = None if ok else "the reply failed the script's answer check: " + why
-            if ok and c["expect"] is not None and pick != c["expect"]:
-                bad = f"canary answer {pick!r}, expected {c['expect']!r}"
-            if ok and c["expect"] == "b" and not ans.get("cites"):
-                bad = "canary 2: the pick contradicting the default cites no evidence field"
-        res["canaries"].append({"id": c["id"], "ok": bad is None, "pick": (ans or {}).get("pick") if isinstance(ans, dict) else None, "problem": bad})
+        res["canaries"].append({"id": c["id"], "ok": bad is None, "attempts": attempts, "pick": (ans or {}).get("pick") if isinstance(ans, dict) else None, "problem": bad})
         if bad is not None:
             res.update(ok=False, reason=f"{c['id']}: {bad}"[:240])
             break
