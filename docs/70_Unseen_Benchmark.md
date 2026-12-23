@@ -70,3 +70,6 @@ The LLM made no difference in this benchmark because every blocking decision hap
 - Keys come from ngspice runs of the authors (2amlogic, prathik) or from READMEs without conditions (nithin, rohinthram): a miss against a weak key is not necessarily an engine error.
 - Temperature: the engine ran 25 C (PDK default), the authors 27 C; not corrected.
 - Both measured circuits are the simplest case (external or internal diode bias, plain two-stage Miller, gf180 3.3 V). The hits show that measurement physics generalises; they do not show that topology understanding does.
+
+## Cross-family point (Jetson, qwen3:8b at http://127.0.0.1:11434)
+Run in parallel as an optional second LLM baseline. Only 2amlogic finished (1500 s, about 4 times slower than the 4060): same measured values as the script and 4060 runs (gain 95.8 dB, all six key metrics within tolerance). The remaining Jetson runs (prathik, rohinthram, nithin, rodovalho) were stopped by PID for time and are not scored; the four circuits that stop before the LLM stages would not change with the host. Host of every scored result: script mode = no LLM; LLM mode = qwen3:8b on the RTX 4060 at http://127.0.0.1:11434.
