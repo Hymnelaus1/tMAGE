@@ -8,6 +8,7 @@ what it saw. HSPICE decks are written here, the model never writes element lines
 Roles used from the card: input_pos, input_neg, output, supply_pos, supply_neg (required), bias_voltage, bias_current
 (optional, any number). Any other role makes the methods not applicable (the caller then falls back to the model deck).
 """
+import os
 import re
 
 import timescale as TS   # S3a: time/frequency scales from the circuit's own numbers (B10)
@@ -533,8 +534,9 @@ def _second_slew_meas(a, b, vin_mid):
 
 
 def _slew_meas(card, p, a, b, t_op, tag="dut", vin_mid=None):
-    """Measures of one slew deck: 20-80 % average slope on both edges, SR = min of the two, peak slope (diagnostic),
-    tail current before the step, off-side current of the input pair inside each window (pair fully switched?)."""
+    """Measures of one slew deck. Headline `slewrate` = the smaller of the two edges' PEAK dV/dt inside the 20-80 % window of the output swing (maximum
+    output-voltage rate, A&H 2e Sec. 5.2 p.193 Eq. 5.2-36). Diagnostics: sr_avg / sr_avg_f = 20-80 % average slope per edge (deneysel, not scored); sr_1090* =
+    vendor definition (TI AN-1516, cross-check grade only). Also: supply and tail current, off-side current of the input pair inside each window."""
     # a, b: 20 % / 80 % levels (numbers, or measure names of the output swing reached). Slew rate (Sedra 2.8.3, Razavi):
     # the slope while the tail current alone charges the load = peak dV/dt inside the 20-80 % window, both edges, SR = min.
     m = [f".meas tran t20 when v(out)='{a}' rise=1", f".meas tran t80 when v(out)='{b}' rise=1",
@@ -727,6 +729,71 @@ def build_slew_rail(card, subckt, p, levels=None, ts=None):
         a, b = (levels[0] + f * (levels[1] - levels[0]) for f in (0.2, 0.8))
         meas = [x for x in _slew_meas(card, p, _g(a), _g(b), t_op, vin_mid=0.5 * p["vdd"]) if "itail" not in x and "ioff" not in x and "pair_steer" not in x]
     return "\n".join(d.lines), "\n".join(meas)
+
+
+# v5.7 L2: SR with a designer bench's own SMALL step (PREREG rule R-f). Off by default; a second follower deck, never the headline `slewrate`.
+SR_BENCH_LABEL = "SR (bench definition), not book SR"
+SR_BENCH_DEF = "0.5*step / time from the input edge (50 %) to 50 % of the output step, rising edge"
+
+
+def sr_bench_option(ctx=None):
+    """Option sr_bench_step: context.json "sr_bench_step", else env TMAGE_SR_BENCH_STEP. A number = step in V (centred on the card VCM); [lo, hi] or "lo,hi" =
+    explicit input levels. None = off. An unreadable value is returned as text so that the run reports it (never silently ignored)."""
+    v = (ctx or {}).get("sr_bench_step")
+    if v is None:
+        v = os.environ.get("TMAGE_SR_BENCH_STEP")
+    if v is None or v == "":
+        return None
+    try:
+        if isinstance(v, str) and "," in v:
+            v = v.split(",")
+        if isinstance(v, (list, tuple)):
+            lo, hi = (float(x) for x in v)
+            return (lo, hi)
+        return float(v)
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def sr_bench_levels(opt, card, p):
+    """(lo, hi, None) of the small-step deck, or (None, None, reason)."""
+    b = card.get("bias") or {}
+    vss, vdd = float(b.get("vss", 0.0)), card_vdd(card)
+    if isinstance(opt, str):
+        return None, None, f"sr_bench_step {opt!r} is neither a step in V nor lo,hi"
+    if isinstance(opt, tuple):
+        lo, hi = opt
+    else:
+        vcm = float(b["vcm"]) if b.get("vcm") is not None else 0.5 * (p["vl"] + p["vh"])
+        lo, hi = vcm - 0.5 * opt, vcm + 0.5 * opt
+    if not vss <= lo < hi <= vdd:
+        return None, None, f"step levels {lo:g}..{hi:g} V are not an upward step inside the rails {vss:g}..{vdd:g} V"
+    return lo, hi, None
+
+
+def build_sr_bench(card, subckt, p, lo, hi, ts=None):
+    """Unity-gain follower with the input step lo->hi of the designer bench; crossing times only, the script computes the rate (sr_bench_rate)."""
+    d = _Deck(card, subckt, p)
+    d.lines.append(f"* tMAGE slew_follower, {SR_BENCH_LABEL}: unity-gain follower, small input step of the bench definition")
+    d.common()
+    d.lines.append(f"vdd vdd 0 {_g(p['vdd'])}")
+    TD_, TE_, PW_, tstop, step, _d = TS.slew_times(ts, hi - lo, PW_SLEW, {"td": TD, "te": TE_SLEW, "pw": PW_SLEW, "step": 1e-12})
+    _follower(d, f"vin vin 0 pulse {_g(lo)} {_g(hi)} {_g(TD_)} {_g(TE_)} {_g(TE_)} {_g(PW_)} {_g(tstop)}")
+    d.lines += [".option method=gear", f".tran {'1p' if step == 1e-12 else _g(step)} {_g(tstop)}"]
+    meas = [f".meas tran vout_hi find v(out) at={_g(TD_ + PW_ - 1e-9)}", f".meas tran vout_lo find v(out) at={_g(tstop - 1e-9)}",
+            ".meas tran lv50 param='0.5*(vout_lo+vout_hi)'", f".meas tran t50in_r when v(vin)={_g(0.5 * (lo + hi))} rise=1",
+            ".meas tran t50_r when v(out)='lv50' rise=1"]
+    return "\n".join(d.lines), "\n".join(meas)
+
+
+def sr_bench_rate(vals, step):
+    """(V/s, t_half s, None) from the measures of the small-step deck, or (None, None, reason). SR_BENCH_DEF."""
+    a, b = vals.get("t50in_r"), vals.get("t50_r")
+    if a is None or b is None:
+        return None, None, "the output never crossed 50 % of its step"
+    if not b > a:
+        return None, None, f"non-positive time to half step ({b - a:g} s)"
+    return 0.5 * step / (b - a), b - a, None
 
 
 def build_offset_follower(card, subckt, p):

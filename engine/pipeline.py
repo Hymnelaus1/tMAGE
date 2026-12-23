@@ -778,6 +778,8 @@ class Pipeline:
                           "obs": {k: fin["obs"][k] for k in DIAG_OBS_KEYS if fin["obs"].get(k) is not None}}   # evidence for engine/diagnose.py
             if fin["obs"].get("psrr_vss_reason"):   # v5.7 WP06: psrr_vss_db is null, with the reason
                 tests[tid]["psrr_vss"] = {"psrr_vss_db": None, "reason": fin["obs"]["psrr_vss_reason"]}
+            if fin["obs"].get("sr_bench"):   # v5.7 L2: option sr_bench_step
+                tests[tid]["sr_bench"] = fin["obs"]["sr_bench"]
 
     def run_det_test(self, ci, wd, tid, model_text, mode, metrics, issues, tests):
         """cmrr / psrr / tran_slew from the script skeleton (engine/detdecks.py); the model only supplies range-checked slots."""

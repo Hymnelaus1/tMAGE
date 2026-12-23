@@ -593,6 +593,42 @@ class Agent:
                 for t in vt:
                     self.forced[t] = {"vcm": v}
 
+    def sr_bench(self, wd, res):
+        """v5.7 L2 (option sr_bench_step, off by default): a second follower deck with the bench's small step; the script computes sr_bench by the bench definition
+        (methods.SR_BENCH_DEF). Adds sr_bench / sr_bench_step beside the headline slewrate, never changes it; a failure is recorded with its reason."""
+        opt = M.sr_bench_option(getattr(self.pl, "ctx", {}))
+        if opt is None or not res:
+            return
+        info = {"label": M.SR_BENCH_LABEL, "definition": M.SR_BENCH_DEF, "sr_bench": None}
+        res["obs"]["sr_bench"] = info
+        try:
+            p = res["p"]
+            lo, hi, why = M.sr_bench_levels(opt, self.card, p)
+            if why is None:
+                info.update(vl=round(lo, 4), vh=round(hi, 4), step_v=round(hi - lo, 6))
+                body, meas = M.build_sr_bench(self.card, self.subckt, p, lo, hi, ts=self.scales(wd, 0.5 * (lo + hi)))
+                name = "tran_slew_bench"
+                (wd / f"{name}.sp").write_text(self.pl.assemble("tran_slew", body, meas))
+                r = sim.run_hspice(wd, f"{name}.sp")
+                if "Unable to checkout" in r["stdout"]:
+                    raise RuntimeError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
+                errs = sim.lis_problems(wd, name)["errors"]
+                if errs:
+                    why = "HSPICE error: " + " | ".join(errs[:2])
+                else:
+                    rate, th, why = M.sr_bench_rate(sim.read_measures(wd, name), hi - lo)
+                    if why is None:
+                        info.update(sr_bench=rate, t_half_s=th)
+                        if res["vals"]:
+                            res["vals"].update(sr_bench=rate, sr_bench_step=info["step_v"])
+        except RuntimeError:
+            raise
+        except Exception as e:
+            why = f"small-step deck failed ({e})"
+        if why:
+            info["reason"] = why
+            self.pl.lg.warn(f"agent tran_slew: {M.SR_BENCH_LABEL} not measured ({why})", stage="agent", test="tran_slew")
+
     def decide_failure(self, tid, res, rnd):
         """D4 for one failing test of the planning loop: the class of the failed check and the fallback (decisions.decide_failed_check)."""
         import decisions as DC
@@ -741,6 +777,8 @@ class Agent:
         out = {}
         for tid in test_ids:
             res, source = self.default_one(wd, tid)
+            if tid == "tran_slew":
+                self.sr_bench(wd, res)
             out[tid] = {"final": res, "source": source, "plan": None, "rounds": 0, "history": []}
         return out
 
@@ -876,6 +914,8 @@ class Agent:
                 R["final"], R["source"] = res, source
             else:
                 R["source"] = "agent_plan"
+            if tid == "tran_slew":
+                self.sr_bench(wd, R["final"])
             out[tid] = R
             callback = getattr(pl, '_agent_result_callback', None)
             if callback:
