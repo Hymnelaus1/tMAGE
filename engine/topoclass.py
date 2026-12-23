@@ -566,7 +566,8 @@ def classify_graph(G, name=""):
         ev["input_pair"]["complementary_devices"] = [comp[0].a.name, comp[0].b.name]
         # complementary input (only added for such circuits): an n pair and a p pair on the same two gate nets; at least one of them conducts near each rail
         # (rail-to-rail input, Sansen, Analog Design Essentials, ch. 11 p.301-303)
-        res["complementary_input"] = dict(("%smos" % q.a.typ, {"devices": [q.a.name, q.b.name], "source_nodes": sorted(set((q.a.s, q.b.s)))}) for q in (P, comp[0]))
+        big = len(G.mos) > cardgen.COMP_MAX_MOS
+        res["complementary_input"] = {"note": cardgen.complementary_note(len(G.mos))} if big else dict(("%smos" % q.a.typ, {"devices": [q.a.name, q.b.name], "source_nodes": sorted(set((q.a.s, q.b.s)))}) for q in (P, comp[0]))
     if others:
         ev["input_pair"]["other_pairs"] = [[p.a.name, p.b.name] for p in others]
     summary.append("input_pair %s: %s/%s gates %s,%s source %s" % (

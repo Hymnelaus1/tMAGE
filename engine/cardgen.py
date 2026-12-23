@@ -1225,6 +1225,13 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
     return res
 
 
+COMP_MAX_MOS = 74   # deneysel: 2 x the largest regress27 / unseen2 dev circuit after flattening (37, analoggym Song_DACFC); above it the complementary search is skipped
+
+
+def complementary_note(n):
+    return "complementary pair not examined (%d devices)" % n
+
+
 def complementary_groups(mos, pair, rails):
     """Two device-name sets (input pair + the devices with their drain on its source node(s)) when the input gates also drive an opposite-type pair; else None."""
     if not pair:
@@ -2162,7 +2169,10 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                                       below_100mV=sorted(n for n, m in ms if m < 100))
     # ---- complementary input pair only: record the range where EITHER pair is fully saturated; icmr / vcm above are not changed (information)
     comp_rec = None
-    grp = complementary_groups(mos, A.pair, {A.vdd_pin, A.vss_pin, "0"}) if ic is not None else None
+    big = len(mos) > COMP_MAX_MOS
+    if big:
+        comp_rec = dict(note=complementary_note(len(mos)))
+    grp = complementary_groups(mos, A.pair, {A.vdd_pin, A.vss_pin, "0"}) if ic is not None and not big else None
     if grp:
         comp_rec = dict(groups=[sorted(g) for g in grp], icmr_all_pairs=icmr,
                         icmr_either_pair=either_pair_range(vcm_track_res if vcm_track_res is not None else res_fine, grp),

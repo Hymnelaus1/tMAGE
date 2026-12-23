@@ -152,7 +152,8 @@ def _find_blocks(M):
         add(_B("diff_pair", [p.a.name, p.b.name], _pair_score(p) - (0.15 if k else 0.0), {"gates": sorted([p.a.g, p.b.g]), "source": p.a.s if p.a.s == p.b.s else None,
                                                                                          "drains": sorted([p.a.d, p.b.d])}, polarity=("nmos" if p.a.typ == "n" else "pmos")))
     # ---- complementary input: n pair and p pair on the same two gate nets (only fires then; topology scores are not changed here)
-    for k, p in enumerate(pairs):
+    big = len(M.mos) > cardgen.COMP_MAX_MOS   # recorded in the warnings by analyze_graph
+    for k, p in enumerate([] if big else pairs):
         q = next((q for q in pairs[k + 1:] if q.a.typ != p.a.typ and {q.a.g, q.b.g} == {p.a.g, p.b.g}), None)
         if q:
             add(_B("complementary_input", [p.a.name, p.b.name, q.a.name, q.b.name], min(_pair_score(p), _pair_score(q)), {"gates": sorted([p.a.g, p.b.g])}))
@@ -493,6 +494,8 @@ def analyze_graph(G, name=""):
     M = Model(G)
     res = {"subckt": name, "devices": len(G.mos), "pins": list(G.pins), "blocks": [], "roles": [], "topologies": [], "coverage": 0.0, "warnings": list(G.warnings)}
     blocks, claimed = _find_blocks(M)
+    if len(G.mos) > cardgen.COMP_MAX_MOS:
+        res["warnings"].append(cardgen.complementary_note(len(G.mos)))
     roles, info = _roles(M, blocks)
     sc, ev = _topologies(M, blocks, info)
     res["blocks"] = [b.as_dict(i + 1) for i, b in enumerate(sorted(blocks, key=lambda b: (b.kind, b.devices)))]
