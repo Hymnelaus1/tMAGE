@@ -43,6 +43,22 @@ class ContextLengthError(RuntimeError):
     pass
 
 
+# Context-fill guard. Ollama silently cuts a prompt longer than num_ctx; prompt_eval_count in the reply shows how much was used.
+CTX_WARN_FRACTION = 0.75   # deneysel (experimental, no book source): warn from 75 % of num_ctx (6144 of 8192)
+CTX_FULL_MARGIN = 256      # deneysel (experimental, no book source): within this many tokens of num_ctx the prompt is treated as truncated
+
+
+def check_ctx_fill(prompt_tokens, num_ctx, model):
+    """No-op without a token count. Raises ContextLengthError when the prompt filled the context (probably truncated); warns above CTX_WARN_FRACTION."""
+    if not prompt_tokens or not num_ctx:
+        return
+    if prompt_tokens >= num_ctx - CTX_FULL_MARGIN:
+        raise ContextLengthError(f"prompt used {prompt_tokens} of {num_ctx} context tokens; the input was probably truncated, falling back to the script")
+    if prompt_tokens >= CTX_WARN_FRACTION * num_ctx:
+        from log import glog
+        glog(f"LLM context {prompt_tokens}/{num_ctx} tokens used ({model}); close to the limit", "WARN")
+
+
 # Empirical: Ollama on the Jetson host sometimes answers HTTP 500 and succeeds on the next call (validation/xpdk_llm/REPORT.md section 4, P4).
 HTTP_5XX_RETRIES = 1        # empirical: one extra attempt on HTTP 5xx only
 HTTP_5XX_PAUSE_S = 2.0      # empirical: short pause before the retry
@@ -92,6 +108,7 @@ def chat(url, model, messages, temperature=0.2, timeout=600, json_mode=True, sch
         body.pop("think", None)  # bazı modeller "think" alanını desteklemez
         req = urllib.request.Request(base + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
         d = _post_chat(req, timeout)
+    check_ctx_fill(d.get("prompt_eval_count"), num_ctx, model)
     return {"text": d.get("message", {}).get("content", ""), "ms": int((time.time() - t0) * 1000),
             "prompt_tokens": d.get("prompt_eval_count"), "output_tokens": d.get("eval_count"), "model": model, "done_reason": d.get("done_reason")}
 
@@ -148,6 +165,7 @@ def chat_message(url, model, messages, tools=None, temperature=0.2, timeout=600,
         body.pop("think", None)
         req = urllib.request.Request(base + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
         d = _post_chat(req, timeout)
+    check_ctx_fill(d.get("prompt_eval_count"), num_ctx, model)
     m = d.get("message", {}) or {}
     calls = []
     for c in m.get("tool_calls") or []:
