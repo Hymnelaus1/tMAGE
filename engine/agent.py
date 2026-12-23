@@ -173,6 +173,8 @@ class Agent:
         if tid == "tran_slew" and ts and vals and not failed and TS.too_short(ts, vals, abs(p["vh"] - p["vl"]), TS.pulse_pw(body)):
             res["problems"].append("pulse width %.3g s is still shorter than the measured slew time plus settling: the edge may not be complete" % TS.pulse_pw(body))
         res["vals"] = vals
+        if vals and tid == "ac_loop":
+            M.normalise_phase(vals, res["obs"])   # v5.2: PM in the physical range before any check
         if prob["errors"]:
             res["problems"].append("HSPICE error: " + " | ".join(prob["errors"][:2]))
         if failed:

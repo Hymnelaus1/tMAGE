@@ -35,6 +35,11 @@ RULES = {"gain": (0, 140), "gainvv": (0, 140), "phase_margin": (0, 180), "cmrr":
 import provenance  # noqa: E402
 from provenance import SYSTEMATIC_METRICS  # noqa: E402
 import tech as techmod  # noqa: E402
+# v5.2 (docs/70): per-metric rejection. A metric outside its sanity range is dropped from the result and reported "not measured: <reason>" while the others stay,
+# EXCEPT these, whose failure means the open-loop response or the operating point itself is wrong, so every other number is suspect: the run is then rejected
+# as before. Also run-stopping (unchanged): no measurement at all, HSPICE errors, a missing measurement, an unusable agent result, the physical validators (self.phys).
+# Rule is deneysel (no book source): the dependence argument is that PM, UGF and BW are read from the same AC response as the gain.
+WHOLE_RUN_METRICS = ("gain", "gainvv", "ugf", "bw", "gbw", "bw_3db")
 DIAG_OBS_KEYS = ("margin", "margin_all", "margin_points", "vcm_probe", "ad_plain", "dc_out_plain", "slew_edges")
 PELGROM_FILE = Path(__file__).resolve().parent.parent / "knowledge" / "pelgrom" / "e18_estimates.json"
 DEFAULT_URL = "http://127.0.0.1:11434"
@@ -794,6 +799,22 @@ class Pipeline:
         bad += list(getattr(self, "phys", []))  # physical validators of engine/detdecks.py (mode "recipes")
         return bad
 
+    def prune_implausible(self, metrics):
+        """v5.2: remove the metrics outside RULES that may be dropped alone (not WHOLE_RUN_METRICS, not SYSTEMATIC_METRICS) from `metrics` in place.
+        Returns {metric: reason} for the removed ones (reported as "not measured: <reason>")."""
+        rej = {}
+        for k, v in list(metrics.items()):
+            lo_hi = RULES.get(k)
+            if not lo_hi or k in WHOLE_RUN_METRICS or k in SYSTEMATIC_METRICS or lo_hi[0] <= v <= lo_hi[1]:
+                continue
+            why = f"{k} = {v:g} is outside the plausible range {lo_hi[0]:g} .. {lo_hi[1]:g}"
+            if k == "phase_margin" and v <= 0:
+                why = f"phase margin {v:.1f} deg is not positive: the open loop is unstable in unity feedback (Razavi 2e Sec. 10.3 p.416-417; sayfa kontrol edilecek)"
+            rej[k] = why
+            metrics.pop(k)
+            self.lg.warn(f"metric {k} not measured: {why}; the other metrics are kept", code="W_METRIC_REJECTED")
+        return rej
+
     def autofix_stimulus(self, tb):
         """Deterministic repairs (engine/autofix.py) before validation; every repair is logged."""
         if not (self.card and str(self.card.get("id", "")).upper() == "DA90"):
@@ -1096,7 +1117,7 @@ class Pipeline:
             by_analysis.setdefault(test["analysis_id"], []).append(test["id"])
         temp = 0.2 + 0.25 * ci
         out = {"candidate": ci, "metrics": {}, "issues": [], "tests": {}, "attempts": 1, "filled": {},
-               "stimulus": {"testbenches": []}, "measure": {"measurements": []}, "analyses": {}}
+               "stimulus": {"testbenches": []}, "measure": {"measurements": []}, "analyses": {}, "rejected": {}}
         for aid, analysis in self.analyses.items():
             if aid in owned:
                 continue
@@ -1122,6 +1143,10 @@ class Pipeline:
             out["metrics"].update(vals)
             out["issues"].extend(issues)
             if not issues:
+                rej = self.prune_implausible(vals)
+                for k in rej:
+                    out["metrics"].pop(k, None)
+                out["rejected"].update(rej)
                 out["issues"].extend(self.rules_check(vals))
             out["tests"].update(tests)
         metrics = out["metrics"]
@@ -1182,6 +1207,7 @@ class Pipeline:
             flags.append(f"No majority: largest cluster {len(groups[0])}/{len(cands)}.")
         data = {"runs": [{"candidate": c["candidate"], "metrics": c["metrics"], "rules_passed": c["rules_passed"], "issues": c["issues"]} for c in cands],
                 "clusters": [[c["candidate"] for c in g] for g in groups], "winner": winner, "flags": flags,
+                "rejected": next((c.get("rejected") or {} for c in cands if c["candidate"] == winner), {}),
                 "spec": self.spec_checks(next((c["metrics"] for c in cands if c["candidate"] == winner), {}))}
         handoff.save_stage(self.run, "verify", data, "script")
         self.lg.info(f"verify: winner={winner}, clusters={data['clusters']}, flags={flags}")
@@ -1201,6 +1227,8 @@ class Pipeline:
             ty = None
         if ty in names:
             return names[ty][1] if key == "label" else names[ty][0]
+        if base in (None, "", "None", "none"):   # v5.2: a topology the classifier and the catalogue do not know is said so, not printed as "None"
+            return "not recognised (no catalogue topology matches; the measurements do not depend on it)" if key == "label" else "unknown"
         return base
 
     def pelgrom_lines(self, metrics):
@@ -1431,7 +1459,7 @@ class Pipeline:
             checks["slew"] = {"formula": formula, "lines": [("I_tail", RP.si(ms.get("itail"), "A")), ("C_out,tot", RP.si(ms.get("cout_tot"), "F")), ("SR ratio rising/falling", f"{RP.si(ms.get('sr_ratio_rise'), '')} / {RP.si(ms.get('sr_ratio_fall'), '')}"),
                                                            ("Band", "0.90 … 1.20"), ("pair steering", RP.si(ms.get("pair_steer"), ""))]}
         sec = [l[2:] for l in self.vcm_safe_lines(win or (cands[0] if cands else None)) if l.startswith("- ")]
-        inp = {"meta": meta, "inputs": inputs, "card": {"lines": card_lines}, "tests": tests, "metrics": (win or {}).get("metrics") or {}, "analyses": [r for r in summary["analyses"] if not win or r["candidate"] == win["candidate"]],
+        inp = {"meta": meta, "inputs": inputs, "card": {"lines": card_lines}, "tests": tests, "metrics": (win or {}).get("metrics") or {}, "rejected": (win or {}).get("rejected") or {}, "analyses": [r for r in summary["analyses"] if not win or r["candidate"] == win["candidate"]],
                "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "flags": list(ver.get("flags") or []) + BM.warnings(self.card or {}) + ["NOTE: " + t for t in BM.search_notes(self.card or {}, M_bias_text)], "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
                "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None, "card_full": card,
                "files": ["work/cand*/*.sp, *.lis (decks and HSPICE outputs)", "diagnostics.json", "decisions.json" if decs else "decisions.json (decision field off)", "report_data.json", "report_legacy.md (old format)", "logs/llm (prompts and replies)"]}

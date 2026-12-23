@@ -123,6 +123,10 @@ def build(inp):
         if sp:
             lim += f"; user specification: {sp['detail']}"
         rows.append({"code": code, "name": name, "raw": raw, "text": si(raw, unit), "unit": unit, "limit": lim, "status": status, "method": how, "test": CODE_TEST[code]})
+    for code, name, unit, how in METRICS:   # v5.2: metrics dropped alone by the per-metric sanity rule are listed, not hidden
+        why = (inp.get("rejected") or {}).get(code)
+        if why:
+            rows.append({"code": code, "name": name, "raw": None, "text": "not measured", "unit": unit, "limit": why, "status": "not measured", "method": how, "test": CODE_TEST[code]})
     d["measurements"] = rows
     # summary rows
     summ = []
@@ -202,6 +206,9 @@ def render(d):
     for r in d["measurements"]:
         cm = com.get(r["test"], "") if r["test"] not in shown else ""
         shown.add(r["test"])
+        if r.get("raw") is None:
+            L.append(f"| {r['name']} ({r['code']}) | not measured | — | {cell(r['limit'])} | {r['status']} | {cell(r['method'])} | |")
+            continue
         L.append(f"| {r['name']} ({r['code']}) | {r['text'].split(' ')[0]} | {' '.join(r['text'].split(' ')[1:]) or '—'} | {cell(r['limit'])} | {r['status']} | {cell(r['method'])} | {cell(cm)} |")
     L.append("")
     if d.get("second_run"):

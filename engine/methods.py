@@ -737,6 +737,30 @@ def servo_gain_problems(p, obs, card=None):
     return bad
 
 
+PM_SRC = "Razavi 2e Sec. 10.3 p.416-417: PM = 180 deg + phase(beta*H) at the gain crossover (page: sayfa kontrol edilecek); Allen & Holberg 2e Sec. 6.2 p.255"
+
+
+def wrap_pm(pm):
+    """Phase margin in the physical range (-180, 180] deg: the simulator's phase is the principal value (-180..180), so 180 + ph can land in 0..360.
+    A value above 180 deg is the same phase minus 360 deg (the phase has wrapped past -180 before the unity-gain crossing): PM = 180 + ph - 360 < 0,
+    i.e. a loop that is unstable in unity feedback (Razavi 2e Sec. 10.3 p.416-417: stability calls for a positive PM)."""
+    return ((pm + 180.0) % 360.0) - 180.0 if pm > 180.0 or pm <= -180.0 else pm
+
+
+def normalise_phase(vals, obs=None):
+    """In place: phase_margin brought into (-180, 180]. Returns the raw value when it was wrapped, else None. The raw value is kept in obs["phase_wrap"]."""
+    pm = vals.get("phase_margin")
+    if pm is None:
+        return None
+    n = wrap_pm(pm)
+    if n == pm:
+        return None
+    vals["phase_margin"] = n
+    if obs is not None:
+        obs["phase_wrap"] = {"raw_pm_deg": pm, "pm_deg": n, "source": PM_SRC}
+    return pm
+
+
 def validate(test_id, vals, p, card, obs=None):
     """Physical checks on the measured values; the strings are fed back to the model."""
     bad = []
@@ -778,8 +802,10 @@ def validate(test_id, vals, p, card, obs=None):
             bad.append(f"gain {g:g} dB outside 0..140 dB" + ("; try servo=true so that the open loop is not saturated" if not p.get("servo") else ""))
         if not bw < ugf:
             bad.append("the -3 dB bandwidth must be below the unity-gain frequency")
-        if not 0 < pm < 180:
-            bad.append(f"phase margin {pm:g} deg outside 0..180 (phase wrapped or wrong polarity)")
+        if pm <= 0:
+            bad.append(f"phase margin {pm:g} deg is not positive: the open loop is unstable in unity feedback" + (f" (the raw 180 + phase was {obs['phase_wrap']['raw_pm_deg']:g} deg: the phase had wrapped past -180 deg and was normalised)" if obs and obs.get("phase_wrap") else "") + f" [{PM_SRC}]")
+        elif pm >= 180:
+            bad.append(f"phase margin {pm:g} deg is not below 180 (wrong polarity or output node)")
         bad += servo_gain_problems(p, obs, card)
     elif test_id == "power_area":
         pw, vo = vals.get("power"), vals.get("vout_dc")
