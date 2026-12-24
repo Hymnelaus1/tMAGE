@@ -25,7 +25,7 @@ PW_SLEW = 100e-9
 # to slew and small enough to be followed). The output range is measured per card (Agent.measure_out_range, card["out_range"]); only when it is not
 # available the old rules are used, written as fractions of VDD (0.20 V, 0.2 V and 0.25 V at VDD = 1.2 V; empirical E14/E16, no source).
 SLEW_EXT_FRAC = 1.0 / 6.0      # fallback fco step: ICMR +- this*VDD clipped to the rails
-SLEW_MIN_FRAC = 1.0 / 6.0      # smallest slew step, fraction of VDD (no source)
+SLEW_MIN_FRAC = 1.0 / 6.0      # smallest slew step, fraction of VDD (deneysel (no book source))
 TSO_HALF_FRAC = 5.0 / 24.0     # fallback tso half-step when the card has no vov_in, fraction of VDD (no source)
 OUT_TOL_FRAC = 0.005           # follower output range: |(vout-vin) - (vout-vin at vcm)| <= this*VDD (no source; S3c turns the follow tolerance into a fraction of the step)
 OUT_SWEEP_N = 200              # points of the follower DC sweep over the rails (no source)
@@ -204,11 +204,11 @@ VCM_MARGIN = 0.10   # method: A&H 2e Sec. 5.2 p.186 Eqs. 5.2-14 to 5.2-17 (ICMR:
 # read at the FIRST point. The old 10 Hz default (and "bandwidth >= 300 kHz" for FLO_MAX) is wrong: a two-stage amplifier has fp = GBW/A0 ~ 1 kHz/100 and a
 # three-stage one lies below 1 Hz. The DC servo of the decks (L = 1 GH, C = 1 GF, A&H 2e Sec. 6.6 Fig. 6.6-2 p.311) acts only below ~1 uHz, so the sweep may start
 # that low. The script (never the LLM) checks that the response is flat there: gain at f0 and 10 f0 within FLAT_DB (deneysel), else f0 goes a decade lower, down to FLO_MIN.
-FLO_DEFAULT = 1e-3
+FLO_DEFAULT = 1e-3  # deneysel (no book source)
 GAIN_MAX_DB = 200   # v5.6 (deneysel): was 140; see pipeline.GAIN_MAX_DB
-FLO_MIN = 1e-6
-FLO_STEP = 10.0
-FLO_UP_MAX = 1.0     # the script may move f0 up (never the LLM) to leave the servo's high-pass zone, at most to the old 1 Hz sweep start
+FLO_MIN = 1e-6  # deneysel (no book source)
+FLO_STEP = 10.0  # deneysel (no book source)
+FLO_UP_MAX = 1.0     # deneysel: the script may move f0 up (never the LLM) to leave the servo's high-pass zone, at most to the old 1 Hz sweep start
 FLAT_DB = 0.05       # deneysel: |gain(f0) - gain(10 f0)| allowed for "flat"
 BW_RATIO_MIN = 10.0  # deneysel: the measured -3 dB frequency must be above this multiple of the read frequency, else the report warns
 
@@ -732,7 +732,7 @@ def build_slew_rail(card, subckt, p, levels=None, ts=None):
     return "\n".join(d.lines), "\n".join(meas)
 
 
-# v5.7 L2: SR with a designer bench's own SMALL step (PREREG rule R-f). Off by default; a second follower deck, never the headline `slewrate`.
+# deneysel (no book source) v5.7 L2: SR with a designer bench's own SMALL step (PREREG rule R-f). Off by default; a second follower deck, never the headline `slewrate`.
 SR_BENCH_LABEL = "SR (bench definition), not book SR"
 SR_BENCH_DEF = "0.5*step / time from the input edge (50 %) to 50 % of the output step, rising edge"
 

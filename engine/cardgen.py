@@ -1145,7 +1145,7 @@ def sweep_body(S, vref, track=False, servo=False, gain="1e4"):
         return b
     b.append("vcg_ref cg_ref 0 %s" % fmt(vref))
     if track:
-        # gain 1e3 (not 1e4): the unity-tracking loop does not converge in the DC sweep of some folded cascodes at 1e4
+        # deneysel (no book source) gain 1e3 (not 1e4): the unity-tracking loop does not converge in the DC sweep of some folded cascodes at 1e4
         b.append("ecg_fb %s 0 %s %s 1e3 max=%s min=%s" % (S.neg_pin, S.out_pin, S.pos_pin, fmt(hi), fmt(lo)))
     else:
         b.append("ecg_fb %s 0 %s cg_ref %s max=%s min=%s" % (S.neg_pin, S.out_pin, gain, fmt(hi), fmt(lo)))

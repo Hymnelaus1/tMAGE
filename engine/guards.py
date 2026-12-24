@@ -16,7 +16,7 @@ import mospath  # noqa: E402  (device key of a table entry, S2)
 
 import devclass  # noqa: E402  (stdlib only: the margin constants shared with the card VCM search, S3d-b)
 
-MARGIN_MIN = devclass.MARGIN_ACTIVE   # V: |Vds| - |Vdsat| must be at least this for every signal-path MOS (active value, blocks; no source / empirical)
+MARGIN_MIN = devclass.MARGIN_ACTIVE   # V: |Vds| - |Vdsat| must be at least this for every signal-path MOS (active value, blocks). Method: Gray, Hurst, Lewis, Meyer 4e Ch.6 Problem 6.20 p.483 (Vds margin over overdrive); 50 mV appears in Razavi, Design of Analog CMOS ICs 2e Ch.3 Problem 3.23(a) p.96 ("Choose Vb such that M1 is 50 mV away from the triode region"); the value: deneysel.
 MARGIN_GRAY = devclass.MARGIN_WARN    # V: warning level, Gray, Hurst, Lewis, Meyer 4e printed p.483 (100 mV); WARN only, never FAIL
 PLATEAU_DB = 3.0            # dB below the probe maximum
 PROBE_OFFSETS = (-0.040, -0.020, 0.0, 0.020, 0.040)   # V around the planned vcm

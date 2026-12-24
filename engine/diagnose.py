@@ -18,7 +18,7 @@ from pathlib import Path
 import guards as G
 import methods as M
 
-MARGIN_MIN_MV = G.MARGIN_MIN * 1e3      # 50 mV, no source / empirical (guards.MARGIN_MIN)
+MARGIN_MIN_MV = G.MARGIN_MIN * 1e3      # 50 mV. Method: Gray, Hurst, Lewis, Meyer 4e Ch.6 Problem 6.20 p.483 (Vds margin over overdrive); 50 mV appears in Razavi, Design of Analog CMOS ICs 2e Ch.3 Problem 3.23(a) p.96 ("Choose Vb such that M1 is 50 mV away from the triode region"); the value: deneysel. (guards.MARGIN_MIN)
 MARGIN_GRAY_MV = G.MARGIN_GRAY * 1e3    # 100 mV, Gray, Hurst, Lewis, Meyer 4e p.483
 SRC_GRAY483 = "Gray, Hurst, Lewis, Meyer 4e p.483"
 SRC_SLEW = "Allen & Holberg 2e Sec. 6.6 p.317; Sec. 5.2 p.193 Eq. 5.2-36"
