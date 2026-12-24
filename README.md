@@ -8,17 +8,17 @@ See [the V3 implementation and verification notes](docs/44_TmageV3_Implementatio
 
 GTU ELM491 graduation project. Given an analog op-amp netlist, tMAGE builds a circuit card (pin roles, topology, input range, bias point) and **script-built, physics-checked HSPICE measurement decks** (gain/BW/PM, CMRR, PSRR, slew rate, offset, power). An LLM planning layer chooses a few numeric parameters per test, and that layer is **measured, not assumed to help**. Sizing and optimisation are out of scope.
 
-**What is and is not claimed (status 2026-12-23, v5.5):**
+**What is and is not claimed (status 2026-12-24, v5.7):**
 
-* Defensible: (1) a script pipeline that derives the card from a netlist and generates self-checking decks; the classic 27 circuits reproduce 1405 metrics with 0 differences across v4.1 to v5.5, and unseen third-party op-amps are measured (see Evidence); (2) a measured LLM role: the LLM adds value only where it was measured to (D4 diagnosis, recommendation rationale, report comments), and adds nothing to topology recognition (see LLM role).
-* Not claimed: that LLM agents generate the testbenches better than the script, or that **majority voting verifies results**. Voting is implemented and measured (v5.4, docs/72): no gain over a single model, 4-20x slower, off by default. The DA "162/162" is the score of the script's suggestions.
-* Numbers marked "v5.6 (dev)" come from development work after the v5.5 tag and are not held-out results. The held-out run has not been done yet. Open gaps are listed below.
+* Defensible: (1) a script pipeline that derives the card from a netlist and generates self-checking decks; the classic 27 circuits reproduce 1432 metrics with 0 differences between v5.6 and v5.7, and v5.6 and v5.7 were each run once on held-out circuits (see Evidence); (2) a measured LLM role (see LLM role).
+* Not claimed: that LLM agents generate the testbenches better than the script, that the LLM improves any measured number, or that **majority voting verifies results** (measured in v5.4, docs/72: no gain over a single model, 4-20x slower, off by default). The DA "162/162" is the score of the script's suggestions.
+* Held-out results below are one-shot, script-mode runs. Development scores are labelled as such and are not proof. The v5.7 held-out set has now been seen, so later improvements on it are development results only.
 
 Students: Orhan Haluk Tascioglu, Nisa Bekci. Advisor: Prof. Dr. Engin Afacan.
 
 ## Status
 
-Work in progress. Current version: **v5.5** (git tag). Every change set is tagged and checked by a fast suite per step and a full regression (gate and regress27) at each milestone.
+Work in progress. Current version: **v5.7** (git tag). Every change set is tagged and checked by a fast suite per step and a full regression (gate and regress27) at each milestone.
 
 | Tag | What changed |
 |---|---|
@@ -29,6 +29,8 @@ Work in progress. Current version: **v5.5** (git tag). Every change set is tagge
 | v5.3 | Noise, output swing, spec compliance (30 new decks) |
 | v5.4 | Block library, netlist understanding, nested subcircuits, LOADBench rules, voting (off) |
 | v5.5 | Context-fill guard; unseen circuits: VCM restart, series stacks, DUT extraction, slew pulse |
+| v5.6 | Dual-supply power, bias edge grid, phase unwrap, DC gain read at low frequency, ICMR restart ladder, user VCM, plausibility bounds, test tiers, diff explainer |
+| v5.7 | New report fields (slew variants, per-rail PSRR, loop gain via .LSTB, VCM source), complementary-input block, technology records; milestone passed, rule audit with 0 WRONG |
 
 | | |
 |---|---|
@@ -41,18 +43,31 @@ Work in progress. Current version: **v5.5** (git tag). Every change set is tagge
 
 ## Evidence
 
-* Classic 27 circuits: 1405 metrics, 0 differences across v4.1 to v5.5 (regress27); gate 369 files compared, same 120 differing files as v5.4.
-* Netlist understanding: LOADBench topology 100/101 (script).
-* Unseen third-party op-amps (5 circuits, v5.5, stated keys): strict (all devices saturated) 3 circuits 13/16 in tolerance; accept_unsaturated 2 circuits 7/12; total 20/28.
-* Corrected-key layer (proven key errors corrected, stated keys kept; v5.6 dev, not held-out): 23/25. The five circuits were also used for fixing, so this is a development score, not proof.
-* Reference-testbench benchmark: 17 circuits keyed by running the designers' own testbenches in HSPICE, with a locked split of 8 held-out circuits and 9 dev circuits (seed 20261223, fixed before any tMAGE run). The held-out run is pending and will be done once, after the freeze. Caveat: most circuits are one family (3-stage, one source).
-* Rule audit: 84 rules with numeric constants; 47.5 % of the circuit and measurement rules have a verified method source. The rest are labelled "deneysel" (empirical) in the code.
+v5.7 milestone regression (2026-12-24):
+
+* Classic 27 circuits: 1432 metrics, 0 differences against v5.6; the diff explainer leaves 0 unexplained. Golden90: 19/27 in tolerance, no metric farther than before. Gate: only declared deck-line changes.
+* Fast suite (smoke): 924 tests, 923 pass, 1 expected failure. Block recognition 67/67 in every variant; LOADBench topology 100/101.
+* Injected faults (second set, pre-registered expectations): 10/11.
+* Development scores (these circuits were also used for fixing): old unseen op-amps 23/25 with corrected keys (20/28 with stated keys); unseen2 dev split 43/47.
+
+Held-out runs (keys from the designers' own testbenches, split locked before the run, one shot, script mode, nothing tuned afterwards):
+
+| Set | Engine | Circuits measured | Keys in tolerance (not measured = miss) | Keys in tolerance / measured |
+|---|---|---|---|---|
+| unseen2 test split | v5.6 | 7/8 | 39/47 | 39/44 |
+| unseen3 | v5.7 | 13/17 | 49/71 (supported subset 49/65) | 49/57 |
+
+* unseen2: 4 keys pre-registered as not comparable. Misses: one circuit not run (adapter gap), 4 slew-rate keys (likely a definition difference, not verified), 1 PSRR.
+* unseen3: single-ended circuits 47/60, fully differential 2/11. Misses: 8 keys measured out of tolerance (mostly differential outputs read single-ended, plus one power-boundary and one CMRR case) and 14 not measured (two engine stops at precheck, unsupported GF180 05v0 devices). Causes are being analysed; see [ROADMAP.md](ROADMAP.md).
 
 ## LLM role
 
-* Measured value: D4 error diagnosis +1 case (10/12 against 9/12 for the script alone), the recommendation rationale, and report comments.
+**LLM decisions are OFF by default** (decided 2026-12-24, after an on/off run on the development sets with v5.6).
+
+* On/off run, 29 circuits: the LLM overrode no engineering decision (D1-D5); its only picks were report recommendations. Metrics were the same in 28 of 29 circuits, and the median run took 407 s longer. 5 of the 29 circuits fell back to script mode at the start-up check.
+* Recommendation validity was 74.5 % against a target of 90 %.
+* D4 error diagnosis: 10/12 against 9/12 for the script alone.
 * Topology recognition: no added value. The LLM anchors on the script default: 48/50 with the default shown, 22/50 without the scores (script alone: 49/50), docs/71.
-* Voting is implemented and measured (9-10/12, 4-20x slower, docs/72) and is off by default.
 * Numbers come from the script; the LLM picks inside script ranges and its numbers are re-checked.
 
 ## How it works
@@ -75,28 +90,28 @@ Done, running, next. Details and order: [ROADMAP.md](ROADMAP.md).
 
 | | Stage |
 |---|---|
-| done | Script-first pipeline, web UI, HSPICE through VPN, Golden90 ground truth, deterministic CMRR/PSRR/slew/offset/noise/swing decks, block library, v4.1 to v5.5 tags |
-| done | LLM role measured (D4, recommendations, topology, voting); voting off |
-| next | **v5.6 milestone**: power over the full supply span (done on dev branch), rule-audit fixes, PM phase unwrap, DC gain read at low frequency, ICMR restart, user VCM outside the script range |
-| next | Test-key audit, then the one-shot held-out run on the locked 8 circuits |
-| next | v5.7: servo vs plain open-loop criterion, margin sensitivity (50 mV), risky constants, new held-out set (GF180, 1-/2-stage, folded cascode) |
-| later | PVT and Monte Carlo, BGR and LNA, COMP and OSC wrapper, Verilog-A in the pipeline, UI translation, final report and presentation |
+| done | Script-first pipeline, web UI, HSPICE through VPN, Golden90 ground truth, deterministic CMRR/PSRR/slew/offset/noise/swing decks, block library, v4.1 to v5.7 tags |
+| done | LLM role measured (D4, recommendations, topology, voting, on/off); LLM and voting off by default |
+| done | Held-out runs: v5.6 (39/47) and v5.7 (49/71) |
+| next | **v5.8**: fully differential reading, tail classification, output DC target, GF180 05v0, power boundary |
+| next | New held-out set (unseen4), built in isolation and run once on v5.8 |
+| later | LLM fixes and re-run, BGR, PVT and Monte Carlo, LNA, COMP and OSC, final report and presentation |
 
 ## Open gaps
 
-Status 2026-12-23. The earlier review items R1-R7 (docs/56, docs/57) are superseded by the list below: R3 (provenance, topology label) was fixed, R6 (no hold-out set) now has a locked hold-out split, R7 (overnight regression) became the milestone regression (gate and regress27). R1, R2, R4 and R5 were not re-verified here; see docs/57.
+Status 2026-12-24.
 
 | Gap | Note |
 |---|---|
-| Gain on two shuttle dev circuits reads above the reference (+5 to +6 dB) after the low-frequency read fix | root cause open |
-| PM for 3-stage circuits: `.option unwrap` and the low-frequency sweep are on different branches; unstable references need an instability flag | merge pending |
-| One dev circuit regressed to "no candidate passed the sanity rules" in v5.6 | being fixed |
-| Servo vs plain open loop was never compared against Golden90 for TSO90/FCO90 | v5.7 |
-| 50 mV saturation margin has no sensitivity study | v5.7 |
-| Risky constants: swing band 0.7-1.3, probe offsets, first-order settling, VOV floor | v5.7 |
-| Held-out set is narrow (7 of 8 circuits are 3-stage SKY130); keys are our own HSPICE ports and need an audit before the run | caveat, audit pending |
-| Slew-rate definition differs from the designers' half-step definition | counted as a miss |
-| Rule inventory incomplete; some constants still lack a book source | ongoing |
+| Fully differential outputs are read single-ended against a differential target | v5.8 |
+| Telescopic / stacked-parallel tail structures can stop at precheck | v5.8 |
+| Output DC target can fall outside the output swing (AC sign check, CMRR of low-gain circuits) | v5.8, highest risk |
+| GF180 05v0 devices and `.lib` corner sections in user model cards are not supported | v5.8 |
+| Power includes the bias source that tMAGE adds to the bench | v5.8, definition to be fixed |
+| Slew-rate definition differs from some designers' definitions | shown as separate rows |
+| Rows can be marked "Failed" by the saturation-margin guard although a value is reported | do not read them as passing design checks |
+| Loop-gain fields are missing in some batch runner reports | runner test list |
+| Some constants have no book source | labelled "deneysel" |
 
 Textbook check exists for the single-stage DA only; for TSO/FCO it is "no formula" in the report.
 
