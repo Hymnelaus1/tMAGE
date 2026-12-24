@@ -1,7 +1,7 @@
 # tMAGE V3
 
 > **Note:** This public repository is a cleaned copy; PDK model files, third-party benchmark netlists and course material were removed; see the private project for full validation data.
-> Some links, file references and tests below point to removed files. Licence: not chosen yet, see [LICENSE](LICENSE).
+> Some links, file references and tests below point to removed files. Licence: MIT, see [LICENSE](LICENSE).
 
 Isolated development copy with analysis-scoped generation, restart checkpoints and readable SPICE diagnostics.
 
