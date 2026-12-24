@@ -201,4 +201,4 @@ Session notes (rules, decisions, open items, plans): `docs/25_Session_Notes_2026
 
 ## Privacy
 
-`.ovpn` files, `config/env.sh`, `config/jetson.env`, run outputs and logs are git-ignored. License and site IDs must not be committed. Keep this repository **private**.
+`.ovpn` files, `config/env.sh`, `config/jetson.env`, run outputs and logs are git-ignored. Licence files, site IDs, PDK model files and third-party benchmark netlists are not part of this public copy.
