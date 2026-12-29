@@ -834,6 +834,7 @@ def apply_user_roles(A, mos, user_roles):
     A.questions = []
     one = lambda role: next((p for p, r in A.roles.items() if r == role), None)
     A.vdd_pin, A.vss_pin, A.out_pin = one("supply_pos"), one("supply_neg"), one("output")
+    A.out_neg = one("output_neg")   # v5.8 WP1: fully differential
     inp, inn = one("input_pos"), one("input_neg")
     rails = set((A.vdd_pin, A.vss_pin, "0"))
     on_p = [m for m in mos if m.g == inp and m.s not in rails]
@@ -1110,6 +1111,8 @@ def build_deck(S, body, analysis_lines, title="cardgen"):
     L.append(inst)
     if S.out_pin and S.cl:
         L.append("ccg_l %s 0 %s" % (S.out_pin, fmt(S.cl)))
+        if getattr(S, "out_neg", None):
+            L.append("ccg_ln %s 0 %s" % (S.out_neg, fmt(S.cl)))
     L += analysis_lines
     L.append(".end")
     return "\n".join(L) + "\n"
@@ -1138,6 +1141,11 @@ def sweep_body(S, vref, track=False, servo=False, gain="1e4"):
     b = []
     lo, hi = S.vss - 0.3, S.vdd + 0.3
     b.append("vcg_sw %s 0 %s" % (S.pos_pin, fmt(0.5 * (S.vdd + S.vss))))
+    if getattr(S, "out_neg", None):
+        # v5.8 WP1: fully differential. The inverting input holds the DIFFERENTIAL output at 0 (vinn = gain*(out - outn), negative feedback); the output common
+        # mode is left to the circuit's own CMFB / bias (no test-bench CMFB). Holding one output at vref would force 2*(vref - Vocm) across the outputs.
+        b.append("ecg_fb %s 0 %s %s %s max=%s min=%s" % (S.neg_pin, S.out_pin, S.out_neg, gain, fmt(hi), fmt(lo)))
+        return b
     if servo:
         # S3d-a (B): the DC servo of the tests (L from the output to the inverting input, a DC short; A&H 2e p.311): the output settles at its own
         # operating point, so a systematic offset (A&H 2e p.312 Fig. 6.6-4) does not move the sweep to a wrong VCM
@@ -1225,13 +1233,6 @@ def eval_sweep(S, mos_by_name, devs, sweep, cols):
     return res
 
 
-COMP_MAX_MOS = 74   # deneysel: 2 x the largest regress27 / unseen2 dev circuit after flattening (37, analoggym Song_DACFC); above it the complementary search is skipped
-
-
-def complementary_note(n):
-    return "complementary pair not examined (%d devices)" % n
-
-
 def complementary_groups(mos, pair, rails):
     """Two device-name sets (input pair + the devices with their drain on its source node(s)) when the input gates also drive an opposite-type pair; else None."""
     if not pair:
@@ -1252,8 +1253,10 @@ def complementary_groups(mos, pair, rails):
 
 def either_pair_range(res, groups):
     """Longest VCM run where all signal devices below the active margin belong to ONE pair group, i.e. the other group is fully saturated (deneysel:
-    rail-to-rail input, Sansen ADE ch. 11 p.301-303; loads that turn off with a pair still count, so the range is a lower bound)."""
+    rail-to-rail input, Sansen ADE ch. 11 p.301-303; loads that turn off with a pair still count, so the range is a lower bound). None when no VCM qualifies."""
     rows = [dict(v=r["v"], worst=float("nan"), bad=not any(set(r["fails_m"]) <= g for g in groups)) for r in res]
+    if all(r["bad"] for r in rows):   # M-132: no such VCM (find_icmr's fewest-failures fallback needs device lists, not flags)
+        return None
     ic = find_icmr(rows, "bad")
     return [round(ic["lo"], 2), round(ic["hi"], 2)] if ic and ic.get("ok") else None
 
@@ -1424,6 +1427,7 @@ def current_pin_diodes(mos, pas, pin, rails=None):
 
 
 N1_DECIDER = None     # decision N1 (docs/71): set by autocard.build when the decision field is on and the user gave no pin map; callable(ctx) -> {"roles", "label", "record"} or None
+VCM_FROM_TB = None    # v5.8: set by autocard.build when the job has designer_tb / spec and no VCM from the user; callable(input_pos_pin, ports, subckt) -> volts or None
 VCM_ASKER = None      # v5.7: set by autocard.build only in an interactive CLI run; callable(script_vcm, icmr, label) -> the designer VCM in volts, or None (Enter)
 BIAS_DECIDER = None   # decision field D2: set by autocard.build only when the decision field is on; callable(pin, rows) -> chosen value or None
 
@@ -1716,6 +1720,23 @@ def _fine_ibias_pass(S, pins, devs, mos_by_name, log):
         log.append("ibias fine pass (empirical): no point leaves every signal device saturated with a better margin (best %.0f mV, coarse %.0f mV); coarse pick kept" % (best_s * 1e3, base * 1e3))
 
 
+def cm_sense(mos, pas, text, outp, outn):
+    """v5.8 WP1, information only (deneysel): does anything in the netlist sense the common mode of the two outputs? "gates" = both outputs reach a MOS gate
+    directly or through resistors; "behavioural source" = an E/G line reads two node voltages; None = not found (the common mode is then set by the bias only)."""
+    res = [p["nodes"] for p in pas if str(p.get("kind") or p["name"][:1]).lower() == "r" and len(p["nodes"]) == 2]
+    gates = {m.g for m in mos}
+    def reached(n):
+        seen = {n}
+        for _ in range(3):
+            seen |= {x for r in res for x in r if set(r) & seen}
+        return bool(seen & gates)
+    if reached(outp) and reached(outn):
+        return "gates"
+    if re.search(r"(?im)^\s*[eg]\w*\s.*\bv\(\w+\)\s*\+\s*v\(\w+\)", text):
+        return "behavioural source"
+    return None
+
+
 def natural_vout(S, vcm, tag):
     """Open-loop output with both inputs at vcm (no feedback). Returns volts or None."""
     body = ["vcg_sw %s 0 %s" % (S.pos_pin, fmt(vcm)), "vcg_sn %s 0 %s" % (S.neg_pin, fmt(vcm))]
@@ -1728,15 +1749,129 @@ def natural_vout(S, vcm, tag):
     return None
 
 
-def ac_sign_check(S, vcm, tag):
+def servo_lines(S, src, srv, vcm, target=None):
+    """DC servo from `src` to the inverting node `srv` (L = C = 1 G, A&H 2e Sec. 6.6 Fig. 6.6-2 p.311). target (v5.8 WP3, M-92): a source in series
+    with the servo holds the DC output at `target` while the input stays at vcm (offset voltage that keeps the output inside the supply limits:
+    A&H 2e Sec. 6.6 pp.310-311, Fig. 6.6-1)."""
+    b = []
+    if target is not None:
+        b.append("vcg_ofs cg_ofs %s %s" % (src, fmt(vcm - target)))
+        src = "cg_ofs"
+    return b + ["lcg_fb %s %s 1g" % (src, srv), "ccg_fb %s 0 1g" % srv]
+
+
+def dc_point(S, vcm, tag, mos_by_name, devs, inv=None, target=None):
+    """v5.8 WP3: one DC point with the non-inverting input at vcm. inv=None: plain open loop (both inputs at vcm); else the servo closes to pin
+    `inv` and holds the output at `target`. Returns (output volts, {signal device below devclass.MARGIN_ACTIVE or off: margin mV}) or (None, None)."""
+    drv = S.neg_pin if inv == S.pos_pin else S.pos_pin   # the input the servo does not close to
+    body = ["vcg_sw %s 0 %s" % (drv, fmt(vcm))]
+    if inv is None:
+        body.append("vcg_sn %s 0 %s" % (S.neg_pin, fmt(vcm)))
+    else:
+        body += servo_lines(S, S.out_pin, inv, vcm, target)
+    an = [".dc vcg_sw %s %s 0.1" % (fmt(vcm), fmt(vcm)), ".print dc v(%s)" % S.out_pin] + probe_lines(devs, getattr(S, "mos_paths", None))
+    sweep, cols = parse_dc_prints(run_hspice(S.work, tag, build_deck(S, body, an, "cardgen DC point " + tag)))
+    vout = next((v[0] for k, v in cols.items() if k[0] == "voltage" and v), None)
+    if vout is None or not sweep:
+        return None, None
+    swapped = getattr(S, "swapped", None)   # eval_sweep records it; a one-point table must not replace the VCM sweep's record
+    r = eval_sweep(S, mos_by_name, devs, sweep, cols)[0]
+    S.swapped = swapped
+    if not r["info"]:
+        return vout, None
+    return vout, dict((d, round(r["info"][d]["margin"] * 1e3, 1)) for d in r["fails_m"])
+
+
+def plain_point(S, vcm, mos_by_name, devs, inv, log):
+    """v5.8 WP3 (M-94): does the plain open-loop DC output point itself spoil the measurement? True when (a) it puts a signal device below the active
+    saturation margin that is above it with the DC output held at vcm (and the held point takes no other device below it), or (b) it lies outside the
+    measured output swing (extras.build_swing: inverting gain -1, A&H 2e Sec. 6.6 p.315 Fig. 6.6-11). Rule: deneysel. Returns the record or None."""
+    import extras as EX
+    try:
+        vp, bad = dc_point(S, vcm, "plainpt", mos_by_name, devs)
+        if vp is None:
+            return None
+        rec, why = dict(vcm=vcm, vout_plain=round(vp, 4)), []
+        if bad:
+            vs, bad_s = dc_point(S, vcm, "servopt", mos_by_name, devs, inv=inv)
+            if vs is not None and abs(vs - vcm) < 0.01 and bad_s is not None and not set(bad_s) - set(bad):
+                new = dict((d, m) for d, m in bad.items() if d not in bad_s)
+                if new:
+                    rec["not_saturated"] = new
+                    why.append("the plain DC output %.3f V leaves %s below %.0f mV saturation margin (saturated with the output held at %.3f V)" % (
+                        vp, ", ".join("%s (%.0f mV)" % kv for kv in sorted(new.items())), devclass.MARGIN_ACTIVE * 1e3, vcm))
+        span = S.vdd - S.vss
+        body = ["vcg_vcm cg_vcm 0 %s" % fmt(vcm), "vcg_sp %s 0 %s" % (S.pos_pin if inv == S.neg_pin else S.neg_pin, fmt(vcm)),
+                "vcg_sw cg_in 0 %s" % fmt(vcm), "rcg_in cg_in %s %s" % (inv, fmt(EX.SWING_R)), "rcg_f %s %s %s" % (S.out_pin, inv, fmt(EX.SWING_R))]
+        an = [".dc vcg_sw %s %s %s" % (fmt(vcm - span), fmt(vcm + span), fmt(2 * span / EX.SWING_N)), ".print dc v(%s)" % S.out_pin]
+        lis = run_hspice(S.work, "plainswing", build_deck(S, body, an, "cardgen output swing"))
+        rows = EX._read_table(lis, "volt", 2)
+        sw = EX.swing_from_rows(rows, S.vss, S.vdd) if rows else {"why": "no table"}
+        if not sw.get("why"):
+            rec["swing"] = [round(sw["out_lo"], 4), round(sw["out_hi"], 4)]
+            if not sw["out_lo"] <= vp <= sw["out_hi"]:
+                why.append("the plain DC output %.3f V is outside the measured output swing %.3f..%.3f V" % (vp, sw["out_lo"], sw["out_hi"]))
+    except SimError as e:
+        log.append("plain DC point check failed: %s" % e)
+        return None
+    if not why:
+        return None
+    rec["why"] = "; ".join(why)
+    return rec
+
+
+def sign_ladder(S, vcm, chk, mos_by_name, devs, log):
+    """v5.8 WP3 (M-92): the servo check at VCM was inconclusive; try the output held at mid-supply and at the natural (plain) output, the input
+    staying at vcm (A&H 2e Sec. 6.6 pp.310-311). Among the targets that give a verdict: fewest signal devices out of saturation, then highest gain
+    (deneysel). Returns (check dict, target or None)."""
+    mid = 0.5 * (S.vdd + S.vss)
+    try:
+        nat = natural_vout(S, vcm, "natural_sc")
+    except SimError:
+        nat = None
+    tried, found = [vcm], []
+    rec = [dict(target=round(vcm, 4), name="VCM", a=list(chk["A"]), b=list(chk["B"]), verdict=chk["verdict"])]
+    for name, t, tag in (("mid-supply", mid, "acsign_mid"), ("natural output", nat, "acsign_nat")):
+        if t is None or any(abs(t - x) < 2e-3 for x in tried):
+            continue
+        tried.append(t)
+        try:
+            c = ac_sign_check(S, vcm, tag, target=t)
+            r = dict(target=round(t, 4), name=name, a=list(c["A"]), b=list(c["B"]), verdict=c["verdict"])
+            rec.append(r)
+            if c["verdict"] not in ("confirmed", "flip"):
+                continue
+            inv = S.neg_pin if c["verdict"] == "confirmed" else S.pos_pin
+            _, bad = dc_point(S, vcm, tag + "pt", mos_by_name, devs, inv=inv, target=t)
+            r["not_saturated"] = bad
+            gain = c["A" if c["verdict"] == "confirmed" else "B"][0]
+            found.append(((len(bad) if bad is not None else 1e9, -gain), c, round(t, 4)))
+        except SimError as e:
+            log.append("sign check at %s %.3f V failed: %s" % (name, t, e))
+    if not found:
+        chk["ladder"] = rec
+        return chk, None
+    _, c, t = min(found, key=lambda x: x[0])
+    c["ladder"] = rec
+    c["target"] = t
+    log.append("AC sign check inconclusive with the output at VCM; accepted with the DC output held at %.3f V (every open-loop deck uses this point)" % t)
+    return c, t
+
+
+def ac_sign_check(S, vcm, tag, target=None):
     """Servo AC check. Returns dict with gains/phases of both assignments and the verdict."""
     out = {}
     for label, drv, srv in (("A", S.pos_pin, S.neg_pin), ("B", S.neg_pin, S.pos_pin)):
-        body = ["vcg_ac %s 0 dc %s ac 1" % (drv, fmt(vcm)),
-                "lcg_fb %s %s 1g" % (S.out_pin, srv),
-                "ccg_fb %s 0 1g" % srv]
-        an = [".ac dec 1 1 10", ".meas ac cg_g find vdb(%s) at=1" % S.out_pin,
-              ".meas ac cg_p find vp(%s) at=1" % S.out_pin]
+        out_n = getattr(S, "out_neg", None)
+        src = S.out_pin
+        body = ["vcg_ac %s 0 dc %s ac 1" % (drv, fmt(vcm))]
+        if out_n:   # v5.8 WP1: the servo senses the differential output (sign chosen for negative feedback of each assignment)
+            src = "cg_fbs"
+            body.append("ecg_fbs cg_fbs 0 vol='%s%s(v(%s)-v(%s))'" % (fmt(vcm), "+" if label == "A" else "-", S.out_pin, out_n))
+        body += servo_lines(S, src, srv, vcm, target)
+        sig = "%s,%s" % (S.out_pin, out_n) if out_n else S.out_pin
+        an = [".ac dec 1 1 10", ".meas ac cg_g find vdb(%s) at=1" % sig,
+              ".meas ac cg_p find vp(%s) at=1" % sig]
         deck = build_deck(S, body, an, "cardgen ac sign " + label)
         run_hspice(S.work, tag + label, deck)
         vals = {}
@@ -1842,7 +1977,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
         job = os.path.join(dirs[0], "job.json")   # a run folder: relative includes are next to the user's original netlist
         if os.path.isfile(job):
             dirs.append(os.path.dirname((json.load(open(job)).get("circuit") or {}).get("path") or ""))
-        lib_lines, card_msgs, _ = techmod.apply_user_cards(rec, lib_lines, dtext, [d for d in dirs if d])
+        lib_lines, card_msgs, _ = techmod.apply_user_cards(rec, lib_lines, dtext, [d for d in dirs if d], corner)
         log.extend(card_msgs)
     except techmod.TechError as e:
         raise ValueError(str(e))
@@ -1919,9 +2054,12 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                 apply_user_roles(A, mos, n1r["roles"])
                 topology, family = classify_topology(A, mos, pas)
                 n1_rec["roles_applied"] = n1r["roles"]
+    if VCM_FROM_TB is not None and vcm_user is None:   # v5.8: the VCM stated in the designer's testbench/spec is handled exactly like a given VCM
+        vcm_user = VCM_FROM_TB(next((p for p, r in A.roles.items() if r == "input_pos"), None), sc.pins, top)
     # S3d-a: signal path / bias chain / dummy (engine/devclass.py). Every device stays in the netlist and is probed; only the saturation checks use the signal set.
     classes = devclass.classify([dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b) for m in mos], A.roles,
-                                [m.name for m in A.pair] if A.pair else None)
+                                [m.name for m in A.pair] if A.pair else None, passives=pas, srcs=srcs, ports=sc.pins)
+    warn_rz = ["%s: %s; its saturation margin is not checked" % (n, c["why"]) for n, c in classes.items() if c["class"] == "rz_triode"]   # v5.8 WP6
 
     # DUT file: use the source file when it is already a clean SAED90 DUT, else write an extracted copy
     clean = (tech == "saed90" and not nl.has_top_content and not nl.inlined_includes and not nl.top_elems)
@@ -1952,6 +2090,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     S.vbias, S.ibias = {}, {}
     S.unknown = [p for p in S.pins if A.roles.get(p) == "unknown"]
     S.out_pin = A.out_pin
+    S.out_neg = getattr(A, "out_neg", None)
     pos = [p for p, r in A.roles.items() if r == "input_pos"]
     neg = [p for p, r in A.roles.items() if r == "input_neg"]
     S.check = devclass.signal_names(classes) or None
@@ -2013,7 +2152,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             ic = find_icmr(res_fine)
             # single-stage mirror-loaded pair: the output sits at the balanced (diode-node) voltage, not at
             # mid-supply; hold it there so that the output-side devices are judged at their natural point
-            if A.pair and S.out_pin in (A.pair[0].d, A.pair[1].d) and ic["ok"]:
+            if A.pair and not S.out_neg and S.out_pin in (A.pair[0].d, A.pair[1].d) and ic["ok"]:
                 try:
                     v0 = round(0.5 * (ic["lo"] + ic["hi"]), 2)
                     S.neg_pin_bak = S.neg_pin
@@ -2178,26 +2317,26 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             mg = i_.get("margin")
             dev_report[n] = dict(cls=c["class"], why=c["why"], margin_mV=None if mg is None or mg != mg else round(mg * 1e3, 1),
                                  off=bool(i_.get("off")))
-        for cls in ("signal", "bias", "dummy"):
+        for cls in ("signal", "bias", "dummy") + (("rz_triode",) if warn_rz else ()):
             ms = [(n, v["margin_mV"]) for n, v in dev_report.items() if v["cls"] == cls and v["margin_mV"] is not None]
             margin_counts[cls] = dict(devices=sum(1 for v in dev_report.values() if v["cls"] == cls),
                                       below_0mV=sorted(n for n, m in ms if m < 0), below_50mV=sorted(n for n, m in ms if m < 50),
                                       below_100mV=sorted(n for n, m in ms if m < 100))
     # ---- complementary input pair only: record the range where EITHER pair is fully saturated; icmr / vcm above are not changed (information)
     comp_rec = None
-    big = len(mos) > COMP_MAX_MOS
-    if big:
-        comp_rec = dict(note=complementary_note(len(mos)))
-    grp = complementary_groups(mos, A.pair, {A.vdd_pin, A.vss_pin, "0"}) if ic is not None and not big else None
+    grp = complementary_groups(mos, A.pair, {A.vdd_pin, A.vss_pin, "0"}) if ic is not None else None
     if grp:
         comp_rec = dict(groups=[sorted(g) for g in grp], icmr_all_pairs=icmr,
                         icmr_either_pair=either_pair_range(vcm_track_res if vcm_track_res is not None else res_fine, grp),
                         label="deneysel; rail-to-rail input principle: Sansen, Analog Design Essentials, ch. 11 p.301-303")
     # ---- AC polarity check
+    out_target, plain_rec = None, None
     if can_sweep and vcm is not None and S.neg_pin:
         try:
             S.out_pin = A.out_pin
             chk = ac_sign_check(S, vcm, "acsign")
+            if chk["verdict"] == "inconclusive" and not S.out_neg:   # v5.8 WP3: only then is anything changed
+                chk, out_target = sign_ladder(S, vcm, chk, mos_by_name, devs, log)
             result["polarity"] = chk
             if user_roles and chk["verdict"] == "flip":  # the user's mapping is never swapped silently
                 open_q.append("AC sign check contradicts the pin mapping: the pin entered as non-inverting behaves as inverting "
@@ -2217,13 +2356,35 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                 open_q.append("AC sign check %s (A: %.1f dB/%.0f deg, B: %.1f dB/%.0f deg): input polarity is "
                               "a name/structure guess" % (chk["verdict"], chk["A"][0], chk["A"][1],
                                                           chk["B"][0], chk["B"][1]))
+                if chk.get("ladder"):   # v5.8 WP3
+                    open_q[-1] += ("; DC output held at %s: no usable gain at any of these points. This does not show that the inputs are swapped: "
+                                   "check the bias point and the output range" % ", ".join("%.3f V (%s)" % (r["target"], r["name"]) for r in chk["ladder"]))
         except SimError as e:
             open_q.append("AC polarity check failed: %s" % e)
 
+    chk_ = result.get("polarity")
+    if can_sweep and vcm is not None and S.neg_pin and not S.out_neg and out_target is None and isinstance(chk_, dict) and (chk_["verdict"] == "confirmed" or (chk_["verdict"] == "flip" and not user_roles)):
+        plain_rec = plain_point(S, vcm, mos_by_name, devs, S.neg_pin, log)   # pins are already in the confirmed orientation
+    fd_rec = None
+    if can_sweep and vcm is not None and S.out_neg:   # v5.8 WP1: output common mode with the differential output held at 0
+        fd_rec = dict(second_output=S.out_neg, sense=cm_sense(mos, pas, open(nlpath, errors="ignore").read(), S.out_pin, S.out_neg), vocm=None, cm_at_rail=False)
+        try:
+            body = sweep_body(S, None)
+            an = [".dc vcg_sw %s %s 0.1" % (fmt(vcm), fmt(vcm)), ".print dc v(%s) v(%s)" % (S.out_pin, S.out_neg)]
+            _, cols = parse_dc_prints(run_hspice(S.work, "fd_cm", build_deck(S, body, an, "cardgen FD output common mode")))
+            v = [c[0] for k, c in cols.items() if k[0] == "voltage" and c]
+            if len(v) == 2:
+                fd_rec.update(vocm=round(0.5 * (v[0] + v[1]), 4), vod=round(v[0] - v[1], 4))
+                f_ = (fd_rec["vocm"] - vss) / (vdd - vss)
+                fd_rec["cm_at_rail"] = not 0.1 <= f_ <= 0.9   # same "at a rail" constant as methods.RAIL_LO/HI (empirical)
+        except SimError as e:
+            log.append("FD common-mode probe failed: %s" % e)
     # ---- card fields
     pins = S.pins
     roles = dict((p, A.roles.get(p, "unknown")) for p in pins)
     bias = dict(vdd=vdd, vss=vss, vcm=vcm, vbias=None, ibias=None, cl=cl, temp=temp)
+    if out_target is not None:
+        bias["out_target"] = out_target
     if len(S.vbias) == 1:
         bias["vbias"] = list(S.vbias.values())[0]
     elif S.vbias:
@@ -2262,6 +2423,9 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
         how.append("Input common mode %s V: 'vin %s 0 dc %s'; for open-loop AC tests hold the inverting input "
                    "with a DC servo ('lfb %s %s 1g', 'cfb %s 0 1g') and drive %s only." % (
                        fmt(vcm), S.pos_pin, fmt(vcm), S.out_pin, S.neg_pin, S.neg_pin, S.pos_pin))
+    if out_target is not None:
+        how.append("The output cannot reach the input common mode: the servo holds the DC output at %s V through a series source "
+                   "('vofs ofs %s dc %s')." % (fmt(out_target), S.out_pin, fmt(vcm - out_target)))
     if S.out_pin and cl:
         how.append("Load: 'cl %s 0 %s'." % (S.out_pin, _eng(cl)))
     how.append("Instance: 'xdut %s %s'." % (" ".join(pins), top))
@@ -2292,7 +2456,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     pin_order = "Pin order is %s." % " ".join(pins)
     if len(facts) < 4:
         facts.append(pin_order)
-    facts = facts[:4]
+    facts = facts[:4] + warn_rz   # v5.8 WP6: nulling-resistor exemptions are always stated
 
     # confidence
     confs = [A.conf.get(p, 0.0) for p in pins]
@@ -2324,10 +2488,12 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             internal_sources=[dict(name=s["name"], nodes=s["nodes"], value=s["value"]) for s in srcs],
             ac_sign_check=(None if isinstance(result["polarity"], str) else
                            dict(verdict=result["polarity"]["verdict"],
-                                a_db_deg=list(result["polarity"]["A"]), b_db_deg=list(result["polarity"]["B"]))),
+                                a_db_deg=list(result["polarity"]["A"]), b_db_deg=list(result["polarity"]["B"]),
+                                **dict((k, result["polarity"][k]) for k in ("target", "ladder") if k in result["polarity"]))),
+            **(dict(plain_point=plain_rec) if plain_rec else {}),
             devices_never_saturated=result.get("never", []),
             devices_swapped_drain_source=list(getattr(S, "swapped", []) or []),
-            vcm_source=vcm_src, **(dict(vcm_check=vcm_check) if vcm_check else {}), **(dict(margin_vcm=margin_vcm_rec) if margin_vcm_rec else {}),
+            vcm_source=vcm_src, **(dict(fd=fd_rec) if fd_rec else {}), **(dict(vcm_check=vcm_check) if vcm_check else {}), **(dict(margin_vcm=margin_vcm_rec) if margin_vcm_rec else {}),
             **(dict(complementary_input=comp_rec) if comp_rec else {}),
             device_classes=dict((n, c["class"]) for n, c in classes.items()),
             icmr_not_examined_below=getattr(S, "sweep_start_v", None),   # v5.6: sweep restarted at this VCM; nothing below it was examined

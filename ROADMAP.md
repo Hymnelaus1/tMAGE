@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: `done`, `running`, `next`, `later`. Order inside a section is priority. Current version: v5.7 (tag). Plan date: 2026-12-24.
+Status: `done`, `running`, `next`, `later`. Order inside a section is priority. Current version: v5.8 (tag). Plan date: 2026-12-29.
 
 ## Current framing
 
@@ -17,25 +17,16 @@ The contribution is a **script-based, physics-checked testbench generator** (car
 - [x] v5.7: new report fields (slew variants, per-rail PSRR, loop gain, VCM source), complementary-input block, technology records; milestone passed (regress27 1432 metrics, 0 differences; Golden90 19/27, none farther)
 - [x] v5.7 one-shot held-out run (unseen3): 49/71 strict (supported 49/65), 49/57 measured, 13/17 circuits
 - [x] LLM on/off run on the development sets: default stays OFF
+- [x] v5.8: fully differential reading, tail classification, output DC level, GF180 5 V, power boundary, designer VCM, slew limit and oscillation check (full tests run twice, same results)
+- [x] v5.8 one-shot held-out run (unseen4): 77/103 strict (supported 77/94), 77/80 measured, 18/25 circuits
 - [x] Verilog-A toolchain smoke test
 - [x] GitHub repository (private), tags, automatic backup
 
-## v5.8 (next)
-
-unseen3 has been seen, so anything gained on it from now on is a development result, not held-out evidence.
-
-* `next` **WP1 FD differential reading:** optional `vout_n` pin role; AC, CMRR and PSRR read differentially; refuse a half-circuit number when a second output is detected but not given.
-* `next` **WP2 tail classify:** follow the tail through series devices to a rail and allow parallel stacks, so that telescopic circuits are recognised.
-* `next` **WP3 output DC target:** keep the DC output inside the swing (sign-check retry ladder, servo only when the plain output would be out of range or saturation). Touches every AC result, so it is checked offline first and integrated last.
-* `next` **GF180 05v0:** device models, technology record entries and `.lib` corner cards.
-* `next` **Power boundary:** headline power counts the DUT supply pins; bias sources added by tMAGE go to a separate row. Switched only if no in-tolerance key goes out.
-* `next` Smaller items: triode nulling-resistor exemption, loop-gain fields in all reports, faster pair search on large netlists, rule labels.
-* `next` Milestone: full regression, gate, Golden90 >= 19/27 and none farther, development sets at least as good as v5.7. If only WP3 fails, v5.8 ships without it.
-
 ## After v5.8
 
-* `next` **unseen4:** a new held-out set (18-22 circuits: fully differential, telescopic, GF180 05v0, non-SKY130 cards, low gain), sourced and ported apart from development, no designer core reused, locked by hash, run once on v5.8.
-* `next` LLM fixes (citation format, start-up check, recommendation validity), then the on/off run again. Default ON is reconsidered only if those checks pass.
+* `running` LLM diagnosis through skills, with a database of verified lessons; measured on newly injected faults against the rule ranking. The default stays OFF unless it passes a rule written before the run.
+* `next` General gaps found by unseen4: IHP high-voltage record, unrecognised telescopic and fully differential topologies, bias current at a source terminal, slew rate of fully differential circuits.
+* `next` Review of thresholds without a textbook source. New engine rules need a source and a person's decision; no rule is added to match a single published number, and nothing is added automatically.
 * `later` BGR (temperature and supply sweeps, PSRR, start-up) against the Golden90 reference.
 
 ## Later

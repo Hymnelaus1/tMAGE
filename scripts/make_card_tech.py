@@ -43,20 +43,27 @@ def main():
         sys.exit("ID must start with card_ (so a generated record never overwrites a shipped one)")
     src = Path(a.file).resolve()
     text = src.read_text(errors="ignore")
-    cs = cards(text)
+    sys.path.insert(0, str(TECH.parent.parent / "engine"))
+    import tech as techmod
+    secs = techmod._sections(text)   # v5.8: a corner library (.lib NAME ... .endl) gives one library line per corner; the cards are read from TT
+    corners = {c: s for c, names_ in (("TT", ("tt", "typical")), ("FF", ("ff",)), ("SS", ("ss",)), ("SF", ("sf",)), ("FS", ("fs",))) for s in names_ if s in secs}
+    if secs and "TT" not in corners:
+        sys.exit("Problem: the model library %s has no TT section. | Cause: its sections are %s. | What to do: (a) name the typical section tt or typical, "
+                 "(b) give a file with plain .model cards." % (src.name, ", ".join(sorted(secs))))
+    cs = cards(secs[corners["TT"]] if secs else text)
     pol = {p for _, p, _, _ in cs}
     if pol != {"nmos", "pmos"}:
         sys.exit("Problem: NMOS and PMOS .model cards are both needed. | Cause: found %s in %s. | What to do: (a) give the file with both cards, "
                  "(b) use a PDK technology record." % (", ".join(n for n, _, _, _ in cs) or "none", src))
     inc = src
-    if re.search(r"(?im)^\s*\.subckt\b|^[mxvirc]\S*\s+\S+\s+\S+", text):   # a netlist: copy only the cards
+    if not secs and re.search(r"(?im)^\s*\.subckt\b|^[mxvirc]\S*\s+\S+\s+\S+", text):   # a netlist: copy only the cards
         inc = TECH / (a.id + ".cards.inc")
         inc.write_text("* .model cards copied from %s\n" % src + "\n".join(c for _, _, _, c in cs) + "\n")
     names = {p: "^(%s)$" % "|".join(re.escape(n) for n, q, _, _ in cs if q == p) for p in ("nmos", "pmos")}
     rec = {"id": a.id, "label": "User model card %s (deneysel)" % src.name, "simulator": "hspice", "vdd": a.vdd, "vss": 0, "temp_nom": a.temp,
-           "pdk": str(inc.parent), "lib_lines": {"TT": [".include '{pdk}/%s'" % inc.name]}, "extra_libs": {}, "devices": names,
+           "pdk": str(inc.parent), "lib_lines": {c: [".lib '{pdk}/%s' %s" % (inc.name, s)] for c, s in corners.items()} if secs else {"TT": [".include '{pdk}/%s'" % inc.name]}, "extra_libs": {}, "devices": names,
            "device_style": "m", "inner_element": None, "mismatch": None, "passive_models": [], "passive_hint_rx": None,
-           "scale_note": "deneysel: model card supplied by the user, not a foundry PDK; origin and accuracy of the card are not verified. TT = the card as given.",
+           "scale_note": "deneysel: model card supplied by the user, not a foundry PDK; origin and accuracy of the card are not verified. TT = the card as given (for a corner library: its TT / typical section).",
            "card_params": {n: {"type": p, "level": kv.get("level"), "vth0": kv.get("vth0"), "tox": kv.get("tox"), "source": str(src)} for n, p, kv, _ in cs}}
     (TECH / (a.id + ".json")).write_text(json.dumps(rec, indent=1) + "\n")
     for n, v in rec["card_params"].items():

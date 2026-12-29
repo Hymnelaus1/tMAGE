@@ -1,0 +1,156 @@
+{
+ "id": "gf180_05v0",
+ "label": "GF180MCU 5 V / 6 V devices (open PDK, gf180mcu_fd_pr 84d7b62)",
+ "simulator": "hspice",
+ "vdd": 5.0,
+ "vss": 0,
+ "temp_nom": 25,
+ "pdk": "~/pdks/gf180mcu_fd_pr_84d7b62/models/ngspice",
+ "lib_lines": {
+  "TT": [
+   ".include '{pdk}/design.spice'",
+   ".lib '{pdk}/sm141064.spice' typical"
+  ],
+  "FF": [
+   ".include '{pdk}/design.spice'",
+   ".lib '{pdk}/sm141064.spice' ff"
+  ],
+  "SS": [
+   ".include '{pdk}/design.spice'",
+   ".lib '{pdk}/sm141064.spice' ss"
+  ],
+  "SF": [
+   ".include '{pdk}/design.spice'",
+   ".lib '{pdk}/sm141064.spice' sf"
+  ],
+  "FS": [
+   ".include '{pdk}/design.spice'",
+   ".lib '{pdk}/sm141064.spice' fs"
+  ]
+ },
+ "extra_libs": {},
+ "devices": {
+  "nmos": "^nfet_05v0$",
+  "pmos": "^pfet_05v0$",
+  "nmos_hvt": "^nfet_06v0$",
+  "pmos_hvt": "^pfet_06v0$"
+ },
+ "device_style": "x",
+ "inner_element": "^m0$",
+ "scale_note": "W and L in meters; devices are the PDK subckts nfet_05v0/pfet_05v0/nfet_06v0/pfet_06v0, used under the netlist's own names (tMAGE renames nothing). Inside the PDK file the 05v0 subckts instantiate the BSIM4 models nfet_06v0/pfet_06v0 (element m0). Model files: fossi-foundation/gf180mcu_fd_pr 84d7b62, Apache-2.0, local copy outside git.",
+ "mismatch": null,
+ "passive_models": [
+  {
+   "id": "gf180_res",
+   "kind": "R",
+   "terminals": [
+    0,
+    1
+   ],
+   "rx": "^(ppolyf_[us](_[123]k)?(_6p0)?|npolyf_[us]|nplus_[us]|pplus_[us]|rm[123]|tm(6|9|11|30)k)$",
+   "defined_in": [
+    "{pdk}/sm141064.spice"
+   ],
+   "lines": {
+    "TT": [
+     ".lib '{pdk}/sm141064.spice' res_typical"
+    ],
+    "FF": [
+     ".lib '{pdk}/sm141064.spice' res_ff"
+    ],
+    "SS": [
+     ".lib '{pdk}/sm141064.spice' res_ss"
+    ],
+    "SF": [
+     ".lib '{pdk}/sm141064.spice' res_typical"
+    ],
+    "FS": [
+     ".lib '{pdk}/sm141064.spice' res_typical"
+    ]
+   }
+  },
+  {
+   "id": "gf180_mim",
+   "kind": "C",
+   "terminals": [
+    0,
+    1
+   ],
+   "rx": "^cap_mim_(1f0|1f5|2f0)(ff|_m[2-5]m[3-6]_noshield)$",
+   "defined_in": [
+    "{pdk}/sm141064.spice",
+    "{pdk}/sm141064_mim.spice"
+   ],
+   "lines": {
+    "TT": [
+     ".lib '{pdk}/sm141064.spice' cap_mim",
+     ".lib '{pdk}/sm141064.spice' mimcap_typical"
+    ],
+    "FF": [
+     ".lib '{pdk}/sm141064.spice' cap_mim",
+     ".lib '{pdk}/sm141064.spice' mimcap_ff"
+    ],
+    "SS": [
+     ".lib '{pdk}/sm141064.spice' cap_mim",
+     ".lib '{pdk}/sm141064.spice' mimcap_ss"
+    ],
+    "SF": [
+     ".lib '{pdk}/sm141064.spice' cap_mim",
+     ".lib '{pdk}/sm141064.spice' mimcap_typical"
+    ],
+    "FS": [
+     ".lib '{pdk}/sm141064.spice' cap_mim",
+     ".lib '{pdk}/sm141064.spice' mimcap_typical"
+    ]
+   }
+  },
+  {
+   "id": "gf180_moscap",
+   "kind": "C",
+   "terminals": [
+    0,
+    1
+   ],
+   "rx": "^cap_[np]mos_(03v3|06v0)(_b)?$",
+   "defined_in": [
+    "{pdk}/sm141064.spice"
+   ],
+   "lines": {
+    "TT": [
+     ".lib '{pdk}/sm141064.spice' moscap_typical"
+    ],
+    "FF": [
+     ".lib '{pdk}/sm141064.spice' moscap_ff"
+    ],
+    "SS": [
+     ".lib '{pdk}/sm141064.spice' moscap_ss"
+    ],
+    "SF": [
+     ".lib '{pdk}/sm141064.spice' moscap_typical"
+    ],
+    "FS": [
+     ".lib '{pdk}/sm141064.spice' moscap_typical"
+    ]
+   }
+  }
+ ],
+ "passive_hint_rx": "^(cap_|mim|ppoly|npoly|nplus|pplus|rm\\d|tm\\d|res_|[np]moscap)",
+ "vdd_by_device": {
+  "nmos": {
+   "vdd": 5.0,
+   "source": "~/pdks/gf180mcu_fd_pr_84d7b62/models/ngspice/sm141064.spice: 5 V device subckt nfet_05v0 (the name states the rating)"
+  },
+  "pmos": {
+   "vdd": 5.0,
+   "source": "~/pdks/gf180mcu_fd_pr_84d7b62/models/ngspice/sm141064.spice: 5 V device subckt pfet_05v0 (the name states the rating)"
+  },
+  "nmos_hvt": {
+   "vdd": 6.0,
+   "source": "~/pdks/gf180mcu_fd_pr_84d7b62/models/ngspice/sm141064.spice: header list: nfet_06v0, 6.0V NMOS"
+  },
+  "pmos_hvt": {
+   "vdd": 6.0,
+   "source": "~/pdks/gf180mcu_fd_pr_84d7b62/models/ngspice/sm141064.spice: header list: pfet_06v0, 6.0V PMOS"
+  }
+ }
+}

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TESTS = {"ac_loop": ["gain", "bw", "ugf", "phase_margin"], "cmrr": ["cmrr"], "psrr": ["psrr"],
          "tran_slew": ["slewrate"], "offset": ["vos"], "power_area": ["power"]}
 UI_ROLE = {"vinp": "vinp", "vinn": "vinn", "vout": "vout", "vdd": "vdd", "vss": "vss", "bias_voltage": "vbias", "bias_current": "ibias",
-           "input_pos": "vinp", "input_neg": "vinn", "output": "vout", "supply_pos": "vdd", "supply_neg": "vss"}
+           "input_pos": "vinp", "input_neg": "vinn", "output": "vout", "supply_pos": "vdd", "supply_neg": "vss", "vout_n": "vout_n", "output_neg": "vout_n"}
 T0 = time.time()
 
 
@@ -148,6 +148,9 @@ def results(a, run, diag):
             ("SR rise (V/us)", f(ts.get("sr_rise"), 1e-6) + "   ratio to limit " + ratio(ts.get("sr_rise"))),
             ("SR fall (V/us)", f(ts.get("sr_fall"), 1e-6) + "   ratio to limit " + ratio(ts.get("sr_fall"))),
             ("SR limit I/Ctot (V/us)", f(lim, 1e-6)), ("Vos (mV)", f(g("offset", "vos"), 1e3)), ("Power (uW)", f(g("power_area", "power"), 1e6))]
+    if g("power_area", "power_bias_ext"):
+        rows[-1] = ("Power circuit (uW)", rows[-1][1])
+        rows += [("Power ext. bias (uW)", f(g("power_area", "power_bias_ext"), 1e6)), ("Power total (uW)", f(g("power_area", "power_total"), 1e6))]
     for k, v in rows:
         print("  %-24s %s" % (k, v))
     print("\nLLM provenance per test (who decided the parameters):")

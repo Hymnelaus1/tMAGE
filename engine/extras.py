@@ -110,7 +110,7 @@ def build_noise(card, subckt, p, f1, f2, band):
     d.lines.append("* tMAGE noise (extras.py): one DUT copy, differential drive from vp_dut, input-referred noise = onoise / gain from vp_dut")
     d.common()
     M._ac_copy(d, "dut", (0.5, 0), (0.5, 180), False)
-    d.lines += [".op", f".ac dec 10 1 {_g(NOISE_FSTOP)}", ".noise v(out_dut) vp_dut 0", ".print noise inoise onoise"]
+    d.lines += [".op", f".ac dec 10 1 {_g(NOISE_FSTOP)}", f".noise v({d.sig('dut')}) vp_dut 0", ".print noise inoise onoise"]
     meas = [f".meas ac n_f1 find inoise at={_g(f1)}", f".meas ac n_f2 find inoise at={_g(f2)}",
             f".meas ac n_int2 integ par('inoise*inoise') from={_g(band[0])} to={_g(band[1])}"]
     return "\n".join(d.lines), "\n".join(meas)
@@ -329,6 +329,8 @@ def run_swing(pl, wd, tests):
     ok, why = M.applicable(card)
     if not ok:
         return {"status": "not_measured", "reason": "the measurement methods are not applicable to this card: " + why}
+    if M.is_fd(card):
+        return {"status": "not_measured", "reason": M.FD_FOLLOWER}
     p = M.resolve("ac_loop", {}, card)
     vss = float((card.get("bias") or {}).get("vss", 0.0))
     body, meas = build_swing(card, subckt, p)
@@ -373,6 +375,8 @@ def run_stb_loop(pl, wd, tests):
     ok, why = M.applicable(card)
     if not ok:
         return {"status": "not_measured", "reason": "the measurement methods are not applicable to this card: " + why}
+    if M.is_fd(card):
+        return {"status": "not_measured", "reason": M.FD_FOLLOWER}
     p = M.resolve("ac_loop", {}, card)
     ac_deck = wd / "ac_loop_agent.sp"   # the same common mode and start frequency as the ac_loop result, when that deck exists
     if ac_deck.exists():
@@ -401,11 +405,30 @@ def run_stb_loop(pl, wd, tests):
 
 
 # ====================================================================== driver
-def enabled(pl):
+def switched_on(pl):
     import os
-    if os.environ.get("TMAGE_EXTRAS") == "0" or pl.ctx.get("extras") is False:
-        return False
-    return _is_opamp(pl)
+    return os.environ.get("TMAGE_EXTRAS") != "0" and pl.ctx.get("extras") is not False
+
+
+def enabled(pl):
+    return switched_on(pl) and _is_opamp(pl)
+
+
+def run_loop(pl, ci, wd, tests):
+    """v5.8 (WP10): the loop gain alone, for a circuit whose topology id is not an op-amp family (user netlists carry "unknown"). Informational, never graded."""
+    if not pl.card:
+        r = {"status": "not_measured", "reason": "no circuit card (the run stopped before the card was built)"}
+    else:
+        try:
+            r = run_stb_loop(pl, wd, tests)
+        except RuntimeError as e:
+            if "Unable to checkout" in str(e):
+                raise
+            r = {"status": "not_measured", "reason": f"{type(e).__name__}: {e}"}
+        except Exception as e:   # noqa: BLE001  an extra test never stops the run
+            r = {"status": "not_measured", "reason": f"{type(e).__name__}: {e}"}
+    pl.lg.info("stb_loop: " + ("measured" if r["status"] == "measured" else f"not measured ({r['reason']})"), test="stb_loop")
+    return {"stb_loop": r}
 
 
 def run_all(pl, ci, wd, tests):

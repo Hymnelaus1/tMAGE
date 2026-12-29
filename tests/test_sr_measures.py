@@ -49,6 +49,8 @@ class Deck(TestCase):
         new = lines()
         old = [x for x in new if not (x.startswith(".meas tran ") and x.split()[2] in M.OPTIONAL_MEAS)]
         decl = D.load_declared(ROOT / "validation/diag/declared_changes/v5.7.yaml")
+        d8 = D.load_declared(ROOT / "validation/diag/declared_changes/v5.8.yaml")
+        decl["decks"] = list(decl.get("decks") or []) + list(d8.get("decks") or [])
         ch = D.diff_deck("\n".join(old), "\n".join(new))
         self.assertTrue(ch)
         self.assertEqual([n for _, o, n in ch if not D.declared_line(decl, "x__tran_slew.sp", o, n)], [])

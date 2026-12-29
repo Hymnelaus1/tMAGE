@@ -258,9 +258,48 @@ def lib_files(rec, corner, pdk=None):
 
 
 # ---- v5.7: model cards brought by the netlist win over the record's definition of the same name (no duplicate definitions in the deck)
-def user_cards(dut_text, base_dirs=()):
+def _sections(body):
+    """{lower-case section name: text} of a model library file (`.lib NAME` ... `.endl`)."""
+    out, name, buf = {}, None, []
+    for ln in body.splitlines():
+        t = ln.split()
+        h = t[0].lower() if t else ""
+        if h == ".lib" and len(t) == 2:
+            name, buf = t[1].lower(), []
+        elif h == ".endl" and name is not None:
+            out[name], name = "\n".join(buf), None
+        elif name is not None:
+            buf.append(ln)
+    return out
+
+
+def _lib_cards(line, base_dirs, corner):
+    """v5.8 (WP8): one `.lib 'file' [section]` line of the netlist -> {model name: (file, None, section)}. Only a file in the netlist's own folders is a
+    user card file (a PDK library elsewhere is left to the record). The section of the run corner is taken (TT also 'typical'); when the file has no such
+    section and the corner is TT, the section the line names."""
+    m = re.match(r"(?i)\.lib\s+(?:'([^']+)'|\"([^\"]+)\"|(\S+))(?:\s+(\S+))?\s*$", line)
+    if not m:
+        return {}
+    given = m.group(1) or m.group(2) or m.group(3)
+    roots = [Path(x).resolve() for x in base_dirs if str(x) not in ("", ".")]
+    f = next((p for p in ((r / given).resolve() for r in roots) if p.is_file() and any(r in p.parents for r in roots)), None)
+    if f is None:
+        return {}
+    secs = _sections(f.read_text(errors="ignore"))
+    if not any(re.search(r"(?im)^\s*\.model\s+\S+\s+[np]mos\b", b) for b in secs.values()):
+        return {}
+    want, named = str(corner).lower(), (m.group(4) or "").lower()
+    sec = next((s for s in [want] + (["typical"] if want == "tt" else []) if s in secs), named if want == "tt" and named in secs else None)
+    if sec is None:
+        raise TechError("Problem: the netlist's model library %s has no section for corner '%s'. | Cause: it defines the sections %s. | What to do: (a) run a "
+                        "corner it defines, (b) add the section to the file." % (f.name, corner, ", ".join(sorted(secs))))
+    return {n.lower().split(".")[0]: (str(f), None, sec) for n in re.findall(r"(?im)^\s*\.model\s+(\S+)\s+[np]mos\b", secs[sec])}
+
+
+def user_cards(dut_text, base_dirs=(), corner="TT"):
     """MOS .model cards of the netlist: {lower-case name (bin suffix cut): (file path | None, inline card text | None)}. Sources: top-level inline
-    cards (text), inline cards inside a .subckt (None, None: already in the DUT), and .include'd files without .lib sections (path)."""
+    cards (text), inline cards inside a .subckt (None, None: already in the DUT), and .include'd files without .lib sections (path).
+    Top-level `.lib 'file' corner` lines of the netlist (v5.8) give (path, None, section)."""
     out, depth, card = {}, 0, None
     for ln in (dut_text or "").splitlines():
         s = ln.strip()
@@ -277,6 +316,9 @@ def user_cards(dut_text, base_dirs=()):
             card = [ln]
             out[m.group(1).lower().split(".")[0]] = (None, None if depth else card)
             continue
+        if not depth and low.startswith(".lib"):
+            out.update(_lib_cards(s.split("$")[0].strip(), base_dirs, corner))
+            continue
         m = re.match(r"(?i)\.inc(?:lude)?\s+['\"]?([^'\"\s]+)", s)
         if m:
             for d in [""] + [str(x) for x in base_dirs]:
@@ -287,13 +329,13 @@ def user_cards(dut_text, base_dirs=()):
                         for n in re.findall(r"(?im)^\s*\.model\s+(\S+)\s+[np]mos\b", body):
                             out[n.lower().split(".")[0]] = (str(f.resolve()), None)
                     break
-    return {k: (v[0], "\n".join(v[1]) if v[1] else None) for k, v in out.items()}
+    return {k: v if len(v) == 3 else (v[0], "\n".join(v[1]) if v[1] else None) for k, v in out.items()}
 
 
-def apply_user_cards(rec, lines, dut_text="", base_dirs=()):
+def apply_user_cards(rec, lines, dut_text="", base_dirs=(), corner="TT"):
     """-> (deck library lines, log messages, user files now included by the header). A record .include/.lib line whose file defines a model name the
     netlist's own card also defines is dropped and the netlist's card is loaded instead ("user card wins"). Unchanged when nothing overlaps."""
-    cards = user_cards(dut_text, base_dirs)
+    cards = user_cards(dut_text, base_dirs, corner)
     if not cards:
         return lines, [], []
     keep, add, msgs, files = [], [], [], []
@@ -313,14 +355,26 @@ def apply_user_cards(rec, lines, dut_text="", base_dirs=()):
                             "netlist's card to use the record's model, (c) make a record from the card (scripts/make_card_tech.py)." %
                             (", ".join(hit), f, ", ".join(sorted(names - set(cards))[:6])))
         for n in hit:
-            path, text = cards[n]
-            new = ".include '%s'" % path if path else text
+            path, text = cards[n][:2]
+            new = _card_line(cards[n])
             if new and new not in add:
                 add.append(new)
             if path and path not in files:
                 files.append(path)
         msgs.append("user card wins: %s from the netlist replaces the record line %s (config/tech/%s.json)" % (", ".join(hit), ln, rec.get("id")))
+    for n in sorted(device_models(dut_text) & {k for k, v in cards.items() if len(v) == 3}):   # v5.8: the DUT's .lib lines are not copied into decks
+        new = _card_line(cards[n])
+        if new not in add:
+            add.append(new)
+            files.append(cards[n][0])
+        msgs.append("netlist model card %s: %s (netlist .lib file, section %s for run corner %s)" % (n, Path(cards[n][0]).name, cards[n][2], corner))
     return keep + add, msgs, files
+
+
+def _card_line(card):
+    if len(card) == 3:
+        return ".lib '%s' %s" % (card[0], card[2])
+    return ".include '%s'" % card[0] if card[0] else card[1]
 
 
 def deck_header(rec, corner, dut_text="", pdk=None, temp=None, user_dirs=()):
@@ -331,7 +385,7 @@ def deck_header(rec, corner, dut_text="", pdk=None, temp=None, user_dirs=()):
     t = temp if temp is not None else rec.get("temp_nom")
     if t is None:
         raise TechError(f"technology '{rec.get('id')}' has no nominal temperature (temp_nom)")
-    lines, msgs, _ = apply_user_cards(rec, lines + extra_lines(rec, corner, dut_text, pdk), dut_text, user_dirs)
+    lines, msgs, _ = apply_user_cards(rec, lines + extra_lines(rec, corner, dut_text, pdk), dut_text, user_dirs, corner)
     return "\n".join(["* " + m for m in msgs] + lines) + "\n" + f".temp {t:g}\n"
 
 
@@ -366,6 +420,25 @@ def device_models(dut_text):
         elif t[0][0].lower() == "x" and len(pos) >= 2:
             out.add(pos[-1].lower())
     return out
+
+
+def check_record_devices(rec, dut_text, base_dirs=()):
+    """v5.8: stop when the netlist instantiates MOS models that the chosen record's `devices` patterns do not match but another installed record's do.
+    Silent when the netlist brings its own model cards, or when no record matches. The record is never switched: the user chooses it."""
+    if user_cards(dut_text, base_dirs):
+        return
+    names = device_models(dut_text) - instantiated_models(dut_text)[1]   # not the sub-circuits / models the netlist defines itself
+    others = {i: load(i) for i in ids() if i != rec.get("id")}
+    known = {n: [i for i, r in others.items() if role_of_model(r, n)] for n in names}
+    unknown = sorted(n for n in names if known[n] and not role_of_model(rec, n))
+    if not unknown:
+        return
+    mos = {n for n in names if known[n] or role_of_model(rec, n)}
+    fits = [i for i, r in others.items() if all(role_of_model(r, n) for n in mos)] or sorted({i for n in unknown for i in known[n]})
+    raise TechError("Problem: the selected technology '%s' does not know the netlist's transistor model(s) %s. | Cause: they match the `devices` patterns of "
+                    "another installed technology record, not of config/tech/%s.json; tMAGE does not switch the technology itself. | What to do: (a) use technology %s, "
+                    "(b) rename the models in the netlist to ones '%s' knows, (c) bring the model cards with the netlist." %
+                    (rec.get("id"), ", ".join(unknown), rec.get("id"), " or ".join(fits), rec.get("id")))
 
 
 def default_vdd(rec, dut_text=None, user=None):

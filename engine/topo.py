@@ -50,6 +50,151 @@ def _lo(x):
     return str(x).lower()
 
 
+def tail_devices(devs, pair, rails, spos, ins):
+    """v5.8 WP2: the tail of the input pair as (into, source) or None: `into` = the devices that deliver its current INTO the common source node (netlist
+    order), `source` = the rail-side (current-source) device of the first branch.
+    One rail device on the node is the textbook tail (as before). Also recognised: a stacked (cascoded) tail, followed through series devices down to the
+    rail of the pair's own side, and several such stacks / devices in parallel on the node: the tail current is then the SUM of the returned devices' currents
+    (with one stack the sum is that stack's current). The tail device NAME is the rail-side one, the current source itself, as in blocks.py. Telescopic op amp with a cascoded tail: Razavi, Design of Analog CMOS ICs 2e Sec. 9.2 p.350-351
+    (page to be checked); the recognition rule itself is deneysel. Every branch on the node must be a clean chain (one device per node, gate not an input,
+    ending on the own rail); otherwise the old rule (exactly one rail device) is all that is accepted."""
+    node, pt = pair[0]["s"], pair[0]["type"]
+    pnames = {pair[0]["name"], pair[1]["name"]}
+    p_type = str(pt).startswith("p")
+    home = set(spos) if p_type else set(rails) - set(spos)   # NMOS pair: tail ends on the negative rail, PMOS pair on the positive rail
+    off = set(spos) if p_type else set(rails) - set(spos)    # gate tied to this type's off rail: a dummy, carries no current
+    old = [d for d in devs if d["d"] == node and d["s"] in rails]
+    cands = [d for d in devs if d["d"] == node and d["s"] != node and d["type"] == pt and d["name"] not in pnames and d["g"] not in off]
+    ok, bottoms = bool(cands), []
+    for c in cands:
+        cur, seen = c, {c["name"]}
+        while ok:
+            if cur["g"] in ins or cur["g"] == node:
+                ok = False
+            elif cur["s"] in home:
+                bottoms.append(cur)
+                break
+            else:
+                nxt = [d for d in devs if d["d"] == cur["s"] and d["s"] != d["d"] and d["type"] == pt and d["name"] not in pnames]
+                ok = len(nxt) == 1 and nxt[0]["name"] not in seen
+                if ok:
+                    cur = nxt[0]
+                    seen.add(cur["name"])
+    if ok:
+        return cands, bottoms[0]
+    return (old, old[0]) if len(old) == 1 else None
+
+
+def fd_second_output(card, limit=200000):
+    """v5.8 WP1: the second output of a fully differential circuit, from structure only, or None. An output drain `out` has a mirror image `o2 != out` when a
+    one-to-one mapping of the circuit onto itself swaps the two gates of the input pair, keeps the rails and bias pins, maps every MOSFET onto one of the same
+    type and size and every resistor onto a resistor of the same value (capacitors are ignored: wrappers load one side only; behavioural sources are ignored).
+    A mirror load, or any single-ended conversion, breaks this mapping. Fully differential vs. single-ended (one output discarded): Razavi, Design of Analog
+    CMOS ICs 2e, Sec. 5.3 p.146 ("we may simply discard one output"), and Allen & Holberg 2e Sec. 7.3 p.385 Fig. 7.3-1 (a differential signal has twice the
+    single-ended amplitude, the 6 dB); the recognition rule is deneysel. A circuit with unmatched halves is not recognised (no refusal then)."""
+    try:
+        devs, pas = _netlist(card)
+    except Exception:
+        return None
+    roles = {}
+    for p, r in (card.get("roles") or {}).items():
+        roles.setdefault(r, []).append(_lo(p))
+    out, ip, im = ((roles.get(k) or [None])[0] for k in ("output", "input_pos", "input_neg"))
+    if not (devs and out and ip and im):
+        return None
+    fixed = set(roles.get("supply_pos", []) + roles.get("supply_neg", []) + roles.get("bias_voltage", []) + roles.get("bias_current", []) + ["0", "gnd", "gnd!"])
+    elems = []   # (signature, nodes, ordered)
+    for d in devs:
+        elems.append((("m", _lo(d.get("type")), str(d.get("w")), str(d.get("l")), str(d.get("nf")), str(d.get("m"))), tuple(_lo(d[k]) for k in ("d", "g", "s", "b")), True))
+    for p in pas:
+        if _lo(p.get("kind") or p["name"][:1]) == "r" and len(p["nodes"]) == 2:
+            elems.append((("r", str(p.get("value"))), tuple(_lo(x) for x in p["nodes"]), False))
+    folded = {}   # parallel identical elements are one element with a count
+    for sig, nodes, ordered in elems:
+        k = (sig, nodes if ordered else tuple(sorted(nodes)), ordered)
+        folded[k] = folded.get(k, 0) + 1
+    elems = [(sig + (c,), nodes, ordered) for (sig, nodes, ordered), c in folded.items()]
+    if len(elems) > 400:   # deneysel: an amplifier; larger netlists are not searched
+        return None
+    ends = {}   # node -> what hangs on it; a node can only map to a node with the same list
+    for sig, nodes, ordered in elems:
+        for k, x in enumerate(nodes):
+            ends.setdefault(x, []).append((sig, k if ordered else -1))
+    ends = {x: sorted(map(str, v)) for x, v in ends.items()}
+    def bind(mp, a, b, strict):
+        """mapping is kept an involution: a <-> b; None on conflict."""
+        if strict and ends.get(a) != ends.get(b):
+            return None
+        for x, y in ((a, b), (b, a)):
+            if x in mp:
+                if mp[x] != y:
+                    return None
+            else:
+                mp = dict(mp)
+                mp[x] = y
+        return mp
+
+    steps = [0]
+
+    def search(mp, left, right, strict):
+        """every element of `left` onto an element of `right` (and back) under one node mapping; -> mapping or None."""
+        steps[0] += 1
+        if steps[0] > limit:
+            return None
+        if not left:
+            return mp if not right else None
+        i = max(left, key=lambda k: sum(x in mp for x in elems[k][1]))
+        sig, nodes, ordered = elems[i]
+        for j in sorted(right):
+            sig2, nodes2, _ = elems[j]
+            if sig2 != sig:
+                continue
+            for n2 in ((nodes2,) if ordered else (nodes2, nodes2[::-1])):
+                m2 = mp
+                for x, y in zip(nodes, n2):
+                    m2 = bind(m2, x, y, strict)
+                    if m2 is None:
+                        break
+                if m2 is None:
+                    continue
+                got = search(m2, left - {i, j}, right - {i, j}, strict)
+                if got is not None:
+                    return got
+        return None
+
+    every = frozenset(range(len(elems)))
+    drains = {nodes[0] for sig, nodes, ordered in elems if sig[0] == "m"}
+    start = {x: x for x in fixed}
+    start.update({ip: im, im: ip})
+    # A twin counts as an output only when it is used as one: a port of the sub-circuit or a capacitor (load, compensation) on it. A passive- or diode-loaded
+    # pair whose other drain is simply left open is a single-ended circuit (Razavi 2e Sec. 5.3 p.146). deneysel.
+    used = {_lo(x) for x in card.get("pins") or []} | {_lo(x) for p in pas if _lo(p.get("kind") or p["name"][:1]) == "c" for x in p["nodes"]}
+    mp = search(start, every, every, True)   # 1) the whole circuit is mirror-symmetric
+    if mp and mp.get(out, out) != out and mp[out] in drains:
+        return mp[out] if mp[out] in used else None
+    # 2) two output stages driven from the two pair drains (a single-ended to differential first stage with a mirror load still gives a differential output
+    # once the circuit's CMFB holds the common mode): everything on `out` has its twin on o2
+    pair = [nodes for sig, nodes, ordered in elems if sig[0] == "m" and nodes[1] in (ip, im)]
+    if len(pair) != 2 or pair[0][2] != pair[1][2]:
+        return None
+    x, y = pair[0][0], pair[1][0]
+    if out in (x, y) or x == y:
+        return None
+    touching = lambda n: frozenset(i for i, (sig, nodes, ordered) in enumerate(elems) if n in (nodes[:3] if ordered else nodes))
+    mine = touching(out)
+    if not any(elems[i][0][0] == "m" and elems[i][1][0] == out and elems[i][1][1] in (x, y) for i in mine):
+        return None
+    for o2 in sorted(drains - fixed - {out, x, y, ip, im}):
+        theirs = touching(o2)
+        if mine & theirs or len(theirs) != len(mine):
+            continue
+        base = {n: n for n in fixed}
+        base.update({x: y, y: x, out: o2, o2: out})
+        if o2 in used and search(base, mine, theirs, False) is not None:
+            return o2
+    return None
+
+
 def classify(card):
     try:
         devs, pas = _netlist(card)
@@ -68,10 +213,13 @@ def classify(card):
     pair = [d for d in devs if d["g"] in ins and d["s"] not in rails]
     if len(pair) != 2 or pair[0]["s"] != pair[1]["s"]:
         return None
-    tail = [d for d in devs if d["d"] == pair[0]["s"] and d["s"] in rails]
-    if len(tail) != 1:
+    tail = tail_devices(devs, pair, rails, spos, ins)
+    if not tail:
         return None
-    r = {"pair": [pair[0]["name"], pair[1]["name"]], "tail": tail[0]["name"], "pair_type": pair[0]["type"]}
+    into, src = tail
+    r = {"pair": [pair[0]["name"], pair[1]["name"]], "tail": src["name"], "pair_type": pair[0]["type"]}
+    if [d["name"] for d in into] != [src["name"]]:   # stacked / parallel tail: the current into the source node is measured (methods._itail, timescale.predict)
+        r["tail_into"] = [d["name"] for d in into]
     pd = {pair[0]["d"], pair[1]["d"]}
     # two-stage: a capacitor from the output to a first-stage node (directly or through a nulling resistor)
     # M-19: a PDK passive instance (XCC ... mim_2p0fF) has an X name; its element kind is in the card ("kind"), else the name's first letter decides
@@ -151,6 +299,10 @@ def classify(card):
         return r
     r["type"] = "ota5t"
     r.update(_out_carriers(devs, out, pair))
+    # M-109: a resistor from the output to a rail and no opposite-type MOS drain on the output = a load without a current mirror
+    opp = [d for d in devs if d["d"] == out and d["type"] != pair[0]["type"]]
+    if not opp and any(_lo(x) in rails for x in _rneigh(out)):
+        r["load"] = "resistor"
     return r
 
 
@@ -298,6 +450,19 @@ def slew_numerators(t):
     return {}
 
 
+def tail_current(vals, edge=None):
+    """Tail current (A) of the 5T slew limit: the MAXIMUM inside that edge's 20-80 % window (M-109, user decision 2026-12-28, option B: the tail node rises
+    while the output slews, so the current before the step is too low; A&H 2e Sec. 5.2 p.193 Eq. 5.2-36 defines SR = I/C during slewing, the choice of the
+    window maximum is deneysel). edge None: the edge with the smaller dV/dt. Decks without itail_max_* (tso/fco/tel: window average) keep "itail"."""
+    g = vals.get
+    if edge is None:
+        edge = "fall" if g("sr_rise") and g("sr_fall") and g("sr_fall") < g("sr_rise") else "rise"
+    m = g("itail_max_" + edge[0])
+    if m:
+        return abs(m)
+    return abs(g("itail")) if g("itail") else None
+
+
 def slew_limit_ctot(vals, cout):
     """S0c: textbook slew limit (V/s) with the total output-node capacitance cout (F): Allen & Holberg 2e, Sec. 5.2 p.193, Eq. 5.2-36,
     'Slew rate = Iss/C', C = the capacitance from the output node to ac ground (here: HSPICE captab nodal capacitance of the follower output at
@@ -313,7 +478,8 @@ def slew_limit_ctot(vals, cout):
         return min(lim, g("sr_lim_tail")) if g("sr_lim_tail") is not None else lim
     if g("sr_lim_tail") is not None:
         return g("sr_lim_tail")
-    return abs(g("itail")) / cout if g("itail") else None      # 5T: I_tail / C_out,tot
+    it = tail_current(vals)
+    return it / cout if it else None      # 5T: I_tail / C_out,tot
 
 
 def slew_edges(t, vals, cout):
@@ -379,10 +545,11 @@ def slew_edges(t, vals, cout):
         lim = {e_dir: t["b_direct"] * it / cout, e_oth: t["b_second"] * it / cout}
         binds = {e_dir: "B*I_tail/C_out,tot (B=%.3g)" % t["b_direct"], e_oth: "B*I_tail/C_out,tot (B=%.3g)" % t["b_second"]}
     else:
-        if not g("itail"):
+        it = {e: tail_current(vals, e) for e in ("rise", "fall")}
+        if not all(it.values()):
             return None
-        lim = {"rise": abs(g("itail")) / cout, "fall": abs(g("itail")) / cout}
-        binds = {"rise": "I_tail/C_out,tot", "fall": "I_tail/C_out,tot"}
+        lim = {e: it[e] / cout for e in it}
+        binds = {e: "I_tail/C_out,tot" + (" (I_tail = maximum inside the slew window)" if g("itail_max_" + e[0]) else "") for e in it}
     if any(v is None or v <= 0 for v in lim.values()):
         return None
     out = {e: {"sr": g("sr_" + e), "limit": lim[e], "ratio": g("sr_" + e) / lim[e], "binds": binds[e], "carrier": carrier[e], "sr_avg": g("sr_avg" if e == "rise" else "sr_avg_f")}
@@ -396,6 +563,10 @@ def limit_text(t):
         return f"fco per edge (I_foldB - max(0, I_foldA - I_tail))/C_out,tot, currents of each edge's own window (Sedra 13.2.5, E17; {src}; per edge also bounded by the output carrier DC current, slew_edges); deck sr_lim below is the C_L-only fallback"
     if (t or {}).get("type") == "sym" and sym_b(t):
         return f"B*I_tail/C_out,tot with B = {sym_b(t):.3g} (symmetrical OTA, Sansen Ch.7 p.215-216; {src})"
+    if (t or {}).get("load") == "resistor":
+        return "no current-limit check for a resistor load (no current mirror): SR is the measured slope only"
+    if (t or {}).get("type") in (None, "ota5t"):
+        return f"I_tail/C_out,tot with I_tail = the maximum tail current inside the slew window (window choice deneysel; Sedra 2.8.3; {src})"
     return {"tso": f"min(I_tail/Cc, I_out/C_out,tot) (Sedra 13.1.6; {src}, C_out,tot includes C_L and Cc); deck sr_lim below is the C_L-only fallback min(I_tail/Cc, I_out/(C_L+Cc))",
             "fco": f"min(I_tail, I_fold)/C_out,tot (Sedra Eq. 13.70; {src}); deck sr_lim below is the C_L-only fallback"}.get(
         (t or {}).get("type"), f"I_tail/C_out,tot (Sedra 2.8.3; {src})")

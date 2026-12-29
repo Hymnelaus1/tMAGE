@@ -423,7 +423,8 @@ class BuildWithTs(_Variant):
         # second deck (levels) on the derived scale uses the same sample time before the edge
         s2 = M.build_slew_rail(c, c["subckt"], p, levels=(0.1, 1.0), ts={"sr": 1e6, "ugf": 1e6})
         self.assertIn(".meas tran t20 when", s2[1])
-        self.assertNotIn("itail", s2[1])
+        self.assertNotIn(".meas tran itail find", s2[1])
+        self.assertIn(".meas tran itail_max_r max", s2[1])   # M-109
 
     def test_probe_ac_limit(self):
         c = card("DA90_golden")
@@ -496,6 +497,7 @@ print(json.dumps(out))
                 out.append("\n".join(_flo_norm(l) for l in e.splitlines() if not l.lstrip().startswith("*") and not re.match(r"\s*\.meas\s+tran\s+sr_avg_f\b", l)
                                      and not re.match(r"\s*\.meas\s+ac\s+gain_x10\b", l) and l.strip() != ".option unwrap"
                                      and not _optional_meas(l)     # v5.7 WP05/WP06: added diagnostic measures (methods.OPTIONAL_MEAS)
+                                     and not re.match(r"\s*\.meas\s+tran\s+itail_max_[rf]\b", l)   # M-109: added window-maximum tail current (DA)
                                      and not _RAIL_COPY.match(l)))   # v5.7 WP06: the added negative-rail copy T of ac_rejection   # R74: .option unwrap is a documented change of the ac_loop deck
             else:
                 out.append(e)

@@ -338,7 +338,7 @@ function selectTopo(id, quiet) {
 }
 
 /* ---------- Pin mapping ---------- */
-const PIN_FIXED = [['vinp','non-inverting input',true], ['vinn','inverting input',true], ['vout','output',true], ['vdd','positive supply',true],
+const PIN_FIXED = [['vinp','non-inverting input',true], ['vinn','inverting input',true], ['vout','output',true], ['vout_n','second output (fully differential only, else empty)',false], ['vdd','positive supply',true],
                    ['vss','negative supply (empty, 0 or gnd = ground, no pin)',false]];
 /* bias pin keys: vbias, vbias2, vbias3, vbias4, ... (voltage; value key vbiasN_v) and ibias, ibias2, ... (current; ibiasN_ua). At least 4 voltage slots. */
 const biasKey = (kind, i) => kind + (i > 1 ? i : '');

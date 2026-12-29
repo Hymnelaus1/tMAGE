@@ -165,4 +165,6 @@ def summarize(diag):
             "sr_ratio_rise": r(ts.get("sr_ratio_rise"), 3), "sr_ratio_fall": r(ts.get("sr_ratio_fall"), 3),
             "vos_mv": r((g("offset", "vos") or 0) * 1e3 if g("offset", "vos") is not None else None, 2),
             "power_uw": r((g("power_area", "power") or 0) * 1e6 if g("power_area", "power") is not None else None, 2),
+            "power_bias_ext_uw": r(g("power_area", "power_bias_ext") * 1e6 if g("power_area", "power_bias_ext") is not None else None, 2),
+            "power_total_uw": r(g("power_area", "power_total") * 1e6 if g("power_area", "power_total") is not None else None, 2),
             "tests": st, "measured": sum(1 for v in st.values() if v["status"] == "measured"), "n_tests": len(st)}

@@ -122,6 +122,22 @@ def _pair_score(p):
     return 0.5 + 0.2 * (not p.internal) + 0.15 * (p.pin_gates == 2) + 0.1 * bool(p.known) + 0.05 * (p.a.s == p.b.s)
 
 
+def _shared_input_pairs(M, found, order):
+    """M-104: several pairs on the SAME two input pins (two input stages, or the slices of one) are input pairs although each gate drives several devices.
+    Accepted per (type, gate nets) when both gates are pins and every same-type device on them belongs to such a pair; supply-sourced "pairs" (current
+    sources on bias pins) never qualify. One pair (the best-ranked) is returned per (type, gate nets): they are one input, not independent pairs. deneysel."""
+    groups = defaultdict(list)
+    for p in found:
+        if p.pin_gates == 2 and p.kind != "supply_source" and not M.is_diode(p.a) and not M.is_diode(p.b):
+            groups[p.a.typ, frozenset((p.a.g, p.b.g))].append(p)
+    out = []
+    for (typ, gates), ps in groups.items():
+        mates = {d.name for p in ps for d in (p.a, p.b)}
+        if all(q.name in mates for g in gates for q in M.byg[g] if q.typ == typ):
+            out.append(min(ps, key=order))
+    return sorted(out, key=order)
+
+
 def _find_blocks(M):
     G = M.G
     blocks = []
@@ -142,8 +158,13 @@ def _find_blocks(M):
             if any(q is not dev and q.typ == dev.typ for q in M.byg[g]):
                 return False
         return True
-    pairs = [p for p in G.find_pairs() if not p.internal and _own_gate(p)]
-    pairs.sort(key=lambda p: (-_pair_score(p), {"plain": 0, "degenerated_common": 1, "degenerated_bridge": 1, "supply_source": 2}[p.kind]))
+    found = [p for p in G.find_pairs() if not p.internal]
+
+    def _order(p):
+        return (-_pair_score(p), {"plain": 0, "degenerated_common": 1, "degenerated_bridge": 1, "supply_source": 2}[p.kind])
+    pairs = sorted((p for p in found if _own_gate(p)), key=_order)
+    if not pairs:   # M-104 fallback, only when the rule above leaves no pair at all
+        pairs = _shared_input_pairs(M, found, _order)
     M.pairs = pairs
     if pairs:
         M.pair = pairs[0]
@@ -152,9 +173,11 @@ def _find_blocks(M):
         add(_B("diff_pair", [p.a.name, p.b.name], _pair_score(p) - (0.15 if k else 0.0), {"gates": sorted([p.a.g, p.b.g]), "source": p.a.s if p.a.s == p.b.s else None,
                                                                                          "drains": sorted([p.a.d, p.b.d])}, polarity=("nmos" if p.a.typ == "n" else "pmos")))
     # ---- complementary input: n pair and p pair on the same two gate nets (only fires then; topology scores are not changed here)
-    big = len(M.mos) > cardgen.COMP_MAX_MOS   # recorded in the warnings by analyze_graph
-    for k, p in enumerate([] if big else pairs):
-        q = next((q for q in pairs[k + 1:] if q.a.typ != p.a.typ and {q.a.g, q.b.g} == {p.a.g, p.b.g}), None)
+    bygates = defaultdict(list)   # v5.8 WP9: pairs indexed by their gate nets (same first match as scanning all later pairs)
+    for k, p in enumerate(pairs):
+        bygates[frozenset((p.a.g, p.b.g))].append((k, p))
+    for k, p in enumerate(pairs):
+        q = next((q for j, q in bygates[frozenset((p.a.g, p.b.g))] if j > k and q.a.typ != p.a.typ), None)
         if q:
             add(_B("complementary_input", [p.a.name, p.b.name, q.a.name, q.b.name], min(_pair_score(p), _pair_score(q)), {"gates": sorted([p.a.g, p.b.g])}))
             break
@@ -494,8 +517,6 @@ def analyze_graph(G, name=""):
     M = Model(G)
     res = {"subckt": name, "devices": len(G.mos), "pins": list(G.pins), "blocks": [], "roles": [], "topologies": [], "coverage": 0.0, "warnings": list(G.warnings)}
     blocks, claimed = _find_blocks(M)
-    if len(G.mos) > cardgen.COMP_MAX_MOS:
-        res["warnings"].append(cardgen.complementary_note(len(G.mos)))
     roles, info = _roles(M, blocks)
     sc, ev = _topologies(M, blocks, info)
     res["blocks"] = [b.as_dict(i + 1) for i, b in enumerate(sorted(blocks, key=lambda b: (b.kind, b.devices)))]

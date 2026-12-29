@@ -38,8 +38,8 @@ class Records(TestCase):
                         self.assertRegex(ln, r"^\.(lib|inc|include|option|param)\s", ln)
                 self.assertNotIn("{pdk}", "\n".join(tech.lib_lines(r, "TT")))
 
-    def test_the_five_expected_technologies(self):
-        self.assertEqual(set(tech.ids()), {"saed90", "gf180", "sky130", "ihp", "ptm130"})
+    def test_the_expected_technologies(self):
+        self.assertEqual(set(tech.ids()), {"saed90", "gf180", "gf180_05v0", "sky130", "ihp", "ptm130"})
 
     def test_unknown_id(self):
         self.assertIsNone(tech.load("nope"))

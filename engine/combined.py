@@ -118,6 +118,10 @@ def build(card, subckt, params=None, *, per_analysis=None):
     (power, power_meas), _ = built["power_area"]
     if (rejection, rejection_meas) != built["psrr"][0]:
         raise ValueError("Combined CMRR and PSRR require the same rejection copies and measurement definitions.")
+    # power_area feeds tMAGE's supply-side bias sources from vddb_d: copy D of the shared circuit is wired the same way (an ideal current source, so AC is unchanged)
+    ext = {_element_name(line): line for line in _elements(power) if "vddb_d" in line.split()[1:3]}
+    if ext:
+        rejection = "\n".join([ext.get(_element_name(line), line) if line.strip() else line for line in rejection.splitlines()] + [ext["vddb_d"]])
     _check_power_copy(rejection, power)
 
     sweep = _analysis(gain, ".ac")

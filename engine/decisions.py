@@ -596,7 +596,7 @@ CLASS_RULES = (
     ("structural_pin_or_bias", r"bias_current|list index out of range|gate and drain on that pin|bias pin|has no bias"),
     ("structural_card", r"pin-role confidence|no VCM saturates|no usable input common-mode|dummy|appears twice|margin unavailable|time scales: not derived|no input pair|first sub-?circuit|multi-finger|not derived"),
     ("param_fixable", r"outside the allowed|must be ONE plain number|vh - vl must|make the step larger|plateau check|is only .* the step is not current-limited|missing from your plans"),
-    ("real_circuit_property", r"margin -?\d+ mV|< 50 mV|not fully switched|off-side|fold balance|faster than physically|slew rate .* is"),
+    ("real_circuit_property", r"margin -?\d+ mV|< 50 mV|not measurable: unstable|not fully switched|off-side|fold balance|faster than physically|slew rate .* is"),
 )
 # class -> allowed fallbacks, first = script default. A structural class never allows retry_with_revision (saves the 35 s rounds of F23). exclude_listed_devices only with a device list.
 FALLBACKS = {"param_fixable": ("retry_with_revision", "use_script_default_and_flag", "stop_and_ask_user"),

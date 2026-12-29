@@ -16,7 +16,7 @@ CIRC = {"kburp": ("kburp folded cascode", "sky130", "kburp_sky130"), "lpcas": ("
 PUB = {"lpcas": {"gain": 79.8, "ugf": 381e3, "phase_margin": 89.3, "psrr": 78.1, "power": 61.9e-6}, "kburp": {"gain": 60.2}}
 KEY = {"ac_loop": [("gain", "gain", "dB", 1), ("ugf", "UGF", "Hz", 1), ("phase_margin", "PM", "°", 1)], "cmrr": [("cmrr", "CMRR", "dB", 1)],
        "psrr": [("psrr", "PSRR", "dB", 1)], "tran_slew": [("sr_rise", "SR↑", "V/µs", 1e-6), ("sr_fall", "SR↓", "V/µs", 1e-6), ("sr_ratio_rise", "ratio↑", "", 1), ("sr_ratio_fall", "ratio↓", "", 1)],
-       "offset": [("vos", "V_os", "mV", 1e3)], "power_area": [("power", "power", "µW", 1e6)]}
+       "offset": [("vos", "V_os", "mV", 1e3)], "power_area": [("power", "power", "µW", 1e6), ("power_bias_ext", "external bias", "µW", 1e6), ("power_total", "total", "µW", 1e6)]}
 
 
 def circuit_of(name):

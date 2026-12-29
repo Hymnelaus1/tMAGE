@@ -11,6 +11,7 @@ Usage: source config/env.sh; python3 scripts/v3_da_matrix.py --url URL --models 
 Results: runs/v3_matrix_<ts>/matrix.jsonl (one line per run) and the run folders under runs/.
 """
 import argparse
+import os
 import json
 import sys
 import time
@@ -69,6 +70,10 @@ def user_job(name, run, model, url):
             pin_map["pins"][ui] = p
         if name in USER_BIAS:
             pin_map["bias"] = dict(USER_BIAS[name])
+        # v5.8: the VCM is a required user input. Golden90 circuits get the designer VCM of the golden card (bias.vcm) as user_given ("VCM given", the headline):
+        # the documented user answer to the v5.7 one-time VCM question. TMAGE_GOLDEN_VCM=0 runs "VCM not given (fallback)" (the script picks the VCM).
+        if VARIANTS[name].startswith("knowledge/golden90/") and os.environ.get("TMAGE_GOLDEN_VCM", "1") != "0" and (vc.get("bias") or {}).get("vcm") is not None:
+            pin_map["vcm_v"] = vc["bias"]["vcm"]
         ibias = (vc.get("bias") or {}).get("ibias")
     else:
         text, pin_map, ibias = (ROOT / DA5[name]).read_text(), None, None

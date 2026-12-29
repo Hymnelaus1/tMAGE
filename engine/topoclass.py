@@ -181,43 +181,66 @@ class Graph(object):
         return out
 
     # ---- degeneration search for a pair whose sources differ
-    def degen_between(self, a, b):
+    def _index(self):
+        """v5.8 WP9: node-keyed lookup tables for degen_between (it ran once per candidate pair and scanned element lists each time: minutes on 2000+ MOS).
+        Same elements, same order as the direct scans. rfirst[x] = {other node: first resistor}, rall[x, y] = resistors x-y, chan[typ, {x, y}] = MOSFETs
+        with that channel, ends[typ, x] = [(far channel node, device)], endby[typ, x] = {far node: [devices]}, nb[typ, x] = all nodes one element away."""
+        rfirst, rall, chan = defaultdict(dict), defaultdict(list), defaultdict(list)
+        for x, els in list(self.rat.items()):
+            for r in els:
+                o = self.other(r, x)
+                rfirst[x].setdefault(o, r)
+                rall[x, o].append(r)
+        ends, endby, nb = defaultdict(list), defaultdict(dict), defaultdict(set)
+        for m in self.mos:
+            chan[m.typ, frozenset((m.d, m.s))].append(m)
+        for x in set(self.bys) | set(self.byd):
+            for m in self.bys.get(x, []) + self.byd.get(x, []):
+                t = m.s if m.d == x else m.d
+                ends[m.typ, x].append((t, m))
+                endby[m.typ, x].setdefault(t, []).append(m)
+        for (typ, x), v in ends.items():
+            nb[typ, x].update(t for t, _ in v)
+        for typ in ("n", "p"):
+            for x, v in rfirst.items():
+                nb[typ, x].update(v)
+        return rfirst, rall, chan, ends, endby, nb
+
+    def degen_between(self, a, b, ix=None):
         sa, sb = a.s, b.s
         if self.is_sup(sa) or self.is_sup(sb):
             return None
+        rfirst, rall, chan, ends, endby, nb = ix or self._index()
+        na, n2 = nb.get((a.typ, sa), ()), nb.get((a.typ, sb), ())
+        if sb not in na and (not na or na.isdisjoint(n2)):   # neither a bridge element nor a common node: nothing below can match
+            return None
         pair_names = set((a.name, b.name))
         # bridge: one element directly between the two sources
-        rr = self.res_between(sa, sb)
+        rr = rall.get((sa, sb))
         if rr:
             return {"kind": "resistor", "mode": "bridge", "node": None, "devices": [r["name"] for r in rr]}
-        mm = [m for m in self.mos_between(sa, sb, a.typ) if m.name not in pair_names]
+        mm = [m for m in chan.get((a.typ, frozenset((sa, sb))), ()) if m.name not in pair_names]
         if mm:
             return {"kind": "transistor", "mode": "bridge", "node": None, "devices": [m.name for m in mm]}
         # common node: element sa-T and element sb-T of the same kind
-        for ra in self.rat[sa]:
+        other_b = rfirst.get(sb, {})
+        for ra in self.rat.get(sa, ()):
             t = self.other(ra, sa)
-            if t in (sa, sb):
+            if t not in (sa, sb) and t in other_b:
+                return {"kind": "resistor", "mode": "common", "node": t, "devices": [ra["name"], other_b[t]["name"]]}
+        far_b = endby.get((a.typ, sb), {})
+        for t, ma in ends.get((a.typ, sa), ()):
+            if ma.name in pair_names or t in (sa, sb):
                 continue
-            for rb in self.rat[sb]:
-                if self.other(rb, sb) == t:
-                    return {"kind": "resistor", "mode": "common", "node": t, "devices": [ra["name"], rb["name"]]}
-        for ma in self.bys[sa] + self.byd[sa]:
-            if ma.name in pair_names or ma.typ != a.typ:
-                continue
-            t = ma.s if ma.d == sa else (ma.d if ma.s == sa else None)
-            if t is None or t in (sa, sb):
-                continue
-            for mb in self.bys[sb] + self.byd[sb]:
-                if mb.name in pair_names or mb is ma or mb.typ != a.typ:
-                    continue
-                t2 = mb.s if mb.d == sb else (mb.d if mb.s == sb else None)
-                if t2 == t:
+            for mb in far_b.get(t, ()):
+                if mb.name not in pair_names and mb is not ma:
                     return {"kind": "transistor", "mode": "common", "node": t, "devices": [ma.name, mb.name]}
         return None
 
     # ---- all source-coupled pair candidates
     def find_pairs(self):
         out = []
+        ix = self._index()
         for a, b in itertools.combinations(self.mos, 2):
             if a.typ != b.typ or a.g == b.g or a.d == b.d:
                 continue
@@ -236,7 +259,7 @@ class Graph(object):
                 p.kind = "supply_source" if self.is_sup(a.s) else "plain"
                 p.tail_nodes = [a.s]
             else:
-                dg = self.degen_between(a, b)
+                dg = self.degen_between(a, b, ix)
                 if dg is None:
                     continue
                 p.degen = dg
@@ -566,8 +589,7 @@ def classify_graph(G, name=""):
         ev["input_pair"]["complementary_devices"] = [comp[0].a.name, comp[0].b.name]
         # complementary input (only added for such circuits): an n pair and a p pair on the same two gate nets; at least one of them conducts near each rail
         # (rail-to-rail input, Sansen, Analog Design Essentials, ch. 11 p.301-303)
-        big = len(G.mos) > cardgen.COMP_MAX_MOS
-        res["complementary_input"] = {"note": cardgen.complementary_note(len(G.mos))} if big else dict(("%smos" % q.a.typ, {"devices": [q.a.name, q.b.name], "source_nodes": sorted(set((q.a.s, q.b.s)))}) for q in (P, comp[0]))
+        res["complementary_input"] = dict(("%smos" % q.a.typ, {"devices": [q.a.name, q.b.name], "source_nodes": sorted(set((q.a.s, q.b.s)))}) for q in (P, comp[0]))
     if others:
         ev["input_pair"]["other_pairs"] = [[p.a.name, p.b.name] for p in others]
     summary.append("input_pair %s: %s/%s gates %s,%s source %s" % (

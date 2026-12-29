@@ -210,13 +210,17 @@ def _menu_slew(ctx, tid, t):
     small = "output swing" in msgs and "below" in msgs
     at_max = "largest legal step" in msgs   # methods.slew_limit_problems: no larger step exists
     ev["at_max"] = 1 if at_max else None
+    ev["part"] = 1 if "not fully current limited" in msgs or "parasitic limited" in msgs else None
     um = t.get("unmeasurable") if isinstance(t.get("unmeasurable"), dict) else {}
     ev.update(window_V=_r(um.get("window_V")), offside_pct=_r(um.get("offside_pct")), unmeasurable_why=um.get("why"))
-    C = [_cause("slew_not_current_limited", "The slew current limit is not reached at the largest legal step" if at_max else "The step is not current-limited (the step is too small)",
+    part = "not fully current limited" in msgs or "parasitic limited" in msgs   # M-109: 5T against the window-maximum tail current
+    title = "Parasitic limited: part of the current does not reach the output" if "parasitic limited" in msgs else "The edge is not fully current limited"
+    fixes = ["Check the output-node capacitance against C_L (device size).", "Check whether the input pair fully switches and which current reaches the output node."]
+    C = [_cause("slew_not_current_limited", title if part else "The slew current limit is not reached at the largest legal step" if at_max else "The step is not current-limited (the step is too small)",
                 [_chk("ratio_low", low, "measured SR below 0.90 x the current limit or pair not fully switched"),
                  _chk("steer", steer is not None and steer > M.STEER_MAX, "off-side pair device keeps > 20 % of I_tail")],
-                ["ratio_low"], ev, ["The step is already the largest legal one: check the current that charges the output node (carrier / fold-branch bias, a device in triode)." if at_max else "Make the step larger (increase vl-vh inside the input range).", "Derive the pulse width/time scale again.", "Use the rail-step fallback (0 -> VDD)."],
-                SRC_SLEW, "SR ratio {sr_ratio_min} (lower bound {ratio_low_bound}); the step is not current-limited, SR {slewrate_Vus} V/us."),
+                ["ratio_low"], ev, fixes if part else ["The step is already the largest legal one: check the current that charges the output node (carrier / fold-branch bias, a device in triode)." if at_max else "Make the step larger (increase vl-vh inside the input range).", "Derive the pulse width/time scale again.", "Use the rail-step fallback (0 -> VDD)."],
+                SRC_SLEW, "SR ratio {sr_ratio_min} (lower bound {ratio_low_bound}); " + ("the edge is not fully current limited" if part else "the step is not current-limited") + ", SR {slewrate_Vus} V/us."),
          _cause("slew_window_small", "Output window/step window is too small",
                 [_chk("swing_msg", small, "the guard says the output swing is below its minimum"),
                  _chk("span_small", span is not None and swing is not None and swing < 0.5 * span, "output swing under half the ICMR span")],
@@ -237,6 +241,10 @@ def _menu_slew(ctx, tid, t):
                  "Widen the output range of the circuit (review cascode currents/device sizes) and run again."],
                 SRC_TELE.replace("Sec. 9.2 p.351", "Sec. 9.2 p.350-351 Fig. 9.9 (unity-feedback output range is narrow)"),
                 "Step window {window_V} V, the off-side input device keeps {offside_pct} % of I_tail: the pair is not fully switched, slew cannot be measured."))
+    if um.get("kind") == "unstable":   # M-109
+        return [_cause("slew_unstable", "The follower is unstable: slew cannot be measured", [_chk("unstable", True, "the output keeps oscillating with a constant input")],
+                       ["unstable"], ev, ["Compensate the amplifier (Miller capacitor / nulling resistor) until the step response stops oscillating, then run again."],
+                       "Razavi 2e Sec. 10.1; thresholds deneysel", "Slew not measurable: unstable ({unmeasurable_why}).")] + [_other(msgs)]
     if um:   # M-23: the cause is only in the menu of a test that was marked unmeasurable (menus of failed slew tests stay as before)
         C.insert(0, c_narrow)
     return C
@@ -345,7 +353,8 @@ def _menu_hspice(ctx, tid, t):
                         "knowledge/error_cards.json (" + (",".join(sorted(set(c for c in cls if c))) or "E_OTHER") + ")",
                         "The HSPICE/engine message '{first_error}' matches this class (class {hspice_error_class})."))
     if tid == "run":   # card-build errors (no measurement happened): polarity conflict and "no saturated VCM" come from the card's own HSPICE checks
-        pol = bool(re.search(r"AC sign check contradicts|behaves as inverting|polarity", text, re.I))
+        nogain = bool(re.search(r"AC sign check inconclusive", text))   # v5.8 WP3: no usable gain in either assignment says nothing about a swap
+        pol = not nogain and bool(re.search(r"AC sign check contradicts|behaves as inverting|polarity", text, re.I))
         gains = re.findall(r"([AB]): (-?\d+(?:\.\d+)?) dB/(-?\d+(?:\.\d+)?) deg", text)
         gd = {k: (float(g), float(p)) for k, g, p in gains}
         nsat = re.search(r"no VCM saturates all signal-path MOSFETs.*?\((\d+): ([^)]*)\)", text)
@@ -354,6 +363,11 @@ def _menu_hspice(ctx, tid, t):
                                                                           _chk("gains", bool(gd), "both servo gains were measured")], ["sign_conflict"], evp,
                         ["Swap the inp/inn pin mapping.", "Check the input connections inside the subcircuit (the feedback becomes positive).", "Confirm the pin mapping by hand and run again."],
                         SRC_EMP + " (cardgen.ac_sign_check)", "The card's AC polarity check contradicts the mapping: {gain_A_dB} dB in arm A, {gain_B_dB} dB in arm B."))
+        if nogain:
+            C.append(_cause("ac_sign_no_gain", "No usable gain in the polarity check (DC operating point)", [_chk("inconclusive", nogain, "both servo assignments give no gain above 0 dB with a valid phase"),
+                                                                              _chk("gains", bool(gd), "both servo gains were measured")], ["inconclusive"], evp,
+                            ["Check the bias sources and the input common mode.", "Check the output range: the DC output must be able to reach the point the servo holds.", "Confirm the pin mapping by hand."],
+                            SRC_EMP + " (cardgen.ac_sign_check)", "The polarity check found no usable gain ({gain_A_dB} dB in arm A, {gain_B_dB} dB in arm B); this does not show that the inputs are swapped."))
         evn = dict(ev0, nonsat_devices=(nsat.group(2) if nsat else None), nonsat_count=(int(nsat.group(1)) if nsat else None))
         few = bool(nsat) and int(nsat.group(1)) <= 2
         C.append(_cause("sat_device_sizing", "One device's size/mirror ratio is wrong", [_chk("no_vcm", bool(nsat), "the card found no VCM that saturates every signal device"),

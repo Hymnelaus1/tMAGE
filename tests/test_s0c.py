@@ -328,3 +328,122 @@ class MeasureCoutFallback(TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SlewM109(TestCase):
+    """M-109 / M-100: 5T limit on the maximum tail current in the slew window, unstable follower, resistor load, parasitic limited. No HSPICE."""
+    P = {"cl": 1e-12, "vl": 0.6, "vh": 1.1}
+
+    def vals(self, sr_r=30e6, sr_f=30e6, **kw):
+        return dict({"slewrate": min(sr_r, sr_f), "sr_rise": sr_r, "sr_fall": sr_f, "itail": 20e-6, "itail_max_r": 30e-6, "itail_max_f": 30e-6, "cout_tot": 1e-12}, **kw)
+
+    def test_limit_uses_window_maximum(self):
+        v = self.vals()
+        self.assertEqual(M.slew_limit_problems(v, self.P, {"type": "ota5t"}), [])
+        self.assertAlmostEqual(v["sr_ratio_rise"], 1.0)
+        self.assertEqual(v["slewrate"], 30e6)   # the measured value is not touched
+
+    def test_each_edge_has_its_own_maximum(self):
+        v = self.vals(30e6, 40e6, itail_max_f=40e-6)
+        self.assertEqual(M.slew_limit_problems(v, self.P), [])
+        self.assertAlmostEqual(v["sr_limit_fall"], 40e6)
+
+    def test_low_ratio_message(self):
+        bad = M.slew_limit_problems(self.vals(23.7e6, 30e6), self.P, {"type": "ota5t"})
+        self.assertEqual(len(bad), 1)
+        self.assertIn("not fully current limited", bad[0])
+        self.assertNotIn("step larger", bad[0])
+        self.assertEqual(M.rail_trigger_problems(bad), [])   # the rail step must not replace the measured value
+
+    def test_parasitic_limited(self):
+        bad = M.slew_limit_problems(self.vals(18e6, 18e6, cout_tot=1.37e-12), self.P, {"type": "ota5t"})
+        self.assertTrue(bad and all("parasitic limited" in x and "step larger" not in x for x in bad), bad)
+        self.assertEqual(M.rail_trigger_problems(bad), [])
+
+    def test_resistor_load_has_no_limit_check(self):
+        v, obs = self.vals(5e6, 5e6, pair_steer=0.5), {}
+        self.assertEqual(M.slew_limit_problems(v, self.P, {"type": "ota5t", "load": "resistor"}, obs), [])
+        self.assertIn("no current-limit check", obs["slew_note"])
+        self.assertNotIn("sr_ratio_rise", v)
+
+    def test_resistor_load_is_recognised_from_the_netlist(self):
+        dev = lambda n, t, d, g, s: dict(name=n, type=t, d=d, g=g, s=s, b=s, w=1e-6, l=1e-7, nf=1, m=1)
+        pair = [dev("m1", "n", "n1", "vinp", "n2"), dev("m2", "n", "vout", "vinn", "n2"), dev("m3", "n", "n2", "vb", "vss")]
+        roles = {"vinp": "input_pos", "vinn": "input_neg", "vout": "output", "vdd": "supply_pos", "vss": "supply_neg"}
+        res = {"roles": roles, "auto": {"devices": pair, "passives": [{"name": "r1", "nodes": ["vdd", "n1"], "value": 2e4}, {"name": "r2", "nodes": ["vdd", "vout"], "value": 2e4}]}}
+        mir = {"roles": roles, "auto": {"devices": pair + [dev("m4", "p", "n1", "n1", "vdd"), dev("m5", "p", "vout", "n1", "vdd")]}}
+        self.assertEqual(T.classify(res).get("load"), "resistor")
+        self.assertIsNone(T.classify(mir).get("load"))
+
+    ENDS = {"h": 25e-9, "l": 50e-9}
+
+    def test_oscillation_detected_and_helpers_removed(self):
+        v = {"slewrate": 1e6, "osc_pp_h": 0.2, "osc_x3_h": 2.4e-8, "osc_avg_h": 0.5, "osc_pp_l": 0.001}
+        osc, moving = M.slew_ripple(v, self.P, self.ENDS)
+        self.assertIn("keeps oscillating", osc)
+        self.assertIsNone(moving)
+        self.assertEqual(v, {"slewrate": 1e6})
+
+    def test_crossing_after_the_window_is_no_evidence(self):   # M-131: the next pulse edge supplied the third crossing
+        osc, moving = M.slew_ripple({"osc_pp_h": 0.2, "osc_x3_h": 2.684e-8}, self.P, self.ENDS)
+        self.assertIsNone(osc)
+        self.assertIn("high level", moving)
+
+    def test_unsettled_ramp(self):
+        osc, moving = M.slew_ripple({"osc_pp_h": 0.001, "osc_pp_l": 0.2}, self.P, self.ENDS)
+        self.assertIsNone(osc)
+        self.assertIn("low level", moving)
+        self.assertEqual(M.slew_ripple({"osc_pp_h": 0.001, "osc_pp_l": 0.001}, self.P, self.ENDS), (None, None))
+
+    def test_window_ends_come_from_the_deck(self):
+        meas = "\n".join(M._ripple_meas(25e-9, 25.02e-9, 5e-9, 50e-9))
+        e = M.ripple_ends(meas)
+        self.assertAlmostEqual(e["h"], 25e-9)
+        self.assertAlmostEqual(e["l"], 50e-9)
+
+    def test_window_ts_gives_the_asked_pulse(self):
+        import timescale as TS
+        self.assertAlmostEqual(TS.derived(TS.window_ts(2.2, 2.4e-7), 2.2)["pw"], 2.4e-7)
+
+    def test_unstable_is_not_measurable(self):
+        import agent
+        res = agent.Agent.mark_unstable({"p": self.P, "vals": {"slewrate": 1e9}, "problems": [], "obs": {}}, "AC phase margin -18.3 deg is not positive")
+        um = res["obs"]["slew_unmeasurable"]
+        self.assertEqual(um["kind"], "unstable")
+        self.assertIn("not measurable: unstable", um["reason"])
+        self.assertEqual(M.rail_trigger_problems(res["problems"]), [])
+
+    def _collect(self, pm, obs):
+        import pipeline
+        fin = lambda vals, obs, probs: {"final": {"vals": vals, "problems": probs, "obs": obs, "p": {"vl": 0.6, "vh": 1.1}}, "source": "agent_default", "plan": None,
+                                        "rounds": 0, "history": []}
+        slew = fin({"slewrate": 2.8e8}, obs, [])
+        out = {"ac_loop": fin({"gain": 40.0, "bw": 1e3, "ugf": 1e6, "phase_margin": pm}, {}, []), "tran_slew": slew}
+        metrics, tests = {}, {}
+        pipeline.Pipeline.collect_agent_results(mock.Mock(), out, metrics, [], tests)
+        return metrics, tests["tran_slew"]
+
+    def test_oscillating_follower_has_no_slew_number(self):
+        import agent
+        res = agent.Agent.mark_unstable({"p": self.P, "vals": {"slewrate": 2.8e8}, "problems": [], "obs": {"osc_checked": True}}, "the output keeps oscillating")
+        metrics, t = self._collect(-18.3, res["obs"])
+        self.assertNotIn("slewrate", metrics)
+        self.assertEqual(t["measures"], {})
+        self.assertIn("not measurable: unstable", t["unmeasurable"]["reason"])
+
+    def test_pm_not_positive_without_oscillation_keeps_value(self):
+        metrics, t = self._collect(-18.3, {"osc_checked": True})
+        self.assertEqual(metrics["slewrate"], 2.8e8)
+        self.assertEqual(t["errors"], [])
+        self.assertNotIn("unmeasurable", t)
+        self.assertTrue(any("does not oscillate" in w for w in t["warnings"]), t["warnings"])
+
+    def test_pm_not_positive_without_oscillation_measures(self):
+        self.assertFalse(M.ripple_checked({"osc_pp_h": 0.1, "osc_avg_h": 0.5}))
+        metrics, t = self._collect(-18.3, {"osc_checked": False})
+        self.assertEqual(metrics["slewrate"], 2.8e8)
+        self.assertEqual(t["errors"], [])
+        self.assertTrue(any("could not be made" in w for w in t["warnings"]), t["warnings"])
+
+    def test_positive_pm_gives_no_warning(self):
+        self.assertEqual(self._collect(60.0, {"osc_checked": True})[1]["warnings"], [])

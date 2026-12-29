@@ -53,8 +53,8 @@ class VcmRule(unittest.TestCase):
         adj = report.vcm_row_source({"vcm_source": "script_icmr_adjusted"}, "script rule")
         self.assertIn("script_icmr_adjusted", adj)
         self.assertIn("not the plain midpoint", adj)
-        self.assertEqual(report.vcm_row_source({"vcm_source": "user_given"}, "user"), "user (user_given)")
-        self.assertTrue(report.vcm_row_source({"vcm_source": "testbench"}, "user").startswith("testbench"))
+        self.assertEqual(report.vcm_row_source({"vcm_source": "user_given"}, "user"), "VCM given: user (user_given)")
+        self.assertTrue(report.vcm_row_source({"vcm_source": "testbench"}, "user").startswith("VCM given: testbench"))
         self.assertEqual(report.vcm_row_source({}, "user"), "user")
 
 

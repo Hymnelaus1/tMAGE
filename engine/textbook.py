@@ -80,6 +80,7 @@ def predict(card, lis_text, cl, vdd=None):
         if t.get("psrr_equals_ad"):  # Avdd ~ 0 dB only for NMOS input + PMOS mirror load (output follows VDD); not for the PMOS-input version
             res["psrr_db"] = res["ad_db"]
         if vdd:
+            res["ref_branch"] = bool(t.get("ref_branch"))   # the estimate then includes the reference current, wherever its source sits
             res["power_w"] = (vdd - float((card.get("bias") or {}).get("vss") or 0.0)) * (itail + (float((card.get("bias") or {}).get("ibias") or 0.0) if t.get("ref_branch") else 0.0))
         return res
     except (KeyError, ZeroDivisionError, ValueError):
@@ -99,7 +100,8 @@ def compare(pred, vals):
     for metric, (pk, k, band) in CHECKS.items():
         if pk not in pred or metric not in vals:
             continue
-        m, p = vals[metric] * k, pred[pk]
+        total = metric == "power" and pred.get("ref_branch") and vals.get("power_total") is not None
+        m, p = vals["power_total" if total else metric] * k, pred[pk]
         if band == "slew":
             ok = bool(p) and SLEW_BAND[0] <= m / p <= SLEW_BAND[1]
         else:

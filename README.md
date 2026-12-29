@@ -11,17 +11,17 @@ See [the V3 implementation and verification notes](docs/44_TmageV3_Implementatio
 
 GTU ELM491 graduation project. Given an analog op-amp netlist, tMAGE builds a circuit card (pin roles, topology, input range, bias point) and **script-built, physics-checked HSPICE measurement decks** (gain/BW/PM, CMRR, PSRR, slew rate, offset, power). An LLM planning layer chooses a few numeric parameters per test, and that layer is **measured, not assumed to help**. Sizing and optimisation are out of scope.
 
-**What is and is not claimed (status 2026-12-24, v5.7):**
+**What is and is not claimed (status 2026-12-29, v5.8):**
 
-* Defensible: (1) a script pipeline that derives the card from a netlist and generates self-checking decks; the classic 27 circuits reproduce 1432 metrics with 0 differences between v5.6 and v5.7, and v5.6 and v5.7 were each run once on held-out circuits (see Evidence); (2) a measured LLM role (see LLM role).
+* Defensible: (1) a script pipeline that derives the card from a netlist and generates self-checking decks; two full runs of v5.8 (the second on the tag) gave the same 2163 metrics on the classic 27 circuits, and v5.6, v5.7 and v5.8 were each run once on held-out circuits (see Evidence); (2) a measured LLM role (see LLM role).
 * Not claimed: that LLM agents generate the testbenches better than the script, that the LLM improves any measured number, or that **majority voting verifies results** (measured in v5.4, docs/72: no gain over a single model, 4-20x slower, off by default). The DA "162/162" is the score of the script's suggestions.
-* Held-out results below are one-shot, script-mode runs. Development scores are labelled as such and are not proof. The v5.7 held-out set has now been seen, so later improvements on it are development results only.
+* Held-out results below are one-shot, script-mode runs. Development scores are labelled as such and are not proof. A held-out set counts once: unseen2, unseen3 and unseen4 have now been seen, so later results on them are development results only. "In tolerance" means agreement with the designer's testbench, not proof that a value is right.
 
 Students: Orhan Haluk Tascioglu, Nisa Bekci. Advisor: Prof. Dr. Engin Afacan.
 
 ## Status
 
-Work in progress. Current version: **v5.7** (git tag). Every change set is tagged and checked by a fast suite per step and a full regression (gate and regress27) at each milestone.
+Work in progress. Current version: **v5.8** (git tag). Every change set is tagged and checked by a fast suite per step and a full regression (gate and regress27) at each milestone.
 
 | Tag | What changed |
 |---|---|
@@ -34,6 +34,7 @@ Work in progress. Current version: **v5.7** (git tag). Every change set is tagge
 | v5.5 | Context-fill guard; unseen circuits: VCM restart, series stacks, DUT extraction, slew pulse |
 | v5.6 | Dual-supply power, bias edge grid, phase unwrap, DC gain read at low frequency, ICMR restart ladder, user VCM, plausibility bounds, test tiers, diff explainer |
 | v5.7 | New report fields (slew variants, per-rail PSRR, loop gain via .LSTB, VCM source), complementary-input block, technology records; milestone passed, rule audit with 0 WRONG |
+| v5.8 | Designer VCM as input (sensitivity band when not given), fully differential reading (`vout_n`), GF180 5 V record, stacked and parallel tails, output DC level and sign-check ladder, separate rows for circuit power and external bias power, slew limit from the peak tail current, measured-oscillation check |
 
 | | |
 |---|---|
@@ -46,12 +47,12 @@ Work in progress. Current version: **v5.7** (git tag). Every change set is tagge
 
 ## Evidence
 
-v5.7 milestone regression (2026-12-24):
+v5.8 full tests (2026-12-29; run twice, the second time on the tag, same results):
 
-* Classic 27 circuits: 1432 metrics, 0 differences against v5.6; the diff explainer leaves 0 unexplained. Golden90: 19/27 in tolerance, no metric farther than before. Gate: only declared deck-line changes.
-* Fast suite (smoke): 924 tests, 923 pass, 1 expected failure. Block recognition 67/67 in every variant; LOADBench topology 100/101.
-* Injected faults (second set, pre-registered expectations): 10/11.
-* Development scores (these circuits were also used for fixing): old unseen op-amps 23/25 with corrected keys (20/28 with stated keys); unseen2 dev split 43/47.
+* Classic 27 circuits: 2163 metrics, 0 differences between the two runs. Against v5.7 only expected changes (slew limit, power boundary, new fields); one auto-detected input polarity changed and is now right.
+* Golden90: 27/27 in tolerance when the designer's VCM is given, 19/27 when it is not (the golden value lies inside the reported sensitivity band in all 8 misses).
+* Fast suite (smoke): 989 tests, 988 pass, 1 expected failure. Block recognition 67/67 in every variant; LOADBench topology 100/101. Injected faults: 10/11.
+* Development scores (these circuits were also used for fixing): unseen3 69/71 (held-out with v5.7: 49/71; some inputs were also corrected), unseen2 dev split 43/47, old unseen op-amps 22/25. The last one missed its own target of 23: one circuit oscillates in the unity-gain slew test, and v5.8 no longer reports a slew rate read from that oscillation.
 
 Held-out runs (keys from the designers' own testbenches, split locked before the run, one shot, script mode, nothing tuned afterwards):
 
@@ -59,9 +60,13 @@ Held-out runs (keys from the designers' own testbenches, split locked before the
 |---|---|---|---|---|
 | unseen2 test split | v5.6 | 7/8 | 39/47 | 39/44 |
 | unseen3 | v5.7 | 13/17 | 49/71 (supported subset 49/65) | 49/57 |
+| unseen4 | v5.8 | 18/25 | **77/103** (supported subset 77/94) | **77/80** |
 
 * unseen2: 4 keys pre-registered as not comparable. Misses: one circuit not run (adapter gap), 4 slew-rate keys (likely a definition difference, not verified), 1 PSRR.
 * unseen3: single-ended circuits 47/60, fully differential 2/11. Misses: 8 keys measured out of tolerance (mostly differential outputs read single-ended, plus one power-boundary and one CMRR case) and 14 not measured (two engine stops at precheck, unsupported GF180 05v0 devices). Causes are being analysed; see [ROADMAP.md](ROADMAP.md).
+* unseen4: 25 circuits, 103 keys. Misses: 3 keys out of tolerance (one gain, two CMRR) and 23 not measured (9: devices without a technology record; 8: topology not recognised; 3: unsupported bias pin; 3: slew and PSRR of fully differential circuits). In the unsupported-topology and bias cases tMAGE stopped with a reason instead of giving a number.
+* One unseen4 CMRR miss was examined afterwards: the designer's bench gives 72.1 dB at its output level and 92.9 dB at the level tMAGE uses, so both values are right at their own point. The score was not changed.
+* The sets contain different circuits, so the percentages are not a before/after comparison.
 
 ## LLM role
 
@@ -93,24 +98,24 @@ Done, running, next. Details and order: [ROADMAP.md](ROADMAP.md).
 
 | | Stage |
 |---|---|
-| done | Script-first pipeline, web UI, HSPICE through VPN, Golden90 ground truth, deterministic CMRR/PSRR/slew/offset/noise/swing decks, block library, v4.1 to v5.7 tags |
+| done | Script-first pipeline, web UI, HSPICE through VPN, Golden90 ground truth, deterministic CMRR/PSRR/slew/offset/noise/swing decks, block library, v4.1 to v5.8 tags |
 | done | LLM role measured (D4, recommendations, topology, voting, on/off); LLM and voting off by default |
-| done | Held-out runs: v5.6 (39/47) and v5.7 (49/71) |
-| next | **v5.8**: fully differential reading, tail classification, output DC target, GF180 05v0, power boundary |
-| next | New held-out set (unseen4), built in isolation and run once on v5.8 |
-| later | LLM fixes and re-run, BGR, PVT and Monte Carlo, LNA, COMP and OSC, final report and presentation |
+| done | Held-out runs: v5.6 (39/47), v5.7 (49/71) and v5.8 (77/103) |
+| done | v5.8: fully differential reading, tail classification, output DC level, GF180 5 V, power boundary |
+| running | LLM diagnosis through skills with a verified lesson database, measured on newly injected faults |
+| later | BGR, PVT and Monte Carlo, LNA, COMP and OSC, final report and presentation |
 
 ## Open gaps
 
-Status 2026-12-24.
+Status 2026-12-29.
 
 | Gap | Note |
 |---|---|
-| Fully differential outputs are read single-ended against a differential target | v5.8 |
-| Telescopic / stacked-parallel tail structures can stop at precheck | v5.8 |
-| Output DC target can fall outside the output swing (AC sign check, CMRR of low-gain circuits) | v5.8, highest risk |
-| GF180 05v0 devices and `.lib` corner sections in user model cards are not supported | v5.8 |
-| Power includes the bias source that tMAGE adds to the bench | v5.8, definition to be fixed |
+| IHP high-voltage devices have no technology record | next version |
+| Some telescopic and fully differential topologies are not recognised; tMAGE stops with a reason | next version |
+| A bias current that enters at a source terminal is not supported | next version |
+| Slew rate and offset of fully differential circuits are not measured | next version |
+| CMRR can depend strongly on the output DC level (20 dB within 10 mV in one matched circuit) | read it together with the operating point |
 | Slew-rate definition differs from some designers' definitions | shown as separate rows |
 | Rows can be marked "Failed" by the saturation-margin guard although a value is reported | do not read them as passing design checks |
 | Loop-gain fields are missing in some batch runner reports | runner test list |
@@ -158,7 +163,7 @@ Requires Python 3.9 (standard library only), HSPICE X-2025.06-SP2 with a reachab
 
 ## Setting up as a collaborator
 
-1. `git clone git@github.com:Hymnelaus1/tMAGE.git` (you need to be invited to the private repository).
+1. `git clone https://github.com/Hymnelaus1/tMAGE.git`
 2. Copy `config/env.sh.example` to `config/env.sh` and `config/jetson.env.example` to `config/jetson.env`, then fill in your own paths, license server and Ollama address. These files stay local.
 3. Put the files that are not shared (vendor process models, Synopsys PDK/tools) in place from the university kit.
 4. Optional automatic backup: `scripts/install_backup.sh` (git post-commit hook plus a 2-hourly timer; local copy in `/data/tmage_backups`, push to `origin`).

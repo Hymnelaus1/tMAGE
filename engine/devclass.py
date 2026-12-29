@@ -1,6 +1,6 @@
 """S3d-a: which MOSFETs belong to the signal path, which to a bias chain, which are dummies (structure only, no names, no numbers).
 
-classify(devs, roles, pair=None) -> {device: {"class": "signal" | "bias" | "dummy", "why": text}}
+classify(devs, roles, pair=None, passives=(), srcs=(), ports=()) -> {device: {"class": "signal" | "bias" | "dummy" | "rz_triode", "why": text}}
   devs   list of dicts name/type/d/g/s/b (cardgen card auto.devices), roles {pin: card role}, pair optional [name, name] (cardgen's pair).
   dummy  all of d, g, s on rails; or d = g = s; or d = s (no channel current); or the gate tied to the off rail
          (NMOS gate on the negative rail, PMOS gate on the positive rail). Same logic as scripts/schematic/netlist.py dummy_reason.
@@ -8,6 +8,7 @@ classify(devs, roles, pair=None) -> {device: {"class": "signal" | "bias" | "dumm
   signal the channel network reachable from the input pair and the output pin through non-rail drain/source nodes (rails and bias pins
          do not conduct): pair, tail, mirror, load, cascodes, fold sources, second stage, output source. No book source for the closure
          (empirical); it errs towards "signal" (a device is only excluded when no channel path reaches it).
+  rz_triode  a MOSFET used as the series nulling resistor of a compensation capacitor (v5.8 WP6, see nulling_resistors): triode by design, never blocks.
   bias   every other device: simulated and reported, never blocks (self-biased / wide-swing cascode bias stacks run near triode by design,
          Allen & Holberg 2e printed p.133 Fig. 4.3-7/4.3-8; page to be checked for the exact statement).
 Devices are never removed from the netlist; only the checks use this."""
@@ -23,7 +24,38 @@ def _lo(x):
     return str(x).lower()
 
 
-def classify(devs, roles, pair=None):
+def nulling_resistors(live, passives, srcs, rails, bias_pins, ins, ports):
+    """{device: (capacitor name, node between them)} for MOSFETs whose channel is in SERIES with a capacitor and has no other DC path: one channel node x
+    (not a rail, not a port) touches nothing but this channel (or channels in parallel with it, transmission gate), at least one capacitor to a non-rail node,
+    and capacitors only (no resistor, no source, no gate or bulk). No DC current can flow, so Vds = 0 at every operating point: the device is a resistor in
+    triode by construction, never an amplifying device (Allen & Holberg, CMOS Analog Circuit Design 2e Sec. 6.2: nulling resistor Rz realised by a MOS in
+    triode; page to be checked). The other channel node is not a rail; the gate is not an input, not one of its own channel nodes, and if it is a port it
+    is a rail or a bias pin. The structural proof rule itself is deneysel."""
+    def touch(els, n):
+        return [e for e in els or () if n in [_lo(y) for y in e["nodes"]]]
+    out = {}
+    for m in live:
+        g = m["g"]
+        if g in ins or g in (m["d"], m["s"]) or (g in ports and g not in rails | bias_pins):
+            continue
+        for x, y in ((m["d"], m["s"]), (m["s"], m["d"])):
+            if x == y or x in rails or x in ports or y in rails:
+                continue
+            if any(q["g"] == x or q.get("b") == x or (x in (q["d"], q["s"]) and {q["d"], q["s"]} != {x, y}) for q in live):
+                continue
+            pas, caps = touch(passives, x), []
+            for p in pas:
+                if _lo(p.get("kind") or p["name"][:1]) == "c":
+                    other = [_lo(n) for n in p["nodes"] if _lo(n) != x]
+                    if other and other[0] not in rails:
+                        caps.append(p["name"])
+            if caps and all(_lo(p.get("kind") or p["name"][:1]) == "c" for p in pas) and not touch(srcs, x):
+                out[m["name"]] = (caps[0], x)
+                break
+    return out
+
+
+def classify(devs, roles, pair=None, passives=(), srcs=(), ports=()):
     roles = {_lo(p): r for p, r in (roles or {}).items()}
     pos = {p for p, r in roles.items() if r == "supply_pos"}
     neg = {p for p, r in roles.items() if r == "supply_neg"} | RAIL_NAMES
@@ -57,6 +89,8 @@ def classify(devs, roles, pair=None):
         nodes |= {d["d"], d["s"]}
     nodes |= set(outs)
     nodes -= rails | bias_pins
+    rz = nulling_resistors(live, passives, srcs, rails, bias_pins, ins, {_lo(x) for x in ports} | set(roles))
+    live = [d for d in live if d["name"] not in rz]   # no DC current: it neither conducts the signal closure nor is it a bias device
     sig = set()
     changed = True
     while changed:
@@ -68,6 +102,13 @@ def classify(devs, roles, pair=None):
                 sig.add(d["name"])
                 nodes |= {d["d"], d["s"]} - rails - bias_pins
                 changed = True
+    for d in D:
+        if d["name"] in rz and d["g"] not in rails | bias_pins and d["g"] in nodes:   # gate driven by the signal path: not exempt, judged as before
+            del rz[d["name"]]
+            live.append(d)
+            sig.add(d["name"])
+    for n, (cap, x) in rz.items():
+        out[n] = {"class": "rz_triode", "why": "triode by design (nulling resistor): channel in series with %s at node %s, no DC current" % (cap, x)}
     for d in live:
         if d["name"] in sig:
             out[d["name"]] = {"class": "signal", "why": "channel connected to the input pair / output node"}
@@ -122,5 +163,5 @@ def signal_names(classes):
 def summary(classes):
     s = {"signal": [], "bias": [], "dummy": []}
     for n, v in sorted(classes.items()):
-        s[v["class"]].append(n)
+        s.setdefault(v["class"], []).append(n)
     return s

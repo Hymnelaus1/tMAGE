@@ -28,3 +28,6 @@ def test_others_untouched():
 def test_either_pair_range():
     rows = [{"v": v, "fails_m": f} for v, f in ((0.0, ["mn1"]), (0.5, []), (1.0, ["mp1"]), (1.2, ["mp1", "mx"]))]
     assert cardgen.either_pair_range(rows, [{"mn1"}, {"mp1"}]) == [0.0, 1.0]
+    bad = [dict(v=v / 10.0, fails_m=["mn1", "mp1", "mx"]) for v in range(3)]   # M-132: no VCM keeps one pair group saturated (rodovalho)
+    assert cardgen.either_pair_range(bad, [{"mn1"}, {"mp1"}]) is None
+    assert cardgen.either_pair_range([], [{"mn1"}, {"mp1"}]) is None

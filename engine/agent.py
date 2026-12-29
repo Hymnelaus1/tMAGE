@@ -27,6 +27,7 @@ ROUNDS = 3
 # the limit is not tuned. Put "offset" and/or "tran_slew" here to make the guard blocking.
 FOLLOWER_MARGIN_BLOCKS = ()
 TEL_H_STEP = 0.05   # V: grid of the half-step search for the telescopic follower (Agent.slew_tel); 0.05 V = quarter of the hand testbench's +-0.2 V step (validation/unseen_1218/hand.py, deneysel: no book value)
+SETTLE_TRIES, SETTLE_GROW, SETTLE_CAP = 3, 4, 1000   # M-131 (deneysel): longer-pulse retries of an unsettled slew deck, growth and cap (x first pulse)
 MAX_PARSE_RETRIES = 2   # unreadable/cut replies asked again inside the same planning round, no deck is run for them
 PROBED = ("cmrr", "psrr", "ac_loop", "power_area")   # tests whose servo decision depends on the plain open-loop gain
 METRIC = {"cmrr": ["cmrr"], "psrr": ["psrr"], "tran_slew": ["slewrate"], "offset": ["vos"],
@@ -101,6 +102,8 @@ class Agent:
     def scales(self, wd, vm):
         """S3a (B10): circuit numbers for the time scales of the method decks: one .op of the follower with the input frozen at vm (the S0c C_out,tot probe deck),
         read with timescale.predict (SR_pred, UGF_pred, C_out,tot). None if it cannot be measured: then the old constants are used and a warning is logged (never silent)."""
+        if M.is_fd(self.card):   # v5.8 WP1: the probe is a single-ended follower; the default time/frequency constants are used
+            return None
         key = round(float(vm), 4)
         if key in self._ts:
             return self._ts[key]
@@ -129,6 +132,8 @@ class Agent:
     # ---- one test, one parameter set -> deck, HSPICE, validators, observations
     def evaluate(self, wd, tid, params):
         pl = self.pl
+        if M.not_applied(self.card, tid):
+            return self.na_result(tid, M.not_applied(self.card, tid))
         if tid == "tran_slew" and not self.pred and TB.has_textbook(self.card):
             self.probe(wd, "cmrr", M.resolve("cmrr", {}, self.card))
         if tid == "tran_slew":
@@ -175,7 +180,7 @@ class Agent:
             pw0 = TS.pulse_pw(body) or TS.OLD["pw_slew"]
             for mult in (10, 100, 1000):
                 pw_try = pw0 * mult
-                ts_try = {"sr": dv_ / (TS.SR_LOW * 0.5 * pw_try), "ugf": TS.N_SETTLE / (2 * math.pi * 0.5 * pw_try), "c_out": None, "i_tail": None, "gm_in": None}
+                ts_try = TS.window_ts(dv_, pw_try)
                 (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts_try)
                 (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
                 r = sim.run_hspice(wd, f"{name}.sp")
@@ -231,11 +236,49 @@ class Agent:
             r = sim.run_hspice(wd, f"{name}.sp")
             prob = sim.lis_problems(wd, name)
             vals, failed = _read_measures(wd, name)
+        unsettled = None
+        if tid == "tran_slew":   # M-131: an output still moving at the end of a level (no oscillation) -> longer pulse, from the measured slope, capped
+            pw0, tries = TS.pulse_pw(body), 0
+            while vals and not failed and not prob["errors"]:
+                _osc, unsettled = M.slew_ripple(dict(vals), p, M.ripple_ends(meas))
+                pw = TS.pulse_pw(body)
+                if not unsettled or not pw or not pw0 or tries >= SETTLE_TRIES:
+                    break
+                dv_ = abs(p["vh"] - p["vl"])
+                slopes = [vals[k] for k in ("sr_avg", "sr_avg_f") if (vals.get(k) or 0) > 0] or [vals[k] for k in ("slewrate",) if (vals.get(k) or 0) > 0]
+                pw_new = min(max(SETTLE_GROW * pw, 2 * dv_ / min(slopes) if slopes else 0), SETTLE_CAP * pw0)
+                if pw_new <= pw * 1.001:
+                    break
+                tries += 1
+                ts = TS.window_ts(dv_, pw_new)
+                (body, meas), p = M.build(tid, self.card, self.subckt, params, ts=ts)
+                res["p"] = p
+                res["obs"].setdefault("settle_retry", []).append({"pulse_width_s": TS.pulse_pw(body), "why": unsettled})
+                (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
+                r = sim.run_hspice(wd, f"{name}.sp")
+                prob = sim.lis_problems(wd, name)
+                vals, failed = _read_measures(wd, name)
+            if tries:
+                res["obs"]["scale_warning"] = (res["obs"].get("scale_warning", "") + "; " if res["obs"].get("scale_warning") else "") + \
+                    f"pulse lengthened {tries} time(s) to {TS.pulse_pw(body):.3g} s: the output had not settled"
+            if unsettled:
+                unsettled = f"the output has not settled ({unsettled}; pulse {TS.pulse_pw(body):.3g} s, {tries} longer pulse(s) tried): the slew value may be incomplete"
         if tid == "tran_slew" and ts and vals and not failed and TS.too_short(ts, vals, abs(p["vh"] - p["vl"]), TS.pulse_pw(body)):
             res["problems"].append("pulse width %.3g s is still shorter than the measured slew time plus settling: the edge may not be complete" % TS.pulse_pw(body))
         res["vals"] = vals
+        if tid == "tran_slew":
+            res["obs"]["osc_checked"] = M.ripple_checked(vals)
+        ripple = M.slew_ripple(vals, p, M.ripple_ends(meas))[0] if tid == "tran_slew" else None
+        if tid in ("cmrr", "psrr") and M.is_fd(self.card):   # v5.8 WP1: no PSRR number from the numerical zero of matched halves
+            vdd0, vss0 = M.fd_residue(vals, "vdd"), M.fd_residue(vals, "vss")
+            for k in (["psrr", "psrr_vdd_db", "psrr_worst_db"] if vdd0 else []) + (["psrr_vss_db", "psrr_worst_db"] if vss0 else []):
+                vals.pop(k, None)
+            if (vdd0 or vss0) and tid == "psrr":
+                res["obs"]["fd_note"] = M.FD_PSRR_NOTE
+                if vdd0:
+                    res["obs"]["not_applied"] = M.FD_PSRR_NOTE
         if tid in ("cmrr", "psrr") and vals and vals.get("psrr_vss_db") is None:   # v5.7 WP06: never a silent hole
-            res["obs"]["psrr_vss_reason"] = M.VSS_NO_PIN if not M.vss_is_pin(self.card) else "the negative-rail .meas gave no value"
+            res["obs"]["psrr_vss_reason"] = M.VSS_NO_PIN if not M.vss_is_pin(self.card) else M.FD_PSRR_NOTE if res["obs"].get("fd_note") else "the negative-rail .meas gave no value"
         if vals and tid == "ac_loop":
             M.normalise_phase(vals, res["obs"])   # v5.2: PM in the physical range before any check
         if prob["errors"]:
@@ -267,6 +310,10 @@ class Agent:
             res["obs"]["textbook"] = self.textbook(wd, name, tid, vals, p, res)
         elif not vals and not prob["errors"] and not failed:
             res["problems"].append("no measurement produced")
+        if ripple and not prob["errors"]:
+            self.mark_unstable(res, ripple)
+        elif unsettled and not prob["errors"]:
+            res["problems"].append(unsettled)
         return res
 
     def measure_out_range(self, wd):
@@ -275,7 +322,7 @@ class Agent:
         the old step 0.67..3.3 V was outside the 0.42..3.21 V output range). Stored on the card as card["out_range"] (V) with card["out_range_basis"]; tso/fco only (the
         DA rule is unchanged). If it cannot be measured, card["out_range_status"] says why, a warning is logged and slew_bounds uses the fractions-of-VDD fallback."""
         card = self.card
-        if "out_range" in card or card.get("out_range_status") or M._topo_type(card) not in __import__("topo").WINDOW_TYPES:
+        if M.is_fd(card) or "out_range" in card or card.get("out_range_status") or M._topo_type(card) not in __import__("topo").WINDOW_TYPES:
             return
         why, rng = None, None
         try:
@@ -482,7 +529,7 @@ class Agent:
         if tid in ("ac_loop", "power_area"):
             rows, bad = [], []
             pred = self.pred if tid == "power_area" else TB.predict(self.card, (wd / f"{name}.lis").read_text(errors="replace"), p["cl"], p["vdd"])
-            want = {k: vals[k] for k in METRIC[tid] if vals.get(k) is not None}
+            want = {k: vals[k] for k in METRIC[tid] + (["power_total"] if tid == "power_area" else []) if vals.get(k) is not None}
             if pred and want:
                 rows = TB.compare(pred, want)
                 bad = [f"textbook check: {r['metric']} measured {r['measured']:.4g}, first-order estimate from this deck's own operating point is {r['predicted']:.4g} (allowed band {r['band']})" for r in rows if not r["ok"]]
@@ -492,11 +539,13 @@ class Agent:
             rows, bad = TB.problems(self.card, lis, p["cl"], {k: v for k, v in want.items() if v is not None}, p["vdd"])
         elif tid == "tran_slew":
             rows, bad = [], []
+            if res["obs"].get("slew_note"):
+                return res["obs"]["slew_note"]
             if vals.get("itail") is not None:   # E8: checked against the slew deck's own I_tail/C_L (methods.slew_limit_problems); the probe's
                 return [{"metric": "slewrate", "measured": vals["slewrate"] * 1e-6 if vals.get("slewrate") else None,   # I_tail is at another input level
                          "predicted": vals.get("sr_limit", 0) * 1e-6,
-                         "band": "0.90-1.2 x " + ("I_tail/C_out,tot of this deck" if vals.get("cout_tot") else "I_tail/C_L of this deck (C_L only, parasitics not measured)"),
-                         "ok": not any("tail-current limit" in x or "not current-limited" in x for x in res["problems"])}]
+                         "band": "0.90-1.2 x " + ((("max I_tail in the slew window" if vals.get("itail_max_r") else "I_tail") + "/C_out,tot of this deck" if vals.get("cout_tot") else "I_tail/C_L of this deck (C_L only, parasitics not measured)")),
+                         "ok": not any("tail-current limit" in x or "not current-limited" in x or "not fully current limited" in x or "parasitic limited" in x for x in res["problems"])}]
             if self.pred and vals.get("slewrate") is not None:
                 rows = TB.compare(self.pred, {"slewrate": vals["slewrate"]})
                 bad = [f"textbook check: slew rate measured {r['measured']:.4g} V/us, Itail/Ctot from the operating point is {r['predicted']:.4g} V/us "
@@ -528,6 +577,7 @@ class Agent:
         if res["vals"].get("cout_tot") is not None:   # S0c: C_out,tot from the in-range deck's mid-swing point (same circuit and C_L; the rail swing midpoint differs)
             vals["cout_tot"] = res["vals"]["cout_tot"]
             out["obs"]["cout"] = dict(res["obs"].get("cout") or {}, note="measured at the in-range step's mid swing, reused for the rail step")
+        out["obs"]["osc_checked"] = res["obs"].get("osc_checked", False)   # M-109: the oscillation check belongs to the in-range deck
         for k in ("car_i_rise", "car_i_fall"):
             if res["vals"].get(k) is not None:
                 vals[k] = res["vals"][k]
@@ -567,7 +617,7 @@ class Agent:
         res = self.evaluate(wd, "tran_slew", {"vl": vl, "vh": vh})
         v, mg = res["vals"], (res["obs"].get("margin") if isinstance(res["obs"].get("margin"), dict) else {})
         q = [v.get("sr_ratio_rise"), v.get("sr_ratio_fall")]
-        band = all(x is not None and M.SR_BOUND[0] <= x <= M.SR_BOUND[1] for x in q)
+        band = bool(res["obs"].get("slew_note")) or all(x is not None and M.SR_BOUND[0] <= x <= M.SR_BOUND[1] for x in q)   # M-109: no limit check for a resistor load
         return {"vl_V": vl, "vh_V": vh, "worst_margin_mV": mg.get("worst_mV"), "worst_device": mg.get("worst_device"), "pair_steer": v.get("pair_steer"),
                 "ratio_rise": q[0], "ratio_fall": q[1], "ratio_in_band": band, "problems": [x[:160] for x in res["problems"][:3]],
                 "ok": (not res["problems"]) and band}
@@ -660,6 +710,8 @@ class Agent:
         (methods.rail_trigger_problems), and the result carries the reason. Returns (result, source)."""
         pl, tid = self.pl, "tran_slew"
         res = self.evaluate(wd, tid, params)
+        if res["obs"].get("slew_unstable"):
+            return res, "agent_default"   # M-109: unstable circuit, no other step can give a slew rate
         for _ in range(2):  # clip the step to the output swing that was just observed
             hi, lo = res["vals"].get("vout_hi"), res["vals"].get("vout_lo")
             txt = " ".join(res["problems"])
@@ -679,6 +731,8 @@ class Agent:
             res = self.slew_tel(wd, res)
             if res["obs"].get("slew_unmeasurable") or not (M.rail_trigger_problems(res["problems"]) or not res["vals"].get("slewrate")):
                 return res, "agent_default"   # N, or a clean step found; else the rail-step safety net below runs as for every circuit
+        if res["obs"].get("slew_unstable"):
+            return res, "agent_default"
         rail = self.rail_slew(wd, res)
         if not rail:
             res["obs"]["rail_fallback"] = {"tried": True, "result": "no valid rail-step value", "reason": why}
@@ -699,7 +753,8 @@ class Agent:
         step window and the off-side current of the largest legal step. Razavi Design of Analog CMOS ICs 2e Sec. 9.2 p.350-351 Fig. 9.9 (narrow unity-feedback output range)."""
         sb = M.slew_bounds(self.card)
         vcm, lo, hi = sb["vcm"], sb["vl_min"], sb["vh_max"]
-        legal = lambda r: (r["obs"].get("margin") or {}).get("worst_mV") is not None and r["obs"]["margin"]["worst_mV"] >= G.MARGIN_MIN * 1e3 - 1e-9
+        # v5.8: obs["margin"] is a text when the .op table cannot be read per device (deep hierarchy): then no step is proven legal
+        legal = lambda r: isinstance(r["obs"].get("margin"), dict) and r["obs"]["margin"].get("worst_mV") is not None and r["obs"]["margin"]["worst_mV"] >= G.MARGIN_MIN * 1e3 - 1e-9
         best = res if legal(res) or not isinstance(res["obs"].get("margin"), dict) else None   # largest legal result so far
         prev = (round(res["p"]["vl"], 3), round(res["p"]["vh"], 3))
         if best is None:   # the suggested step already leaves saturation: a larger one cannot help
@@ -757,6 +812,23 @@ class Agent:
         return res
 
     @staticmethod
+    def na_result(tid, reason):
+        """v5.8 WP1: a test that does not apply to this circuit: no value, no failure, the reason."""
+        return {"p": {}, "vals": {}, "problems": [], "obs": {"not_applied": reason}}
+
+    @staticmethod
+    def mark_unstable(res, why):
+        """M-109: an unstable follower has no slew rate. Status N ("not measurable: unstable"); the report gives no slew number."""
+        p = res["p"]
+        reason = f"slew not measurable: unstable ({why})"
+        res["obs"]["slew_unstable"] = why
+        res["obs"]["slew_unmeasurable"] = {"kind": "unstable", "reason": reason, "window_V": round(p["vh"] - p["vl"], 3), "offside_pct": None, "vl": p["vl"], "vh": p["vh"],
+                                           "why": why, "tried": [], "source": "Razavi 2e Sec. 10.1 (unity-feedback stability); oscillation thresholds deneysel"}
+        if reason not in res["problems"]:
+            res["problems"].append(reason)
+        return res
+
+    @staticmethod
     def rail_needed(res):
         """True when the in-range slew result would make the safety-net rail step run (same rule as slew_default)."""
         return bool(M.rail_trigger_problems(res["problems"]) or not res["vals"].get("slewrate"))
@@ -764,11 +836,46 @@ class Agent:
     def default_one(self, wd, tid):
         """The script default of one test (suggested parameters, deterministic servo rule): (result, source). Used for the tests the model never got right and by run_defaults."""
         params = {}
+        if M.not_applied(self.card, tid):
+            return self.evaluate(wd, tid, params), "agent_default"
+        seen = None
         if tid in PROBED:
-            params["servo"] = M.default_servo(self.probe(wd, tid, M.resolve(tid, {}, self.card)), self.card)   # M-22: plain output at a rail -> servo=true
+            seen = self.probe(wd, tid, M.resolve(tid, {}, self.card))
+            params["servo"] = M.default_servo(seen, self.card)   # M-22: plain output at a rail -> servo=true
         if tid == "tran_slew":
             return self.slew_default(wd, params)
-        return self.evaluate(wd, tid, params), "agent_default"
+        res = self.evaluate(wd, tid, params)
+        if seen is not None:
+            res["obs"]["bench"] = self.bench_record(wd, tid, res, seen)
+        return res, "agent_default"
+
+    def bench_record(self, wd, tid, res, seen):
+        """v5.8 WP3: which open-loop bench was used, why, and at which DC output; for CMRR/PSRR of a single-ended circuit whose plain output is not at
+        a rail also the other bench (information: the two hold the output at different points). Never raises for the comparison run."""
+        servo, why = bool(res["p"].get("servo")), M.bench_choice(seen, self.card)[1]
+        target = (self.card.get("bias") or {}).get("out_target")
+        vout = (res["p"]["vcm"] if target is None else target) if servo else seen.get("dc_out_plain")
+        rec = {"bench": "servo" if servo else "plain", "why": why, "vout_dc_V": vout}
+        have = [t for t in ("cmrr", "psrr") if t in getattr(self, "_tests", ("cmrr", "psrr"))]
+        if M.is_fd(self.card) or tid != (have[0] if have else "cmrr") or M.plain_at_rail(seen, self.card):
+            return rec
+        flo_dc = getattr(self, "_flo_dc", None)
+        try:
+            sub = wd / "bench_other"
+            sub.mkdir(exist_ok=True)
+            ac = self.evaluate(sub, "ac_loop", {"servo": not servo})   # finds the flat gain frequency of that bench (servo high-pass zone)
+            self._flo_dc = None
+            oth = self.evaluate(sub, tid, {"servo": not servo, "flo_script": ac["p"]["flo"]})
+            v = oth["vals"]
+            rec["other"] = {"bench": "plain" if servo else "servo", "vout_dc_V": seen.get("dc_out_plain") if servo else (res["p"]["vcm"] if target is None else target),
+                            "cmrr": v.get("cmrr"), "psrr": v.get("psrr")}
+        except (RuntimeError, OSError, KeyError, ValueError) as e:
+            if "Unable to checkout" in str(e) or "license" in str(e):
+                raise
+            self.pl.lg.warn(f"{tid}: the comparison bench was not measured: {e}", test=tid)
+        finally:
+            self._flo_dc = flo_dc
+        return rec
 
     def run_defaults(self, wd, test_ids):
         """M-20: every test with the script defaults only, no model call: {tid: {"final", "source", "plan": None, "rounds": 0, "history": []}}. Same result in the LLM and the no-LLM path."""
@@ -779,9 +886,10 @@ class Agent:
         if "tran_slew" in test_ids:
             self.measure_out_range(wd)
         out = {}
+        self._tests = tuple(test_ids)
         for tid in test_ids:
             res, source = self.default_one(wd, tid)
-            if tid == "tran_slew":
+            if tid == "tran_slew" and not M.not_applied(self.card, tid):
                 self.sr_bench(wd, res)
             out[tid] = {"final": res, "source": source, "plan": None, "rounds": 0, "history": []}
         return out
@@ -793,6 +901,11 @@ class Agent:
         if not ok:
             pl.lg.warn(f"agent: methods not applicable ({why})")
             return None
+        skipped = {t: {"final": self.na_result(t, M.not_applied(self.card, t)), "source": "agent_default", "plan": None, "rounds": 0, "history": []}
+                   for t in test_ids if M.not_applied(self.card, t)}   # v5.8 WP1: nothing to plan for these
+        test_ids = [t for t in test_ids if t not in skipped]
+        if not test_ids:
+            return skipped
         tests = [{"id": t, "metrics": METRIC[t], "method": M.METHODS[t]} for t in test_ids]
         if "tran_slew" in test_ids:
             self.measure_out_range(wd)   # S3b: the step window depends on it, and the model prompt shows the window
@@ -924,4 +1037,5 @@ class Agent:
             callback = getattr(pl, '_agent_result_callback', None)
             if callback:
                 callback(tid, R)
+        out.update(skipped)
         return out

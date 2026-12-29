@@ -74,11 +74,12 @@ def predict(card, lis_text, cl):
         if not sd or not sd.get("tail"):
             return {"why": "no input pair / tail device found in the card"}
         devs = op_devices(card, lis_text)
-        tail = _dev(devs, sd["tail"])
+        tails = [_dev(devs, x) for x in sd.get("tail_into") or [sd["tail"]]]   # v5.8 WP2: stacked / parallel tail
+        tail = tails[0] if all(tails) else None
         pair = [_dev(devs, x) for x in sd.get("pair") or []]
         if not tail or not pair or None in pair:
             return {"why": "tail/pair rows missing in the .op table (%s)" % ", ".join(sorted(devs)[:6])}
-        itail = abs(tail["id"])
+        itail = sum(abs(t["id"]) for t in tails)
         gm = sum(abs(d["gm"]) for d in pair) / len(pair)
         # plausibility (never trust a probe of a circuit that is not biased): in weak inversion g_m/I_D = q/(n k T) <= q/(k T), 1 < n < 3 (Allen & Holberg 2e Sec. 3.5, Eq. 3.5-5, p.97-99);
         # the pair carries I_tail/2 each. A larger ratio means the tail current read is not the current of a biased pair.
@@ -166,6 +167,11 @@ def pulse_pw(deck_text):
         return float(m.group(2)) if m else None
     except ValueError:
         return None
+
+
+def window_ts(dv, pw):
+    """Synthetic time scales that give a pulse width pw (s) for a step dv: half of it slewing, half settling (timescale.derived)."""
+    return {"sr": dv / (SR_LOW * 0.5 * pw), "ugf": N_SETTLE / (2 * math.pi * 0.5 * pw), "c_out": None, "i_tail": None, "gm_in": None}
 
 
 def too_short(ts, vals, dv, pw_used):

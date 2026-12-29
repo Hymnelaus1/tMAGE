@@ -70,7 +70,8 @@ FIX_TABLE = {
         _fix("widen_input_range", "If the circuit must work at this VCM, widen its input saturation range (input pair / tail current).", source=DG.SRC_ICMR_DEF),
         _fix("keep_user_vcm", "If you keep the VCM on purpose, treat the results as valid for your VCM (the measurement was not changed).", source=DG.SRC_ICMR_DEF)],
     "slew_not_current_limited": [
-        _fix("enlarge_step", "Make the step larger (increase vl-vh inside the input range) by the chosen factor.", ("!at_max",), choices=FACTOR_STEP, source=DG.SRC_SLEW),
+        _fix("enlarge_step", "Make the step larger (increase vl-vh inside the input range) by the chosen factor.", ("!at_max", "!part"), choices=FACTOR_STEP, source=DG.SRC_SLEW),
+        _fix("check_output_current", "Check the output-node capacitance against C_L and whether the input pair fully switches and its current reaches the output.", ("part",), source=DG.SRC_SLEW),
         _fix("check_slewing_current", "The step is already at the largest legal value: check the current that charges the output node (carrier / fold-branch bias, a device in triode).", ("at_max",), source=DG.SRC_SLEW),
         _fix("rederive_time_scale", "Derive the pulse width and time scale again.", source=DG.SRC_SLEW),
         _fix("rail_step_fallback", "Use the rail-step fallback (0 to VDD).", source=DG.SRC_SLEW)],
@@ -88,10 +89,15 @@ FIX_TABLE = {
              source=DG.SRC_TELE.replace("Sec. 9.2 p.351", "Sec. 9.2 p.350-351 Fig. 9.9 (unity-feedback output range is narrow)")),
         _fix("measure_open_loop_step", "Measure slew with an open-loop large-signal step, not with the follower (a separate test setup is needed).", source=DG.SRC_TELE.replace("Sec. 9.2 p.351", "Sec. 9.2 p.350-351")),
         _fix("widen_output_range", "Widen the output range of the circuit (review cascode currents and device sizes) and run again.", source=DG.SRC_TELE.replace("Sec. 9.2 p.351", "Sec. 9.2 p.350-351"))],
+    "slew_unstable": [
+        _fix("compensate_loop", "Compensate the amplifier (Miller capacitor / nulling resistor) until the step response stops oscillating, then run again.", source=DG.SRC_PM)],
     "servo_missing": [
         _fix("add_servo", "Add a servo (DC feedback with an AC break).", source=SE + " (methods.HIGH_GAIN_DB)"),
         _fix("use_follower_setup", "Run the test in the follower (unity-gain) setup.", source=SE),
         _fix("set_vcm_to_balance_point", "Set the input VCM to the open-loop balance point.", source=SE)],
+    "ac_sign_no_gain": [
+        _fix("check_bias_and_vcm", "Check the bias sources and the input common mode; the DC output must be able to reach the point the servo holds.", source=SE + " (cardgen.ac_sign_check)"),
+        _fix("confirm_polarity_by_hand", "Confirm the card's polarity check by hand.", source=SE + " (cardgen.ac_sign_check)")],
     "ac_polarity_swapped": [
         _fix("swap_inp_inn", "Swap the inp/inn pin mapping (the AC input polarity).", source=SE + " (cardgen.ac_sign_check)"),
         _fix("check_input_connections", "Check the input connections inside the subcircuit (the feedback becomes positive).", source=SE + " (cardgen.ac_sign_check)"),

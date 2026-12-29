@@ -96,6 +96,9 @@ def evaluate(specs, metrics, tests=None, extras=None):
             row["margin_pct"] = (margin / abs(lim) * 100.0) if lim else None
         if code == "vos":
             row["note"] = "systematic offset (no mismatch); the limit would apply to the random offset"
+        if code == "power" and v is not None and (metrics or {}).get("power_bias_ext"):
+            row["note"] = (f"compared with the circuit power (current through its own supply pins), not with the total of {metrics['power_total'] * 1e6:.4g} uW "
+                           "that includes the external bias sources")
         rows.append(row)
     for key in specs:
         if key not in DEFS:

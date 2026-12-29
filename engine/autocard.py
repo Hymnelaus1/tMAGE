@@ -14,6 +14,7 @@ from pathlib import Path
 import cardgen
 import tech as techmod
 import methods as M
+import topo as T
 
 MIN_CONFIDENCE, MIN_ICMR_V = 0.65, 0.10
 # Telescopic cascode: the input common-mode range is intrinsically narrow, Vin,CM "must be controlled tightly" (Razavi, Design of Analog CMOS ICs 2e Sec. 9.2 p.351);
@@ -72,6 +73,13 @@ def reject_reasons(card, accept_unsaturated=False):
     stays saturated (A&H 2e Sec. 5.2 p.186), so a design with no such VCM is stopped unless the user accepts it."""
     why = []
     auto = card.get("auto") or {}
+    other = None if "output_neg" in card.get("roles", {}).values() else T.fd_second_output(card)
+    if other:   # v5.8 WP1 (M-90): a half-circuit number would be 6 dB low and read at the wrong crossover
+        return [FD_REFUSAL % (next((p for p, r in card["roles"].items() if r == "output"), "?"), other)]
+    fd = auto.get("fd") or {}
+    if fd.get("cm_at_rail"):
+        why.append("fully differential circuit without a working common-mode feedback: with the differential output held at 0 the output common mode is %.3g V, at a supply rail. "
+                   "tMAGE adds no test-bench CMFB; the circuit must carry its own" % fd["vocm"])
     topo = str(card.get("topology", ""))
     if not topo.startswith(("auto:single_stage_OTA", "auto:two_stage_OTA", "auto:folded_cascode_OTA", "auto:symmetrical_OTA", "auto:telescopic_cascode_OTA")):
         why.append("topology '%s' is not a single-ended differential amplifier (one stage, two stage, symmetrical, telescopic or folded cascode)" % topo)
@@ -101,8 +109,15 @@ def reject_reasons(card, accept_unsaturated=False):
     return why
 
 
+FD_REFUSAL = ("Problem: the circuit is fully differential (structure: '%s' and '%s' are mirror images under a swap of the inputs) but only one output is given. | "
+              "Cause: one output against a differential drive is a half circuit: gain 6 dB below Ad, unity-gain frequency and phase margin read at the wrong point. | "
+              "Options: (a) give vout_n in the pin map (the second output must be a port of the .subckt; do not load it yourself, tMAGE puts C_L on both outputs); "
+              "(b) wrap the circuit with your own differential-to-single-ended stage and give that output as vout; (c) measure it with your own differential testbench.")
+
+
 # canonical pin names shown in the UI (same as the DA lab) -> card roles
 PIN_ROLES = {"vinp": "input_pos", "vinn": "input_neg", "vout": "output", "vdd": "supply_pos", "vss": "supply_neg",
+             "vout_n": "output_neg",   # v5.8 WP1: second output of a fully differential circuit (optional)
              "vbias": "bias_voltage", "ibias": "bias_current"}
 _BIAS_RE = re.compile(r"^(vbias|ibias)(\d*)$")   # vbias, vbias2 ... vbiasN, ibias, ibias2 ... (any number of bias pins, lane B)
 
@@ -218,7 +233,36 @@ def user_temp(pin_map, job_temp=None):
         raise CardError(str(e))
 
 
-def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
+def tb_vcm_reader(files, state, lg, vss, vdd, run_dir, ctx):
+    """v5.8: cardgen.VCM_FROM_TB. files: {"designer_tb"|"spec": path or inline text} from the job; parsed by the script (engine/vcmsrc.py), never the LLM."""
+    import vcmsrc
+    orig = (ctx.get("circuit") or {}).get("path")
+    loaded = []
+    for field in ("designer_tb", "spec"):
+        if files.get(field):
+            try:
+                loaded.append((field,) + vcmsrc.load(files[field], [run_dir, os.path.dirname(orig) if orig else None]))
+            except OSError:
+                raise CardError("job field %s: file '%s' not found" % (field, files[field]))
+
+    def read(pos_pin, ports, subckt):
+        if "hit" not in state:
+            state["hit"] = None
+            for field, name, text in loaded:
+                got = vcmsrc.parse_vcm(text, pos_pin, ports, subckt)
+                if not got:
+                    lg.warn("autocard: no VCM found in %s (%s)" % (field, name), stage="spec")
+                elif not vss <= got["value"] <= vdd:
+                    lg.warn("autocard: VCM %g V of %s (%s, %s) is outside %g..%g V and is ignored" % (got["value"], field, name, got["text"], vss, vdd), stage="spec")
+                else:
+                    state["hit"] = dict(got, field=field, file=name)
+                    lg.info("autocard: VCM %g V read from %s %s (%s): %s" % (got["value"], field, name, got["how"], got["text"]), stage="spec")
+                    break
+        return state["hit"]["value"] if state["hit"] else None
+    return read
+
+
+def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None, job_files=None):
     run_dir = Path(run_dir)
     tech = ctx.get("technology") or {}
     try:
@@ -226,7 +270,10 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
         corner = (tech.get("corners") or ["TT"])[0]
         if not techmod.lib_lines(rec, corner, tech.get("pdk") or None):
             raise techmod.TechError("technology '%s' has no library line for corner '%s' (config/tech/%s.json lib_lines)" % (rec["id"], corner, rec["id"]))
-        vdd, vdd_source = techmod.default_vdd(rec, (run_dir / "circuit.sp").read_text(errors="replace") if (run_dir / "circuit.sp").exists() else "", _num(tech.get("vdd")))
+        dut_text = (run_dir / "circuit.sp").read_text(errors="replace") if (run_dir / "circuit.sp").exists() else ""
+        orig = (ctx.get("circuit") or {}).get("path")   # relative model files of the netlist are next to the user's original
+        techmod.check_record_devices(rec, dut_text, [run_dir] + ([os.path.dirname(orig)] if orig else []))
+        vdd, vdd_source = techmod.default_vdd(rec, dut_text, _num(tech.get("vdd")))
         vss = techmod.vss_of(rec, tech.get("vss"))   # R1: the user's VSS, else the technology record's (0 is valid)
     except techmod.TechError as e:
         raise CardError(str(e))
@@ -244,6 +291,7 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
         lg.info("autocard: pin roles from the user's pin map (pin_map.json), checked in HSPICE", stage="spec")
     dec = None
     vcm_state = {}
+    tb_state = {}
     try:
         if os.environ.get("TMAGE_DECISIONS") == "1" or (ctx.get("llm") or {}).get("decisions"):   # off: the module is not even imported
             import decisions
@@ -253,6 +301,8 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
             if not roles:   # N1 (docs/71): only when the user gave no pin map
                 cardgen.N1_DECIDER = decisions.n1_decider(dec, lg)
         cardgen.VCM_ASKER = vcm_asker(lg, vcm_state, vss, vdd)
+        if job_files and user_vcm(pin_map, job_vcm) is None:   # priority: user_given > testbench > script_icmr_*
+            cardgen.VCM_FROM_TB = tb_vcm_reader(job_files, tb_state, lg, vss, vdd, run_dir, ctx)
         card = cardgen.generate_card(str(run_dir / "circuit.sp"), subckt=(ctx.get("circuit") or {}).get("subckt"), user_roles=roles,
                                  vdd=vdd, vss=vss, tech_rec=rec, corner=corner, pdk=tech.get("pdk") or None, cl=cl * 1e-12 if cl else 1e-12,
                                      ibias=ibias * 1e-6 if ibias else None, card_id="AUTO", work=str(wd), out_dir=str(wd),
@@ -263,10 +313,14 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None):
         cardgen.BIAS_DECIDER = None
         cardgen.N1_DECIDER = None
         cardgen.VCM_ASKER = None
+        cardgen.VCM_FROM_TB = None
     if vcm_state.get("skipped"):
         card["vcm_prompt_skipped"] = True
     if card.get("vcm_source") == "user_given" and (pin_map or {}).get("vcm_from") == "testbench" and str((pin_map or {}).get("vcm_v") or "").strip():
         card["vcm_source"] = "testbench"
+    if tb_state.get("hit") and card.get("vcm_source") == "user_given":
+        card["vcm_source"] = "testbench"
+        card["vcm_tb"] = tb_state["hit"]
     card["vss_ground"] = vss_is_ground(card)   # M-13
     card["vdd_source"] = vdd_source   # R1: where VDD came from (report input table)
     devs = (card.get("auto") or {}).get("devices") or []

@@ -18,8 +18,13 @@ METRICS = (("gain", "Gain", "dB", "ac_loop; .ac, low-frequency gain"), ("ugf", "
            ("cmrr", "CMRR", "dB", "cmrr; common-mode / differential gain"), ("psrr", "PSRR", "dB", "psrr; supply / differential gain"),
            ("sr_rise", "Slew rate rising (SR+)", "V/s", "tran_slew; peak dV/dt in the 20%-80% window"), ("sr_fall", "Slew rate falling (SR-)", "V/s", "tran_slew; peak dV/dt in the 20%-80% window"),
            ("slewrate", "Slew rate (min edge)", "V/s", "tran_slew; the smaller of the two edges"), ("sr_ratio", "SR ratio (measured / I/C limit)", "", "tran_slew; band 0.90-1.20 (deneysel, docs/47); limit A&H 2e Sec. 5.2 p.193 Eq. 5.2-36"),
-           ("vos", "Input offset", "V", "offset; DC output / gain"), ("power", "Power", "W", "power_area; VDD x current"))
+           ("vos", "Input offset", "V", "offset; DC output / gain"), ("power", "Power", "W", "power_area; VDD x current"),
+           ("power_bias_ext", "Power, external bias sources", "W", "power_area; (VDD - VSS) x current of the ideal bias sources tMAGE added to the bench"),
+           ("power_total", "Power, total", "W", "power_area; circuit + external bias sources"))
 SYSTEMATIC = ("cmrr", "psrr", "vos")
+POWER_NOTE = ("What the three power rows count. **Power, circuit**: only the current through the circuit's own supply pins, including bias branches that are part of your netlist. "
+              "**Power, external bias sources**: the ideal current sources that tMAGE added to the test bench between the supply and a bias pin; they are not part of your circuit. "
+              "**Power, total**: the sum of both. A power specification limit is compared with the circuit row, not with the total.")
 # v5.7: second definitions, reported in their own table below the measurements (not graded, not part of the LLM prompt): (test, code, name, unit, definition and source)
 SECOND = (("tran_slew", "sr_peak", "Slew rate, maximum dV/dt (min edge)", "V/s", "same number as the headline SR; book definition: maximum output-voltage rate (A&H 2e Sec. 5.2 p.193 Eq. 5.2-36, Sec. 6.6 p.317)"),
           ("tran_slew", "sr_1090", "Slew rate 10-90 % average (min edge)", "V/s", "vendor convention, TI AN-1516 (SNOA475F) Sec. 2.2 p.4; not a textbook definition"),
@@ -29,7 +34,7 @@ SECOND = (("tran_slew", "sr_peak", "Slew rate, maximum dV/dt (min edge)", "V/s",
           ("psrr", "psrr_vss_db", "PSRR- (negative supply)", "dB", "Ad / A- with AC on the negative rail (Gray-Hurst 4e p.422 Eqs. 6.49-6.51; A&H 2e Sec. 6.4 pp.290-292); PSRR- bias referred to node 0, deneysel (v5.8 revisit)"),
           ("psrr", "psrr_worst_db", "PSRR, worse rail", "dB", "the smaller of PSRR+ and PSRR- (A&H 2e Sec. 6.4 p.292: the worse rail depends on the input pair)"))
 CODE_TEST = {"gain": "ac_loop", "ugf": "ac_loop", "phase_margin": "ac_loop", "bw": "ac_loop", "cmrr": "cmrr", "psrr": "psrr", "sr_rise": "tran_slew", "sr_fall": "tran_slew",
-             "slewrate": "tran_slew", "sr_ratio": "tran_slew", "vos": "offset", "power": "power_area"}
+             "slewrate": "tran_slew", "sr_ratio": "tran_slew", "vos": "offset", "power": "power_area", "power_bias_ext": "power_area", "power_total": "power_area"}
 PREFIX = ((1e9, "G"), (1e6, "M"), (1e3, "k"), (1.0, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p"), (1e-15, "f"))
 
 
@@ -119,7 +124,9 @@ def extra_rows(ex):
     if not ex:
         return out
     n = ex.get("noise") or {}
-    if n.get("status") == "measured":
+    if "noise" not in ex:   # v5.8: a loop-only run has no noise / swing test
+        pass
+    elif n.get("status") == "measured":
         m = n["measures"]
         src = "noise; HSPICE .noise, input-referred (onoise / gain from the input source)"
         out += [{"code": "noise_f1", "name": f"Input noise density at {si(m['noise_f1_hz'], 'Hz')}", "raw": m["noise_f1"], "text": si(m["noise_f1"], "V/√Hz"), "unit": "V/√Hz", "limit": "—", "status": "info", "method": src, "test": "noise"},
@@ -140,7 +147,9 @@ def extra_rows(ex):
     else:
         out.append({"code": "noise", "name": "Input-referred noise", "raw": None, "text": "not measured", "unit": "", "limit": "—", "status": "not measured", "method": "noise; " + (n.get("reason") or "not run"), "test": "noise"})
     w = ex.get("swing") or {}
-    if w.get("status") == "measured":
+    if "swing" not in ex:
+        pass
+    elif w.get("status") == "measured":
         m = w["measures"]
         how = f"swing; inverting gain -1 DC sweep, range where the closed-loop gain stays within {m['tol'] * 100:g} % of its mid value (A&H 2e Sec. 6.6 p.315 Fig. 6.6-11; the 10 % is deneysel)"
         out.append({"code": "swing", "name": "Output swing (peak to peak)", "raw": m["swing"], "text": si(m["swing"], "V"), "unit": "V", "limit": "—", "status": "info", "method": how, "test": "swing"})
@@ -162,9 +171,24 @@ def extra_rows(ex):
         for code, name, unit in (("loop_t0_db", "Loop gain at low frequency T(0)", "dB"), ("loop_ugf", "Loop unity-gain frequency", "Hz"), ("loop_pm", "Loop phase margin", "deg")):
             if code in m:
                 out.append({"code": code, "name": name, "raw": m[code], "text": si(m[code], unit), "unit": unit, "limit": "info, not graded", "status": "info", "method": how, "test": "stb_loop"})
-    elif s:
-        out.append({"code": "stb_loop", "name": "Loop gain", "raw": None, "text": "not measured", "unit": "", "limit": "info, not graded", "status": "not measured", "method": "stb_loop; " + (s.get("reason") or "not run"), "test": "stb_loop"})
     return out
+
+
+LOOP = (("loop_t0_db", "Loop gain at low frequency T(0)", "dB"), ("loop_ugf", "Loop unity-gain frequency", "Hz"), ("loop_pm", "Loop phase margin", "deg"))
+
+
+def loop_missing(ex, rows, stopped):
+    """v5.8 (WP10): every report carries the three loop_* rows; the ones without a value say why. Informational, no verdict or headline uses them."""
+    have = {r["code"] for r in rows}
+    s = (ex or {}).get("stb_loop") or {}
+    if s.get("status") == "measured":
+        why = "failed .meas in the stb_loop deck"
+    elif s:
+        why = s.get("reason") or "not run"
+    else:
+        why = "the run stopped before the measurement" if stopped else "not run (the extra tests are switched off or no candidate produced a result)"
+    return [{"code": c, "name": n, "raw": None, "text": "not measured", "unit": u, "limit": "info, not graded", "status": "not measured", "method": "stb_loop; " + why, "test": "stb_loop"}
+            for c, n, u in LOOP if c not in have]
 
 
 def extra_checks(ex):
@@ -181,6 +205,8 @@ def extra_summary(ex, stopped):
         return rows
     for t, lab, key, unit in (("noise", "Input-referred noise", "noise_f1", "V/√Hz"), ("swing", "Output swing", "swing", "V")):
         x = ex.get(t) or {}
+        if t not in ex:
+            continue
         if x.get("status") == "measured":
             rows.append({"test": t, "status": "Measured", "main": f"{lab} = {si(x['measures'][key], unit)}" + (" at 1 kHz" if t == "noise" else ""), "note": "—"})
         else:
@@ -203,12 +229,15 @@ VCM_NOTE = ("A&H 2e p.311 Fig. 6.6-2 sets VCM from the bench; "
 def vcm_row_source(card, text):
     """v5.7: the source column of the VCM input row. text: the source wording so far; card["vcm_source"] adds where the value came from."""
     src = card.get("vcm_source")
+    tb = card.get("vcm_tb")
+    if src == "testbench" and tb:
+        return "VCM given: testbench (script read %s %s, %s: %s)" % (tb["field"], tb["file"], tb["how"], str(tb["text"]).replace("|", "/")[:200])
     if src == "testbench":
-        return "testbench (condition read from the designer's testbench/document, confirmed by the user)"
+        return "VCM given: testbench (condition read from the designer's testbench/document, confirmed by the user)"
     if src == "user_given":
-        return "user (user_given)"
+        return "VCM given: user (user_given)"
     if src in VCM_PICK:
-        return text + "; " + src + ", deneysel: " + VCM_PICK[src] + "; " + VCM_NOTE
+        return "VCM not given (fallback): " + text + "; " + src + ", deneysel: " + VCM_PICK[src] + "; " + VCM_NOTE
     return text
 
 
@@ -251,6 +280,8 @@ def build(inp):
         sp = next((x for x in spec.values() if code in x["name"].lower()), None)
         if sp:
             lim += f"; user specification: {sp['detail']}"
+        if code == "power" and metrics.get("power_bias_ext"):
+            name, how = "Power, circuit", "power_area; (VDD - VSS) x current through the circuit's own supply pins"
         rows.append({"code": code, "name": name, "raw": raw, "text": si(raw, unit), "unit": unit, "limit": lim, "status": status, "method": how, "test": CODE_TEST[code]})
     for code, name, unit, how in METRICS:   # v5.2: metrics dropped alone by the per-metric sanity rule are listed, not hidden
         why = (inp.get("rejected") or {}).get(code)
@@ -258,6 +289,7 @@ def build(inp):
             rows.append({"code": code, "name": name, "raw": None, "text": "not measured", "unit": unit, "limit": why, "status": "not measured", "method": how, "test": CODE_TEST[code]})
     ex = inp.get("extras")
     rows += extra_rows(ex)
+    rows += loop_missing(ex, rows, inp.get("stopped"))
     import specs as SPEC   # v5.3: the user's limits against the measured values, pure arithmetic (engine/specs.py)
     sc = SPEC.evaluate(inp.get("user_specs"), metrics, tests, ex)
     d["spec_compliance"] = spec_view(sc, bool(inp.get("user_specs")))
@@ -296,14 +328,19 @@ def build(inp):
         unit = next((u for c, _, u, _ in METRICS if c == m), "")
         if d["stopped"]:
             key = "not_run"
-        summ.append({"test": t, "status": STATUS_TR.get(key, key), "main": f"{dict((c, n) for c, n, _, _ in METRICS).get(m, m)} = {si(mv, unit)}" if mv is not None else "—",
-                     "note": "run stopped" if d["stopped"] else ("; ".join((tests.get(t) or {}).get("errors") or [])[:120] or (f"{len(wr)} warning(s)" if wr else "—"))})
+        na = (tests.get(t) or {}).get("not_applied")   # v5.8 WP1 (fully differential)
+        main = f"{dict((c, n) for c, n, _, _ in METRICS).get(m, m)} = {si(mv, unit)}" if mv is not None else "—"
+        ms = (tests.get(t) or {}).get("measures", {})
+        if m == "power" and ms.get("power_bias_ext"):
+            main = f"Power: circuit {si(mv, unit)}, external bias {si(ms['power_bias_ext'], unit)}, total {si(ms['power_total'], unit)}"
+        summ.append({"test": t, "status": STATUS_TR.get(key, key), "main": main,
+                     "note": "run stopped" if d["stopped"] else na if na else ("; ".join((tests.get(t) or {}).get("errors") or [])[:120] or (f"{len(wr)} warning(s)" if wr else "—"))})
         nm += stt == "measured"
         nw += bool(wr and stt == "measured")
         nf += stt == "failed"
     xs = extra_summary(ex, bool(d["stopped"]))
     d["summary"] = {"rows": summ, "measured": nm, "warned": nw, "failed": nf, "line": f"Of 6 tests, {nm} measured, {nw} with warnings, {nf} failed." if not d["stopped"] else "The run stopped before any measurement: none of the 6 tests was applied.",
-                    "extra_rows": xs, "extra_line": (f"Extra op-amp tests (noise, swing): {sum(r['status'] == 'Measured' for r in xs)} of {len(xs)} measured; a test that was not measured says why in the table." if xs else None)}
+                    "extra_rows": xs, "extra_line": (f"Extra op-amp tests ({'noise, swing' if 'noise' in (ex or {}) else 'loop gain'}): {sum(r['status'] == 'Measured' for r in xs)} of {len(xs)} measured; a test that was not measured says why in the table." if xs else None)}
     # warnings: script, never hidden
     W = []
     for f in inp.get("flags") or []:
@@ -320,6 +357,9 @@ def build(inp):
     for r in d["decisions"]:
         if r.get("provenance") in ("llm_rejected", "llm_ask_user"):
             W.append({"text": f"Decision {r['decision']}: {r['provenance']} ({str(r.get('reason') or '')[:120]})", "source": "script (decisions.json)"})
+    if inp.get("vcm_band"):   # v5.8: VCM sensitivity band
+        d["vcm_band"] = inp["vcm_band"]
+        W += [{"text": t, "source": "script (VCM band, A&H 2e Sec. 5.2 p.186, Sec. 6.6 p.311; span empirical)"} for t in inp["vcm_band"]["warnings"]]
     for n, w in enumerate(W, 1):
         w["id"] = f"W{n}"
     d["warnings"] = W
@@ -356,7 +396,7 @@ def render(d):
     if d.get("techbrief_md"):
         L += [d["techbrief_md"], ""]
     L += ["## 4. Measurements", ""]
-    if not d["measurements"]:
+    if all(r.get("test") == "stb_loop" and r.get("raw") is None for r in d["measurements"]):   # only the informational loop_* rows
         L += ["Not applied: no measurement" + (" (run stopped)." if d.get("stopped") else "."), ""]
     L += ["| Measurement | Value | Unit | Expected / limit | Status | Method and source | LLM comments (written by the model, checked by the script) |", "|---|---|---|---|---|---|---|"]
     com = (d.get("comments") or {}).get("testler") or {}
@@ -369,11 +409,23 @@ def render(d):
             continue
         L.append(f"| {r['name']} ({r['code']}) | {r['text'].split(' ')[0]} | {' '.join(r['text'].split(' ')[1:]) or '—'} | {cell(r['limit'])} | {r['status']} | {cell(r['method'])} | {cell(cm)} |")
     L.append("")
+    if any(r["code"] == "power_bias_ext" for r in d["measurements"]):
+        L += [POWER_NOTE, ""]
+    bn = d.get("bench") or {}
+    if bn.get("rows"):
+        L += ["### Open-loop benches: DC output level", "", "| Test | Bench | DC output | Why this bench |", "|---|---|---|---|"]
+        L += ["| " + " | ".join(cell(x) for x in r) + " |" for r in bn["rows"]] + [""]
+        if bn.get("notes"):
+            L += [f"- {x}" for x in bn["notes"]] + [""]
     if d.get("second_measures"):
         L += ["### Second definitions (information, not graded)", "", "| Measurement | Value | Definition and source |", "|---|---|---|"]
         L += [f"| {r['name']} ({r['code']}) | {r['text']} | {cell(r['method'])} |" for r in d["second_measures"]] + [""]
     if d.get("second_run"):
         L += ["### V1: Second measurement at the safe VCM (info)", ""] + [f"- {x}" for x in d["second_run"]] + [""]
+    vb = d.get("vcm_band")
+    if vb:
+        L += ["### VCM sensitivity (VCM not given: fallback)", "", vb["intro"], "", "| Measurement | Value at VCM | Range over ±50 mV | Tolerance | VCM-sensitive |", "|---|---|---|---|---|"]
+        L += ["| " + " | ".join(r) + " |" for r in vb["rows"]] + [""]
     sc = d.get("spec_compliance") or {}
     if sc.get("given"):
         L += ["## 4b. Spec compliance (script)", "", "The specification limits were given by the user. The script compares each limit with the measured value: pass, fail or not measured, with the margin "

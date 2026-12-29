@@ -42,7 +42,7 @@ import tech as techmod  # noqa: E402
 # as before. Also run-stopping (unchanged): no measurement at all, HSPICE errors, a missing measurement, an unusable agent result, the physical validators (self.phys).
 # Rule is deneysel (no book source): the dependence argument is that PM, UGF and BW are read from the same AC response as the gain.
 WHOLE_RUN_METRICS = ("gain", "gainvv", "ugf", "bw", "gbw", "bw_3db")
-DIAG_OBS_KEYS = ("margin", "margin_all", "margin_points", "vcm_probe", "ad_plain", "dc_out_plain", "slew_edges")
+DIAG_OBS_KEYS = ("margin", "margin_all", "margin_points", "vcm_probe", "ad_plain", "dc_out_plain", "slew_edges", "bench")
 PELGROM_FILE = Path(__file__).resolve().parent.parent / "knowledge" / "pelgrom" / "e18_estimates.json"
 DEFAULT_URL = "http://127.0.0.1:11434"
 CONTEXT_RESERVE = 300
@@ -140,6 +140,11 @@ def M_bias_text(card, p):
     return "%.4g V" % v if isinstance(v, (int, float)) else "?"
 
 
+def M_fd_notes(card):
+    import methods as _M
+    return _M.fd_notes(card)
+
+
 def M_safe_range(card):
     import methods as _M
     try:
@@ -200,7 +205,8 @@ class Pipeline:
             return
         import autocard
         try:
-            card = autocard.build(self.ctx, self.run, self.lg, self.job.get("pin_map"), self.job.get("vcm_v"), self.job_temp())
+            files = {k: self.job[k] for k in ("designer_tb", "spec") if isinstance(self.job.get(k), str) and self.job[k].strip()}
+            card = autocard.build(self.ctx, self.run, self.lg, self.job.get("pin_map"), self.job.get("vcm_v"), self.job_temp(), files)
         except autocard.CardError as e:
             raise PrecheckError(str(e))
         self.card = card
@@ -417,7 +423,7 @@ class Pipeline:
         try:   # library lines, extra libs (e.g. SAED90 BJT_12) and the explicit nominal temperature (R4) all come from the technology record
             dirs = [Path(self.job.get("circuit", {}).get("path") or "").parent, self.run]
             header = techmod.deck_header(self.tech_rec, self.corner, src, self.tech.get("pdk") or None, temp=self.user_temp(), user_dirs=dirs)
-            _, msgs, user_files = techmod.apply_user_cards(self.tech_rec, techmod.lib_lines(self.tech_rec, self.corner, self.tech.get("pdk") or None), src, dirs)
+            _, msgs, user_files = techmod.apply_user_cards(self.tech_rec, techmod.lib_lines(self.tech_rec, self.corner, self.tech.get("pdk") or None), src, dirs, self.corner)
         except techmod.TechError as e:
             raise RuntimeError(str(e))
         if msgs and not getattr(self, "_user_card_logged", False):
@@ -769,6 +775,12 @@ class Pipeline:
             fin = R["final"]
             vals, probs = fin["vals"], fin["problems"]
             hard = [p for p in probs if re.search(r"HSPICE error|measurement missing|failed \.meas|no measurement", p)]
+            na = fin["obs"].get("not_applied")   # v5.8 WP1: no number, no failure, the reason
+            if na:
+                self.lg.warn(f"{tid}: {na}", test=tid)
+                tests[tid] = {"measures": {}, "errors": [], "not_applied": na, "fallback": False, "source": R["source"], "plan": R["plan"], "rounds": R["rounds"],
+                              "history": R["history"], "textbook": None, "warnings": [], "obs": {}}
+                continue
             unm = fin["obs"].get("slew_unmeasurable") if tid == "tran_slew" else None   # M-23: status N, no value, no failure
             if unm:
                 self.lg.warn(f"{tid}: {unm['reason']}", test=tid)
@@ -777,13 +789,21 @@ class Pipeline:
                 continue
             if not hard:
                 metrics.update({k: vals[k] for k in agent.METRIC[tid] if k in vals})
+                metrics.update({k: vals[k] for k in ("power_bias_ext", "power_total") if tid == "power_area" and k in vals})
             if hard:
                 issues.append(f"{tid}: agent result unusable: " + " | ".join(hard[:2]))
             elif probs:
                 self.lg.warn(f"{tid}: {R['source']} result kept with open findings: " + " | ".join(probs[:2]), test=tid, source=R["source"])
+            pm_warn = None
+            if tid == "tran_slew":   # M-109: warning only, never PASS/FAIL
+                import methods
+                pm = ((out.get("ac_loop") or {}).get("final") or {}).get("vals", {}).get("phase_margin")
+                pm_warn = methods.pm_slew_warning(pm, fin["obs"].get("osc_checked"))
+                if pm_warn:
+                    self.lg.warn(f"{tid}: {pm_warn}", test=tid)
             tests[tid] = {"measures": vals, "errors": probs, "fallback": False, "source": R["source"], "plan": R["plan"], "rounds": R["rounds"],
                           "history": R["history"], "textbook": fin["obs"].get("textbook"),
-                          "warnings": ([fin["obs"]["scale_warning"]] if fin["obs"].get("scale_warning") else []) + list(fin["obs"].get("margin_warn_100mV") or []) + list(fin["obs"].get("margin_relaxed") or []) + list(fin["obs"].get("margin_step_warn") or []),
+                          "warnings": ([fin["obs"]["scale_warning"]] if fin["obs"].get("scale_warning") else []) + list(fin["obs"].get("margin_warn_100mV") or []) + list(fin["obs"].get("margin_relaxed") or []) + list(fin["obs"].get("margin_step_warn") or []) + ([fin["obs"]["slew_note"]] if fin["obs"].get("slew_note") else []) + ([pm_warn] if pm_warn else []),
                           "obs": {k: fin["obs"][k] for k in DIAG_OBS_KEYS if fin["obs"].get(k) is not None}}   # evidence for engine/diagnose.py
             if fin["obs"].get("psrr_vss_reason"):   # v5.7 WP06: psrr_vss_db is null, with the reason
                 tests[tid]["psrr_vss"] = {"psrr_vss_db": None, "reason": fin["obs"]["psrr_vss_reason"]}
@@ -1197,6 +1217,10 @@ class Pipeline:
             wd = self.run / "work" / f"cand{ci}"
             wd.mkdir(parents=True, exist_ok=True)
             out["extras"] = extras.run_all(self, ci, wd, out["tests"])
+        elif extras.switched_on(self) and self.card:   # v5.8 (WP10): loop_* in every report
+            wd = self.run / "work" / f"cand{ci}"
+            wd.mkdir(parents=True, exist_ok=True)
+            out["extras"] = extras.run_loop(self, ci, wd, out["tests"])
         return out
 
     def cluster(self, cands):
@@ -1357,6 +1381,25 @@ class Pipeline:
         atomic_json(wd / "result.json", rec)
         self.safe_run = rec
 
+    # ---------- v5.8: VCM sensitivity band (VCM not given: fallback) ----------
+    def vcm_band_run(self, win):
+        """Only when the script chose the VCM (vcm_source script_icmr_*, i.e. the user gave none): the winner's AC / CMRR / PSRR decks again at VCM +-25 / +-50 mV
+        (engine/vcmsrc.py). Result in self.vcm_band and diagnostics.json["vcm_band"]; the main metrics are not touched."""
+        self.vcm_band = None
+        import detdecks
+        if not win or not str((self.card or {}).get("vcm_source", "")).startswith("script_") or not detdecks.agent_ok(self.card) or detdecks.mode_of(self.ctx) != "agent":
+            return
+        try:
+            import vcmsrc
+            self.vcm_band = vcmsrc.band(self, self.run / "work" / f"cand{win['candidate']}", win.get("tests") or {})
+        except LicenseError:
+            raise
+        except Exception as e:   # noqa: BLE001  the band never breaks the run
+            self.lg.warn(f"VCM sensitivity band failed: {e}")
+        if self.vcm_band:
+            self.lg.info("VCM not given (fallback), sensitivity band: " + ", ".join(
+                f"{k} {m['min']:.4g}..{m['max']:.4g}" + (" (VCM-sensitive)" if m["vcm_sensitive"] else "") for k, m in self.vcm_band["metrics"].items()))
+
     SAFE_LABEL = {"ac_loop": "AC gain / phase margin", "cmrr": "CMRR", "psrr": "PSRR", "offset": "Offset", "power_area": "Power", "tran_slew": "Slew"}
 
     @staticmethod
@@ -1373,6 +1416,8 @@ class Pipeline:
             txt = f"{m['vos'] * 1e3:.4g} mV" if "vos" in m else ""
         elif tid == "power_area":
             txt = f"{m['power'] * 1e6:.4g} µW" if "power" in m else ""
+            if txt and m.get("power_bias_ext"):
+                txt = f"circuit {txt}, external bias {m['power_bias_ext'] * 1e6:.4g} µW, total {m['power_total'] * 1e6:.4g} µW"
         else:
             txt = f"{m['slewrate'] / 1e6:.4g} V/µs" if "slewrate" in m else ""
         return ("ok" if txt and not errs else "bad"), txt
@@ -1472,7 +1517,7 @@ class Pipeline:
         inputs.append({"name": "CL", "value": RP.si(b.get("cl"), "F") if b.get("cl") else (nocard[0] if stopped else "—"), "source": "user (job definition)" if b.get("cl") else (nocard[1] if stopped else "script")})
         d3 = picked.get("D3")
         fv = next((m.get("values") for m in (d3 or {}).get("menu") or [] if m["id"] == (d3 or {}).get("final_id")), None)
-        inputs.append({"name": "Slew step levels", "value": f"{fv['vl']} … {fv['vh']} V" if fv else ("not applied (run stopped)" if stopped else "script rule; in the deck (tran_slew)"),
+        inputs.append({"name": "Slew step levels", "value": f"{fv['vl']} … {fv['vh']} V" if fv else "not applied (FD)" if M_fd_notes(card) else ("not applied (run stopped)" if stopped else "script rule; in the deck (tran_slew)"),
                        "source": nocard[1] if stopped else ("LLM choice (menu %s, verified by the script)" % d3["final_id"]) if d3 and provenance.is_llm_choice(d3) else "script rule (methods.slew_bounds)"})
         import diagnose as DG
         res = getattr(self, "_diag_res", None) or {"diagnoses": [], "observations": []}
@@ -1501,26 +1546,32 @@ class Pipeline:
                 formula = T.limit_text(T.classify(card))
             except Exception:
                 formula = "I/C_out,tot (A&H 2e Sec. 5.2 p.193 Eq. 5.2-36)"
-            checks["slew"] = {"formula": formula, "lines": [("I_tail", RP.si(ms.get("itail"), "A")), ("C_out,tot", RP.si(ms.get("cout_tot"), "F")), ("SR ratio rising/falling", f"{RP.si(ms.get('sr_ratio_rise'), '')} / {RP.si(ms.get('sr_ratio_fall'), '')}"),
+            imax = [("I_tail max in slew window rise/fall", f"{RP.si(ms.get('itail_max_r'), 'A')} / {RP.si(ms.get('itail_max_f'), 'A')}")] if ms.get("itail_max_r") else []
+            checks["slew"] = {"formula": formula, "lines": [("I_tail", RP.si(ms.get("itail"), "A"))] + imax + [("C_out,tot", RP.si(ms.get("cout_tot"), "F")), ("SR ratio rising/falling", f"{RP.si(ms.get('sr_ratio_rise'), '')} / {RP.si(ms.get('sr_ratio_fall'), '')}"),
                                                            ("Band", "0.90 … 1.20"), ("pair steering", RP.si(ms.get("pair_steer"), ""))]}
         sec = [l[2:] for l in self.vcm_safe_lines(win or (cands[0] if cands else None)) if l.startswith("- ")]
         import extras as EX
         import specs as SPEC
         ex_on = EX.enabled(self)
-        ex_data = (win or {}).get("extras") if ex_on else None
+        ex_data = (win or {}).get("extras") if EX.switched_on(self) else None
         if ex_on and ex_data is None:   # no winner / the run stopped: the report says why (never silent)
             why = "the run stopped before the measurement" if stopped else "no candidate produced a result"
             ex_data = {n: {"status": "not_measured", "reason": why} for n in ("noise", "swing")}
         if ex_data:
             atomic_json(self.run / "extras.json", ex_data)
         inp = {"meta": meta, "inputs": inputs, "card": {"lines": card_lines}, "tests": tests, "metrics": (win or {}).get("metrics") or {}, "rejected": (win or {}).get("rejected") or {}, "analyses": [r for r in summary["analyses"] if not win or r["candidate"] == win["candidate"]],
-               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "extras": ex_data, "user_specs": SPEC.load(self.ctx, self.job), "flags": list(ver.get("flags") or []) + BM.warnings(self.card or {}) + ["NOTE: " + t for t in BM.search_notes(self.card or {}, M_bias_text)], "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
+               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "extras": ex_data, "user_specs": SPEC.load(self.ctx, self.job), "flags": list(ver.get("flags") or []) + M_fd_notes(self.card or {}) + BM.warnings(self.card or {}) + ["NOTE: " + t for t in BM.search_notes(self.card or {}, M_bias_text)], "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
                "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None, "card_full": card,
                "files": ["work/cand*/*.sp, *.lis (decks and HSPICE outputs)", "diagnostics.json", "decisions.json" if decs else "decisions.json (decision field off)", "report_data.json", "report_legacy.md (old format)", "logs/llm (prompts and replies)"]}
         if stopped:
             inp["stopped"] = stopped
+        if getattr(self, "vcm_band", None):   # v5.8
+            import vcmsrc
+            inp["vcm_band"] = vcmsrc.report_rows(self.vcm_band)
         data = RP.build(inp)
         data["script_mode"] = smode
+        import methods as _M1
+        data["bench"] = dict(zip(("rows", "notes"), _M1.bench_lines(tests)))   # v5.8 WP3: DC output level and bench of the open-loop tests
         try:   # docs/68 Part A: decision R1 (LLM picks inside the script's fix menu, script re-check); decision field off -> the script default list that build() made
             import recommend as REC
             menu = data["recommendations"]["menu"]
@@ -1597,6 +1648,9 @@ class Pipeline:
         if getattr(self, "safe_run", None):   # M-20: both result sets, separate keys; the primary rows above stay the user's
             summary["vcm_safe"] = self.safe_run
             atomic_json(self.run / "diagnostics.json", summary)
+        if getattr(self, "vcm_band", None):   # v5.8
+            summary["vcm_band"] = self.vcm_band
+            atomic_json(self.run / "diagnostics.json", summary)
         import methods as _M0
         if win is None and cands and self.card and _M0.vcm_user_warning(self.card):
             self._vcm_fail_tests = cands[0].get("tests") or {}   # M-20: no winner: the diagnosis reads the failed tests of the first candidate
@@ -1661,6 +1715,11 @@ class Pipeline:
         if ver.get("spec"):
             L += ["## Specification check", ""] + [f"- {'ℹ' if x.get('info') else '✓' if x['ok'] else '✗'} {x['name']}: {x['detail']}" for x in ver["spec"]] + [""]
         L += self.vcm_safe_lines(win or (cands[0] if cands else None))
+        if getattr(self, "vcm_band", None):
+            import vcmsrc
+            vb = vcmsrc.report_rows(self.vcm_band)
+            L += ["## VCM sensitivity (VCM not given: fallback)", "", vb["intro"], "", "| Measurement | Value at VCM | Range over ±50 mV | Tolerance | VCM-sensitive |", "|---|---|---|---|---|"]
+            L += ["| " + " | ".join(r) + " |" for r in vb["rows"]] + [""] + [f"- {w}" for w in vb["warnings"]] + [""]
         diag = self.diagnose(win, extra_errors=[] if win else [i for c in cands for i in c["issues"]])
         if diag:
             L += diag[0]
@@ -1735,6 +1794,7 @@ class Pipeline:
             self.vcm_safe_run()   # M-20: only when the user VCM is outside the safe range
             self.lg.status("running", stage="verify")
             ver = self.stage_verify(cands)
+            self.vcm_band_run(next((c for c in cands if c["candidate"] == ver["winner"]), None))
             self.stage_report(ver, cands)
             ok = ver["winner"] is not None
             self.lg.status("done" if ok else "failed", stage="finished", finished=time.strftime("%Y-%m-%d %H:%M:%S"), seconds=int(time.time() - t0))
