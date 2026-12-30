@@ -111,8 +111,7 @@ def deck_layout(test_id, corner, lib, dut, tb, meas):
     return render_deck(test_id, corner, lib, dut, tb, meas, title=TB_TITLES.get(test_id, test_id)).text
 
 
-class LicenseError(RuntimeError):
-    pass
+LicenseError = sim.LicenseError   # v5.9a: one class for the pre-run check and for sim / cardgen (not an Exception, see sim.LicenseError)
 
 
 class PrecheckError(RuntimeError):
@@ -165,6 +164,7 @@ class Pipeline:
     def __init__(self, run_dir):
         self.run = Path(run_dir).resolve()
         self.lg = RunLogger(self.run)
+        sim.on_event = lambda msg: self.lg.warn(msg, stage="hspice")   # v5.9a: licence retries and simulations that did not run
         self.job = json.loads((self.run / "job.json").read_text())
         self.ctx = json.loads((self.run / "context.json").read_text())
         self.url = (self.ctx.get("llm") or {}).get("url") or DEFAULT_URL
@@ -1223,6 +1223,17 @@ class Pipeline:
             wd = self.run / "work" / f"cand{ci}"
             wd.mkdir(parents=True, exist_ok=True)
             out["extras"] = extras.run_loop(self, ci, wd, out["tests"])
+        import moreana
+        asked = moreana.requested(self)
+        for n in (x for x in asked if x in moreana.EXTRA_NAMES and x not in (out.get("extras") or {})):   # v5.9a: noise / swing asked for by name
+            wd = self.run / "work" / f"cand{ci}"
+            wd.mkdir(parents=True, exist_ok=True)
+            out.setdefault("extras", {})[n] = extras.run_one(self, n, wd, out["tests"])
+        names = [x for x in asked if x in moreana.NAMES]
+        if names:   # v5.9a: additional analyses, only on request (off by default), informational, never stop a run
+            wd = self.run / "work" / f"cand{ci}"
+            wd.mkdir(parents=True, exist_ok=True)
+            out["more"] = moreana.run_all(self, ci, wd, out["tests"], names)
         return out
 
     def cluster(self, cands):
@@ -1588,18 +1599,25 @@ class Pipeline:
         import extras as EX
         import specs as SPEC
         ex_on = EX.enabled(self)
-        ex_data = (win or {}).get("extras") if EX.switched_on(self) else None
+        import moreana
+        asked = [n for n in moreana.requested(self) if n in moreana.EXTRA_NAMES]   # v5.9a: an explicit request is reported even with the extras switched off
+        ex_data = (win or {}).get("extras") if EX.switched_on(self) or asked else None
         if ex_on and ex_data is None:   # no winner / the run stopped: the report says why (never silent)
             why = "the run stopped before the measurement" if stopped else "no candidate produced a result"
             ex_data = {n: {"status": "not_measured", "reason": why} for n in ("noise", "swing")}
+        for n in asked:
+            if n not in (ex_data or {}):
+                ex_data = dict(ex_data or {}, **{n: {"status": "not_measured", "reason": "requested, but the run stopped before the measurement" if stopped else "requested, but no candidate produced a result"}})
         if ex_data:
             atomic_json(self.run / "extras.json", ex_data)
         inp = {"meta": meta, "inputs": inputs, "card": {"lines": card_lines}, "tests": tests, "metrics": (win or {}).get("metrics") or {}, "rejected": (win or {}).get("rejected") or {}, "analyses": [r for r in summary["analyses"] if not win or r["candidate"] == win["candidate"]],
-               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "extras": ex_data, "user_specs": SPEC.load(self.ctx, self.job), "flags": list(ver.get("flags") or []) + self.node_limit_lines(win) + M_fd_notes(self.card or {}) + BM.warnings(self.card or {}) + ["NOTE: " + t for t in BM.search_notes(self.card or {}, M_bias_text)], "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
+               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "extras": ex_data, "user_specs": SPEC.load(self.ctx, self.job), "flags": list(ver.get("flags") or []) + self.node_limit_lines(win) + M_fd_notes(self.card or {}) + BM.warnings(self.card or {}) + sim.failure_lines(self.run / "work") + ["NOTE: " + t for t in BM.search_notes(self.card or {}, M_bias_text)], "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
                "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None, "card_full": card,
                "files": ["work/cand*/*.sp, *.lis (decks and HSPICE outputs)", "diagnostics.json", "decisions.json" if decs else "decisions.json (decision field off)", "report_data.json", "report_legacy.md (old format)", "logs/llm (prompts and replies)"]}
         if stopped:
             inp["stopped"] = stopped
+        if (win or {}).get("more"):   # v5.9a: requested additional analyses (engine/moreana.py)
+            inp["more"] = win["more"]
         if getattr(self, "vcm_band", None):   # v5.8
             import vcmsrc
             inp["vcm_band"] = vcmsrc.report_rows(self.vcm_band)
@@ -1786,6 +1804,8 @@ class Pipeline:
 
     def go(self):
         t0 = time.time()
+        for f in (self.run / "work").rglob(sim.FAIL_FILE):   # v5.9a: failures of an earlier run of this folder
+            f.unlink()
         self.lg.status("running", started=time.strftime("%Y-%m-%d %H:%M:%S"), stage="spec", pid=os.getpid())
         self.lg.info(f"Run started: {self.job.get('name')} · {self.topology_label('id')} · {self.tech.get('id')} · corner {self.corner} · N={self.n_cand}")
         try:
@@ -1841,7 +1861,7 @@ class Pipeline:
             self.write_stop_report("DUT precheck", str(e), dg, legacy=f"# tMAGE report: {self.job.get('name')}\n\n## Run stopped by the DUT precheck\n\n{e}\n\n" + "\n".join(self.vcm_warning_lines() + (dg[0] if dg else [])) + "\n")
             self.lg.status("failed", error=str(e)[:300], finished=time.strftime("%Y-%m-%d %H:%M:%S"))
             return False
-        except Exception as e:
+        except (Exception, LicenseError) as e:
             self.lg.error(f"Run error: {e}\n{traceback.format_exc()}")
             if not (self.run / "report.md").exists():
                 dg = self.diagnose(None, extra_errors=[str(e)])

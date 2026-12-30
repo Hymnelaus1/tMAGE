@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: `done`, `running`, `next`, `later`. Order inside a section is priority. Current version: v5.9.1 (tag). Plan date: 2026-12-30.
+Status: `done`, `running`, `next`, `later`. Order inside a section is priority. Current version: v5.9a (tag). Plan date: 2026-12-31.
 
 ## Current framing
 
@@ -22,6 +22,7 @@ The contribution is a **script-based, physics-checked testbench generator** (car
 - [x] LLM diagnosis with a verified lesson database, two pre-registered rounds: did not beat the rules, stays OFF
 - [x] v5.9: evidence path for unnamed topologies, source-side bias current, slew rate of fully differential circuits, IHP high-voltage transistors (regress27 2162 metrics, 0 differences; unseen4 as development set 94/103)
 - [x] v5.9 one-shot held-out run (unseen5): 30/66 strict, 30/35 measured, 10/18 circuits; IHP 0/16
+- [x] v5.9a: v5.9.1 plus new analyses (optional rejection, closed-loop and settling analyses, noise and swing on request, licence retry); full test on the merge gave the same scores as v5.9.1
 - [x] v5.9.1: IHP resistors and capacitors, bias current through an enable switch, clearer message for a missing transistor model (106 cards of the isolation check: no change outside IHP except one refusal text; full tests give the same scores as v5.9)
 - [x] Verilog-A toolchain smoke test
 - [x] GitHub repository (private), tags, automatic backup
@@ -29,7 +30,7 @@ The contribution is a **script-based, physics-checked testbench generator** (car
 ## After v5.9
 
 * `running` New optional analyses (off by default) and a wider check of noise and output swing.
-* `running` BGR in stages with a gate after each: SAED90 (at least 95 % of the reference values), SKY130, GF180. First locked SAED90 exam: 7/80, failed (mainly no 2.5 V transistors and unknown core structures); a new locked set follows after the fixes.
+* `running` BGR in stages with a gate after each: SAED90 (at least 95 % of the reference values), SKY130, GF180. First locked SAED90 exam: 7/80, failed (mainly no 2.5 V transistors and unknown core structures). Second locked exam: 37/73, failed (gate 70): all 37 measured keys right, but 4 of 8 healthy circuits were refused because the engine does not recognise their structure. The SAED90 gate is not passed; Sky130 has not started.
 * `next` Review of thresholds without a textbook source. New engine rules need a source and a person's decision; no rule is added to match a single published number, and nothing is added automatically.
 
 ## Later

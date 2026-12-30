@@ -5,6 +5,7 @@ import json
 import shutil
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -20,6 +21,64 @@ def hspice_env():
             val = re.sub(r"\$(\w+)|\$\{(\w+)\}", lambda x: env.get(x.group(1) or x.group(2), ""), val)
             env[m.group(1)] = val
     return env
+
+
+# ---------------------------------------------------------------- licence failures and simulations that did not run (v5.9a)
+class LicenseError(BaseException):
+    """HSPICE could not get a licence even after the retries. Deliberately NOT an Exception: the many `except Exception` handlers around optional
+    measurements must not turn it into a missing value; the run boundaries (Pipeline.go, the app handlers) catch it by name."""
+
+
+RETRY_PAUSES = (10, 30, 60)   # seconds before retry 1, 2, 3 (deneysel)
+_sleep = time.sleep
+on_event = None               # set by the pipeline: callable(text) writing into the run log
+FAIL_FILE = "hspice_failures.txt"
+_LICENSE_RX = re.compile(r"unable to check ?out|cannot connect to (?:a |the )?license server|license server (?:system )?(?:is down|does not support)|flexlm error|flexnet licensing error", re.I)
+
+
+def notify(text):
+    if on_event:
+        on_event(text)
+    else:
+        print("WARNING: " + text, file=sys.stderr)
+
+
+def license_failure(rc, out, lis):
+    """The licence line of the output / listing when the simulation failed for lack of a licence, else None. A run that ended with rc 0 and a concluded
+    job is not a failure, whatever a first checkout attempt printed."""
+    if rc == 0 and "job concluded" in lis.lower():
+        return None
+    for text in (lis, out):
+        for line in text.splitlines():
+            if _LICENSE_RX.search(line):
+                return line.strip()
+    return None
+
+
+def license_stop(base, line, tries):
+    return LicenseError(f"HSPICE could not get a license (Unable to checkout) for the simulation '{base}' after {tries} tries.\n"
+                        f"Problem: the simulation did not run, so its values would be missing; the run is stopped.\n"
+                        f"Cause: {line[:200]}\n"
+                        "Options: 1) check the VPN and run again; 2) wait for a free license and run again; 3) check SNPSLMD_LICENSE_FILE in config/env.sh.")
+
+
+def record_failure(workdir, base, reason):
+    """A simulation that timed out or could not be started: written down so that the report names it (never a silent hole)."""
+    with (Path(workdir) / FAIL_FILE).open("a") as fh:
+        fh.write(f"{base}\t{reason}\n")
+    notify(f"HSPICE {reason} in the simulation '{base}'")
+
+
+def failure_lines(root):
+    """One report warning per recorded failure below `root`; [] in a run without one."""
+    out = []
+    for f in sorted(Path(root).rglob(FAIL_FILE)):
+        for row in f.read_text().splitlines():
+            base, _, reason = row.partition("\t")
+            line = f"HSPICE {reason} in the test simulation '{base}' ({f.parent.name}): a value from this simulation may be missing or replaced by a fallback."
+            if line not in out:
+                out.append(line)
+    return out
 
 
 def run_hspice(workdir, netlist, timeout=300):
@@ -38,13 +97,27 @@ def run_hspice(workdir, netlist, timeout=300):
                 shutil.move(str(path), str(previous / path.name))
         if (workdir / netlist).is_file():
             shutil.copy2(workdir / netlist, history / Path(netlist).name)
-        try:
-            p = subprocess.run(['hspice', '-i', netlist, '-o', base], cwd=workdir, env=hspice_env(), capture_output=True, text=True, timeout=timeout)
-            out, rc = (p.stdout or '') + (p.stderr or ''), p.returncode
-        except subprocess.TimeoutExpired:
-            out, rc = f'TIMEOUT ({timeout} s)', -1
-        except FileNotFoundError:
-            out, rc = 'hspice command not found (check env.sh / installation)', -2
+        for attempt in range(len(RETRY_PAUSES) + 1):
+            try:
+                p = subprocess.run(['hspice', '-i', netlist, '-o', base], cwd=workdir, env=hspice_env(), capture_output=True, text=True, timeout=timeout)
+                out, rc = (p.stdout or '') + (p.stderr or ''), p.returncode
+            except subprocess.TimeoutExpired:
+                out, rc = f'TIMEOUT ({timeout} s)', -1
+            except FileNotFoundError:
+                out, rc = 'hspice command not found (check env.sh / installation)', -2
+            listing = workdir / (base + '.lis')
+            lic = license_failure(rc, out, listing.read_text(errors='replace') if listing.exists() else '')
+            if not lic:
+                break
+            for path in workdir.glob(base + '.*'):   # nothing of a failed attempt may be read as a result
+                if path.suffix not in ('.sp', '.lock') and path.is_file():
+                    shutil.move(str(path), str(history / f'license_{attempt}_{path.name}'))
+            if attempt == len(RETRY_PAUSES):
+                raise license_stop(base, lic, attempt + 1)
+            notify(f"HSPICE license failure in '{base}', retry {attempt + 1} of {len(RETRY_PAUSES)} after {RETRY_PAUSES[attempt]} s: {lic[:160]}")
+            _sleep(RETRY_PAUSES[attempt])
+        if rc in (-1, -2):
+            record_failure(workdir, base, out)
         if rc:
             for ext in ('ma0', 'mt0', 'ms0'):
                 path = workdir / (base + '.' + ext)

@@ -1295,6 +1295,20 @@ def normalise_phase(vals, obs=None):
     return pm
 
 
+PLAUSIBLE_DB = {"cmrr": (20, 160), "psrr": (0, 160)}   # deneysel: plausible CMRR / PSRR (also the report's numerical-zero warning)
+
+
+def numerical_zero_notes(values):
+    """v5.9a: one report warning per CMRR / PSRR value above the plausible range. The value and its status are not changed. values: {code: dB or None}."""
+    out = []
+    for code, label, test in (("cmrr", "CMRR", "cmrr"), ("psrr", "PSRR", "psrr"), ("psrr_vss_db", "PSRR- (negative supply)", "psrr")):
+        v = values.get(code)
+        if isinstance(v, (int, float)) and v > PLAUSIBLE_DB[test][1]:
+            out.append(f"{label} = {v:.1f} dB is above the plausible range ({PLAUSIBLE_DB[test][1]} dB): numerically zero response of a perfectly matched netlist; "
+                       "in silicon it is set by mismatch, do not use the number.")
+    return out
+
+
 def validate(test_id, vals, p, card, obs=None):
     """Physical checks on the measured values; the strings are fed back to the model."""
     bad = []
@@ -1327,7 +1341,7 @@ def validate(test_id, vals, p, card, obs=None):
             if p.get("servo") and ad_plain <= HIGH_GAIN_DB:
                 bad.append(f"the plain open-loop gain is only {ad_plain:.0f} dB (<= {HIGH_GAIN_DB} dB): the servo moves the operating point and changes CMRR/PSRR, use servo=false")
         r = vals.get(test_id)
-        lo, hi = (20, 160) if test_id == "cmrr" else (0, 160)
+        lo, hi = PLAUSIBLE_DB[test_id]
         if r is None:
             bad.append(f"{test_id} not measured")
         elif not lo <= r <= hi and obs is not None:   # R4: a systematic CMRR/PSRR outside the plausible range is information, not a failure

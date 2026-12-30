@@ -11,7 +11,7 @@ GTU ELM491 graduation project. Given an analog op-amp netlist, tMAGE builds a ci
 > **Note:** This public repository is a cleaned copy; PDK model files, third-party benchmark netlists and course material were removed; see the private project for full validation data.
 > Some links, file references and tests below point to removed files. Licence: MIT, see [LICENSE](LICENSE).
 
-**What is and is not claimed (status 2026-12-30, v5.9.1):**
+**What is and is not claimed (status 2026-12-31, v5.9a):**
 
 * Defensible: (1) a script pipeline that derives the card from a netlist and generates self-checking decks; the full tests of the v5.9 and v5.9.1 tags gave the same 2162 metrics as the reference on the classic 27 circuits (0 differences), and v5.6 to v5.9 were each run once on held-out circuits (see Evidence); (2) a measured LLM role (see LLM role).
 * Not claimed: that LLM agents generate the testbenches better than the script, that the LLM improves any measured number, or that **majority voting verifies results** (measured in v5.4, docs/72: no gain over a single model, 4-20x slower, off by default). The DA "162/162" is the score of the script's suggestions.
@@ -21,7 +21,7 @@ Students: Orhan Haluk Tascioglu, Nisa Bekci. Advisor: Prof. Dr. Engin Afacan.
 
 ## Status
 
-Work in progress. Current version: **v5.9.1** (git tag): v5.9 plus fixes made after its held-out run (IHP items and a bias value given under the pin's own name). Every change set is tagged and checked by a fast suite per step and a full regression (gate and regress27) at each milestone.
+Work in progress. Current version: **v5.9a** (git tag): v5.9.1 plus optional analyses; its full test gave the same scores as v5.9.1. v5.9.1 is v5.9 plus fixes made after its held-out run (IHP items and a bias value given under the pin's own name). Every change set is tagged and checked by a fast suite per step and a full regression (gate and regress27) at each milestone.
 
 | Tag | What changed |
 |---|---|
@@ -37,6 +37,7 @@ Work in progress. Current version: **v5.9.1** (git tag): v5.9 plus fixes made af
 | v5.8 | Designer VCM as input (sensitivity band when not given), fully differential reading (`vout_n`), GF180 5 V record, stacked and parallel tails, output DC level and sign-check ladder, separate rows for circuit power and external bias power, slew limit from the peak tail current, measured-oscillation check |
 | v5.9 | Pair and tail found from circuit evidence when the topology has no name, bias current entering at a source terminal, slew rate of fully differential circuits, IHP high-voltage transistors, thin saturation margins shown as information, checks that refuse a non-finite or railed result |
 | v5.9.1 | IHP resistors and capacitors, bias pin behind an enable switch, a missing transistor model is named first, a bias value given under the pin's own name is used; cards and decks of the other technologies unchanged |
+| v5.9a | v5.9.1 plus optional analyses: rejection, closed-loop and settling analyses, noise and swing on request, licence retry. All full-test scores equal v5.9.1 |
 
 | | |
 |---|---|
@@ -108,7 +109,7 @@ Done, running, next. Details and order: [ROADMAP.md](ROADMAP.md).
 | done | v5.8: fully differential reading, tail classification, output DC level, GF180 5 V, power boundary |
 | done | LLM diagnosis with a lesson database, measured on newly injected faults: did not beat the rules, stays off |
 | done | v5.9.1: IHP passives and enable-switch bias, without any change for other technologies |
-| running | BGR on SAED90: the first locked exam failed (7/80 keys, gate 76); missing device and core support is being added, then a new locked set |
+| running | BGR on SAED90: the first locked exam failed (7/80 keys, gate 76); the second locked exam failed (37/73, gate 70): the engine refuses structures it does not recognise; the SAED90 gate is not passed and Sky130 has not started |
 | running | BGR in stages: SAED90 first, then SKY130, then GF180 |
 | later | PVT and Monte Carlo, LNA, COMP and OSC, final report and presentation |
 

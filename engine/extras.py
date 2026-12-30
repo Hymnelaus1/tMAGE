@@ -197,7 +197,10 @@ def run_noise(pl, wd, tests):
         m.update({"noise_floor": tab["floor"], "noise_floor_f_hz": tab["floor_f"]})
         if tab.get("corner"):
             m["noise_corner_hz"] = tab["corner"]
-        est, note = thermal_estimate(card, _op(card, lis), float((card.get("bias") or {}).get("temp", 25.0)))   # 25 C = deck temperature (provenance.TEMP_C)
+        try:   # v5.9a: the book check needs the .op table; when it cannot be read the measured noise stays and only the check is "not checked"
+            est, note = thermal_estimate(card, _op(card, lis), float((card.get("bias") or {}).get("temp", 25.0)))   # 25 C = deck temperature (provenance.TEMP_C)
+        except Exception as e:   # noqa: BLE001
+            est, note = None, f"{type(e).__name__}: {e}"
         if est:
             ratio = tab["floor"] / est
             m["noise_thermal_est"], m["noise_thermal_ratio"] = est, ratio
@@ -353,7 +356,10 @@ def run_swing(pl, wd, tests):
     checks = []
     if sw["clipped"]:
         checks.append({"name": "sweep range", "ok": False, "value": None, "text": "the closed-loop gain stayed linear over the whole sweep: the swing is larger than the sweep range", "source": SRC_SWING_METHOD})
-    est = swing_estimate(card, lis, vss, p["vdd"])
+    try:   # v5.9a: as for noise, a failed book check does not remove the measured swing
+        est = swing_estimate(card, lis, vss, p["vdd"])
+    except Exception as e:   # noqa: BLE001
+        est = {"why": f"{type(e).__name__}: {e}"}
     if est.get("why"):
         checks.append({"name": "swing vs VDD - VSD,sat / VSS + VDS,sat", "ok": None, "value": None, "text": "not checked: " + est["why"], "source": SRC_SWING_LIMIT})
     else:
@@ -432,6 +438,23 @@ def run_loop(pl, ci, wd, tests):
             r = {"status": "not_measured", "reason": f"{type(e).__name__}: {e}"}
     pl.lg.info("stb_loop: " + ("measured" if r["status"] == "measured" else f"not measured ({r['reason']})"), test="stb_loop")
     return {"stb_loop": r}
+
+
+def run_one(pl, name, wd, tests):
+    """v5.9a: one extra test ("noise" / "swing") on explicit request, for any op-amp card. Never raises (except the licence error)."""
+    if not pl.card:
+        r = {"status": "not_measured", "reason": "no circuit card (the run stopped before the card was built)"}
+    else:
+        try:
+            r = {"noise": run_noise, "swing": run_swing}[name](pl, wd, tests)
+        except RuntimeError as e:
+            if "Unable to checkout" in str(e):
+                raise
+            r = {"status": "not_measured", "reason": f"{type(e).__name__}: {e}"}
+        except Exception as e:   # noqa: BLE001  an extra test never stops the run
+            r = {"status": "not_measured", "reason": f"{type(e).__name__}: {e}"}
+    pl.lg.info(f"{name} (requested): " + ("measured" if r["status"] == "measured" else f"not measured ({r['reason']})"), test=name)
+    return r
 
 
 def run_all(pl, ci, wd, tests):

@@ -683,7 +683,7 @@ class H(BaseHTTPRequestHandler):
                 self._json({"ok": True, "dir": str(d), "stages": handoff.status(d)})
             else:
                 self._json({"error": "not found"}, 404)
-        except Exception as e:
+        except (Exception, sim.LicenseError) as e:
             self._json({"error": str(e)}, 500)
 
 

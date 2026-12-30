@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "engine"))
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from provenance import source_counts
+import sim  # noqa: E402  (v5.9a: sim.LicenseError is not an Exception)
 import score_golden as sg  # noqa: E402  (read-only: TEST_OF, source_of, to_golden_unit)
 import da_lab_wave as wave  # noqa: E402  (helper module in app/: .meas lines of a deck)
 
@@ -484,7 +485,7 @@ def _worker(job, wd, lab_fn):
     except Cancelled:
         say(job, "Cancelled by user")
         job["phase"] = "cancelled"
-    except Exception as e:  # noqa: BLE001
+    except (Exception, sim.LicenseError) as e:  # noqa: BLE001
         job["error"] = "%s: %s" % (type(e).__name__, e)
         job["phase"] = "error"
         say(job, "ERROR " + job["error"])

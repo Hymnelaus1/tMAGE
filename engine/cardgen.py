@@ -976,13 +976,28 @@ def run_hspice(work, tag, deck, timeout=240, check_mos=True):
     fn = os.path.join(work, tag + ".sp")
     open(fn, "w").write(deck)
     cmd = "source %s >/dev/null 2>&1; cd %s && hspice -i %s.sp -o %s > %s.out 2>&1" % (ENV_SH, work, tag, tag, tag)
-    try:
-        subprocess.run(["bash", "-c", cmd], timeout=timeout, check=False)
-    except subprocess.TimeoutExpired:
-        raise SimError("hspice timeout in " + tag)
     lis = os.path.join(work, tag + ".lis")
     out = os.path.join(work, tag + ".out")
-    otxt = open(out, errors="ignore").read() if os.path.exists(out) else ""
+    for attempt in range(len(simmod.RETRY_PAUSES) + 1):
+        try:
+            p = subprocess.run(["bash", "-c", cmd], timeout=timeout, check=False)
+        except subprocess.TimeoutExpired:
+            simmod.record_failure(work, tag, "TIMEOUT (%s s)" % timeout)
+            raise SimError("hspice timeout in " + tag)
+        otxt = open(out, errors="ignore").read() if os.path.exists(out) else ""
+        rc = getattr(p, "returncode", 0)
+        lic = simmod.license_failure(rc, otxt, open(lis, errors="ignore").read() if os.path.exists(lis) else "")
+        if not lic:
+            break
+        for ext in (".lis", ".ma0", ".out"):
+            if os.path.exists(os.path.join(work, tag + ext)):
+                os.remove(os.path.join(work, tag + ext))
+        if attempt == len(simmod.RETRY_PAUSES):
+            raise simmod.license_stop(tag, lic, attempt + 1)
+        simmod.notify("HSPICE license failure in '%s', retry %d of %d after %s s: %s" % (tag, attempt + 1, len(simmod.RETRY_PAUSES), simmod.RETRY_PAUSES[attempt], lic[:160]))
+        simmod._sleep(simmod.RETRY_PAUSES[attempt])
+    if rc == 127 and not os.path.exists(lis):
+        simmod.record_failure(work, tag, "command not found (check env.sh / installation)")
     if "license" in otxt.lower() and "fail" in otxt.lower() and not os.path.exists(lis):
         raise SimError("HSPICE license not available (VPN?)")
     if not os.path.exists(lis):

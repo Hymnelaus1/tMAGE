@@ -341,6 +341,8 @@ def build(inp):
     if second:
         d["second_measures"] = second
     d["extras"] = ex
+    if inp.get("more"):   # v5.9a: present only when the user asked for additional analyses
+        d["more"] = inp["more"]
     d["checks"]["extras"] = extra_checks(ex)
     # summary rows
     summ = []
@@ -376,6 +378,10 @@ def build(inp):
         W.append({"text": f, "source": "script (verifier)"})
     for line in inp.get("vcm_lines") or []:
         W.append({"text": line.lstrip("- ").strip(), "source": "script (M-20, A&H 2e Sec. 5.2 p.186)"})
+    import methods as MT   # v5.9a: CMRR / PSRR of a numerically zero response
+    second_db = {"psrr_vss_db": ((tests.get("psrr") or {}).get("measures") or {}).get("psrr_vss_db")}
+    for t in MT.numerical_zero_notes(dict(second_db, cmrr=metrics.get("cmrr"), psrr=metrics.get("psrr"))):
+        W.append({"text": t, "source": "script (plausible range, deneysel)"})
     seen = set()
     for t in TEST_ORDER:
         for w in (tests.get(t) or {}).get("warnings") or []:
@@ -474,6 +480,9 @@ def render(d):
         for x in sc["invalid"]:
             L.append(f"- Specification {x['key']} ignored: {x['reason']}")
         L += ["", f"Result: {sc['pass']} pass, {sc['fail']} fail, {sc['not_measured']} not measured" + (f", {len(sc['invalid'])} ignored" if sc["invalid"] else "") + "." + (" Failed specifications are open items in the recommendations (Section 7b)." if sc["fail"] else ""), ""]
+    if d.get("more"):
+        import moreana
+        L += moreana.report_lines(d["more"])
     L += ["## 5. Checks (script)", ""]
     ck = d.get("checks") or {}
     if ck.get("margins"):
