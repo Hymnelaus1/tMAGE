@@ -1416,6 +1416,33 @@ def role_rails(roles):
     return {str(p).lower() for p, r in (roles or {}).items() if r in ("supply_pos", "supply_neg")} | RAIL_STOP
 
 
+def static_levels(mos, pas, rails):
+    """v5.9.1: {net: 0 | 1} for nets whose DC level is fixed by the structure: the output of a static CMOS inverter (one NMOS + one PMOS, common gate, common drain,
+    sources on the two rails, nothing else on that drain: no other channel, no resistor) whose input is one of its own rails or another such net.
+    With the input on a rail one transistor has Vgs = 0 (off) and the other the full supply (on), so the output sits on the other rail. deneysel (static CMOS logic)."""
+    full = [m for m in mos if all(hasattr(m, a) for a in ("d", "g", "s", "b"))]
+    on = {}
+    for m in full:
+        for n in (m.d, m.s):
+            on.setdefault(n, []).append(m)
+    loaded = {n.lower() for p in (pas or []) if str(p.get("kind", "")).lower().startswith("r") for n in p.get("nodes", [])[:2]}
+    invs = []
+    for y, ms in on.items():
+        if len(ms) == 2 and y not in rails and y not in loaded and {m.typ for m in ms} == {"n", "p"}:
+            n, p = sorted(ms, key=lambda m: m.typ)
+            if n.d == y and p.d == y and n.g == p.g and n.s in rails and p.s in rails and n.s != p.s:
+                invs.append((y, n.g, n.s, p.s))
+    levels, grew = {}, True
+    while grew:
+        grew = False
+        for y, x, low, high in invs:
+            v = 0 if x == low else 1 if x == high else levels.get(x)
+            if y not in levels and v is not None:
+                levels[y] = 1 - v
+                grew = True
+    return levels
+
+
 def current_pin_diodes(mos, pas, pin, rails=None):
     """Diode-connected MOSFETs (gate = drain) that a bias_current pin feeds: directly on the pin, or behind series resistor(s) pin -> R -> ... -> diode
     (the reference current flows through the resistor into the diode; empirical rule, M-22, unseen T1/T4). The walk follows resistors only, never through a rail or ground.
@@ -1423,15 +1450,25 @@ def current_pin_diodes(mos, pas, pin, rails=None):
     v5.4: it also follows a series PASS device (enable switch): a MOSFET with one channel terminal on the walked node whose gate is an enable net (a net that only
     drives gates) or is tied to its own bulk (a supply); the current goes through its channel to the other terminal (rajinthan_ttsky_opamp: Iref -> XM9(gate EN) -> VGref diode).
     v5.9 P5: a diode connected THROUGH a resistor also counts: gate and drain are different nodes but both lie on the pin's walk (R between gate and drain, the level shift
-    of the low-voltage cascode mirror, Razavi 2e Sec. 5.2 Fig. 5.16(a) p.142). A resistor from the gate to a node that is not this transistor's drain does not count."""
+    of the low-voltage cascode mirror, Razavi 2e Sec. 5.2 Fig. 5.16(a) p.142). A resistor from the gate to a node that is not this transistor's drain does not count.
+    v5.9.1: only when the walk above finds NO diode (so a circuit accepted before is never changed): it is repeated with pass devices whose gate is not a gate-only net but a
+    constant logic level that turns them ON (static_levels: an enable switch driven by inverters from a tied enable input). A switch held OFF is not followed."""
     pin = pin.lower()
     rails = {str(r).lower() for r in rails} | RAIL_STOP if rails else RAIL_STOP
-    nodes = {pin}
-    todo = [pin]
     res = [[n.lower() for n in p["nodes"][:2]] for p in (pas or []) if str(p.get("kind", "")).lower().startswith("r") and len(p.get("nodes", [])) >= 2]
     full = [m for m in mos if all(hasattr(m, a) for a in ("d", "g", "s", "b"))]
     channel = {n for m in full for n in (m.d, m.s)}
     passdev = [m for m in full if m.g != m.d and m.g != m.s and m.d != m.s and (m.g not in channel or m.g == m.b)]   # enable / supply-tied gate
+    found = _diodes_on_walk(mos, pin, res, passdev, rails)
+    if found:
+        return found
+    levels = static_levels(mos, pas, rails)
+    held_on = [m for m in full if m.d != m.s and m.g not in (m.d, m.s) and levels.get(m.g) == (1 if m.typ == "n" else 0)]
+    return _diodes_on_walk(mos, pin, res, passdev + held_on, rails) if held_on else found
+
+
+def _diodes_on_walk(mos, pin, res, passdev, rails):
+    nodes, todo = {pin}, [pin]
     while todo:
         n = todo.pop()
         for a, b in res:

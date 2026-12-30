@@ -11,9 +11,9 @@ GTU ELM491 graduation project. Given an analog op-amp netlist, tMAGE builds a ci
 > **Note:** This public repository is a cleaned copy; PDK model files, third-party benchmark netlists and course material were removed; see the private project for full validation data.
 > Some links, file references and tests below point to removed files. Licence: MIT, see [LICENSE](LICENSE).
 
-**What is and is not claimed (status 2026-12-30, v5.9):**
+**What is and is not claimed (status 2026-12-30, v5.9.1):**
 
-* Defensible: (1) a script pipeline that derives the card from a netlist and generates self-checking decks; the full test of the v5.9 tag gave the same 2162 metrics as its reference on the classic 27 circuits (0 differences), and v5.6 to v5.9 were each run once on held-out circuits (see Evidence); (2) a measured LLM role (see LLM role).
+* Defensible: (1) a script pipeline that derives the card from a netlist and generates self-checking decks; the full tests of the v5.9 and v5.9.1 tags gave the same 2162 metrics as the reference on the classic 27 circuits (0 differences), and v5.6 to v5.9 were each run once on held-out circuits (see Evidence); (2) a measured LLM role (see LLM role).
 * Not claimed: that LLM agents generate the testbenches better than the script, that the LLM improves any measured number, or that **majority voting verifies results** (measured in v5.4, docs/72: no gain over a single model, 4-20x slower, off by default). The DA "162/162" is the score of the script's suggestions.
 * Held-out results below are one-shot, script-mode runs. Development scores are labelled as such and are not proof. A held-out set counts once: unseen2 to unseen5 have now been seen, so later results on them are development results only. "In tolerance" means agreement with the designer's testbench, not proof that a value is right.
 
@@ -21,7 +21,7 @@ Students: Orhan Haluk Tascioglu, Nisa Bekci. Advisor: Prof. Dr. Engin Afacan.
 
 ## Status
 
-Work in progress. Current version: **v5.9** (git tag), plus one fix made after its held-out run (a bias value given under the pin's own name is now used). Every change set is tagged and checked by a fast suite per step and a full regression (gate and regress27) at each milestone.
+Work in progress. Current version: **v5.9.1** (git tag): v5.9 plus fixes made after its held-out run (IHP items and a bias value given under the pin's own name). Every change set is tagged and checked by a fast suite per step and a full regression (gate and regress27) at each milestone.
 
 | Tag | What changed |
 |---|---|
@@ -36,6 +36,7 @@ Work in progress. Current version: **v5.9** (git tag), plus one fix made after i
 | v5.7 | New report fields (slew variants, per-rail PSRR, loop gain via .LSTB, VCM source), complementary-input block, technology records; milestone passed, rule audit with 0 WRONG |
 | v5.8 | Designer VCM as input (sensitivity band when not given), fully differential reading (`vout_n`), GF180 5 V record, stacked and parallel tails, output DC level and sign-check ladder, separate rows for circuit power and external bias power, slew limit from the peak tail current, measured-oscillation check |
 | v5.9 | Pair and tail found from circuit evidence when the topology has no name, bias current entering at a source terminal, slew rate of fully differential circuits, IHP high-voltage transistors, thin saturation margins shown as information, checks that refuse a non-finite or railed result |
+| v5.9.1 | IHP resistors and capacitors, bias pin behind an enable switch, a missing transistor model is named first, a bias value given under the pin's own name is used; cards and decks of the other technologies unchanged |
 
 | | |
 |---|---|
@@ -48,11 +49,11 @@ Work in progress. Current version: **v5.9** (git tag), plus one fix made after i
 
 ## Evidence
 
-v5.9 full tests (2026-12-30, on the tag):
+v5.9 and v5.9.1 full tests (2026-12-30, on each tag; scores are the same for both unless a line says otherwise):
 
 * Classic 27 circuits: 2162 metrics, 0 differences to the reference.
 * Golden90: 27/27 in tolerance when the designer's VCM is given, 19/27 when it is not.
-* Fast suite (smoke): 1051 tests, 1050 pass, 1 expected failure. Block recognition 67/67 in every variant; LOADBench topology 100/101. Injected faults: 10/11.
+* Fast suite (smoke): v5.9 1051 tests, 1050 pass, 1 expected failure; v5.9.1 1063 tests, 1062 pass, 1 expected failure. Block recognition 67/67 in every variant; LOADBench topology 100/101. Injected faults: 10/11.
 * Development scores (these circuits were also used for fixing): unseen4 94/103 (held-out with v5.8: 77/103), unseen3 69/71, unseen2 dev split 43/47, old unseen op-amps 22/25.
 
 Held-out runs (keys from the designers' own testbenches, split locked before the run, one shot, script mode, nothing tuned afterwards):
@@ -106,7 +107,8 @@ Done, running, next. Details and order: [ROADMAP.md](ROADMAP.md).
 | done | Held-out runs: v5.6 (39/47), v5.7 (49/71), v5.8 (77/103) and v5.9 (30/66) |
 | done | v5.8: fully differential reading, tail classification, output DC level, GF180 5 V, power boundary |
 | done | LLM diagnosis with a lesson database, measured on newly injected faults: did not beat the rules, stays off |
-| running | v5.9.1: IHP passives and enable-switch bias, without any change for other technologies |
+| done | v5.9.1: IHP passives and enable-switch bias, without any change for other technologies |
+| running | BGR on SAED90: the first locked exam failed (7/80 keys, gate 76); missing device and core support is being added, then a new locked set |
 | running | BGR in stages: SAED90 first, then SKY130, then GF180 |
 | later | PVT and Monte Carlo, LNA, COMP and OSC, final report and presentation |
 

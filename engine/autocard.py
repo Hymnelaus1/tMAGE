@@ -161,6 +161,21 @@ def general_path_reasons(card, accept_unsaturated=False):
     return why
 
 
+_NO_MODEL_RE = re.compile(r'Definition of model/subckt "([^"]+)" is not found')
+
+
+def missing_models_note(work):
+    """M-157: the refusal names a model HSPICE could not find first ('' when there is none). Read from the listings of this card build; text only."""
+    names = set()
+    for f in Path(work).rglob("*.lis"):
+        names.update(_NO_MODEL_RE.findall(f.read_text(errors="ignore")))
+    if not names:
+        return ""
+    return ("Problem: HSPICE found no model or sub-circuit %s used by the netlist, so no simulation ran; the reasons below follow from that. | Cause: neither the netlist "
+            "nor the selected technology record defines it. | Options: (a) select the technology whose models the netlist uses, (b) include the model cards in the "
+            "netlist, (c) rename the models to ones the selected technology has. || " % ", ".join("'%s'" % n for n in sorted(names)))
+
+
 FD_REFUSAL = ("Problem: the circuit is fully differential (structure: '%s' and '%s' are mirror images under a swap of the inputs) but only one output is given. | "
               "Cause: one output against a differential drive is a half circuit: gain 6 dB below Ad, unity-gain frequency and phase margin read at the wrong point. | "
               "Options: (a) give vout_n in the pin map (the second output must be a port of the .subckt; do not load it yourself, tMAGE puts C_L on both outputs); "
@@ -415,7 +430,7 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None, job_files
         summary += "; bias " + ", ".join(f"{p}={'%g uA' % (M.ibias_of(card, p) * 1e6) if card['roles'].get(p) == 'bias_current' and isinstance(M.ibias_of(card, p), float) else b.get('vbias')} ({src})"
                                        for p, src in bsrc.items())
     if why:
-        raise CardError("autocard: the netlist could not be understood reliably, nothing was measured. " + " | ".join(why[:4]) + " | found: " + summary)
+        raise CardError("autocard: " + missing_models_note(wd) + "the netlist could not be understood reliably, nothing was measured. " + " | ".join(why[:4]) + " | found: " + summary)
     t = textbook_roles(card) if str(card["topology"]).startswith("auto:single_stage") else None
     if t:
         card["textbook"] = t

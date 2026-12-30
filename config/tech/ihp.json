@@ -1,6 +1,6 @@
 {
  "id": "ihp",
- "label": "IHP SG13G2 MOS: LV sg13_lv and HV sg13_hv (converted HSPICE copy)",
+ "label": "IHP SG13G2: MOS LV / HV, rsil / rhigh / rppd, cap_cmim / cap_cmomf (converted HSPICE copy)",
  "simulator": "hspice",
  "vdd": 1.5,
  "vss": 0,
@@ -23,6 +23,11 @@
    ".lib '{pdk}/cornerMOSlv.lib' mos_fs"
   ]
  },
+ "passive_models": [
+  {"id": "ihp_resistors", "kind": "R", "terminals": [0, 1], "rx": "^(rsil|rhigh|rppd)$", "defined_in": ["{pdk}/resistors_hspice.lib"], "lines": {"TT": [".lib '{pdk}/resistors_hspice.lib' res_typ"], "SS": [".lib '{pdk}/resistors_hspice.lib' res_wcs"], "FF": [".lib '{pdk}/resistors_hspice.lib' res_bcs"], "SF": [".lib '{pdk}/resistors_hspice.lib' res_typ"], "FS": [".lib '{pdk}/resistors_hspice.lib' res_typ"]}, "source": "PDK files libs.tech/ngspice/models {cornerRES.lib, resistors_mod.lib}, HSPICE copy made by validation/r6_pdk/ihp/make_ihp_passives.py (the PDK's r3_cmc cards as HSPICE resistor LEVEL=5)"},
+  {"id": "ihp_capacitors", "kind": "C", "terminals": [0, 1], "rx": "^(cap_cmim|cap_cmomf)$", "defined_in": ["{pdk}/capacitors_hspice.lib"], "lines": {"TT": [".lib '{pdk}/capacitors_hspice.lib' cap_typ"], "SS": [".lib '{pdk}/capacitors_hspice.lib' cap_wcs"], "FF": [".lib '{pdk}/capacitors_hspice.lib' cap_bcs"], "SF": [".lib '{pdk}/capacitors_hspice.lib' cap_typ"], "FS": [".lib '{pdk}/capacitors_hspice.lib' cap_typ"]}, "source": "PDK files libs.tech/ngspice/models {cornerCAP.lib, capacitors_mod.lib, cap_cmomf.lib}, HSPICE copy made by validation/r6_pdk/ihp/make_ihp_passives.py (cap_cmomf: header equation, simulation-derived, no corner or temperature dependence)"}
+ ],
+ "passive_hint_rx": "^cap_(cmomi|rfcmim)$",
  "extra_libs": {},
  "devices": {
   "nmos": "^sg13_lv_nmos$",
