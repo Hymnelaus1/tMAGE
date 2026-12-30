@@ -45,8 +45,8 @@ class MillerTests(unittest.TestCase):
         self.assertEqual(t["type"], "tso")
         self.assertAlmostEqual(t["cc"], 1e-12)
 
-    def test_no_cc_is_5t(self):
-        self.assertEqual(self.cc([P("rz", "n2", "nz", "1k")])["type"], "ota5t")
+    def test_no_cc_is_not_recognised(self):   # v5.9 M-140: a second stage without Cc is no longer read as a 5T
+        self.assertEqual(self.cc([P("rz", "n2", "nz", "1k")])["type"], "unknown")
 
 
 def vcard(user, icmr=(0.5, 3.0)):

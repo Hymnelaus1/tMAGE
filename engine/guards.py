@@ -7,6 +7,7 @@
     than PLATEAU_DB below the best probe point whose devices are all saturated by the margin of (a).
 Pure functions here; engine/agent.py runs the probe decks and calls them.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -94,6 +95,18 @@ def margin_warnings(marg):
     near = sorted((m, n) for n, m in marg.items() if MARGIN_MIN <= m < MARGIN_GRAY)
     return [f"WARN device {n} margin {m * 1e3:.0f} mV is between {MARGIN_MIN * 1e3:.0f} and {MARGIN_GRAY * 1e3:.0f} mV: saturated, but under the "
             f"{MARGIN_GRAY * 1e3:.0f} mV margin of Gray, Hurst, Lewis, Meyer 4e p.483 (warning only)" for m, n in near]
+
+
+_THIN_RX = re.compile(r"(?:WARN device|signal device) \S+ margin \d+(?:\.\d+)? mV")   # a minus sign does not match \d: negative margins are never "thin"
+
+
+def thin_positive(text):
+    """v5.9 P6: True for a margin line about a device that is saturated (margin >= 0) but thin. The report calls it information, not a fault."""
+    return bool(_THIN_RX.search(str(text)))
+
+
+def is_margin_line(text):
+    return str(text).startswith(("WARN device", "signal device"))
 
 
 def margin_step_warnings(allm, relax=None):

@@ -121,8 +121,11 @@ def thermal_estimate(card, op, T_c):
     e_eq^2 = 2 e_n1^2 [1 + mean_L (gmL/gm1)(1+etaL)/(1+eta1)], loads = devices whose drain sits on a drain of the input pair. Returns (value or None, text)."""
     import topo as T
     t = T.classify(card)
+    if card.get("topology_unidentified"):
+        return None, "textbook noise estimate withheld: topology not identified"
     if not t or not t.get("pair"):
         return None, "input pair not found in the card"
+    op = T.merge_op(op, t.get("parallel"))
     pair = [op.get(x) for x in t["pair"]]
     if None in pair or not all(abs(x.get("gm") or 0) > 0 for x in pair):
         return None, "input pair gm not in the .op table"

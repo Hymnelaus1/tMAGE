@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: `done`, `running`, `next`, `later`. Order inside a section is priority. Current version: v5.8 (tag). Plan date: 2026-12-29.
+Status: `done`, `running`, `next`, `later`. Order inside a section is priority. Current version: v5.9 (tag). Plan date: 2026-12-30.
 
 ## Current framing
 
@@ -19,15 +19,18 @@ The contribution is a **script-based, physics-checked testbench generator** (car
 - [x] LLM on/off run on the development sets: default stays OFF
 - [x] v5.8: fully differential reading, tail classification, output DC level, GF180 5 V, power boundary, designer VCM, slew limit and oscillation check (full tests run twice, same results)
 - [x] v5.8 one-shot held-out run (unseen4): 77/103 strict (supported 77/94), 77/80 measured, 18/25 circuits
+- [x] LLM diagnosis with a verified lesson database, two pre-registered rounds: did not beat the rules, stays OFF
+- [x] v5.9: evidence path for unnamed topologies, source-side bias current, slew rate of fully differential circuits, IHP high-voltage transistors (regress27 2162 metrics, 0 differences; unseen4 as development set 94/103)
+- [x] v5.9 one-shot held-out run (unseen5): 30/66 strict, 30/35 measured, 10/18 circuits; IHP 0/16
 - [x] Verilog-A toolchain smoke test
 - [x] GitHub repository (private), tags, automatic backup
 
-## After v5.8
+## After v5.9
 
-* `running` LLM diagnosis through skills, with a database of verified lessons; measured on newly injected faults against the rule ranking. The default stays OFF unless it passes a rule written before the run.
-* `next` General gaps found by unseen4: IHP high-voltage record, unrecognised telescopic and fully differential topologies, bias current at a source terminal, slew rate of fully differential circuits.
+* `running` v5.9.1: IHP resistors and capacitors, bias current through an enable switch, clearer message for a missing transistor model. Condition: circuits of all other technologies keep identical cards and decks.
+* `running` New optional analyses (off by default) and a wider check of noise and output swing.
+* `running` BGR in stages with a gate after each: SAED90 (at least 95 % of the reference values), SKY130, GF180.
 * `next` Review of thresholds without a textbook source. New engine rules need a source and a person's decision; no rule is added to match a single published number, and nothing is added automatically.
-* `later` BGR (temperature and supply sweeps, PSRR, start-up) against the Golden90 reference.
 
 ## Later
 

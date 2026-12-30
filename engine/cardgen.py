@@ -913,6 +913,12 @@ def classify_topology(A, mos, pas):
         for m in node_dev.get(dn, []):
             if m.g == dn and m.d == A.out_pin and m not in (a, b) and A.out_pin not in (a.d, b.d):
                 second = True
+    if not second and not folded and A.out_pin not in (a.d, b.d):
+        # v5.9: a second stage behind a cascoded first stage (Razavi 2e Fig. 9.24 p.362), or behind a tiny series resistor: as topo.classify recognises it
+        import topo as _T1
+        t1 = _T1.classify(dict(roles=dict(A.roles), pins=list(A.pins), auto=dict(devices=[dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b, w=m.w, l=m.l, nf=m.nf, m=m.m) for m in mos],
+                                                                                 passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"], kind=p["kind"], num=p.get("num")) for p in pas])))
+        second = bool(t1 and t1.get("type") == "tso")
     comp_cap = any(p["kind"] == "c" and A.out_pin in p["nodes"] and
                    (p["nodes"][0] not in ("0",) and p["nodes"][1] not in ("0",)) for p in pas)
     if folded:
@@ -921,7 +927,7 @@ def classify_topology(A, mos, pas):
         # symmetrical (current-mirror) OTA: pair drains on diode loads mirrored to the output (Sansen Ch.7 p.215-216; same structure test as the slew limit, topo._symmetrical)
         import topo as _T0
         t0 = _T0.classify(dict(roles=dict(A.roles), auto=dict(devices=[dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b, w=m.w, l=m.l, nf=m.nf, m=m.m) for m in mos],
-                                                              passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"], kind=p["kind"]) for p in pas])))
+                                                              passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"], kind=p["kind"], num=p.get("num")) for p in pas])))
         if t0 and t0.get("type") == "sym":
             return "symmetrical_OTA_%s_input" % typ, "OTA"
         return ("two_stage_OTA" + ("_miller" if comp_cap else "")), "OTA"
@@ -932,7 +938,7 @@ def classify_topology(A, mos, pas):
     # telescopic cascode: output on a same-type cascode stacked on a pair drain (Razavi 2e Sec. 9.2 p.350-351, Fig. 9.8).
     import topo as _T
     tt = _T.classify(dict(roles=dict(A.roles), auto=dict(devices=[dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b, w=m.w, l=m.l, nf=m.nf, m=m.m) for m in mos],
-                                                       passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"], kind=p["kind"]) for p in pas])))
+                                                       passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"], kind=p["kind"], num=p.get("num")) for p in pas])))
     if tt and tt.get("type") == "tel":
         return "telescopic_cascode_OTA_%s_input" % typ, "OTA"
     return "OTA_%s_input" % typ, "OTA"
@@ -1261,6 +1267,19 @@ def either_pair_range(res, groups):
     return [round(ic["lo"], 2), round(ic["hi"], 2)] if ic and ic.get("ok") else None
 
 
+def sweep_cut(res, hi, step=0.01):
+    """M-141: the last converged VCM when a sweep stopped before its end (the DC sweep did not converge there), else None. Such a sweep is not a complete one."""
+    return res[-1]["v"] if res and res[-1]["v"] < hi - 1.5 * step else None
+
+
+def _servo_record(servo_res, vdd):
+    """What the DC servo sweep (or its tracking fallback) showed: range, whether it is fully saturated, and whether it was cut (M-141)."""
+    res, ic, how = servo_res
+    cut = sweep_cut(res, vdd)
+    return dict(how=how, ok=bool(ic["ok"]), lo=round(ic["lo"], 3), hi=round(ic["hi"], 3), cut_at_V=None if cut is None else round(cut, 3),
+                range_ends_at_cut=cut is not None and ic["j"] == len(res) - 1)
+
+
 def find_icmr(res, key="fails", thr=0.0):
     """Longest contiguous run with no failing device. Returns dict(lo, hi, run) or best-effort run."""
     n = len(res)
@@ -1402,7 +1421,9 @@ def current_pin_diodes(mos, pas, pin, rails=None):
     (the reference current flows through the resistor into the diode; empirical rule, M-22, unseen T1/T4). The walk follows resistors only, never through a rail or ground.
     R67: `rails` = the card's supply pins (role_rails(card roles) or the block finder's supply nets), so vdda / avdd / vpwr stop the walk too; default RAIL_STOP names.
     v5.4: it also follows a series PASS device (enable switch): a MOSFET with one channel terminal on the walked node whose gate is an enable net (a net that only
-    drives gates) or is tied to its own bulk (a supply); the current goes through its channel to the other terminal (rajinthan_ttsky_opamp: Iref -> XM9(gate EN) -> VGref diode)."""
+    drives gates) or is tied to its own bulk (a supply); the current goes through its channel to the other terminal (rajinthan_ttsky_opamp: Iref -> XM9(gate EN) -> VGref diode).
+    v5.9 P5: a diode connected THROUGH a resistor also counts: gate and drain are different nodes but both lie on the pin's walk (R between gate and drain, the level shift
+    of the low-voltage cascode mirror, Razavi 2e Sec. 5.2 Fig. 5.16(a) p.142). A resistor from the gate to a node that is not this transistor's drain does not count."""
     pin = pin.lower()
     rails = {str(r).lower() for r in rails} | RAIL_STOP if rails else RAIL_STOP
     nodes = {pin}
@@ -1423,7 +1444,7 @@ def current_pin_diodes(mos, pas, pin, rails=None):
                 if u == n and v not in nodes and v not in rails and v != m.b:
                     nodes.add(v)
                     todo.append(v)
-    return [m for m in mos if m.g == m.d and m.g in nodes]
+    return [m for m in mos if m.g in nodes and getattr(m, "d", None) in nodes and (m.g == m.d or getattr(m, "s", None) not in (m.d, m.g))]
 
 
 N1_DECIDER = None     # decision N1 (docs/71): set by autocard.build when the decision field is on and the user gave no pin map; callable(ctx) -> {"roles", "label", "record"} or None
@@ -2137,6 +2158,8 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     vcm_track_res = None
     vov_in = None
     track_note = None
+    fixed_note = None
+    servo_res = None
     if can_sweep:
         try:
             if any(A.roles.get(p) == "bias_voltage" and p not in vb_fixed for p in S.pins):
@@ -2165,9 +2188,11 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                         ic = find_icmr(res_fine)
                 except SimError as e:
                     log.append("natural-output refinement failed: %s" % e)
-            # folded-cascode / two-stage: the tests hold the output at vcm, so choose vcm from a sweep in which
-            # the output follows the swept input (output at vcm) and take the middle of its all-saturated run
-            if topology.startswith(("folded_cascode_OTA", "two_stage_OTA", "symmetrical_OTA", "telescopic_cascode_OTA")):
+            # The tests hold the output at its own operating point, so vcm is chosen from a sweep in which the output follows (DC servo) whenever the output
+            # is not on a drain of the input pair. M-141: chosen by this structure, not by the topology label, and also when the fixed-output sweep was cut.
+            fixed_cut = sweep_cut(res_fine, S.vdd)
+            unidentified = topology.startswith("OTA_")   # v5.9: a label that is not identified is only measured with a DC servo sweep (autocard.general_path_reasons)
+            if A.pair and (S.out_pin not in (A.pair[0].d, A.pair[1].d) or fixed_cut is not None or unidentified):
                 # S3d-a (B): the DC servo sweep first (as the tests do), the old VCVS tracking sweep only when the servo sweep cannot be simulated
                 _order = (("icmr_servo", dict(servo=True), "DC servo"), ("icmr_track", dict(track=True), "VCVS tracking"))
                 if os.environ.get("TMAGE_VCM_SEARCH") == "vcvs":   # measurement switch for the S3d-a report (A alone): the old tracking sweep only
@@ -2176,12 +2201,18 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                     try:
                         res_trk = run_vcm_sweep(S, t_tag, devs, mos_by_name, 0.01, **t_kw)
                         ic_t = find_icmr(res_trk)
+                        trk_cut = sweep_cut(res_trk, S.vdd)
+                        if fixed_cut is not None and trk_cut is None:   # the complete sweep replaces the cut one altogether
+                            fixed_note = "the fixed-output VCM sweep stopped at %.2f V (no DC convergence); it is not used, the range is from the %s sweep" % (fixed_cut, t_lbl)
+                            res_fine, ic, fixed_cut = res_trk, ic_t, None
                         if ic_t["ok"]:
                             vcm_track_res = res_trk
                             vcm_track_how = t_lbl
                             vcm_track = dict(lo=round(ic_t["lo"], 2), hi=round(ic_t["hi"], 2),
                                              vcm=round(0.5 * (ic_t["lo"] + ic_t["hi"]), 2))
+                            servo_res = (res_trk, ic_t, t_lbl)
                             break
+                        servo_res = (res_trk, ic_t, t_lbl)
                         log.append("vcm sweep with %s (output at its own operating point): no fully saturated point (best case %d "
                                    "device(s) outside saturation); VCM kept from the fixed-output sweep" % (t_lbl, ic_t["nfail"]))
                         break
@@ -2192,7 +2223,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             can_sweep = False
     # ---- VCM, ICMR, triode list
     notes = []
-    for _n in (getattr(S, "sweep_start_note", None), getattr(S, "sweep_gain_note", None)):
+    for _n in (getattr(S, "sweep_start_note", None), getattr(S, "sweep_gain_note", None), fixed_note):
         if _n:
             notes.append(_n)
     open_q = list(A.questions)
@@ -2309,6 +2340,16 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
                 vcm_user, "%.2f V" % vcm_check["nearest_sweep_point"], ", ".join(vcm_check["signal_devices_not_saturated"])))
         if not vcm_check["inside_icmr"]:
             warn.append("user VCM %.3f V is outside the input range found by the sweep %s" % (vcm_user, icmr))
+    # ---- M-141: the sweep that gives the range / VCM was cut and nothing complete replaced it: the range is only what was examined, and it is said so
+    cut_rec = None
+    if ic is not None:
+        _res, _ic, _how = (vcm_track_res, servo_res[1], vcm_track_how + " sweep") if vcm_track_res is not None else (res_fine, ic, "fixed-output sweep")
+        _cut = sweep_cut(_res, S.vdd)
+        if _cut is not None:
+            cut_rec = dict(sweep=_how, converged_to_V=round(_cut, 3), range_ends_at_cut=bool(_ic["j"] == len(_res) - 1))
+            cut_note = ("VCM sweep incomplete (%s: no DC convergence above %.2f V): the input range above that is not examined%s." % (
+                _how, _cut, "; the reported range ends at this point and may be larger" if cut_rec["range_ends_at_cut"] else ""))
+            warn.append(cut_note)
     # ---- S3d-a: margins of every device at the card VCM, by class (signal devices decide, bias/dummy are information)
     dev_report, margin_counts = {}, {}
     if ic is not None:
@@ -2456,7 +2497,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
     pin_order = "Pin order is %s." % " ".join(pins)
     if len(facts) < 4:
         facts.append(pin_order)
-    facts = facts[:4] + warn_rz   # v5.8 WP6: nulling-resistor exemptions are always stated
+    facts = facts[:4] + warn_rz + ([cut_note] if cut_rec else [])   # v5.8 WP6 / M-141: always stated
 
     # confidence
     confs = [A.conf.get(p, 0.0) for p in pins]
@@ -2484,6 +2525,7 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             devices=[dict(name=m.name, type=m.typ, model=m.model, w=m.w, l=m.l, nf=m.nf, m=m.m,
                           d=m.d, g=m.g, s=m.s, b=m.b) for m in mos],
             passives=[dict(name=p["name"], nodes=p["nodes"], value=p["value"], kind=p["kind"],
+                           **(dict(num=p["num"]) if p.get("num") is not None and parse_number(str(p["value"])) is None else {}),   # M-140: value written as a parameter
                            **(dict(pdk_model=p["pdk_model"], measured_by="HSPICE", text=passprobe.describe(p, p["num"])) if p.get("pdk_model") else {})) for p in pas],
             internal_sources=[dict(name=s["name"], nodes=s["nodes"], value=s["value"]) for s in srcs],
             ac_sign_check=(None if isinstance(result["polarity"], str) else
@@ -2495,6 +2537,8 @@ def generate_card(netlist, subckt=None, vdd=None, vss=0.0, cl=1e-12, ibias=20e-6
             devices_swapped_drain_source=list(getattr(S, "swapped", []) or []),
             vcm_source=vcm_src, **(dict(fd=fd_rec) if fd_rec else {}), **(dict(vcm_check=vcm_check) if vcm_check else {}), **(dict(margin_vcm=margin_vcm_rec) if margin_vcm_rec else {}),
             **(dict(complementary_input=comp_rec) if comp_rec else {}),
+            **(dict(sweep_incomplete=cut_rec) if cut_rec else {}),   # M-141
+            **(dict(servo=_servo_record(servo_res, S.vdd)) if topology.startswith("OTA_") and servo_res else {}),   # v5.9 general path
             device_classes=dict((n, c["class"]) for n, c in classes.items()),
             icmr_not_examined_below=getattr(S, "sweep_start_v", None),   # v5.6: sweep restarted at this VCM; nothing below it was examined
             stacks=getattr(S, "stacks", None) or [],   # v5.5: series stacks, judged as one device (devclass.find_stacks)

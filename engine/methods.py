@@ -89,8 +89,7 @@ def applicable(card):
 # ---------------------------------------------------------------- v5.8 WP1: fully differential circuits (role output_neg)
 # Differential reading: Allen & Holberg 2e Sec. 7.3 p.385 Fig. 7.3-1 (differential = twice the single-ended amplitude); the output common mode needs its own
 # stabilisation (same page), which tMAGE does not add. The CMRR/PSRR definitions below (Acm on the common-mode output) are tMAGE's choice (deneysel, no book page).
-FD_NOT_APPLIED = {"tran_slew": "not applied (FD): the slew test is a single-ended unity-gain follower; a differential closed loop is not built by tMAGE",
-                  "offset": "not applied (FD): the offset test is a single-ended unity-gain follower; a differential closed loop is not built by tMAGE"}
+FD_NOT_APPLIED = {"offset": "not applied (FD): the offset test is a single-ended unity-gain follower; a differential closed loop is not built by tMAGE"}
 FD_FOLLOWER = "not applied (FD): this test needs a single-ended feedback loop around one output"
 # deneysel: when the differential supply response is this far below the common-mode supply response of the same copy, the two halves are identical to solver
 # accuracy and the "differential" number is numerical residue (60 dB = 0.1 % imbalance, already better than a matched pair on silicon)
@@ -100,6 +99,18 @@ FD_PSRR_NOTE = ("PSRR not determined (FD): the two outputs follow the supply ide
 FD_DEFINITION = ("Fully differential: outputs %s (non-inverting) and %s, C_L on both. Gain, bandwidth, UGF and phase margin are read on v(%s)-v(%s) for a differential input. "
                  "CMRR = Ad/Acm with Ad = differential output / differential input and Acm = common-mode output (v(%s)+v(%s))/2 / common-mode input. "
                  "PSRR = Ad / (differential output / supply). No test-bench CMFB: the DC servo holds only the differential output at 0.")
+# v5.9 P4: slew rate of a fully differential circuit (design note runs/v59_fd/DESIGN.md). Unity-gain step response with the output loading present: Allen & Holberg 2e
+# Sec. 6.6 p.316-317 Fig. 6.6-14, here applied to the differential signal. Differential slew: Razavi 2e Sec. 9.9 p.394 Fig. 9.74 (each output +-I_SS/(2 C_L), difference
+# I_SS/C_L, "usually used in closed-loop form"). The ideal behavioural sources that close the loop (no load, input common mode held at VCM) are deneysel.
+FD_SLEW_DEFINITION = ("Slew rate (fully differential): unity-gain differential loop closed by ideal sources (inp = VCM + (vin - vod)/2, inn = VCM - (vin - vod)/2, "
+                      "vod = v(outp) - v(outn); no resistor or capacitor added, C_L on both outputs), input step vin = -A..+A. SR = smaller of the two edges of the "
+                      "peak |d vod/dt| in the 20-80 % window. The output common mode is left to the circuit's own CMFB.")
+FD_SLEW_NO_CMFB = ("not applied (FD): no common-mode feedback was found in the netlist (structural check, deneysel), so the output common mode is not held during "
+                   "a large step and a slew rate would not be a property of the circuit")
+FD_FOLLOW_MIN = 0.5      # deneysel: the differential output must reach at least this part of the commanded 2A
+FD_STEP_MULT = (1.0, 1.5, 2.0)   # deneysel: larger steps tried when the pair is not fully switched
+FD_SECOND = ("sr_outp_rise", "sr_outp_fall", "sr_outn_rise", "sr_outn_fall", "cm0", "cm_hi", "cm_lo", "cm_min", "cm_max")
+FD_CM_RIPPLE = tuple(f"cmosc_{k}_{s}" for s in ("h", "l") for k in ("pp", "avg", "x3"))
 
 
 def is_fd(card):
@@ -124,6 +135,8 @@ def fd_notes(card):
     p, n = r["output"][0], r["output_neg"][0]
     out = [FD_DEFINITION % (p, n, p, n, p, n)]
     fd = (card.get("auto") or {}).get("fd") or {}
+    if fd.get("sense"):
+        out.append(FD_SLEW_DEFINITION)
     at = "" if fd.get("vocm") is None else " (output common mode %.3f V at VCM)" % fd["vocm"]
     out.append("Common-mode feedback: a sense path was found in the netlist (%s)%s; its stability is not checked." % (fd["sense"], at) if fd.get("sense") else
                "WARNING: no common-mode feedback was found in this fully differential netlist (structural check, deneysel)%s: the output common mode is set by the bias values alone "
@@ -526,7 +539,7 @@ def slew_devices(card):
     Falls back to the older rules below."""
     import topo as T
     t = T.classify(card)
-    if t and t["type"] in T.WINDOW_TYPES:   # DA (ota5t) keeps the E9-state finder untouched
+    if t and (t["type"] in T.WINDOW_TYPES or t.get("parallel")):   # DA (ota5t) keeps the E9-state finder untouched (parallel devices: only topo knows them)
         return t
     return _slew_devices_old(card)
 
@@ -569,6 +582,11 @@ def _ip(card, x, dev):
     return f"{x}.{mospath.rel(card.get('mos_paths'), dev)}"
 
 
+def _isum(card, x, sd, dev):
+    """par() expression of |i| of DUT device `dev`, summed over its parallel group (topo.merge_parallel)."""
+    return "+".join(f"abs(i1({_ip(card, x, n)}))" for n in (sd.get("parallel") or {}).get(dev, [dev]))
+
+
 def _itail(card, x, sd):
     """Tail current as an HSPICE par() expression: one device, or the sum of the devices feeding the source node (stacked / parallel tail, topo.tail_devices)."""
     return "+".join(f"abs(i1({_ip(card, x, n)}))" for n in (sd.get("tail_into") or [sd["tail"]]))
@@ -588,7 +606,7 @@ SR_HELPERS = ("lv10", "lv50", "lv90", "t10", "t90", "f90", "f10", "t50in_r", "t5
 # Bias-voltage pins stay referred to node 0 in every copy (as before): A&H Sec. 6.4 p.290: PSRR- depends on what the bias voltage is connected to.
 RAIL_MEAS = ("avss_db", "psrr_vdd_db", "psrr_vss_db", "psrr_worst_db")
 VSS_NO_PIN = "rail not a pin"
-OPTIONAL_MEAS = frozenset(SR_SECOND + SR_HELPERS + RAIL_MEAS + tuple(f"osc_{k}_{s}" for s in ("h", "l") for k in ("pp", "avg", "x3")))
+OPTIONAL_MEAS = frozenset(SR_SECOND + SR_HELPERS + RAIL_MEAS + FD_CM_RIPPLE + tuple(f"osc_{k}_{s}" for s in ("h", "l") for k in ("pp", "avg", "x3")))
 _NEEDS = (("sr_1090_rise", ("t10", "t90")), ("sr_1090_fall", ("f90", "f10")), ("sr_1090", ("t10", "t90", "f90", "f10")),
           ("t_half_rise", ("t50in_r", "t50_r")), ("t_half_fall", ("t50in_f", "t50_f")), ("t_half_step", ("t50in_r", "t50_r", "t50in_f", "t50_f")), ("psrr_vss_db", ("avss_db",)), ("psrr_worst_db", ("avss_db",)))
 
@@ -617,7 +635,7 @@ def _second_slew_meas(a, b, vin_mid):
             ".meas tran t_half_step param='max(t_half_rise,t_half_fall)'"]
 
 
-def _slew_meas(card, p, a, b, t_op, tag="dut", vin_mid=None):
+def _slew_meas(card, p, a, b, t_op, tag="dut", vin_mid=None, limits=True):
     """Measures of one slew deck. Headline `slewrate` = the smaller of the two edges' PEAK dV/dt inside the 20-80 % window of the output swing (maximum
     output-voltage rate, A&H 2e Sec. 5.2 p.193 Eq. 5.2-36). Diagnostics: sr_avg / sr_avg_f = 20-80 % average slope per edge (deneysel, not scored); sr_1090* =
     vendor definition (TI AN-1516, cross-check grade only). Also: supply and tail current, off-side current of the input pair inside each window."""
@@ -639,7 +657,7 @@ def _slew_meas(card, p, a, b, t_op, tag="dut", vin_mid=None):
     sd = slew_devices(card)
     if sd:
         x = f"x{tag}"
-        if sd.get("type") in (None, "ota5t"):   # DA: itail (before the step) kept for pair_steer; the slew limit uses the window maximum (M-109, topo.tail_current)
+        if sd.get("type") in (None, "ota5t", "unknown"):   # DA: itail (before the step) kept for pair_steer; the slew limit uses the window maximum (M-109, topo.tail_current)
             m += [f".meas tran itail find par('{_itail(card, x, sd)}') at={_g(t_op)}",
                   f".meas tran itail_max_r max par('{_itail(card, x, sd)}') from='t20' to='t80'",
                   f".meas tran itail_max_f max par('{_itail(card, x, sd)}') from='f80' to='f20'"]
@@ -648,24 +666,24 @@ def _slew_meas(card, p, a, b, t_op, tag="dut", vin_mid=None):
               f".meas tran itail_f avg par('{_itail(card, x, sd)}') from='f80' to='f20'",
               ".meas tran itail param='0.5*(itail_r+itail_f)'"]
         for k, dev in zip("ab", sd["pair"]):
-            m += [f".meas tran ioff_r{k} min par('abs(i1({_ip(card, x, dev)}))') from='t20' to='t80'",
-                  f".meas tran ioff_f{k} min par('abs(i1({_ip(card, x, dev)}))') from='f80' to='f20'"]
+            m += [f".meas tran ioff_r{k} min par('{_isum(card, x, sd, dev)}') from='t20' to='t80'",
+                  f".meas tran ioff_f{k} min par('{_isum(card, x, sd, dev)}') from='f80' to='f20'"]
         if len(sd["pair"]) == 2:
             m += [".meas tran pair_steer param='max(min(ioff_ra,ioff_rb),min(ioff_fa,ioff_fb))/itail'"]
         import topo as T
         for dev in ([sd["out_src"]] if sd.get("out_src") else []) + list(sd.get("fold") or []):
-            m += [f".meas tran i_{dev} avg par('abs(i1({_ip(card, x, dev)}))') from='t20' to='t80'"]
-        ed = T.fco_edge_limits(sd, float(p.get("cl") or 1e-12)) if sd.get("type") == "fco" else None
+            m += [f".meas tran i_{dev} avg par('{_isum(card, x, sd, dev)}') from='t20' to='t80'"]
+        ed = T.fco_edge_limits(sd, float(p.get("cl") or 1e-12)) if limits and sd.get("type") == "fco" else None
         if ed:   # E17: fold currents of each edge in its own window; ratio = min over edges of sr_edge / limit_edge
             for dev in sd["fold"]:
-                m += [f".meas tran i_{dev}_r param='i_{dev}'", f".meas tran i_{dev}_f avg par('abs(i1({_ip(card, x, dev)}))') from='f80' to='f20'"]
+                m += [f".meas tran i_{dev}_r param='i_{dev}'", f".meas tran i_{dev}_f avg par('{_isum(card, x, sd, dev)}') from='f80' to='f20'"]
             m += [f"* textbook slew limit, topology fco: {T.limit_text(sd)}", f".meas tran sr_lim_r param='{ed[0]}'", f".meas tran sr_lim_f param='{ed[1]}'",
                   ".meas tran sr_ratio param='min(sr_rise/sr_lim_r,sr_fall/sr_lim_f)'", ".meas tran sr_lim param='slewrate/sr_ratio'"]
-        e = T.slew_limit_expr(sd, float(p.get("cl") or 1e-12)) if sd.get("type") else None
+        e = T.slew_limit_expr(sd, float(p.get("cl") or 1e-12)) if limits and sd.get("type") else None
         if e:
             m += [f"* textbook slew limit, topology {sd['type']}: {T.limit_text(sd)}", f".meas tran sr_lim param='{e}'"]
         # S0c: current numerators (no capacitance); the engine divides them by the measured C_out,tot (T.slew_limit_ctot)
-        nums = T.slew_numerators(sd) if sd.get("type") else {}
+        nums = T.slew_numerators(sd) if limits and sd.get("type") else {}
         if nums:
             m += ["* S0c: current numerators of the limit; the check divides by the measured total output-node capacitance"]
             m += [f".meas tran {k} param='{v}'" for k, v in nums.items()]
@@ -755,6 +773,111 @@ def build_slew_follower(card, subckt, p, ts=None):
     return "\n".join(d.lines), "\n".join(meas)
 
 
+def fd_slew_step(card):
+    """(vcm, A, note) of the FD slew bench: A = SLEW_K * max(Vov_in, VOV_FLOOR), the half-step rule of the two-stage follower (Razavi 2e Eq. 4.14 p.108: a pair is fully
+    switched at sqrt(2)*Vov), clipped so that VCM +- A (the input gates during the transition) stays inside the rails."""
+    vdd, vss = card_vdd(card), float((card.get("bias") or {}).get("vss", 0.0))
+    vcm = float(suggestions(card)["vcm"])
+    vov = (card.get("auto") or {}).get("vov_in")
+    a = TSO_HALF_FRAC * vdd if vov is None else SLEW_K * max(float(vov), VOV_FLOOR)
+    return vcm, a, "no auto.vov_in on the card, fallback %.3g*VDD" % TSO_HALF_FRAC if vov is None else "3.54*max(Vov_in, 0.075 V)"
+
+
+def fd_amplitude_cap(card, vcm):
+    vdd, vss = card_vdd(card), float((card.get("bias") or {}).get("vss", 0.0))
+    return max(0.0, min(vdd - vcm, vcm - vss))
+
+
+def build_fd_slew(card, subckt, p, ts=None):
+    """FD slew bench (FD_SLEW_DEFINITION). p["vl"], p["vh"] = -A, +A: the DIFFERENTIAL input levels. v(out) is the differential output (ideal source, no load), so the
+    measures of the follower deck read the differential signal unchanged. ts: {"td", "te", "pw", "step"} or None (the old follower constants)."""
+    d = _Deck(card, subckt, p)
+    d.lines.append("* tMAGE slew_fd (method card): differential unity-gain loop with ideal sources, pulse on the differential reference")
+    d.common()
+    w = ts or {"td": TD, "te": TE_SLEW, "pw": PW_SLEW, "step": 1e-11}
+    td, te, pw = w["td"], w["te"], w["pw"]
+    tstop = td + 2 * pw + 2 * te
+    fb = "(v(vin)-v(outp)+v(outn))"
+    d.lines += [f"vdd vdd 0 {_g(p['vdd'])}", f"vin vin 0 pulse {_g(p['vl'])} {_g(p['vh'])} {_g(td)} {_g(te)} {_g(te)} {_g(pw)} {_g(tstop + pw)}",
+                f"einp inp 0 vol='{_g(p['vcm'])}+0.5*{fb}'", f"einn inn 0 vol='{_g(p['vcm'])}-0.5*{fb}'",
+                "eout out 0 vol='v(outp)-v(outn)'", "ecm ocm 0 vol='0.5*(v(outp)+v(outn))'"]
+    d.instance("dut", {"input_pos": "inp", "input_neg": "inn", "output": "outp", "output_neg": "outn", "supply_pos": "vdd", "supply_neg": d.vssn}, "outp")
+    d.lines += [".option method=gear", f".tran {_g(w['step'])} {_g(tstop)}"]
+    t_hi, t_op = td + pw - min(1e-9, pw / 100), td - min(1e-9, td / 2)
+    meas = [f".meas tran vout_hi find v(out) at={_g(t_hi)}", f".meas tran vout_lo find v(out) at={_g(tstop - min(1e-9, pw / 100))}",
+            ".meas tran lv20 param='vout_lo+0.2*(vout_hi-vout_lo)'", ".meas tran lv80 param='vout_lo+0.8*(vout_hi-vout_lo)'"]
+    meas += _slew_meas(card, p, "lv20", "lv80", t_op, limits=False)
+    meas += [".meas tran sr_outp_rise max deriv('v(outp)') from='t20' to='t80'", ".meas tran sr_outp_f_n min deriv('v(outp)') from='f80' to='f20'",
+             ".meas tran sr_outp_fall param='abs(sr_outp_f_n)'", ".meas tran sr_outn_rise max deriv('v(outn)') from='f80' to='f20'",
+             ".meas tran sr_outn_f_n min deriv('v(outn)') from='t20' to='t80'", ".meas tran sr_outn_fall param='abs(sr_outn_f_n)'",
+             f".meas tran cm0 find v(ocm) at={_g(t_op)}", f".meas tran cm_hi find v(ocm) at={_g(t_hi)}", f".meas tran cm_lo find v(ocm) at={_g(tstop - min(1e-9, pw / 100))}",
+             f".meas tran cm_min min v(ocm) from=0 to={_g(tstop)}", f".meas tran cm_max max v(ocm) from=0 to={_g(tstop)}"]
+    ripple = _ripple_meas(td + pw, td + pw + 2 * te, td, tstop)
+    meas += ripple + [l.replace("osc_", "cmosc_").replace("v(out)", "v(ocm)") for l in ripple[1:]]
+    return "\n".join(d.lines), "\n".join(meas)
+
+
+def fd_cm_ripple(vals, p, ends):
+    """The oscillation check of slew_ripple on the output common mode (removes the cmosc_* helpers from vals). -> (oscillation text, unsettled text)."""
+    got = {k[2:]: vals.pop(k) for k in FD_CM_RIPPLE if k in vals}
+    o, m = slew_ripple(got, p, ends)
+    return tuple(None if x is None else x.replace("the output", "the output common mode") for x in (o, m))
+
+
+def fd_cm_at_rail(card, vals):
+    """Text when the output common mode leaves RAIL_LO..RAIL_HI of the supply (DC, settled levels or during the transient), else None."""
+    for k, what in (("cm0", "before the step"), ("cm_hi", "at the settled high level"), ("cm_lo", "at the settled low level"), ("cm_min", "during the transient"), ("cm_max", "during the transient")):
+        v = vals.get(k)
+        if v is not None and not RAIL_LO <= rail_fraction(v, card) <= RAIL_HI:
+            return f"the output common mode is at a rail {what} ({v:.3g} V)"
+    return None
+
+
+def fd_slew_limit(card, vals, t, obs):
+    """Current-limit check of the differential slew rate -> problems. t = topo.classify_for_limit(card).
+    One stage: I_tail / C_out of ONE output (Razavi 2e p.394 Fig. 9.74; C_out = captab total node capacitance, A&H 2e Eq. 5.2-36); folded cascode: min(I_tail, fold source
+    current) (FD form of the bound: deneysel). Two stage: I_tail / C_C, C_C per side (each output ramps I_tail/(2 C_C); Razavi 2e Sec. 10.6 p.433-434); the output
+    current source of an FD second stage is not identified, so a LOW ratio gives no verdict (a HIGH one is still impossible).
+    One stage: a LOW ratio with the pair fully switched is information, not a failure (the bound assumes a constant output common mode)."""
+    import topo as T
+    bad, sr, it, steer = [], vals.get("slewrate"), T.tail_current(vals), vals.get("pair_steer")
+    lim, what = None, None
+    if (t or {}).get("load") == "resistor":
+        obs["slew_note"] = NO_LIMIT_NOTE
+    elif (t or {}).get("type") == "tso" and t.get("cc"):   # before no_limit: the tail term I_tail/C_C is known; only a low ratio is withheld below
+        lim, what = (it / t["cc"] if it else None), "I_tail/C_C"
+    elif T.no_limit(t):
+        obs["slew_note"] = "no slew current-limit verdict: %s" % t.get("why")
+    else:
+        cur, what = it, "I_tail/C_out,tot"
+        if (t or {}).get("type") == "fco":
+            fold = [vals.get("i_" + d) for d in t.get("fold") or []]
+            if fold and all(x is not None for x in fold) and it and min(fold) < it:
+                cur, what = min(fold), "I_fold/C_out,tot"
+        if cur and vals.get("cout_tot"):
+            lim = cur / vals["cout_tot"]
+        else:
+            obs["slew_note"] = "no slew current-limit verdict: the tail current or the output capacitance was not measured"
+    if lim and sr:
+        q = sr / lim
+        vals["sr_limit"], vals["sr_ratio"] = lim, q
+        if q > SR_BOUND[1]:
+            bad.append(f"differential slew rate {sr:.3g} V/s is {q:.2f}x the tail-current limit {what} = {lim:.3g} V/s: faster than physically possible (spike or wrong node)")
+        elif q < SR_BOUND[0]:
+            if (t or {}).get("type") == "tso":
+                obs["slew_note"] = f"no slew current-limit verdict: the output current source of the second stage is not identified (SR is {q:.2f}x {what}, which bounds only the first stage)"
+            elif steer is not None and steer <= STEER_MAX:   # the step is large enough: the measured slope is the circuit's own, the bound needs an output common mode that stays put
+                cm = [vals.get(k) for k in ("cm0", "cm_min", "cm_max")]
+                obs["slew_note"] = (f"no slew current-limit verdict: SR is {q:.2f}x {what} with the input pair fully switched. That limit holds only while both outputs move "
+                                    "by the same amount (constant output common mode, Razavi 2e Sec. 9.9 p.394)"
+                                    + ("" if None in cm else "; here the output common mode moves %.3g..%.3g V around %.3g V during the step" % (cm[1], cm[2], cm[0])))
+            else:
+                bad.append(f"differential slew rate {sr:.3g} V/s is only {q:.2f}x {what} = {lim:.3g} V/s and full switching of the input pair is not shown: the step may not be current limited")
+    if steer is not None and steer > STEER_MAX:
+        bad.append(f"the input pair is not fully switched during the transition (off-side device keeps {steer:.0%} of I_tail): not slew-limited")
+    return bad
+
+
 _SI = {"a": 1e-18, "f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "meg": 1e6, "x": 1e6, "g": 1e9, "t": 1e12}
 
 
@@ -838,7 +961,8 @@ def carrier_currents(card, sd, lis_text):
     out = {"rise": None, "fall": None}
     if not sd:
         return out
-    devs = TS.op_devices(card, lis_text)
+    import topo as _T
+    devs = _T.merge_op(TS.op_devices(card, lis_text), sd.get("parallel"))
     names = {e: (sd.get("src_" + e) if sd.get("src_fixed_" + e) else None) for e in ("rise", "fall")}   # fco: bias-fixed series source of the edge
     if sd.get("type") == "tso":
         names = {"rise": None, "fall": None}
@@ -1016,6 +1140,8 @@ def build(test_id, card, subckt, params, ts=None):
     p = resolve(test_id, params, card)
     m = METHODS[test_id]
     fn = {"ac_response": build_ac_response, "supply_power": build_supply_power, "ac_rejection": build_ac_rejection, "slew_follower": build_slew_follower, "offset_follower": build_offset_follower}[m]
+    if m == "slew_follower" and is_fd(card):   # v5.9 P4: p vl / vh are the differential input levels -A / +A
+        return build_fd_slew(card, subckt, p, ts), p
     if m in ("ac_response", "ac_rejection", "slew_follower"):
         return fn(card, subckt, p, ts), p
     return fn(card, subckt, p), p
@@ -1071,11 +1197,36 @@ def default_servo(obs, card):
     return bool(ad is not None and ad > HIGH_GAIN_DB)
 
 
-BENCH_SHOW_DB = 3.0      # deneysel: plain and servo CMRR / PSRR further apart than this are both shown
+BENCH_SHOW_DB = 3.0      # deneysel: plain and servo gain / CMRR / PSRR further apart than this are both shown. 3 dB is a factor 1.41 in the ratio, twice the 1.5 dB textbook check band.
 BENCH_NAMES = {"ac_loop": "Gain / bandwidth / phase margin", "cmrr": "CMRR", "psrr": "PSRR", "power_area": "Power"}
 
 
-def bench_lines(tests):
+def _level_note(name, mine, v_mine, bench, other, v_other, o_bench):
+    at = lambda v: "an unread level" if v is None else "%.3f V" % v
+    return ("%s depends on the DC output point (output level): %.2f dB with the DC output at %s (%s bench, the value in the table above), %.2f dB with it at %s (%s bench). "
+            "The two differ by more than %.0f dB (deneysel). Which number applies depends on the output level the designer assumes; information only." % (
+                name, mine, at(v_mine), bench, other, at(v_other), o_bench, BENCH_SHOW_DB))
+
+
+def _gain_note(tests, card):
+    """v5.9 P6: the gain on both benches, from values the run already has. None when the circuit is fully differential, when the plain point is known
+    to be spoiled (rail, or a DC check that requires the servo: then the plain reading is not an alternative), or when a value is missing."""
+    ac = (tests or {}).get("ac_loop") or {}
+    obs = ac.get("obs") or {}
+    b, mine = obs.get("bench"), (ac.get("measures") or {}).get("gain")
+    if not card or not b or mine is None or is_fd(card) or point_needs_servo(card):
+        return None
+    if b["bench"] == "servo":
+        other, level, plain_level = obs.get("ad_plain"), obs.get("dc_out_plain"), obs.get("dc_out_plain")
+    else:
+        o = next((x for x in ((((tests.get(t) or {}).get("obs") or {}).get("bench") or {}).get("other") for t in ("cmrr", "psrr")) if x), None) or {}
+        other, level, plain_level = o.get("gain"), o.get("vout_dc_V"), b.get("vout_dc_V")
+    if other is None or level is None or plain_level is None or plain_at_rail({"dc_out_plain": plain_level}, card) or abs(mine - other) <= BENCH_SHOW_DB:
+        return None
+    return _level_note("Gain", mine, b.get("vout_dc_V"), b["bench"], other, level, "plain" if b["bench"] == "servo" else "servo")
+
+
+def bench_lines(tests, card=None):
     """v5.8 WP3: report rows about the open-loop benches from tests[tid]["obs"]["bench"]: (table rows [test, bench, DC output, why], notes)."""
     rows, notes = [], []
     for tid, name in BENCH_NAMES.items():
@@ -1092,10 +1243,10 @@ def bench_lines(tests):
             mine = (((tests.get(key) or {}).get("measures")) or {}).get(key)
             if mine is None or o.get(key) is None or abs(mine - o[key]) <= BENCH_SHOW_DB:
                 continue
-            ov = o.get("vout_dc_V")
-            notes.append("%s depends on the DC output point: %.2f dB on the %s bench (the value in the table above), %.2f dB on the %s bench with the DC output at %s "
-                         "(difference above %.0f dB, deneysel; information only)." % (key.upper(), mine, b["bench"], o[key], o["bench"],
-                                                                                     "an unread level" if ov is None else "%.3f V" % ov, BENCH_SHOW_DB))
+            notes.append(_level_note(key.upper(), mine, v, b["bench"], o[key], o.get("vout_dc_V"), o["bench"]))
+    gain = _gain_note(tests, card)
+    if gain:
+        notes.insert(0, gain)
     return rows, notes
 
 
@@ -1220,8 +1371,25 @@ def validate(test_id, vals, p, card, obs=None):
             bad.append(f"the output swing {lo:.3g}..{hi:.3g} V is below {min_step(card):g} V for a {p['vl']:.3g}..{p['vh']:.3g} V input step: "
                        f"use the whole input range so the output can slew")
         import topo as _T
-        bad += slew_limit_problems(vals, p, _T.classify(card), obs, at_max=step_at_bounds(p, card))
+        bad += slew_limit_problems(vals, p, _T.classify_for_limit(card), obs, at_max=step_at_bounds(p, card))
     return bad
+
+
+def carry_limit(vals, inrange, t):
+    """Numbers the rail-step fallback takes over from the in-range deck for its current limit: always the output carriers; for a two-stage amplifier also the
+    two terms of its own limit (I_tail/Cc and the output source current), without which the check would fall back to the one-stage I_tail/C_out,tot (M-140).
+    A current the rail deck measured itself wins (SR = I/C with the current flowing during that edge, A&H 2e Sec. 5.2 p.193 Eq. 5.2-36): the rail deck's sr_i is
+    the output source current averaged in its RISING 20-80 % window, so when that source drives the rising edge neither the in-range sr_i nor the in-range DC
+    carrier current replaces it. For a source driving the falling edge the rising-window value is not the current of that edge: the DC carrier is kept."""
+    keys = ("car_i_rise", "car_i_fall")
+    if (t or {}).get("type") == "tso":
+        keys += ("sr_lim_tail", "sr_i")
+        if t.get("out_src_edge") == "rise" and vals.get("sr_i") is not None:
+            keys = ("sr_lim_tail",)
+    for k in keys:
+        if inrange.get(k) is not None:
+            vals[k] = inrange[k]
+    return vals
 
 
 def step_at_bounds(p, card):
@@ -1257,6 +1425,14 @@ def slew_limit_problems(vals, p, t=None, obs=None, at_max=False):
             obs["slew_note"] = NO_LIMIT_NOTE
         return []
     bad, sr, it, steer = [], vals.get("slewrate"), T.tail_current(vals), vals.get("pair_steer")
+    if T.no_limit(t):   # M-140: no current-limit verdict without a positively recognised type; the pair-switching check needs no type
+        if obs is not None:
+            obs["slew_note"] = "no slew current-limit verdict: %s" % t.get("why")
+        if steer is not None and steer > STEER_MAX:
+            se = edge_steer(vals) or {"": steer}
+            bad += ["the input pair is not fully switched during the %s (off-side device keeps %.0f%% of I_tail): not slew-limited, %s" % (
+                e + " edge" if e else "transition", 100 * v, AT_MAX_TEXT if at_max else "make the step larger") for e, v in se.items() if v > STEER_MAX]
+        return bad
     five_t = ((t or {}).get("type") or "ota5t") == "ota5t" and vals.get("itail_max_r") is not None
     larger = AT_MAX_TEXT if at_max else "make the step larger"
     spike_tail = "; the step is already at the largest legal step" if at_max else ""

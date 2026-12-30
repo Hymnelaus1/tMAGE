@@ -21,7 +21,7 @@ EMP = "deneysel (no book source)"
 TURKISH = re.compile("[çğıİöşüÇĞÖŞÜ]")
 SRC_ERR = "knowledge/error_cards.json (engine/diagnose.py error classes)"
 SRC_BIAS = "engine/biasmoves.py (threshold x2 / x0.5: deneysel)"
-SEV = {"FAIL": 0, "UNMEASURABLE (N)": 1, "warning": 2}
+SEV = {"FAIL": 0, "UNMEASURABLE (N)": 1, "warning": 2, "information": 3}
 
 
 def _fix(fid, text, needs=(), choices=None, source=None):
@@ -257,9 +257,13 @@ def build_menu(data, card=None):
     -> {"items": [{item_id, kind, severity, tests, title, cause_id, evidence, fixes}], "uncovered": [item ids with no catalogue fix], "user_given": {...}}.
     Items are ordered FAIL, UNMEASURABLE, warning (stable). `card` (the full card) only names the values the user gave."""
     items, uncovered, causes = [], [], set()
+    if (card or {}).get("topology_unidentified"):   # v5.9: the fix catalogue assumes an identified topology
+        return {"items": [], "uncovered": [], "user_given": {}, "withheld": "Withheld: the topology is not identified, and the fix catalogue assumes a known one."}
 
     def add(item_id, kind, sev, tests, title, cid, ev):
         fx = fixes_for(cid, ev) if cid else []
+        if cid == "sat_thin_margin" and sev == "warning":
+            sev = "information"   # v5.9 P6: saturated, thin margin; never listed as a fault
         row = {"item_id": item_id, "kind": kind, "severity": sev, "tests": list(tests), "title": title, "cause_id": cid, "evidence": {k: v for k, v in (ev or {}).items() if v is not None}, "fixes": fx}
         if fx:
             items.append(row)
@@ -343,7 +347,7 @@ def shown_row(menu, pick, origin, rationale=None):
 
 def script_section(menu, why="the LLM was not used"):
     shown = [shown_row(menu, p, "script default") for p in default_list(menu)]
-    return {"menu": menu, "shown": shown, "selection": "script_default", "reason": why, "dropped": [], "all_pass": not menu["items"] and not menu["uncovered"]}
+    return {"menu": menu, "shown": shown, "selection": "script_default", "reason": why, "dropped": [], "all_pass": not menu["items"] and not menu["uncovered"] and not menu.get("withheld")}
 
 
 def check_shown(rec):
@@ -376,6 +380,8 @@ def render_lines(d):
     if ug.get("vcm") or ug.get("bias_pins"):
         L.append("User-given values in this run: " + ", ".join((["VCM"] if ug.get("vcm") else []) + [f"bias {p}" for p in ug.get("bias_pins") or []]) + ".")
     L.append("")
+    if (rec.get("menu") or {}).get("withheld"):
+        return L + [rec["menu"]["withheld"], ""]
     if rec.get("all_pass"):
         return L + ["No recommendations: all checks passed.", ""]
     sel = {"script_default": "Selection: script default list", "llm_pick": "Selection: LLM picks (decision R1), checked by the script", "llm_agree": "Selection: LLM picks (decision R1) equal to the script default list, checked by the script"}
@@ -384,7 +390,7 @@ def render_lines(d):
         L += ["No catalogue fix is available for the open item(s): " + ", ".join(rec["menu"]["uncovered"]) + ". See Sections 6 and 7.", ""]
     for n, r in enumerate(rec["shown"], 1):
         t = f"{r['item_id']} ({', '.join(r['tests'])})" if r["tests"] else r["item_id"]
-        L += [f"{n}. **{t}**, {r['severity']}, cause {r['cause_id']}", f"   - Fix ({r['fix_id']}): {r['text']}"]
+        L += [f"{n}. **{t}**, {r['severity']}{' (not a fault; nothing has to be done)' if r['severity'] == 'information' else ''}, cause {r['cause_id']}", f"   - Fix ({r['fix_id']}): {r['text']}"]
         if r.get("choice_text"):
             L.append(f"   - Choice: {r['choice_text']}")
         L += [f"   - Source: {r['source']}", f"   - Origin: {r['origin']}"]

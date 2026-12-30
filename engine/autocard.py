@@ -80,8 +80,17 @@ def reject_reasons(card, accept_unsaturated=False):
     if fd.get("cm_at_rail"):
         why.append("fully differential circuit without a working common-mode feedback: with the differential output held at 0 the output common mode is %.3g V, at a supply rail. "
                    "tMAGE adds no test-bench CMFB; the circuit must carry its own" % fd["vocm"])
+    # M-142: refused on every path - a regenerative stage (cross-coupled pair not out-weighed by diode loads, topo.cross_coupled) is a latch / comparator, not an
+    # amplifier; open-loop numbers at a balanced DC point would be meaningless. deneysel
+    reg = [c for c in T.cross_coupled(card) if c["regenerative"]]
+    if reg:
+        why.append("regenerative cross-coupled pair on the signal path (%s): positive feedback not out-weighed by diode loads, a latch or comparator stage is not "
+                   "measured as an amplifier" % ", ".join("/".join(c["devices"]) for c in reg))
     topo = str(card.get("topology", ""))
-    if not topo.startswith(("auto:single_stage_OTA", "auto:two_stage_OTA", "auto:folded_cascode_OTA", "auto:symmetrical_OTA", "auto:telescopic_cascode_OTA")):
+    general = topo.startswith("auto:OTA_")   # pair found, structure not identified: measured only on evidence (general_path_reasons)
+    if general:
+        why.extend(general_path_reasons(card, accept_unsaturated))
+    elif not topo.startswith(("auto:single_stage_OTA", "auto:two_stage_OTA", "auto:folded_cascode_OTA", "auto:symmetrical_OTA", "auto:telescopic_cascode_OTA")):
         why.append("topology '%s' is not a single-ended differential amplifier (one stage, two stage, symmetrical, telescopic or folded cascode)" % topo)
     conf = (auto.get("confidence") or {}).get("overall", 0)
     if conf < MIN_CONFIDENCE:
@@ -106,6 +115,49 @@ def reject_reasons(card, accept_unsaturated=False):
     ok, msg = M.applicable(card)
     if not ok:
         why.append(msg)
+    vc = auto.get("vcm_check") or {}
+    if general and not why:
+        card["topology_unidentified"] = dict(reason=GENERAL_REASON, withheld=GENERAL_WITHHELD)
+        if auto.get("triode_devices_at_vcm"):   # only reachable with accept_unsaturated
+            card["vcm_unsaturated_warning"] = "at VCM %s V the signal-path device(s) %s are not saturated (accepted by the user)" % (
+                (card.get("bias") or {}).get("vcm"), ", ".join(auto["triode_devices_at_vcm"]))
+    if vc.get("signal_devices_not_saturated") and not why:   # M-142: never silent. A recognised circuit is still measured (the VCM is the user's), with this warning
+        card["vcm_unsaturated_warning"] = "at the user's VCM %s V the signal-path device(s) %s are not saturated" % (
+            vc.get("vcm"), ", ".join(vc["signal_devices_not_saturated"]))
+    return why
+
+
+GENERAL_REASON = ["pin roles from the pin map / confidence at or above the threshold", "DC servo VCM sweep converged over the reported range and contains the VCM",
+                  "every signal-path device saturated at that VCM", "AC sign check confirms the input polarity",
+                  "fully differential: common mode off the rails and both outputs declared (single-ended: one output)", "no cross-coupled pair on the signal path"]
+GENERAL_WITHHELD = ["slew current-limit verdict", "step search bound to a topology type", "textbook predictions (poles, noise, first-order estimates)",
+                    "topology recommendations"]
+
+
+def general_path_reasons(card, accept_unsaturated=False):
+    """v5.9 (runs/v59_topo/ANALYSIS.md 3(b); deneysel, no book criterion): why a circuit whose topology is not identified may NOT be measured; [] when all the
+    evidence is there. Pin-role confidence (condition 1) and the fully differential rules (condition 5) are reject_reasons' own checks."""
+    why, auto = [], card.get("auto") or {}
+    head = "topology not identified, and "
+    vcm = (card.get("bias") or {}).get("vcm")
+    sv = auto.get("servo")
+    if not sv or sv["how"] != "DC servo":
+        why.append(head + "the DC servo sweep of the common-mode range could not be simulated")
+    elif vcm is None or not sv["ok"] and not accept_unsaturated:
+        why.append(head + "the DC servo sweep has no VCM with every signal-path device saturated")
+    elif sv["range_ends_at_cut"] or (sv["cut_at_V"] is not None and vcm > sv["cut_at_V"]):
+        why.append(head + "the DC servo sweep stopped at %.2f V (no convergence) inside the range or below the VCM" % sv["cut_at_V"])
+    elif sv["ok"] and not sv["lo"] - 0.01 <= vcm <= sv["hi"] + 0.01 and not accept_unsaturated:
+        why.append(head + "the VCM %s V is outside the range %.2f-%.2f V of the DC servo sweep, so signal-path devices are not saturated" % (vcm, sv["lo"], sv["hi"]))
+    if auto.get("triode_devices_at_vcm") and not accept_unsaturated:
+        why.append(head + "signal-path device(s) %s are not saturated at VCM %s V (only accept_unsaturated overrides)" % (", ".join(auto["triode_devices_at_vcm"]), vcm))
+    if (auto.get("ac_sign_check") or {}).get("verdict") != "confirmed":
+        why.append(head + "the AC sign check does not confirm the input polarity")
+    if "output_neg" in (card.get("roles") or {}).values() and (auto.get("fd") or {}).get("vocm") is None:
+        why.append(head + "the output common mode of the fully differential circuit could not be measured")
+    cross = T.cross_coupled(card)
+    if cross:
+        why.append(head + "there is a cross-coupled pair on the signal path (%s)" % ", ".join("/".join(c["devices"]) for c in cross))
     return why
 
 
@@ -152,14 +204,33 @@ def user_roles(pin_map, ports):
     return {v: (PIN_ROLES.get(k) or _role_of(k)) for k, v in used.items()}
 
 
+def _ibias_user(pin_map):
+    """Bias current (uA) the user gave, or None. The engine drives every bias-current pin with ONE value; a given value that cannot be used stops the run, it is
+    never dropped silently (M-158)."""
+    pm = pin_map or {}
+    ub, pins = pm.get("bias") or {}, pm.get("pins") or {}
+    ikeys = sorted(k for k in pins if re.match(r"^ibias\d*$", k) and str(pins.get(k) or "").strip())
+    named = {k: _num(ub.get(k + "_ua")) for k in ikeys if _num(ub.get(k + "_ua"))}
+    if len(ikeys) <= 1:
+        return next(iter(named.values()), None) or _num(ub.get("ibias_ua"))
+    if set(named) <= {"ibias"}:   # one value for all pins, as before
+        return _num(ub.get("ibias_ua"))
+    if len(named) == len(ikeys) and len(set(named.values())) == 1:
+        return next(iter(named.values()))
+    raise CardError("Problem: the bias currents %s were given for %d current pins. | Cause: tMAGE drives every bias-current pin with one common value. | "
+                    "Options: (a) give one value as ibias_ua for all pins; (b) put the other current sources inside the netlist and give one pin." % (
+                        ", ".join("%s = %g uA" % kv for kv in sorted(named.items())), len(ikeys)))
+
+
 def _vbias_user(pin_map):
     """{netlist pin: volts} for the bias-voltage pins that have a value; pins without a value are searched.
     A map with only the single 'vbias' pin keeps the old {"*": v} form."""
     pm = pin_map or {}
     ub, pins = pm.get("bias") or {}, pm.get("pins") or {}
     vkeys = [k for k in pins if re.match(r"^vbias\d*$", k)]
-    if len(vkeys) <= 1 and not any(k in pins for k in ("vbias2", "vbias3")):
-        return {"*": _num(ub.get("vbias_v"))} if _num(ub.get("vbias_v")) else None
+    if len(vkeys) <= 1 and not any(k in pins for k in ("vbias2", "vbias3")):   # M-158: the value under the pin's own name (vbias1 -> vbias1_v) counts too
+        v = (_num(ub.get(_vkey(vkeys[0]))) if vkeys else None) or _num(ub.get("vbias_v"))
+        return {"*": v} if v else None
     out = {}
     for pk in sorted(vkeys, key=lambda k: int(k[5:] or 1)):
         vk = _vkey(pk)
@@ -281,7 +352,7 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None, job_files
     wd.mkdir(parents=True, exist_ok=True)
     cl = _param(ctx, "cl")
     ub = (pin_map or {}).get("bias") or {}       # values the user typed next to the pin map
-    ibias = _num(ub.get("ibias_ua")) or _param(ctx, "ibias")   # uA; None -> cardgen searches it
+    ibias = _ibias_user(pin_map) or _param(ctx, "ibias")   # uA; None -> cardgen searches it
     vbias_user = _vbias_user(pin_map)
     temp_user = user_temp(pin_map, job_temp)
     lg.info("autocard: reading pin roles from the netlist and checking them in HSPICE (1-2 min)", stage="spec")
@@ -333,6 +404,8 @@ def build(ctx, run_dir, lg, pin_map=None, job_vcm=None, job_temp=None, job_files
                 card["bias_current_dir"] = card["bias_current_dirs"][pin]
     accept_unsat = str((pin_map or {}).get("accept_unsaturated", "")).strip().lower() in ("1", "true", "yes")
     why = reject_reasons(card, accept_unsat)
+    if card.get("vcm_unsaturated_warning"):
+        lg.warn("autocard: WARNING " + card["vcm_unsaturated_warning"] + "; the numbers are for a bias point outside the normal operating region", stage="spec")
     if card.get("unsaturated_warning"):
         lg.warn("autocard: continuing at the best VCM although " + card["unsaturated_warning"] + " (the user chose accept_unsaturated)", stage="spec")
     summary = "roles " + ", ".join(f"{p}={r}" for p, r in card["roles"].items()) + f"; ICMR {card.get('icmr')}, VCM {card['bias'].get('vcm')} ({(card.get('auto') or {}).get('vcm_source')})"

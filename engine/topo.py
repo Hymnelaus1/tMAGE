@@ -43,7 +43,7 @@ def _netlist(card):
     top = G.pick_top(nl, card.get("subckt"))
     mos, pas = G.flatten(nl, top)[:2]
     devs = [dict(name=m.name, type=m.typ, d=m.d, g=m.g, s=m.s, b=m.b, w=m.w, l=m.l, nf=m.nf, m=m.m) for m in mos]
-    return devs, [dict(name=p["name"], nodes=p["nodes"], value=p["value"]) for p in pas]
+    return devs, [dict(name=p["name"], nodes=p["nodes"], value=p["value"], kind=p["kind"], num=p.get("num")) for p in pas]
 
 
 def _lo(x):
@@ -195,6 +195,160 @@ def fd_second_output(card, limit=200000):
     return None
 
 
+SHORT_OHMS = 1.0   # ohm: a resistor this small splits one circuit node into two names (layout / schematic probes, e.g. 1 mohm); it is read as a wire. deneysel (no book value)
+
+
+def merge_shorts(devs, pas, keep=()):
+    """(devs, passives) with every resistor <= SHORT_OHMS treated as a short. Two nodes of `keep` (ports, ground) are never joined."""
+    keep = {_lo(x) for x in keep} | {"0"}
+    top = {}
+
+    def find(n):
+        while n in top:
+            n = top[n]
+        return n
+
+    gone = []
+    for p in pas:
+        v = passive_value(p) if _lo(p.get("kind") or p["name"][:1]) == "r" and len(p["nodes"]) == 2 else None
+        if v is None or v > SHORT_OHMS:
+            continue
+        a, b = (find(_lo(x)) for x in p["nodes"])
+        if a == b:
+            gone.append(p["name"])
+        elif not (a in keep and b in keep):
+            a, b = (b, a) if a in keep else (a, b)
+            top[a] = b
+            gone.append(p["name"])
+    if not gone:
+        return devs, pas
+    return ([dict(d, **{k: find(_lo(d[k])) for k in ("d", "g", "s", "b") if d.get(k) is not None}) for d in devs],
+            [dict(p, nodes=[find(_lo(x)) for x in p["nodes"]]) for p in pas if p["name"] not in gone])
+
+
+def merge_parallel(devs):
+    """(devs, {representative: [names]}): MOSFETs of one type with the same four nodes are one device; its multiplier holds the summed W/L*nf*m."""
+    groups = {}
+    for d in devs:
+        groups.setdefault((d["type"], d["d"], d["g"], d["s"], d.get("b")), []).append(d)
+    out, par = [], {}
+    for g in groups.values():
+        rep = g[0]
+        if len(g) > 1:
+            par[rep["name"]] = [d["name"] for d in g]
+            w = [_wl(d) for d in g]
+            if None not in w and w[0]:
+                rep = dict(rep, m=float(rep.get("m") or 1.0) * sum(w) / w[0])
+        out.append(rep)
+    return out, par
+
+
+def merge_op(rows, parallel):
+    """.op rows with each parallel group's representative carrying the summed currents and transconductances."""
+    if not parallel:
+        return rows
+    rows = dict(rows)
+    for rep, names in parallel.items():
+        got = [rows[n] for n in names if n in rows]
+        if len(got) == len(names):
+            rows[rep] = dict(got[0], **{k: sum(abs(r[k]) for r in got) for k in ("id", "gm", "gmb") if all(r.get(k) is not None for r in got)})
+    return rows
+
+
+def cascode_nodes(devs, pair, ins, rails):
+    """Nodes of a cascoded first stage beyond the pair drains: drains of same-type cascodes (gate not an input) stacked on the pair drains, one level after the
+    other, and only while BOTH branches have one (Razavi, Design of Analog CMOS ICs 2e Sec. 9.3, Fig. 9.24 p.362: two-stage op amp with a cascoded first stage)."""
+    names, pt = {p["name"] for p in pair}, pair[0]["type"]
+    tips, out = [p["d"] for p in pair], set()
+    while True:
+        nxt = [[d["d"] for d in devs if d["s"] == n and d["type"] == pt and d["name"] not in names and d["g"] not in ins and d["d"] not in rails and d["d"] != d["s"]]
+               for n in tips]
+        if any(len(x) != 1 for x in nxt):
+            return out
+        tips = [x[0] for x in nxt]
+        if out.intersection(tips):
+            return out
+        out.update(tips)
+
+
+def _rail_chain(devs, top, rails):
+    """The rail-side device of the series chain that starts with `top` (drain on the output), or None."""
+    cur, seen = top, set()
+    while cur["s"] not in rails:
+        seen.add(cur["name"])
+        below = [d for d in devs if d["d"] == cur["s"] and d["type"] == cur["type"] and d["name"] not in seen]
+        if len(below) != 1:
+            return None
+        cur = below[0]
+    return cur
+
+
+def passive_value(p):
+    """Value of a card passive (M-140): the number cardgen evaluated with the .param / sub-circuit parameters ("num"), else the literal; None when it cannot be
+    evaluated."""
+    v = p.get("num")
+    if v is None and p.get("value") is not None:
+        import cardgen as G
+        v = G.parse_number(str(p["value"]))
+    return v
+
+
+def unknown(why, **base):
+    """classify() result of a structure that is not positively recognised: no textbook slew current limit applies to it (M-140)."""
+    return dict(base, type="unknown", why=why)
+
+
+def cross_coupled(card):
+    """M-142: cross-coupled pairs on the signal path (two same-type MOSFETs, each gate on the other's drain). -> [{"devices": [a, b], "regenerative": bool,
+    "diode_to_cross": ratio or None}]. A pair is positive feedback: it presents -2/gm between its drains. It is harmless (a gain-boosting or bias cell) only when
+    each of its two nodes also carries a diode-connected device that is stronger than the cross device: at balance both gates sit at the same voltage, so
+    the gm ratio is the W/L*nf*m ratio, and a diode side >= the cross side would make the net differential load conductance positive (strictly stronger is required).
+    A pair without that (latch, comparator, or a strength that cannot be read) is called regenerative. The rule is deneysel (no book criterion is cited).
+    Signal path: devclass.classify's signal set (bias and dummy devices are not looked at). Parallel devices add their strength."""
+    import devclass
+    try:
+        devs, pas = _netlist(card)
+    except Exception:
+        return []
+    devs = [{k: (_lo(v) if k in ("name", "d", "g", "s", "b", "type") else v) for k, v in d.items()} for d in devs]
+    roles = {_lo(p): r for p, r in (card.get("roles") or {}).items()}
+    rails = {p for p, r in roles.items() if r in ("supply_pos", "supply_neg")} | devclass.RAIL_NAMES
+    devs, pas = merge_shorts(devs, pas, set(card.get("pins") or []) | set(roles) | rails)
+    cls = devclass.classify(devs, roles, passives=pas, ports=card.get("pins") or list(roles))
+    sig = [d for d in devs if cls[d["name"]]["class"] == "signal"]
+
+    def strength(found):
+        w = [_wl(d) for d in found]
+        return None if any(x is None for x in w) else sum(w)
+
+    out, seen = [], set()
+    for a in sig:
+        for b in sig:
+            x, y = a["d"], b["d"]
+            if a["name"] >= b["name"] or a["type"] != b["type"] or x == y or a["g"] != y or b["g"] != x or x in rails or y in rails or (x, y) in seen:
+                continue
+            seen.update({(x, y), (y, x)})
+            ratios = []
+            for n, o in ((x, y), (y, x)):
+                dio = strength([d for d in devs if d["d"] == n and d["g"] == n and d["s"] != n])
+                crs = strength([d for d in sig if d["d"] == n and d["g"] == o and d["type"] == a["type"]])
+                ratios.append(None if not dio or not crs else dio / crs)
+            ratio = None if None in ratios else min(ratios)
+            out.append({"devices": [a["name"], b["name"]], "nodes": [x, y], "diode_to_cross": None if ratio is None else round(ratio, 3),
+                        "regenerative": ratio is None or ratio <= 1.0})
+    return out
+
+
+def no_limit(t):
+    """Why no textbook slew current limit applies to this classify() result, else None (M-140)."""
+    return t.get("why") if t and (t.get("type") == "unknown" or t.get("no_limit")) else None
+
+
+def classify_for_limit(card):
+    """classify() for the slew current-limit verdict: a netlist whose input pair and tail are not found is "unknown", never silently a 5T."""
+    return classify(card) or (unknown("the input pair and its tail device are not recognised in the netlist") if card else None)
+
+
 def classify(card):
     try:
         devs, pas = _netlist(card)
@@ -210,7 +364,12 @@ def classify(card):
     rails = set(roles.get("supply_pos", []) + roles.get("supply_neg", []) + ["0", "gnd"])
     out = (roles.get("output") or [None])[0]
     spos = set(roles.get("supply_pos", []))
+    devs, pas = merge_shorts(devs, pas, set(card.get("pins") or []) | set((card.get("roles") or {})) | rails)
     pair = [d for d in devs if d["g"] in ins and d["s"] not in rails]
+    parallel = {}
+    if len(pair) != 2:   # several devices per side: identical ones in parallel are one device (only then, so two-device pairs are read as before)
+        devs, parallel = merge_parallel(devs)
+        pair = [d for d in devs if d["g"] in ins and d["s"] not in rails]
     if len(pair) != 2 or pair[0]["s"] != pair[1]["s"]:
         return None
     tail = tail_devices(devs, pair, rails, spos, ins)
@@ -220,7 +379,24 @@ def classify(card):
     r = {"pair": [pair[0]["name"], pair[1]["name"]], "tail": src["name"], "pair_type": pair[0]["type"]}
     if [d["name"] for d in into] != [src["name"]]:   # stacked / parallel tail: the current into the source node is measured (methods._itail, timescale.predict)
         r["tail_into"] = [d["name"] for d in into]
+    if str(card.get("topology", "")).startswith("auto:OTA_"):   # v5.9 general path: not identified -> nothing that is bound to a type applies
+        r["type"], r["why"] = "unknown", "topology not identified"
+        if parallel:
+            r["parallel"] = parallel
+            r["tail_into"] = [n for d in into for n in parallel.get(d["name"], [d["name"]])]
+        elif [d["name"] for d in into] != [src["name"]]:
+            r["tail_into"] = [d["name"] for d in into]
+        return r
+    if parallel:
+        r["parallel"] = parallel
+        if any(d["name"] in parallel for d in into):
+            r["tail_into"] = [n for d in into for n in parallel.get(d["name"], [d["name"]])]
     pd = {pair[0]["d"], pair[1]["d"]}
+    casc_n = cascode_nodes(devs, pair, ins, rails)
+    diode_n = {d["d"] for d in devs if d["d"] == d["g"]}
+    # nodes a second-stage gate may hang on: the pair drains, and the cascode drains unless the output itself is one of them (that is a one-stage telescopic,
+    # also with a simple mirror load whose gate is on a cascode drain) or the node is a diode of a mirror
+    second_in = pd | (set() if out in casc_n else casc_n - diode_n)
     # two-stage: a capacitor from the output to a first-stage node (directly or through a nulling resistor)
     # M-19: a PDK passive instance (XCC ... mim_2p0fF) has an X name; its element kind is in the card ("kind"), else the name's first letter decides
     kind_of = lambda p: _lo(p.get("kind") or p["name"][:1])
@@ -235,6 +411,7 @@ def classify(card):
                 o.add(rn[1] if rn[0] == node else rn[0])
         return o
 
+    bad_cc = None
     for c in caps:
         n = [_lo(x) for x in c["nodes"]]
         # M-11: the compensation chain out -- Cc -- n1 may carry the nulling resistor Rz on EITHER side of Cc (C then R: n1 -- Cc -- Rz -- out,
@@ -248,20 +425,25 @@ def classify(card):
                 break
         if first is None:
             continue
-        st2 = [d for d in devs if d["d"] == out and d["g"] in (first & pd) and d["s"] in rails]
+        st2 = [d for d in devs if d["d"] == out and d["g"] in (first & second_in) and d["s"] in rails]
         if st2:
             src = [d for d in devs if d["d"] == out and d is not st2[0] and d["s"] in rails]
-            try:
-                cc = float(c["value"])
-            except (TypeError, ValueError):
-                import cardgen as G
-                cc = G.parse_number(str(c["value"]))
+            if not src and st2[0]["g"] not in pd:   # cascoded output current source: the rail-side device of the chain sets its current
+                chain = [_rail_chain(devs, d, rails) for d in devs if d["d"] == out and d["type"] != st2[0]["type"]]
+                src = [chain[0]] if len(chain) == 1 and chain[0] is not None else []
+            cc = passive_value(c)
             if not cc:
+                bad_cc = "%s = %s" % (c["name"], c.get("value"))
                 continue
             r.update(type="tso", cc=cc, stage2=st2[0]["name"], out_src=src[0]["name"] if src else None)
             if src:   # S3b: the current source carries the edge it drives (source on the positive rail: it charges = rise, else it discharges = fall)
                 r["out_src_edge"] = "rise" if src[0]["s"] in spos else "fall"
+            else:   # v5.9 M-145: without the source one edge has no limit (e.g. a cascoded sink, gate on a bias net, source not on a rail): no verdict, any form
+                r["why"] = "two-stage amplifier, but its output current source is not identified"
+                r["no_limit"] = True
             return r
+    if bad_cc:
+        return unknown("two-stage structure, but the compensation capacitor value %s cannot be evaluated" % bad_cc, **r)
     # folded cascode: each pair drain is also the drain of an opposite-type rail current source and the source of a cascode
     fold, byd = [], {}
     for n in pd:
@@ -297,11 +479,17 @@ def classify(card):
         r.update(type="tel", casc=sorted(c["name"] for c in casc.values()))
         r.update(_out_carriers(devs, out, pair))
         return r
+    # M-140: one-stage is a positive recognition, not a default: the output is a drain of the input pair and carries a load (opposite-type drain or a resistor to a rail)
+    opp = [d for d in devs if d["d"] == out and d["s"] != out and d["type"] != pair[0]["type"]]
+    res_load = any(_lo(x) in rails for x in _rneigh(out))
+    if out not in pd:
+        return unknown("no recognised structure: the output is not a drain of the input pair", **r)
+    if not (opp or res_load):
+        return unknown("no recognised structure: the output carries no load device", **r)
     r["type"] = "ota5t"
     r.update(_out_carriers(devs, out, pair))
     # M-109: a resistor from the output to a rail and no opposite-type MOS drain on the output = a load without a current mirror
-    opp = [d for d in devs if d["d"] == out and d["type"] != pair[0]["type"]]
-    if not opp and any(_lo(x) in rails for x in _rneigh(out)):
+    if not opp and res_load:
         r["load"] = "resistor"
     return r
 
@@ -401,7 +589,7 @@ def _out_carriers(devs, out, pair):
 def slew_limit_expr(t, cl):
     """HSPICE .meas param expression of the C_L-only slew limit (V/s) from measured currents i_<dev> (A); None if unknown.
     Kept in the deck as the fallback ("C_L only (parasitics not measured)"); the check uses slew_limit_ctot when C_out,tot is measured."""
-    if not t:
+    if not t or no_limit(t):
         return None
     if t["type"] == "tso":
         e = f"abs(itail)/{t['cc']:g}"
@@ -432,7 +620,7 @@ def slew_numerators(t):
     """S0c: the current numerators of the slew limit (HSPICE .meas param expressions, A), without the capacitance. The check divides them by the
     measured total output-node capacitance C_out,tot (slew_limit_ctot). Names: sr_i_r / sr_i_f (fco, per edge), sr_i (tso output term, fco single),
     sr_lim_tail (tso tail term I_tail/Cc, V/s, unchanged). {} for a plain 5T / unknown topology (the check uses itail)."""
-    if not t:
+    if not t or no_limit(t):
         return {}
     if t["type"] == "tso":
         out = {"sr_lim_tail": f"abs(itail)/{t['cc']:g}"}
@@ -503,6 +691,8 @@ def slew_edges(t, vals, cout):
              the carrier cannot deliver more than that DC current: limit_edge = min(E17 current, I_series DC)/C_out,tot. EXTENSION, no textbook formula: when
              I_SS > I_P Razavi 2e p.395 says M3 turns off and V_X falls, but gives no slope; the per-edge KCL limit (A&H 2e Example 6.6-1 method) is tMAGE's own."""
     g = vals.get
+    if no_limit(t):
+        return None
     if not cout or not g("sr_rise") or not g("sr_fall"):
         return None
     ty = (t or {}).get("type") or "ota5t"
@@ -558,6 +748,8 @@ def slew_edges(t, vals, cout):
 
 
 def limit_text(t):
+    if no_limit(t):
+        return "no current-limit check: %s; SR is the measured slope only" % t.get("why")
     src = "Allen & Holberg 2e Sec. 5.2 p.193 Eq. 5.2-36, SR = I/C with C the total output-node capacitance C_out,tot"
     if (t or {}).get("fold_A"):
         return f"fco per edge (I_foldB - max(0, I_foldA - I_tail))/C_out,tot, currents of each edge's own window (Sedra 13.2.5, E17; {src}; per edge also bounded by the output carrier DC current, slew_edges); deck sr_lim below is the C_L-only fallback"

@@ -386,6 +386,7 @@ def deck_header(rec, corner, dut_text="", pdk=None, temp=None, user_dirs=()):
     if t is None:
         raise TechError(f"technology '{rec.get('id')}' has no nominal temperature (temp_nom)")
     lines, msgs, _ = apply_user_cards(rec, lines + extra_lines(rec, corner, dut_text, pdk), dut_text, user_dirs, corner)
+    msgs += ["LIMIT WARNING: " + w for w in limit_warnings(rec, dut_text, temp=t)]   # temperature and geometry only: the supply is not known here
     return "\n".join(["* " + m for m in msgs] + lines) + "\n" + f".temp {t:g}\n"
 
 
@@ -441,7 +442,104 @@ def check_record_devices(rec, dut_text, base_dirs=()):
                     (rec.get("id"), ", ".join(unknown), rec.get("id"), " or ".join(fits), rec.get("id")))
 
 
+# ---- v5.9 P3: per-device limits (record `device_limits` {role: {vgs_max, l_min, ...; sources}}, each value with its source in the record)
+_SI = {"t": 1e12, "g": 1e9, "meg": 1e6, "k": 1e3, "m": 1e-3, "u": 1e-6, "n": 1e-9, "p": 1e-12, "f": 1e-15}
+
+
+def _si(v):
+    """A plain SPICE number ('28.1u', '1.u', '600.0n', '1e-6') as float; None for an expression or a parameter name."""
+    m = re.match(r"(?i)^['\"{]?([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(meg|[tgkmunpf])?['\"}]?$", str(v).strip())
+    return float(m.group(1)) * _SI.get((m.group(2) or "").lower(), 1.0) if m else None
+
+
+def _mos_instances(dut_text):
+    """(instance name, model name, fields) of every M line and X line with a model, all levels of the text."""
+    for ln in _logical(dut_text):
+        t = re.sub(r"\s*=\s*", "=", ln.split("$")[0]).split()
+        pos = [x for x in t[1:] if "=" not in x]
+        if t[0][0].lower() == "m" and len(pos) >= 5:
+            yield t[0], pos[4].lower(), t
+        elif t[0][0].lower() == "x" and len(pos) >= 2:
+            yield t[0], pos[-1].lower(), t
+
+
+def node_limit_warnings(rec, dut_text, points, swapped=()):
+    """M-146: VGS / VDS of the DUT devices at the DC points the run already has, against the record's vgs_max / vds_max (no simulation is added).
+    points = [(deck name, {device: .op row})]. One text per violated limit, at the largest value. A name that stands for two models (hierarchy) is skipped.
+    DC points only: transient excursions are not seen."""
+    lim = (rec or {}).get("device_limits") or {}
+    models = {}
+    for name, model, _ in _mos_instances(dut_text):
+        models.setdefault(name.lower(), set()).add(model)
+    worst = {}
+    swapped = {str(x).lower() for x in swapped}
+    for deck, devs in points:
+        for dev, row in devs.items():
+            vgs, vds = row.get("vgs"), row.get("vds")
+            if dev in swapped and vgs is not None and vds is not None:   # drain and source listed the wrong way round: the source is the listed drain
+                vgs = vgs - vds
+            for q, v in (("VGS", vgs), ("VDS", vds)):
+                if v is not None and abs(v) > worst.get((dev, q), (0.0, ""))[0]:
+                    worst[dev, q] = (abs(v), deck)
+    out = []
+    for (dev, q), (v, deck) in sorted(worst.items()):
+        if len(models.get(dev, ())) != 1:
+            continue
+        model = next(iter(models[dev]))
+        d = lim.get(role_of_model(rec, model)) or {}
+        key = q.lower() + "_max"
+        if d.get(key) is not None and v > d[key] * (1 + 1e-6):
+            out.append("LIMIT WARNING: %s (%s): |%s| = %.3f V at the DC operating point of deck %s is above its limit %s <= %g V (%s)" % (
+                dev, model, q, v, deck, q, d[key], (d.get("sources") or {}).get(key, "-")))
+    return out
+
+
+def limit_warnings(rec, dut_text, vdd=None, vss=0.0, temp=None):
+    """Warning texts, one per violated limit of the models the netlist instantiates (all levels of the text); [] without `device_limits` or violation.
+    The supply check compares VDD-VSS with the device's VGS limit: node voltages are not read, so a cascode or stacked device may stay inside it."""
+    lim = (rec or {}).get("device_limits") or {}
+    if not lim:
+        return []
+    out = []
+
+    def add(t):
+        if t not in out:
+            out.append(t)
+    for name, model, t in _mos_instances(dut_text):
+        d = lim.get(role_of_model(rec, model))
+        if not d:
+            continue
+        kv = {k.lower(): v for k, v in (x.split("=", 1) for x in t[1:] if "=" in x)}
+        src = d.get("sources") or {}
+        span = None if vdd is None else float(vdd) - float(vss or 0.0)
+        if span is not None and d.get("vgs_max") is not None and span > d["vgs_max"] * (1 + 1e-6):
+            add("%s: supply %g V is above its limit VGS <= %g V (%s); this line compares the supply only, not the node voltages" % (model, span, d["vgs_max"], src.get("vgs_max", "-")))
+        if temp is not None and d.get("temp_min") is not None and not (d["temp_min"] <= float(temp) <= d["temp_max"]):
+            add("%s: temperature %g C is outside %g..%g C (%s)" % (model, float(temp), d["temp_min"], d["temp_max"], src.get("temp_min", "-")))
+        if d.get("l_min") is None:
+            continue
+        l, w, ng = _si(kv.get("l", "")), _si(kv.get("w", "")), _si(kv.get("ng", kv.get("nf", "1")))
+        if l is None or w is None or not ng:
+            add("%s (%s): W, L or ng is not a plain number, its geometry limits were not checked" % (name, model))
+            continue
+        if l < d["l_min"] * (1 - 1e-6) or l > d["l_max"] * (1 + 1e-6):
+            add("%s (%s): L = %g um is outside %g..%g um (%s)" % (name, model, l * 1e6, d["l_min"] * 1e6, d["l_max"] * 1e6, src.get("l_min", "-")))
+        elif d.get("vgs_max_lg_min") and l < d["vgs_max_lg_min"] * (1 - 1e-6) and span is not None:
+            add("%s (%s): L = %g um; the %g V VGS limit is stated only for LG >= %g um (%s)" % (name, model, l * 1e6, d["vgs_max"], d["vgs_max_lg_min"] * 1e6, src.get("vgs_max", "-")))
+        wf = w / ng
+        if wf < d["w_min"] * (1 - 1e-6) or wf > d["w_max"] * (1 + 1e-6):
+            add("%s (%s): W per finger = %g um is outside %g..%g um (%s)" % (name, model, wf * 1e6, d["w_min"] * 1e6, d["w_max"] * 1e6, src.get("w_min", "-")))
+    return out
+
+
 def default_vdd(rec, dut_text=None, user=None):
+    """-> (vdd, source text) of _default_vdd; violated device limits (limit_warnings) are appended to the source text, which the report's input table shows."""
+    vdd, source = _default_vdd(rec, dut_text, user)
+    warns = limit_warnings(rec, dut_text or "", vdd, (rec or {}).get("vss") or 0.0)
+    return vdd, source + "".join(" | LIMIT WARNING: " + w for w in warns)
+
+
+def _default_vdd(rec, dut_text=None, user=None):
     """R1 (refined): -> (vdd, source text). The user's VDD wins. Else the nominal VDD of the device family the netlist's transistors use (record `vdd_by_device`,
     keyed by device role; models found with the record's regexes); one family -> its VDD; two families with different VDD -> stop (Problem / Cause / options),
     never a guess; no family known -> the record's `vdd` (fallback only). Source text: 'PDK default: <model> → <V> V (config/tech/<id>.json)'."""

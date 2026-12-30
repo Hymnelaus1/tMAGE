@@ -181,7 +181,15 @@ def _checks(rec, fact, nf, text):
     # c4: supply
     vdd = rec.get("vdd")
     sup = [s["dc"] for s in nf["supply"]]
-    if sup and vdd and any(abs(s - vdd) > SUPPLY_TOL * abs(vdd) for s in sup):
+    over = []
+    if rec.get("device_limits"):   # v5.9 P3: nominal supply and limits of the device families the netlist uses
+        fam = {(rec.get("vdd_by_device") or {}).get(techmod.role_of_model(rec, m), {}).get("vdd", vdd) for m in dev_mods if techmod.role_of_model(rec, m)}
+        if len(fam) == 1:
+            vdd = fam.pop()
+        over = techmod.limit_warnings(rec, text, max(sup) if sup else None)
+    if over:
+        C.append(_check("c4", "warn", "; ".join(over)))
+    elif sup and vdd and any(abs(s - vdd) > SUPPLY_TOL * abs(vdd) for s in sup):
         C.append(_check("c4", "warn", f"netlist supply differs from the record vdd by more than {SUPPLY_TOL:.0%} (threshold: kaynak yok, deneysel)"))
     else:
         C.append(_check("c4", "ok", "netlist supply agrees with the record" if sup else "no supply source found in the netlist"))

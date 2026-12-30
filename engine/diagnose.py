@@ -487,6 +487,21 @@ def _vcm_cause(ctx, tests):
                   "leaves saturation (Allen-Holberg 2e Sec. 5.2 p.186), so the tests that depend on this VCM may fail.")
 
 
+def _thin_info_cause(t):
+    """v5.9 P6: the only cause of a block whose margin lines are all about saturated devices: it is information about robustness, not a fault."""
+    low = []
+    for w in map(str, t.get("warnings") or []):
+        m = re.search(r"device (\S+) margin (\d+(?:\.\d+)?) mV", w)
+        if m and G.thin_positive(w):
+            low.append((float(m.group(2)), m.group(1)))
+    v, dev = min(low)
+    return _cause("sat_thin_margin", "Saturated, thin margin (information, not a fault)", [_chk("saturated", True, "every listed device has a non-negative margin")], ["saturated"],
+                  {"device": dev, "margin_mV": _r(v), "limit_mV": MARGIN_MIN_MV, "warn_mV": MARGIN_GRAY_MV},
+                  ["Nothing has to be done: the measured value stands.", "For more robustness, reduce VDSAT by changing the device W/L or current.",
+                   "For more robustness, move the input VCM to a point where the margin is larger."], SRC_GRAY483,
+                  "Device {device} is saturated; the smallest margin listed for this test is {margin_mV} mV (information level {warn_mV} mV). This says how robust the operating point is.")
+
+
 def build_menus(ctx):
     """[{group, kind, problem_tr, tests, trigger, menu, ranking}] with identical group+evidence merged over the tests."""
     blocks = {}
@@ -497,14 +512,28 @@ def build_menus(ctx):
             menu = _trim(GROUPS[grp](ctx, tid, t))
             if so is not None and so["eligible"] and grp == "sat":
                 menu = _trim([so] + menu, 5)   # M-26: outranks sat_wrong_vcm / sat_thin_margin (see _rank)
+            lines = [w for w in map(str, t.get("warnings") or []) if G.is_margin_line(w)]
+            if grp == "sat" and kind == "warn" and lines and all(map(G.thin_positive, lines)) and not (so and so["eligible"]) and not (vc and vc["eligible"]):
+                thin = _thin_info_cause(t)   # v5.9 P6: the block is shown as information; kind, menu and ranking stay as they were
+            else:
+                thin = None
             if vc is not None:
                 menu = _trim([vc] + menu, 5)   # M-20: first in the catalogue, score 1.0 when eligible, so the ranking puts it first
             key = (grp, json.dumps([[c["id"], {k: v for k, v in c["evidence"].items() if k != "first_error"}] for c in menu], sort_keys=True, default=str))
             b = blocks.setdefault(key, {"group": grp, "kind": kind, "problem_tr": PROBLEM_TR[grp], "tests": [], "trigger": [], "menu": menu})
             b["tests"].append(tid)
+            b["info"] = b.get("info", True) and thin is not None
+            if thin is not None:
+                b.setdefault("info_cause", thin)
             if kind == "fail":
                 b["kind"] = "fail"
-            for x in [m for m in _msgs(t) if re.search(TRIGGER_RX[grp], m, re.I)][:3] or _msgs(t)[:2]:
+            hits = [m for m in _msgs(t) if re.search(TRIGGER_RX[grp], m, re.I)]
+            if grp == "sat" and thin is None:   # v5.9 P6: thin but saturated devices are listed apart, not as part of the problem
+                for x in [m for m in hits if G.thin_positive(m)][:3]:
+                    if x not in b.setdefault("information", []):
+                        b["information"].append(x)
+                hits = [m for m in hits if not G.thin_positive(m)]
+            for x in hits[:3] or ([] if b.get("information") else _msgs(t)[:2]):
                 if x not in b["trigger"]:
                     b["trigger"].append(x)
     if vc is not None and vc["eligible"] and not blocks:   # M-20: no group claimed the failure (e.g. a plain failed test): the VCM cause gets its own block
@@ -538,8 +567,9 @@ def observations(ctx):
     low = sorted((v["margin_mV"], d) for d, v in devs.items() if v["margin_mV"] < MARGIN_GRAY_MV)
     for v, d in low[:6]:
         sev = 3 if v < MARGIN_MIN_MV else 2
+        note = f"thin margin, information level {MARGIN_GRAY_MV:g} mV (saturated, not a fault)" if v >= 0 else f"warning level {MARGIN_GRAY_MV:g} mV"
         out.append({"id": "obs_margin_" + d, "device": d, "where": where[d], "value": _r(v), "unit": "mV", "threshold": MARGIN_GRAY_MV, "source": SRC_GRAY483, "severity": sev,
-                    "text_tr": f"Device {d}: VDS-VDSAT {_r(v)} mV ({where[d]}); warning level {MARGIN_GRAY_MV:g} mV."})
+                    "text_tr": f"Device {d}: VDS-VDSAT {_r(v)} mV ({where[d]}); {note}."})
     mv = auto.get("margin_vcm") or {}
     if mv.get("best_worst_margin_mV") is not None and mv["best_worst_margin_mV"] < MARGIN_GRAY_MV:
         out.append({"id": "obs_headroom_limit", "device": None, "value": _r(mv["best_worst_margin_mV"]), "unit": "mV", "threshold": MARGIN_GRAY_MV, "source": SRC_GRAY483 + "; " + SRC_TELE,
@@ -841,10 +871,10 @@ def render(res):
         D += [f"- **Source:** {top['source']}", "- **Evidence:** " + ", ".join(f"{k}={v}" for k, v in top["evidence"].items()), ""]
     for d in blocks:
         by_id = {c["id"]: c for c in d["menu"]}
-        ch = by_id[d["chosen"]]
-        D += [f"### {d['problem_tr']} ({', '.join(d['tests'])}; {'FAIL' if d['kind'] == 'fail' else ('UNMEASURABLE (N)' if d['kind'] == 'unmeasurable' else 'warning')})", "",
-              "- **Problem:** " + "; ".join(d["trigger"][:2])[:400],
-              f"- **Cause (chosen):** `{ch['id']}` {ch['title_tr']}: {d['explanation_tr']}",
+        ch = d["info_cause"] if d.get("info") else by_id[d["chosen"]]
+        D += [f"### {d['problem_tr']} ({', '.join(d['tests'])}; {'information' if d.get('info') else 'FAIL' if d['kind'] == 'fail' else ('UNMEASURABLE (N)' if d['kind'] == 'unmeasurable' else 'warning')})", "",
+              ("- **Information:** " if d.get("info") else "- **Problem:** ") + "; ".join(d["trigger"][:2])[:400],
+              f"- **Cause (chosen):** `{ch['id']}` {ch['title_tr']}: {ch['text_tr'] if d.get('info') else d['explanation_tr']}",
               "- **Ranking:** " + " > ".join(f"`{i}`" + ("" if by_id[i]["eligible"] else " (evidence insufficient)") for i in d["ranking"]),
               "- **Options (the user chooses):**"]
         D += [f"  {n}. {r}" for n, r in enumerate(ch["remedies"], 1)]

@@ -76,6 +76,8 @@ def predict(card, lis_text, cl):
         devs = op_devices(card, lis_text)
         tails = [_dev(devs, x) for x in sd.get("tail_into") or [sd["tail"]]]   # v5.8 WP2: stacked / parallel tail
         tail = tails[0] if all(tails) else None
+        import topo as _T
+        devs = _T.merge_op(devs, sd.get("parallel"))   # parallel devices: the representative carries the summed current and gm
         pair = [_dev(devs, x) for x in sd.get("pair") or []]
         if not tail or not pair or None in pair:
             return {"why": "tail/pair rows missing in the .op table (%s)" % ", ".join(sorted(devs)[:6])}

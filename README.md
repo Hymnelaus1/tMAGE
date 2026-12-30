@@ -1,8 +1,5 @@
 # tMAGE V3
 
-> **Note:** This public repository is a cleaned copy; PDK model files, third-party benchmark netlists and course material were removed; see the private project for full validation data.
-> Some links, file references and tests below point to removed files. Licence: MIT, see [LICENSE](LICENSE).
-
 Isolated development copy with analysis-scoped generation, restart checkpoints and readable SPICE diagnostics.
 
 See [the V3 implementation and verification notes](docs/44_TmageV3_Implementation.md). Main UI defaults to port 8865 and DA Lab to 8866.
@@ -11,17 +8,20 @@ See [the V3 implementation and verification notes](docs/44_TmageV3_Implementatio
 
 GTU ELM491 graduation project. Given an analog op-amp netlist, tMAGE builds a circuit card (pin roles, topology, input range, bias point) and **script-built, physics-checked HSPICE measurement decks** (gain/BW/PM, CMRR, PSRR, slew rate, offset, power). An LLM planning layer chooses a few numeric parameters per test, and that layer is **measured, not assumed to help**. Sizing and optimisation are out of scope.
 
-**What is and is not claimed (status 2026-12-29, v5.8):**
+> **Note:** This public repository is a cleaned copy; PDK model files, third-party benchmark netlists and course material were removed; see the private project for full validation data.
+> Some links, file references and tests below point to removed files. Licence: MIT, see [LICENSE](LICENSE).
 
-* Defensible: (1) a script pipeline that derives the card from a netlist and generates self-checking decks; two full runs of v5.8 (the second on the tag) gave the same 2163 metrics on the classic 27 circuits, and v5.6, v5.7 and v5.8 were each run once on held-out circuits (see Evidence); (2) a measured LLM role (see LLM role).
+**What is and is not claimed (status 2026-12-30, v5.9):**
+
+* Defensible: (1) a script pipeline that derives the card from a netlist and generates self-checking decks; the full test of the v5.9 tag gave the same 2162 metrics as its reference on the classic 27 circuits (0 differences), and v5.6 to v5.9 were each run once on held-out circuits (see Evidence); (2) a measured LLM role (see LLM role).
 * Not claimed: that LLM agents generate the testbenches better than the script, that the LLM improves any measured number, or that **majority voting verifies results** (measured in v5.4, docs/72: no gain over a single model, 4-20x slower, off by default). The DA "162/162" is the score of the script's suggestions.
-* Held-out results below are one-shot, script-mode runs. Development scores are labelled as such and are not proof. A held-out set counts once: unseen2, unseen3 and unseen4 have now been seen, so later results on them are development results only. "In tolerance" means agreement with the designer's testbench, not proof that a value is right.
+* Held-out results below are one-shot, script-mode runs. Development scores are labelled as such and are not proof. A held-out set counts once: unseen2 to unseen5 have now been seen, so later results on them are development results only. "In tolerance" means agreement with the designer's testbench, not proof that a value is right.
 
 Students: Orhan Haluk Tascioglu, Nisa Bekci. Advisor: Prof. Dr. Engin Afacan.
 
 ## Status
 
-Work in progress. Current version: **v5.8** (git tag). Every change set is tagged and checked by a fast suite per step and a full regression (gate and regress27) at each milestone.
+Work in progress. Current version: **v5.9** (git tag), plus one fix made after its held-out run (a bias value given under the pin's own name is now used). Every change set is tagged and checked by a fast suite per step and a full regression (gate and regress27) at each milestone.
 
 | Tag | What changed |
 |---|---|
@@ -35,24 +35,25 @@ Work in progress. Current version: **v5.8** (git tag). Every change set is tagge
 | v5.6 | Dual-supply power, bias edge grid, phase unwrap, DC gain read at low frequency, ICMR restart ladder, user VCM, plausibility bounds, test tiers, diff explainer |
 | v5.7 | New report fields (slew variants, per-rail PSRR, loop gain via .LSTB, VCM source), complementary-input block, technology records; milestone passed, rule audit with 0 WRONG |
 | v5.8 | Designer VCM as input (sensitivity band when not given), fully differential reading (`vout_n`), GF180 5 V record, stacked and parallel tails, output DC level and sign-check ladder, separate rows for circuit power and external bias power, slew limit from the peak tail current, measured-oscillation check |
+| v5.9 | Pair and tail found from circuit evidence when the topology has no name, bias current entering at a source terminal, slew rate of fully differential circuits, IHP high-voltage transistors, thin saturation margins shown as information, checks that refuse a non-finite or railed result |
 
 | | |
 |---|---|
 | Circuits | DA (diff amp), FCO (folded-cascode OTA), TSO (two-stage op-amp) families, plus unseen third-party op-amps |
 | Not supported yet | BGR, LNA drafts; COMP, OSC (flat netlists, no `.subckt`; OSC needs harmonic balance) |
-| Technologies | SAED90, SKY130, PTM130, GF180 |
+| Technologies | SAED90, SKY130, PTM130, GF180; IHP SG13G2 only in part (transistors; resistors and capacitors are missing) |
 | Simulator | HSPICE X-2025.06-SP2 only |
 | LLM runtime | Ollama (Jetson Orin Nano or RTX host); LLM decisions are off by default (`TMAGE_DECISIONS=1` turns them on) |
 | UI | Local web UI, stdlib Python only (its texts are still Turkish; translation is planned) |
 
 ## Evidence
 
-v5.8 full tests (2026-12-29; run twice, the second time on the tag, same results):
+v5.9 full tests (2026-12-30, on the tag):
 
-* Classic 27 circuits: 2163 metrics, 0 differences between the two runs. Against v5.7 only expected changes (slew limit, power boundary, new fields); one auto-detected input polarity changed and is now right.
-* Golden90: 27/27 in tolerance when the designer's VCM is given, 19/27 when it is not (the golden value lies inside the reported sensitivity band in all 8 misses).
-* Fast suite (smoke): 989 tests, 988 pass, 1 expected failure. Block recognition 67/67 in every variant; LOADBench topology 100/101. Injected faults: 10/11.
-* Development scores (these circuits were also used for fixing): unseen3 69/71 (held-out with v5.7: 49/71; some inputs were also corrected), unseen2 dev split 43/47, old unseen op-amps 22/25. The last one missed its own target of 23: one circuit oscillates in the unity-gain slew test, and v5.8 no longer reports a slew rate read from that oscillation.
+* Classic 27 circuits: 2162 metrics, 0 differences to the reference.
+* Golden90: 27/27 in tolerance when the designer's VCM is given, 19/27 when it is not.
+* Fast suite (smoke): 1051 tests, 1050 pass, 1 expected failure. Block recognition 67/67 in every variant; LOADBench topology 100/101. Injected faults: 10/11.
+* Development scores (these circuits were also used for fixing): unseen4 94/103 (held-out with v5.8: 77/103), unseen3 69/71, unseen2 dev split 43/47, old unseen op-amps 22/25.
 
 Held-out runs (keys from the designers' own testbenches, split locked before the run, one shot, script mode, nothing tuned afterwards):
 
@@ -61,11 +62,13 @@ Held-out runs (keys from the designers' own testbenches, split locked before the
 | unseen2 test split | v5.6 | 7/8 | 39/47 | 39/44 |
 | unseen3 | v5.7 | 13/17 | 49/71 (supported subset 49/65) | 49/57 |
 | unseen4 | v5.8 | 18/25 | **77/103** (supported subset 77/94) | **77/80** |
+| unseen5 | v5.9 | 10/18 | **30/66** | **30/35** |
 
 * unseen2: 4 keys pre-registered as not comparable. Misses: one circuit not run (adapter gap), 4 slew-rate keys (likely a definition difference, not verified), 1 PSRR.
 * unseen3: single-ended circuits 47/60, fully differential 2/11. Misses: 8 keys measured out of tolerance (mostly differential outputs read single-ended, plus one power-boundary and one CMRR case) and 14 not measured (two engine stops at precheck, unsupported GF180 05v0 devices). Causes are being analysed; see [ROADMAP.md](ROADMAP.md).
 * unseen4: 25 circuits, 103 keys. Misses: 3 keys out of tolerance (one gain, two CMRR) and 23 not measured (9: devices without a technology record; 8: topology not recognised; 3: unsupported bias pin; 3: slew and PSRR of fully differential circuits). In the unsupported-topology and bias cases tMAGE stopped with a reason instead of giving a number.
 * One unseen4 CMRR miss was examined afterwards: the designer's bench gives 72.1 dB at its output level and 92.9 dB at the level tMAGE uses, so both values are right at their own point. The score was not changed.
+* unseen5: 18 circuits, 66 keys, the weakest strict score so far. 21 keys were not measured: 16 on the four IHP circuits (no resistor and capacitor models; bias pin behind an enable switch) and 5 on one circuit whose input pair was not found. 5 keys were out of tolerance: 3 because the designer's bench uses another output level, and 2 because of an engine fault (a given bias voltage was ignored; fixed afterwards, the score was not changed). 3 more circuits need the option that accepts transistors outside saturation; that separate row is 10/10 and is not part of the 30.
 * The sets contain different circuits, so the percentages are not a before/after comparison.
 
 ## LLM role
@@ -98,23 +101,26 @@ Done, running, next. Details and order: [ROADMAP.md](ROADMAP.md).
 
 | | Stage |
 |---|---|
-| done | Script-first pipeline, web UI, HSPICE through VPN, Golden90 ground truth, deterministic CMRR/PSRR/slew/offset/noise/swing decks, block library, v4.1 to v5.8 tags |
+| done | Script-first pipeline, web UI, HSPICE through VPN, Golden90 ground truth, deterministic CMRR/PSRR/slew/offset/noise/swing decks, block library, v4.1 to v5.9 tags |
 | done | LLM role measured (D4, recommendations, topology, voting, on/off); LLM and voting off by default |
-| done | Held-out runs: v5.6 (39/47), v5.7 (49/71) and v5.8 (77/103) |
+| done | Held-out runs: v5.6 (39/47), v5.7 (49/71), v5.8 (77/103) and v5.9 (30/66) |
 | done | v5.8: fully differential reading, tail classification, output DC level, GF180 5 V, power boundary |
-| running | LLM diagnosis through skills with a verified lesson database, measured on newly injected faults |
-| later | BGR, PVT and Monte Carlo, LNA, COMP and OSC, final report and presentation |
+| done | LLM diagnosis with a lesson database, measured on newly injected faults: did not beat the rules, stays off |
+| running | v5.9.1: IHP passives and enable-switch bias, without any change for other technologies |
+| running | BGR in stages: SAED90 first, then SKY130, then GF180 |
+| later | PVT and Monte Carlo, LNA, COMP and OSC, final report and presentation |
 
 ## Open gaps
 
-Status 2026-12-29.
+Status 2026-12-30.
 
 | Gap | Note |
 |---|---|
-| IHP high-voltage devices have no technology record | next version |
-| Some telescopic and fully differential topologies are not recognised; tMAGE stops with a reason | next version |
-| A bias current that enters at a source terminal is not supported | next version |
-| Slew rate and offset of fully differential circuits are not measured | next version |
+| IHP resistors and capacitors have no model in the technology record | next version |
+| A bias current that reaches its mirror through an enable switch is not supported | next version |
+| The input pair of some fully differential circuits is not found; tMAGE stops with a reason | being analysed |
+| Source and drain written in reversed order can hide the input pair | open |
+| Offset of fully differential circuits is not measured | later |
 | CMRR can depend strongly on the output DC level (20 dB within 10 mV in one matched circuit) | read it together with the operating point |
 | Slew-rate definition differs from some designers' definitions | shown as separate rows |
 | Rows can be marked "Failed" by the saturation-margin guard although a value is reported | do not read them as passing design checks |

@@ -99,7 +99,7 @@ class Decks(TestCase):
 
 class NotApplied(TestCase):
     def test_follower_tests(self):
-        for tid in ("tran_slew", "offset"):
+        for tid in ("offset",):   # v5.9 P4: tran_slew has its own FD bench (test_v59_fd)
             self.assertIn("not applied (FD)", M.not_applied(_card(FD), tid))
             self.assertIsNone(M.not_applied(_card(SE, False), tid))
             with self.assertRaises(ValueError):
@@ -110,8 +110,8 @@ class NotApplied(TestCase):
 
         class P:
             card, circ = _card(FD), {"subckt": "dut"}
-        out = agent.Agent(P()).run_defaults(ROOT, ["tran_slew", "offset"])
-        for tid in ("tran_slew", "offset"):
+        out = agent.Agent(P()).run_defaults(ROOT, ["offset"])
+        for tid in ("offset",):
             self.assertEqual(out[tid]["final"]["vals"], {})
             self.assertIn("not applied (FD)", out[tid]["final"]["obs"]["not_applied"])
 

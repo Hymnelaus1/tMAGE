@@ -85,7 +85,7 @@ class Tel(TestCase):
             c = {"topology": lab, "auto": {"confidence": {"overall": 1.0}}, "icmr": [0.3, 0.9]}
             self.assertFalse([w for w in self.rr(c) if "single-ended" in w], lab)
         c = {"topology": "auto:OTA_NMOS_input", "auto": {"confidence": {"overall": 1.0}}, "icmr": [0.3, 0.9]}
-        self.assertTrue([w for w in self.rr(c) if "single-ended" in w])
+        self.assertTrue([w for w in self.rr(c) if "topology not identified" in w])   # v5.9: refused unless the general path has its evidence
 
 
 class Labels(TestCase):

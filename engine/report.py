@@ -30,6 +30,12 @@ SECOND = (("tran_slew", "sr_peak", "Slew rate, maximum dV/dt (min edge)", "V/s",
           ("tran_slew", "sr_1090", "Slew rate 10-90 % average (min edge)", "V/s", "vendor convention, TI AN-1516 (SNOA475F) Sec. 2.2 p.4; not a textbook definition"),
           ("tran_slew", "t_half_step", "Time to half step (slower edge)", "s", "input 50 % to output 50 % (Weste & Harris 4e p.141) at this run's input step; depends on the step size"),
           ("tran_slew", "sr_bench", "SR (bench definition), not book SR", "V/s", "option sr_bench_step: 0.5*step / time from the input edge to 50 % of the output step, small-step deck (designer bench definition)"),
+          ("tran_slew", "sr_outp_rise", "Output + slew, rising", "V/s", "fully differential: peak dv/dt of this one output in the 20-80 % window of the differential output"),
+          ("tran_slew", "sr_outp_fall", "Output + slew, falling", "V/s", "fully differential, per output"),
+          ("tran_slew", "sr_outn_rise", "Output - slew, rising", "V/s", "fully differential, per output"),
+          ("tran_slew", "sr_outn_fall", "Output - slew, falling", "V/s", "fully differential, per output"),
+          ("tran_slew", "cm_min", "Output common mode during the step, minimum", "V", "fully differential: (v(outp)+v(outn))/2"),
+          ("tran_slew", "cm_max", "Output common mode during the step, maximum", "V", "fully differential: (v(outp)+v(outn))/2"),
           ("psrr", "psrr_vdd_db", "PSRR+ (positive supply)", "dB", "same number as PSRR above; Ad / A+ (Gray-Hurst 4e p.422 Eqs. 6.49-6.51)"),
           ("psrr", "psrr_vss_db", "PSRR- (negative supply)", "dB", "Ad / A- with AC on the negative rail (Gray-Hurst 4e p.422 Eqs. 6.49-6.51; A&H 2e Sec. 6.4 pp.290-292); PSRR- bias referred to node 0, deneysel (v5.8 revisit)"),
           ("psrr", "psrr_worst_db", "PSRR, worse rail", "dB", "the smaller of PSRR+ and PSRR- (A&H 2e Sec. 6.4 p.292: the worse rail depends on the input pair)"))
@@ -241,6 +247,29 @@ def vcm_row_source(card, text):
     return text
 
 
+def _warn_note(wr):
+    """v5.9 P6: the summary note counts warnings and thin-margin information apart (the test status is not changed)."""
+    import guards
+    info = sum(guards.thin_positive(w) for w in wr)
+    return ", ".join(([f"{len(wr) - info} warning(s)"] if len(wr) > info else []) + ([f"{info} information note(s) on thin margins"] if info else [])) or "—"
+
+
+def _withheld_slew(d, tests):
+    """v5.9 P6: when the slew current-limit verdict is withheld (the test carries the slew note), the SR ratio keeps its number but gets no band and no status."""
+    import methods as M
+    note = next((str(w) for w in (tests.get("tran_slew") or {}).get("warnings") or [] if str(w).startswith("no slew current-limit verdict") or w == M.NO_LIMIT_NOTE), None)
+    if note is None:
+        return
+    wid = next((w["id"] for w in d["warnings"] if w["text"] == "tran_slew: " + note), None)
+    said = "information, no verdict" + (f", see {wid}" if wid else "")
+    for row in d["measurements"]:
+        if row["code"] == "sr_ratio" and row.get("raw") is not None:
+            row.update(status=said, limit="—", method=row["method"].replace("band 0.90-1.20 (deneysel, docs/47); ", ""))
+    slew = d["checks"].get("slew")
+    if slew:
+        slew["lines"] = [(k, said if k == "Band" else v) for k, v in slew["lines"]]
+
+
 # ================================================================== data
 def build(inp):
     """inp: plain dict from the pipeline (see Pipeline.report_inputs). -> report_data dict (JSON-serialisable, deterministic)."""
@@ -334,7 +363,7 @@ def build(inp):
         if m == "power" and ms.get("power_bias_ext"):
             main = f"Power: circuit {si(mv, unit)}, external bias {si(ms['power_bias_ext'], unit)}, total {si(ms['power_total'], unit)}"
         summ.append({"test": t, "status": STATUS_TR.get(key, key), "main": main,
-                     "note": "run stopped" if d["stopped"] else na if na else ("; ".join((tests.get(t) or {}).get("errors") or [])[:120] or (f"{len(wr)} warning(s)" if wr else "—"))})
+                     "note": "run stopped" if d["stopped"] else na if na else ("; ".join((tests.get(t) or {}).get("errors") or [])[:120] or _warn_note(wr))})
         nm += stt == "measured"
         nw += bool(wr and stt == "measured")
         nf += stt == "failed"
@@ -360,9 +389,13 @@ def build(inp):
     if inp.get("vcm_band"):   # v5.8: VCM sensitivity band
         d["vcm_band"] = inp["vcm_band"]
         W += [{"text": t, "source": "script (VCM band, A&H 2e Sec. 5.2 p.186, Sec. 6.6 p.311; span empirical)"} for t in inp["vcm_band"]["warnings"]]
+    import guards
     for n, w in enumerate(W, 1):
         w["id"] = f"W{n}"
+        if guards.thin_positive(w["text"]):
+            w["level"] = "information"   # v5.9 P6: saturated, thin margin
     d["warnings"] = W
+    _withheld_slew(d, tests)
     for n, o in enumerate(d["observations"], 1):
         o["id"] = f"O{n}"
     for n, g in enumerate(d["diagnosis"], 1):
@@ -444,8 +477,8 @@ def render(d):
     L += ["## 5. Checks (script)", ""]
     ck = d.get("checks") or {}
     if ck.get("margins"):
-        L += ["Saturation margin VDS−VDSAT: below 50 mV FAIL (deneysel), below 100 mV WARN (Gray, Hurst, Lewis, Meyer 4e p.483). Signal-path devices only, the worst 3.", "",
-              "| Device | VDS−VDSAT (mV) | Status | Where |", "|---|---|---|---|"] + [f"| {x['device']} | {x['mV']:g} | {x['status']} | {x['where']} |" for x in ck["margins"]] + [""]
+        L += ["Saturation margin VDS−VDSAT: below 50 mV a test FAILs (deneysel; a warning instead when no VCM reaches 50 mV, the device still saturated); a saturated device below 100 mV (Gray, Hurst, Lewis, Meyer 4e p.483) is information about robustness, not a fault. Signal-path devices only, the worst 3.", "",
+              "| Device | VDS−VDSAT (mV) | Status | Where |", "|---|---|---|---|"] + [f"| {x['device']} | {x['mV']:g} | {'information' if x['status'] == 'WARN' else x['status']} | {x['where']} |" for x in ck["margins"]] + [""]
     if ck.get("slew"):
         s = ck["slew"]
         L += ["Slew check: " + s["formula"], ""] + [f"- {k}: {v}" for k, v in s["lines"]] + [""]
@@ -456,12 +489,27 @@ def render(d):
     if not (ck.get("margins") or ck.get("slew") or ck.get("other") or ck.get("extras")):
         L.append("Not applied: no check was made" + (" (run stopped)." if d.get("stopped") else " (no data)."))
     L.append("")
-    L += ["## 6. Warnings (script, cannot be hidden)", ""] + ([f"- {w['id']}: {w['text']} (source: {w['source']})" for w in d["warnings"]] or ["No warnings."]) + [""]
+    L += ["## 6. Warnings (script, cannot be hidden)", ""]
+    if any(w.get("level") == "information" for w in d["warnings"]):
+        L += ["A line marked (information) is not a fault: the device is saturated and the value is measured, but its margin is thin.", ""]
+    for w in d["warnings"]:
+        info = w.get("level") == "information"
+        text = w["text"].replace("WARN device", "device").replace("(warning only)", "(information only)") if info else w["text"]
+        L.append(f"- {w['id']}{' (information)' if info else ''}: {text} (source: {w['source']})")
+    L += ([] if d["warnings"] else ["No warnings."]) + [""]
     L += ["## 7. Failed and unmeasurable tests: diagnosis", ""]
     if not d["diagnosis"]:
         L += ["No failed or unmeasurable test.", ""]
     for g in d["diagnosis"]:
-        L += [f"### {g['id']}: {g['title']} ({', '.join(g['tests'])}; {g['kind']})", "", f"- **Problem:** {g['problem']}", f"- **Cause (script ranking):** {g['cause']}", "- **Options:**"]
+        info = g["kind"] == "information"
+        plain = lambda t: t.replace("WARN device", "device").replace("(warning only)", "(information only)")
+        L += [f"### {g['id']}: {g['title']} ({', '.join(g['tests'])}; {g['kind']})", ""]
+        if info:
+            L += [f"- **Information (not a fault):** {plain(g['problem'])}", f"- **What it means:** {g['cause']}", "- **Options (nothing has to be done):**"]
+        else:
+            L += [f"- **Problem:** {g['problem']}"] if g["problem"] else []
+            L += [f"- **Also, information (not a fault):** {plain(g['information'])}"] if g.get("information") else []
+            L += [f"- **Cause (script ranking):** {g['cause']}", "- **Options:**"]
         L += [f"  {n}. {x}" for n, x in enumerate(g["options"], 1)]
         L += [f"- **Source:** {g['source']}", f"- **Evidence:** {g['evidence']}"]
         if g.get("llm_choice"):

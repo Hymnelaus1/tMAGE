@@ -134,6 +134,8 @@ class Agent:
         pl = self.pl
         if M.not_applied(self.card, tid):
             return self.na_result(tid, M.not_applied(self.card, tid))
+        if tid == "tran_slew" and M.is_fd(self.card):   # v5.9 P4: script-only bench, no model parameters
+            return self.fd_slew(wd)
         if tid == "tran_slew" and not self.pred and TB.has_textbook(self.card):
             self.probe(wd, "cmrr", M.resolve("cmrr", {}, self.card))
         if tid == "tran_slew":
@@ -314,6 +316,109 @@ class Agent:
             self.mark_unstable(res, ripple)
         elif unsettled and not prob["errors"]:
             res["problems"].append(unsettled)
+        return res
+
+    def fd_slew(self, wd):
+        """v5.9 P4: slew rate of a fully differential circuit (methods.build_fd_slew; design: runs/v59_fd/DESIGN.md). Script only. Declines: no CMFB (not applied);
+        output common mode at a rail, unstable loop, output not following, pair not switched by the largest step, no room for a step (status N)."""
+        card, pl, tid = self.card, self.pl, "tran_slew"
+        if not ((card.get("auto") or {}).get("fd") or {}).get("sense"):
+            return self.na_result(tid, M.FD_SLEW_NO_CMFB)
+        vcm, a0, src = M.fd_slew_step(card)
+        cap, last = M.fd_amplitude_cap(card, vcm), None
+        for mult in M.FD_STEP_MULT:
+            a = round(min(a0 * mult, cap), 4)
+            if last is not None and a <= last["p"]["vh"]:
+                break
+            if a <= 0 or (a < a0 * mult - 1e-4 and 2 * a < M.min_step(card)):   # only a step CLIPPED by the rails can be too small
+                return self.fd_decline({"vl": -a, "vh": a}, "the input range leaves no room for a step (VCM %.3g V, amplitude %.3g V)" % (vcm, a))
+            res = self.fd_slew_run(wd, vcm, a, src)
+            if res["obs"].get("slew_unmeasurable") or (res["vals"].get("pair_steer") or 0) <= M.STEER_MAX:
+                return res
+            last = res
+        st = last["vals"]["pair_steer"]
+        return self.fd_decline(last["p"], "the largest step (+-%.3g V) does not switch the input pair fully (the off side keeps %.0f %% of I_tail)" % (last["p"]["vh"], 100 * st), obs=last["obs"])
+
+    def fd_decline(self, p, why, kind=None, obs=None):
+        reason = "slew cannot be measured: " + why
+        self.pl.lg.warn(f"agent tran_slew: {reason}", stage="agent", test="tran_slew")
+        obs = dict(obs or {})
+        obs["slew_unmeasurable"] = {"reason": reason, "window_V": round(p["vh"] - p["vl"], 3), "offside_pct": None, "vl": p["vl"], "vh": p["vh"], "why": why, "tried": [],
+                                    "source": "Razavi 2e Sec. 9.9 p.394 / Sec. 10.1; limits deneysel (runs/v59_fd/DESIGN.md)", **({"kind": kind} if kind else {})}
+        return {"p": p, "vals": {}, "problems": [reason], "obs": obs}
+
+    def fd_slew_run(self, wd, vcm, a, src):
+        """One amplitude: .op at zero differential input (pulse width from I_tail / C_out), the transient (longer pulse while unsettled), checks."""
+        card, pl, tid = self.card, self.pl, "tran_slew"
+        name = "tran_slew_agent"
+        (body, meas), p = M.build(tid, card, self.subckt, {"vcm": vcm, "vl": -a, "vh": a})
+        p.update(vl=-a, vh=a)
+        res = {"p": p, "vals": {}, "problems": [], "obs": {"fd_slew": {"amplitude_V": a, "amplitude_rule": src, "definition": M.FD_SLEW_DEFINITION}}}
+        deck = M.cout_probe_deck(pl.assemble(tid, body, meas), p)
+        (wd / "tran_slew_op_mid.sp").write_text(deck)
+        r = sim.run_hspice(wd, "tran_slew_op_mid.sp")
+        if "Unable to checkout" in r["stdout"]:
+            raise RuntimeError("HSPICE could not get a license (Unable to checkout). Check the VPN connection.")
+        lis = (wd / "tran_slew_op_mid.lis").read_text(errors="replace")
+        caps = [M.parse_cout(lis, n) for n in ("outp", "outn")]
+        cout = sum(caps) / 2 if all(caps) else None
+        import topo as T
+        sd, t = M.slew_devices(card), T.classify_for_limit(card)
+        sr_pred = None
+        if sd and sd.get("tail"):
+            try:   # only to size the pulse: a deep DUT hierarchy has no per-device .op table (then the default width and the longer-pulse retry)
+                devs = T.merge_op(TS.op_devices(card, lis), sd.get("parallel"))
+                ids = [TS._dev(devs, x) for x in sd.get("tail_into") or [sd["tail"]]]
+                c = (t or {}).get("cc") or cout or float(p["cl"])
+                if all(x and x.get("id") is not None for x in ids) and c:
+                    sr_pred = sum(abs(float(x["id"])) for x in ids) / c
+            except Exception as e:
+                pl.lg.warn(f"agent tran_slew: tail current not read from the .op table ({e}); default pulse width", stage="agent", test=tid)
+        pw = max(M.PW_SLEW, 6 * 2 * a / sr_pred) if sr_pred else M.PW_SLEW
+        unsettled, ripple, cmo, cmm, vals, failed = None, None, None, None, {}, []
+        for k in range(4):
+            w = {"pw": pw, "td": max(M.TD, pw / 10), "te": max(M.TE_SLEW, pw / 2000), "step": pw / 4000}
+            body, meas = M.build_fd_slew(card, self.subckt, p, ts=w)
+            (wd / f"{name}.sp").write_text(pl.assemble(tid, body, meas))
+            r = sim.run_hspice(wd, f"{name}.sp")
+            pl.lg.sim_output(f"{wd.name}_{name}", r["stdout"])
+            prob = sim.lis_problems(wd, name)
+            vals, failed = _read_measures(wd, name)
+            ripple, unsettled = M.slew_ripple(vals, p, M.ripple_ends(meas))
+            cmo, cmm = M.fd_cm_ripple(vals, p, M.ripple_ends(meas))
+            res["obs"]["fd_slew"]["pulse_width_s"] = pw
+            if prob["errors"] or ripple or cmo or not (unsettled or cmm or set(failed) & {"t20", "t80", "f20", "f80"}):
+                break
+            pw *= 4
+        res["vals"] = vals
+        if prob["errors"]:
+            res["problems"].append("HSPICE error: " + " | ".join(prob["errors"][:2]))
+            return res
+        if ripple or cmo:
+            return self.fd_decline(p, "unstable (%s)" % (ripple or cmo), kind="unstable", obs=res["obs"])
+        rail = M.fd_cm_at_rail(card, vals)
+        if rail:
+            return self.fd_decline(p, rail, obs=res["obs"])
+        swing = None if vals.get("vout_hi") is None or vals.get("vout_lo") is None else vals["vout_hi"] - vals["vout_lo"]
+        if swing is None or swing < M.FD_FOLLOW_MIN * 2 * a:
+            return self.fd_decline(p, "the differential output does not follow the step (%s V for a commanded %.3g V)" % ("?" if swing is None else "%.3g" % swing, 2 * a), obs=res["obs"])
+        if failed:
+            res["problems"].append("failed .meas: " + ", ".join(failed))
+        if unsettled or cmm:
+            res["problems"].append(f"the output has not settled ({unsettled or cmm}; pulse {pw:.3g} s): the slew value may be incomplete")
+        res["obs"]["osc_checked"] = True
+        res["problems"] += self.guard_margin_follower(wd, tid, name, p, res)
+        if cout:
+            vals["cout_tot"] = cout
+            res["obs"]["cout"] = {"C_out_tot_F": cout, "C_L_F": float(p["cl"]), "C_par_F": cout - float(p["cl"]), "basis": "HSPICE captab, mean of outp and outn, .op at zero differential input"}
+        res["obs"]["fd_slew"]["output_cm_V"] = {k: vals.get(k) for k in ("cm0", "cm_hi", "cm_lo", "cm_min", "cm_max")}
+        if not failed:
+            res["problems"] += M.fd_slew_limit(card, vals, t, res["obs"])
+            if vals.get("sr_limit"):
+                res["obs"]["textbook"] = [{"metric": "slewrate", "measured": vals["slewrate"] * 1e-6, "predicted": vals["sr_limit"] * 1e-6,
+                                           "band": "0.90-1.2 x differential current limit of this deck", "ok": not any("limit" in x or "current limited" in x for x in res["problems"])}]
+            elif res["obs"].get("slew_note"):
+                res["obs"]["textbook"] = res["obs"]["slew_note"]
         return res
 
     def measure_out_range(self, wd):
@@ -578,11 +683,9 @@ class Agent:
             vals["cout_tot"] = res["vals"]["cout_tot"]
             out["obs"]["cout"] = dict(res["obs"].get("cout") or {}, note="measured at the in-range step's mid swing, reused for the rail step")
         out["obs"]["osc_checked"] = res["obs"].get("osc_checked", False)   # M-109: the oscillation check belongs to the in-range deck
-        for k in ("car_i_rise", "car_i_fall"):
-            if res["vals"].get(k) is not None:
-                vals[k] = res["vals"][k]
         import topo as T
-        out["problems"] += M.slew_limit_problems({k: v for k, v in vals.items() if k != "pair_steer"}, p, T.classify(self.card), out["obs"], at_max=True)
+        M.carry_limit(vals, res["vals"], T.classify_for_limit(self.card))
+        out["problems"] += M.slew_limit_problems({k: v for k, v in vals.items() if k != "pair_steer"}, p, T.classify_for_limit(self.card), out["obs"], at_max=True)
         if out["problems"]:
             out["obs"]["not_slew_limited"] = True
         if self.pred:
@@ -838,6 +941,8 @@ class Agent:
         params = {}
         if M.not_applied(self.card, tid):
             return self.evaluate(wd, tid, params), "agent_default"
+        if tid == "tran_slew" and M.is_fd(self.card):
+            return self.fd_slew(wd), "agent_default"
         seen = None
         if tid in PROBED:
             seen = self.probe(wd, tid, M.resolve(tid, {}, self.card))
@@ -868,7 +973,7 @@ class Agent:
             oth = self.evaluate(sub, tid, {"servo": not servo, "flo_script": ac["p"]["flo"]})
             v = oth["vals"]
             rec["other"] = {"bench": "plain" if servo else "servo", "vout_dc_V": seen.get("dc_out_plain") if servo else (res["p"]["vcm"] if target is None else target),
-                            "cmrr": v.get("cmrr"), "psrr": v.get("psrr")}
+                            "cmrr": v.get("cmrr"), "psrr": v.get("psrr"), "gain": ac["vals"].get("gain")}   # v5.9 P6: already measured, now stored
         except (RuntimeError, OSError, KeyError, ValueError) as e:
             if "Unable to checkout" in str(e) or "license" in str(e):
                 raise
@@ -889,7 +994,7 @@ class Agent:
         self._tests = tuple(test_ids)
         for tid in test_ids:
             res, source = self.default_one(wd, tid)
-            if tid == "tran_slew" and not M.not_applied(self.card, tid):
+            if tid == "tran_slew" and not M.not_applied(self.card, tid) and not M.is_fd(self.card):
                 self.sr_bench(wd, res)
             out[tid] = {"final": res, "source": source, "plan": None, "rounds": 0, "history": []}
         return out
@@ -903,6 +1008,8 @@ class Agent:
             return None
         skipped = {t: {"final": self.na_result(t, M.not_applied(self.card, t)), "source": "agent_default", "plan": None, "rounds": 0, "history": []}
                    for t in test_ids if M.not_applied(self.card, t)}   # v5.8 WP1: nothing to plan for these
+        if "tran_slew" in test_ids and M.is_fd(self.card):   # v5.9 P4: script-only bench, nothing to plan
+            skipped["tran_slew"] = {"final": self.fd_slew(wd), "source": "agent_default", "plan": None, "rounds": 0, "history": []}
         test_ids = [t for t in test_ids if t not in skipped]
         if not test_ids:
             return skipped

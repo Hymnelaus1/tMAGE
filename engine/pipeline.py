@@ -213,6 +213,8 @@ class Pipeline:
         if self.user_temp() is not None:
             provenance.set_temp(self.user_temp())   # M-12: the combined deck's .temp line follows the user's temperature
         self.circ["card"] = card
+        for w in str(card.get("vdd_source") or "").split(" | LIMIT WARNING: ")[1:]:   # M-146: the device limit warnings are in the run log too
+            self.lg.warn("LIMIT WARNING: " + w, stage="spec")
         self.ctx["rag"] = dict(self.ctx.get("rag") or {}, prompt="v4")
         (self.run / "context.json").write_text(json.dumps(self.ctx, ensure_ascii=False, indent=2))
         (self.run / "card.json").write_text(json.dumps(card, ensure_ascii=False, indent=1))
@@ -1270,6 +1272,11 @@ class Pipeline:
         if (self.card or {}).get("unsaturated_warning"):
             flags.append("WARNING: the user accepted a design in which no VCM saturates every signal-path MOSFET: " + self.card["unsaturated_warning"]
                          + ". Measurements are at the best VCM with at least one device outside saturation; treat them as indicative (A&H 2e Sec. 5.2 p.186: ICMR needs every device saturated).")
+        u = (self.card or {}).get("topology_unidentified")
+        if u:   # v5.9 general path
+            flags.append("TOPOLOGY NOT IDENTIFIED. Measured because: %s. Withheld: %s." % ("; ".join(u["reason"]), "; ".join(u["withheld"])))
+        if (self.card or {}).get("vcm_unsaturated_warning"):   # M-142
+            flags.append("WARNING: " + self.card["vcm_unsaturated_warning"] + ". The measurements are at that VCM and are indicative only (A&H 2e Sec. 5.2 p.186: ICMR needs every device saturated).")
         if len(cands) == 1:
             flags.append("Single candidate: no voting (N=1). Low confidence, no cross-check beyond the sanity rules.")
         elif groups and len(groups[0]) * 2 <= len(cands):
@@ -1294,10 +1301,16 @@ class Pipeline:
             ty = (T.classify(card) or {}).get("type") if card else None
         except Exception:
             ty = None
+        if card.get("topology_unidentified"):
+            return "topology not identified" if key == "label" else "unknown"
         if ty in names:
             return names[ty][1] if key == "label" else names[ty][0]
         if base in (None, "", "None", "none"):   # v5.2: a topology the classifier and the catalogue do not know is said so, not printed as "None"
-            return "not recognised (no catalogue topology matches; the measurements do not depend on it)" if key == "label" else "unknown"
+            if key != "label":
+                return "unknown"
+            own = str(card.get("topology") or "")   # the card's structural label, e.g. auto:single_stage_OTA_PMOS_input
+            return "not recognised as a named type (two-stage Miller, folded-cascode, symmetrical or telescopic OTA)" + (
+                "; circuit card: " + own[5:].replace("_", " ") if own.startswith("auto:") else "")
         return base
 
     def pelgrom_lines(self, metrics):
@@ -1315,6 +1328,24 @@ class Pipeline:
                 f"(5-95 %: {e['cmrr_p5_db']:.1f} … {e['cmrr_p95_db']:.1f} dB), against the systematic {e['cmrr_systematic_db']:.1f} dB.",
                 f"Assumption: {est['assumption']}.", ""]
 
+    def node_limit_lines(self, win):
+        """M-146: the technology record's VGS / VDS limits against the DC operating points the winner's decks already have (tech.node_limit_warnings)."""
+        if not win or not self.card or not (self.tech_rec or {}).get("device_limits"):
+            return []
+        try:
+            import timescale
+            wd = self.run / "work" / f"cand{win['candidate']}"
+            decks = sorted({f for pat in ("*_agent.lis", "*_op.lis", "tran_slew_op_*.lis", "offset_op_vcm.lis") for f in wd.glob(pat)})
+            points = [(f.stem, timescale.op_devices(self.card, f.read_text(errors="replace"))) for f in decks]
+            out = techmod.node_limit_warnings(self.tech_rec, (self.run / "circuit.sp").read_text(errors="replace"), points,
+                                              (self.card.get("auto") or {}).get("devices_swapped_drain_source") or [])
+        except Exception as e:   # noqa: BLE001  the check never breaks the report
+            self.lg.warn(f"device limit check at the node voltages skipped: {e}")
+            return []
+        for w in out:
+            self.lg.warn(w, stage="verify")
+        return out
+
     def margin_level_lines(self, win):
         """S3d-b: the two saturation-margin levels, the signal devices under each at the card VCM, and the WARN lines of the tests."""
         auto = (self.card or {}).get("auto") or {}
@@ -1326,7 +1357,7 @@ class Pipeline:
         warn_only = [n for n in b100 if n not in b50]
         L = ["## Saturation margin levels (signal-path devices)", "", "| Level | Value | Rule | Source | Signal devices below it at the card VCM |", "|---|---|---|---|---|",
              f"| active | 50 mV | below it a test FAILS | no source / empirical | {_lst(b50)} |",
-             f"| warning | 100 mV | between 50 and 100 mV a WARN line, never a FAIL | Gray, Hurst, Lewis, Meyer 4e p.483 | {_lst(warn_only)} |", ""]
+             f"| warning | 100 mV | between 50 and 100 mV information only (WARN line in the run log), never a FAIL | Gray, Hurst, Lewis, Meyer 4e p.483 | {_lst(warn_only)} |", ""]
         mv = auto.get("margin_vcm")
         if mv:
             L += [f"Card VCM search with the active margin: {mv['how']} (best worst-device margin {mv['best_worst_margin_mV']} mV at VCM {mv['best_vcm']} V)." + (f" {mv['question']}." if mv.get("question") else ""), ""]
@@ -1517,16 +1548,18 @@ class Pipeline:
         inputs.append({"name": "CL", "value": RP.si(b.get("cl"), "F") if b.get("cl") else (nocard[0] if stopped else "—"), "source": "user (job definition)" if b.get("cl") else (nocard[1] if stopped else "script")})
         d3 = picked.get("D3")
         fv = next((m.get("values") for m in (d3 or {}).get("menu") or [] if m["id"] == (d3 or {}).get("final_id")), None)
-        inputs.append({"name": "Slew step levels", "value": f"{fv['vl']} … {fv['vh']} V" if fv else "not applied (FD)" if M_fd_notes(card) else ("not applied (run stopped)" if stopped else "script rule; in the deck (tran_slew)"),
-                       "source": nocard[1] if stopped else ("LLM choice (menu %s, verified by the script)" % d3["final_id"]) if d3 and provenance.is_llm_choice(d3) else "script rule (methods.slew_bounds)"})
+        inputs.append({"name": "Slew step levels", "value": f"{fv['vl']} … {fv['vh']} V" if fv else "differential -A..+A (FD bench), in the deck (tran_slew)" if M_fd_notes(card) else ("not applied (run stopped)" if stopped else "script rule; in the deck (tran_slew)"),
+                       "source": nocard[1] if stopped else ("LLM choice (menu %s, verified by the script)" % d3["final_id"]) if d3 and provenance.is_llm_choice(d3) else "script rule (methods.fd_slew_step)" if M_fd_notes(card) else "script rule (methods.slew_bounds)"})
         import diagnose as DG
         res = getattr(self, "_diag_res", None) or {"diagnoses": [], "observations": []}
         diag = []
         for g in res["diagnoses"]:
             by = {c["id"]: c for c in g["menu"]}
-            top = by[g.get("script_top1") or g["chosen"]]
+            top = g["info_cause"] if g.get("info") else by[g.get("script_top1") or g["chosen"]]   # v5.9 P6
             d4 = [r for r in decs if r["decision"].startswith("D4:") and r["decision"].split(":")[1] in g["tests"]]
-            diag.append({"title": g["problem_tr"], "tests": g["tests"], "kind": "FAIL" if g["kind"] == "fail" else ("UNMEASURABLE (N)" if g["kind"] == "unmeasurable" else "warning"),
+            diag.append({"title": "Saturation margin (VDS-VDSAT) is thin" if g.get("info") else g["problem_tr"], "tests": g["tests"],
+                         "kind": "information" if g.get("info") else {"fail": "FAIL", "unmeasurable": "UNMEASURABLE (N)"}.get(g["kind"], "warning"),
+                         "information": "; ".join((g.get("information") or [])[:2])[:400] or None,
                          "problem": "; ".join(g["trigger"][:2])[:400], "cause": f"{top['id']} {top['title_tr']}: {top['text_tr']}", "options": top["remedies"], "source": top["source"],
                          "evidence": ", ".join(f"{k}={('%.4g' % v) if isinstance(v, float) else v}" for k, v in top["evidence"].items()),
                          "llm_choice": "; ".join(f"{r['decision']}: {r.get('final_id')} ({r['provenance']})" for r in d4) or None,
@@ -1537,7 +1570,9 @@ class Pipeline:
         card_lines = [] if (stopped and not self.card) else [("Topology", f"{self.topology_label()} (confidence {((auto.get('confidence') or {}).get('overall'))})"), ("ICMR (scan)", f"{card.get('icmr')} V"),
                       ("Safe VCM range", f"{safe} V (10 % inside the ICMR edges; A&H 2e Sec. 5.2 p.186; the 10 % is deneysel)"), ("Output range", f"{card.get('out_range')} V" if card.get("out_range") else "not measured"),
                       ("Passives", "; ".join(f"{x.get('name')}=" + RP.si(_fl(x.get('value')), "F" if str(x.get('name')).lower().startswith("c") else "Ω") for x in (auto.get("passives") or [])[:6]) or "none"), ("How the bias was found", (card.get("bias_how") or "")[:200] or "—")] + BM.lines(card)   # M-26: bias moved by a fine pass
-        checks = {"margins": [{"device": dv, "mV": v["margin_mV"], "status": "FAIL" if v["margin_mV"] < DG.MARGIN_MIN_MV else ("WARN" if v["margin_mV"] < DG.MARGIN_GRAY_MV else "ok"), "where": "card VCM"}
+        import guards
+        relaxed = guards.relax_record(auto)   # S3d-c: with it, 0 <= margin < 50 mV does not fail a test
+        checks = {"margins": [{"device": dv, "mV": v["margin_mV"], "status": ("information" if relaxed and v["margin_mV"] >= 0 else "FAIL") if v["margin_mV"] < DG.MARGIN_MIN_MV else ("information" if v["margin_mV"] < DG.MARGIN_GRAY_MV else "ok"), "where": "card VCM"}
                               for dv, v in sorted(DG._card_dev(card).items(), key=lambda kv: kv[1].get("margin_mV", 1e9))[:3] if v.get("cls") == "signal" and v.get("margin_mV") is not None]}
         ms = (tests.get("tran_slew") or {}).get("measures") or {}
         if ms.get("slewrate"):
@@ -1560,7 +1595,7 @@ class Pipeline:
         if ex_data:
             atomic_json(self.run / "extras.json", ex_data)
         inp = {"meta": meta, "inputs": inputs, "card": {"lines": card_lines}, "tests": tests, "metrics": (win or {}).get("metrics") or {}, "rejected": (win or {}).get("rejected") or {}, "analyses": [r for r in summary["analyses"] if not win or r["candidate"] == win["candidate"]],
-               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "extras": ex_data, "user_specs": SPEC.load(self.ctx, self.job), "flags": list(ver.get("flags") or []) + M_fd_notes(self.card or {}) + BM.warnings(self.card or {}) + ["NOTE: " + t for t in BM.search_notes(self.card or {}, M_bias_text)], "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
+               "rules": {k: v for k, v in RULES.items()}, "spec": ver.get("spec"), "extras": ex_data, "user_specs": SPEC.load(self.ctx, self.job), "flags": list(ver.get("flags") or []) + self.node_limit_lines(win) + M_fd_notes(self.card or {}) + BM.warnings(self.card or {}) + ["NOTE: " + t for t in BM.search_notes(self.card or {}, M_bias_text)], "vcm_lines": [l for l in self.vcm_warning_lines() if l.startswith("- ")], "decisions": decs,
                "diagnosis": diag, "observations": obs, "checks": checks, "second_run": sec or None, "card_full": card,
                "files": ["work/cand*/*.sp, *.lis (decks and HSPICE outputs)", "diagnostics.json", "decisions.json" if decs else "decisions.json (decision field off)", "report_data.json", "report_legacy.md (old format)", "logs/llm (prompts and replies)"]}
         if stopped:
@@ -1571,7 +1606,7 @@ class Pipeline:
         data = RP.build(inp)
         data["script_mode"] = smode
         import methods as _M1
-        data["bench"] = dict(zip(("rows", "notes"), _M1.bench_lines(tests)))   # v5.8 WP3: DC output level and bench of the open-loop tests
+        data["bench"] = dict(zip(("rows", "notes"), _M1.bench_lines(tests, self.card)))   # v5.8 WP3: DC output level and bench of the open-loop tests
         try:   # docs/68 Part A: decision R1 (LLM picks inside the script's fix menu, script re-check); decision field off -> the script default list that build() made
             import recommend as REC
             menu = data["recommendations"]["menu"]
