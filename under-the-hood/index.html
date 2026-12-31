@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<meta name="referrer" content="no-referrer">
+<title>tMAGE: under the hood</title>
+<meta name="description" content="An agentic testbench engine for analog circuits. HSPICE testbenches are built and checked, and a measured report comes out.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="../index.html"><img src="../logo.svg" alt="" width="34" height="32">tMAGE</a>
+  <nav aria-label="Sections">
+    <a href="index.html" aria-current="page">Under the hood</a><a href="../index.html#sc-team">Agents</a><a href="../index.html#runs">Example runs</a><a href="../index.html#reference">Reference check</a><a href="../index.html#gallery">Gallery</a><a href="../index.html#scope">Scope</a><a href="../index.html#results">Results</a><a href="../index.html#versions">Versions</a>
+  </nav>
+</header>
+
+<main id="main" class="hood">
+<section id="how" aria-labelledby="h-how">
+  <h1 id="h-how">Under the hood</h1>
+  <p>How a run is split between the script, the language model and the simulator.</p>
+  <div class="tiles">
+    <div class="card"><h3><span class="tag script">Script</span></h3><p>Computes, builds the testbenches, offers the options and checks the results and the picks.</p></div>
+    <div class="card"><h3><span class="tag llm">LLM (an option in the tool)</span></h3><p>Picks among the options, diagnoses, recommends and writes comments.</p></div>
+    <div class="card"><h3><span class="tag script">HSPICE</span></h3><p>Simulates. Every measured number comes from it.</p></div>
+  </div>
+  <div class="card llmcard"><h3>What the LLM adds, and what it does not</h3>
+    <p>It explains its choices, diagnoses failures, recommends fixes and writes comments.</p>
+    <p class="dimt small">LLM decisions are off by default in the tool. In an on/off test on <span data-total="onoff"></span> circuits the LLM changed no engineering decision, the metrics were the same in <span data-pct="onoff"></span> of them, and the median run took 407 s longer. No accuracy gain is claimed.</p></div>
+</section>
+
+<section aria-labelledby="h-ex">
+  <h2 id="h-ex">Worked example: one recorded run, step by step</h2>
+  <div id="example"></div>
+  <noscript><p class="notice">The example needs JavaScript.</p></noscript>
+</section>
+
+<section id="tests" aria-labelledby="h-tests">
+  <h2 id="h-tests">What the tests say</h2>
+  <div class="card"><ul>
+   <li>Fault diagnosis on <span data-total="diag_agent"></span> faulty circuits (development set, one repetition): agent <span data-pct="diag_agent"></span>, script alone <span data-pct="diag_script"></span>.</li>
+   <li>A later set of <span data-total="diag23"></span> cases: both <span data-pct="diag23"></span>.</li>
+   <li>LLM on or off, <span data-total="onoff"></span> circuits: same numbers in <span data-pct="onoff"></span>.</li></ul>
+   <p class="dimt">No accuracy claim beyond this.</p></div>
+</section>
+</main>
+
+<footer>
+  <p><strong>Team:</strong> Orhan Haluk Tascioglu, Nisa Bekci. Advisor: Prof. Dr. Engin Afacan.</p>
+  <p><a href="https://github.com/Hymnelaus1/tMAGE" rel="noopener noreferrer">github.com/Hymnelaus1/tMAGE</a> &middot; MIT licence</p>
+  <p>Static page: no server, no tracking, no external requests. PDK model files are not included.</p>
+</footer>
+<script src="../data/runs.js"></script>
+<script src="../js/app.js"></script>
+</body>
+</html>

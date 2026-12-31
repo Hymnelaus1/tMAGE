@@ -287,3 +287,12 @@ html:not(.anim) #sc-team .stage{display:block}
 .caught #caughtcards .catch{grid-column:1/-1;border-color:var(--brand);border-width:2px}
 .catchlink{margin:8px 0 0}
 @media (max-width:820px){.anim .catchlink{font-size:13px;margin:2px 0}.anim #decision .checknote{margin:3px 0;padding:3px 6px;font-size:12px}}
+.coming{margin:-10px 0 20px;color:var(--ink2);font-size:15px;max-width:40em}
+.next{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.next li{background:var(--surface);border:1px dashed var(--brand);border-radius:14px;padding:14px 16px}.next b{display:block;font-size:18px}
+.next .state{display:inline-block;margin-top:6px;background:var(--soft);border-radius:20px;padding:1px 10px;font-size:13px;font-weight:700}.next p{margin:8px 0 0;font-size:14.5px;color:var(--ink2)}
+.stoppedbox{max-width:720px;margin:12px 0}
+.hood h1{font-size:clamp(34px,6vw,56px);line-height:1.1}.hood>section:first-child{border-top:0;padding-top:40px}
+nav a[aria-current=page]{color:var(--ink);font-weight:700}
+#heldout{font-size:14px}
+.nums span span,.nums small span,.tile span span{display:inline;margin:0}

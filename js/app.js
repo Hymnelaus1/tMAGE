@@ -6,6 +6,12 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const num = v => typeof v === "number" && isFinite(v);
 const T = (x, y, t, cls = "", a = "start", size = 14) => `<text x="${x}" y="${y}" class="${cls}" text-anchor="${a}" font-size="${size}">${esc(t)}</text>`;
+/* scores: always a percentage of counts kept in the data file */
+const pct = k => { const [a, b] = (S.scores || {})[k] || []; return b ? Math.round(100 * a / b) + " %" : "n/a"; };
+const total = k => ((S.scores || {})[k] || [])[1] ?? "n/a";
+document.querySelectorAll("[data-pct]").forEach(e => e.textContent = pct(e.dataset.pct));
+document.querySelectorAll("[data-total]").forEach(e => e.textContent = total(e.dataset.total));
+const tests = (ok, all) => ok === all ? `all ${all}` : `${ok} of ${all}`;       // tests of one run: a count, not a score
 const PDK = {saed90: "SAED90 (90 nm)", sky130: "SKY130 (130 nm)", ptm130: "PTM130 (130 nm)", gf180: "GF180 (180 nm)", ihp: "IHP SG13G2 (130 nm, partial)"};
 const PDKS = Object.keys(PDK);   // display order, partial support last
 const pdkName = p => PDK[p] || p;
@@ -326,7 +332,7 @@ function view(animate) {
   $("skip").onclick = () => view(false);
   const lines = r.log || [], log = $("log");
   const finish = () => {
-    stopTimers(); log.textContent = lines.join("\n"); log.scrollTop = 1e6; chips(STEPS.length, true); $("state").textContent = `Finished: ${ok} of ${all} tests measured.`;
+    stopTimers(); log.textContent = lines.join("\n"); log.scrollTop = 1e6; chips(STEPS.length, true); $("state").textContent = `Finished: ${tests(ok, all)} tests measured.`;
     if (animate && ok === all && all) sparks($("state"));
     output(r, base, animate && !still.matches);
   };
@@ -372,11 +378,11 @@ function drawCards() {
   seg("famsw", "Circuit family", uniq("family"), fam, v => v.replace(/-/g, " "));
   seg("techsw", "Technology", uniq("pdk"), tech, pdkName);
   const l = gal().filter(r => (fam === "all" || r.family === fam) && (tech === "all" || r.pdk === tech));
-  $("galcount").textContent = `${l.length} of ${gal().length} recorded results`;
+  $("galcount").textContent = `${tests(l.length, gal().length)} recorded results`;
   $("cards").innerHTML = l.map(r => {
     const [ok, all] = counts(r);
     return `<li><button type="button" data-id="${esc(r.id)}" aria-pressed="${r.id === open}"><b>${esc(r.title)}</b><small>${esc(pdkName(r.pdk))}${r.kind === "golden" ? " · reference circuit" : ""}</small>` +
-      `<small class="${ok < all || !all ? "bad" : ""}">${all ? `${ok < all ? "✕ " : "✓ "}${ok} of ${all} tests measured` : "no test measured"}</small><small>tMAGE ${esc(r.version)} · ${esc(r.date.slice(0, 10))} · ${llmState(r)}</small></button></li>`;
+      `<small class="${ok < all || !all ? "bad" : ""}">${all ? `${ok < all ? "✕ " : "✓ "}${tests(ok, all)} tests measured` : "no test measured"}</small><small>tMAGE ${esc(r.version)} · ${esc(r.date.slice(0, 10))} · ${llmState(r)}</small></button></li>`;
   }).join("");
 }
 function showCard(id) {
@@ -411,7 +417,7 @@ function goldenInit() {
   const g = S.golden;
   if (!g) { $("reference").hidden = true; document.querySelector('nav a[href="#reference"]').hidden = true; return; }
   const ids = [...new Set(g.rows.map(x => x.circuit))];
-  $("golden").innerHTML = `<p><strong>${g.total_vcm_given.in_tolerance}/${g.total_vcm_given.of} in tolerance</strong> with the designer's VCM given (shown below); <strong>${g.total_vcm_not_given.in_tolerance}/${g.total_vcm_not_given.of}</strong> when VCM is not given. ${esc(g.note || "")} Engine ${esc(g.engine)}, LLM off.</p>` +
+  $("golden").innerHTML = `<p><strong>${pct("golden")} of ${total("golden")} reference values in tolerance</strong> with the designer's VCM given (shown below); <strong>${pct("golden_novcm")} of ${total("golden_novcm")}</strong> when VCM is not given. ${esc(g.note || "")} Engine ${esc(g.engine)}, LLM off.</p>` +
     ids.map(id => {
       const r = byId(id);
       return `<div class="card"><table class="stack gold"><caption>${esc(r ? r.title : id)}</caption><thead><tr><th>Measurement</th><th>Hand-written testbench</th><th>tMAGE</th><th>Allowed difference</th><th>Result</th></tr></thead><tbody>` +
@@ -464,9 +470,14 @@ if (!still.matches && "IntersectionObserver" in window) {
   document.querySelectorAll("main > section:not(.hero)").forEach(x => { x.classList.add("enter"); io.observe(x); });
 }
 
-window.TM = {verdict, sparks, llmState, runLabel, asked, evidence, options, answer, recheck, written, get, byId, unwrap, ticks, hz, schematic, pdkName, esc, still, vcm, vcmBy};
-example(); runsInit(); goldenInit(); gallery();
-if (/^#(run=|card=|step=)/.test(location.hash)) $(location.hash.startsWith("#run") ? "runs" : location.hash.startsWith("#card") ? "galview" : "example").scrollIntoView();
+window.TM = {tests, verdict, sparks, llmState, runLabel, asked, evidence, options, answer, recheck, written, get, byId, unwrap, ticks, hz, schematic, pdkName, esc, still, vcm, vcmBy};
+/* each page has only some of these; old links to the moved section go to its page */
+if ($("story") && /^#(how|example|step=\d)$/.test(location.hash)) location.replace("under-the-hood/index.html" + (location.hash === "#how" ? "" : location.hash));
+if ($("example")) example();
+if ($("runview")) runsInit();
+if ($("golden")) goldenInit();
+if ($("cards")) gallery();
+if (/^#(run=|card=|step=)/.test(location.hash)) $(location.hash.startsWith("#run") ? "runs" : location.hash.startsWith("#card") ? "galview" : "example")?.scrollIntoView();
 let width = innerWidth, rt;
 addEventListener("resize", () => {
   clearTimeout(rt);

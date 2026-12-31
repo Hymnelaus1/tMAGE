@@ -2,7 +2,8 @@
 /* Scroll story. Normal scrolling only: each scene is tall, its stage is sticky. One eased progress per visible scene drives opacity and transforms;
    no layout is read inside the frame loop. Without this script (or with reduced motion, or a very short window) every end state is shown. */
 (function () {
-const {sparks, llmState, runLabel, asked, evidence, options, answer, recheck, get, unwrap, ticks, hz, schematic, pdkName, esc, still, vcm, vcmBy} = window.TM;
+if (!document.getElementById("story")) return;
+const {tests, sparks, llmState, runLabel, asked, evidence, options, answer, recheck, get, unwrap, ticks, hz, schematic, pdkName, esc, still, vcm, vcmBy} = window.TM;
 const $ = id => document.getElementById(id);
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = v => v * v * (3 - 2 * v);
@@ -44,7 +45,7 @@ const rej = [["Phase margin", val(cut, "pm_deg", 1) + "°", "✕ rejected: not p
 $("rejects").innerHTML = rej.map(([a, b, c]) => `<li><span>${a}</span>${b === "no value" ? `<span>${b}</span>` : `<s>${b}</s>`}<em>${esc(c)}</em></li>`).join("");
 const NODE = {saed90: "90 nm", sky130: "130 nm", ptm130: "130 nm", gf180: "180 nm"};
 $("techsteps").innerHTML = TECH.map(r => `<li><b>${pdkName(r.pdk)}</b>${TECH.some(x => x.llm) ? ` <small>${llmState(r)}</small>` : ""} <span>supply ${r.bias.vdd} V. Gain ${val(r, "gain_db", 1)} dB, unity gain ${val(r, "ugf_mhz", 1)} MHz, phase margin ${val(r, "pm_deg", 1)}°, power ${val(r, "power_uw", 1)} µW.</span></li>`).join("");
-const techStats = r => [["Node", NODE[r.pdk]], ["Supply", r.bias.vdd + " V"], ["Gain", val(r, "gain_db", 1) + " dB"], ["Unity gain", val(r, "ugf_mhz", 1) + " MHz"], ["Phase margin", val(r, "pm_deg", 1) + "°"], ["Power", val(r, "power_uw", 1) + " µW"], ["Tests measured", `${Object.values(r.summary.tests).filter(t => t.status === "measured").length} / ${Object.keys(r.summary.tests).length}`], ["LLM", r.llm ? "on" : "off"]]
+const techStats = r => [["Node", NODE[r.pdk]], ["Supply", r.bias.vdd + " V"], ["Gain", val(r, "gain_db", 1) + " dB"], ["Unity gain", val(r, "ugf_mhz", 1) + " MHz"], ["Phase margin", val(r, "pm_deg", 1) + "°"], ["Power", val(r, "power_uw", 1) + " µW"], ["Tests measured", tests(Object.values(r.summary.tests).filter(t => t.status === "measured").length, Object.keys(r.summary.tests).length)], ["LLM", r.llm ? "on" : "off"]]
   .map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("");
 
 /* ---------- the ten roles, with what the shown record says about each ---------- */
