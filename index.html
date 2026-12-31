@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<meta name="referrer" content="no-referrer">
+<title>tMAGE: netlist in, checked measurements out</title>
+<meta name="description" content="An agentic testbench engine for analog op-amps. HSPICE testbenches are built and checked, and a measured report comes out.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#main"><img src="logo.svg" alt="" width="34" height="32">tMAGE</a>
+  <nav aria-label="Sections">
+    <a href="#story">How it works</a><a href="#runs">Example runs</a><a href="#reference">Reference check</a><a href="#gallery">Gallery</a><a href="#scope">Scope</a><a href="#results">Results</a><a href="#versions">Versions</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero" aria-labelledby="h-hero">
+  <svg class="mage hero-logo" viewBox="0 0 69 64" role="img" aria-label="tMAGE logo: an op-amp chip shaped like a T, with a wizard hat and a wand"><g class="chipg"><path class="t" fill-rule="evenodd" d="M21 26H25a4 4 0 0 0 8 0H37V59a3 3 0 0 1-3 3H24a3 3 0 0 1-3-3ZM25.5 37.2a2.2 2.2 0 1 0 .01 0Z"/><path class="t cross" d="M21.5 26H8a2 2 0 0 0-2 2V41h5.5V36H21.5ZM36.5 26H50a2 2 0 0 1 2 2V41h-5.5V36H36.5Z"/><path class="l leg lf" d="M15.5 42h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 49h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 56h5.5v4h-5.5z"/><path class="l leg rt" d="M37 42h5.5v4h-5.5z"/><path class="l leg rt" d="M37 56h5.5v4h-5.5z"/></g><g class="hatg"><path class="h" fill-rule="evenodd" d="M17 20Q24 14 24.5 7L13.5 10Q18 .5 30 2Q37 6 41 20ZM27 11.5L34 15L27 18.5Z"/><path class="h" d="M10 20h38a2 2 0 0 1 0 4H10a2 2 0 0 1 0-4Z"/></g><g class="wandg"><path class="arm" d="M37 51H49L55.5 45.5"/><path class="w" d="M54.5 48L61 24.5"/></g><path class="h star" d="M62 11L63.56 15.94L68.5 17.5L63.56 19.06L62 24L60.44 19.06L55.5 17.5L60.44 15.94Z"/></svg>
+  <h1 id="h-hero">tMAGE</h1>
+  <p class="claim">Netlist in. Checked measurements out.</p>
+  <p class="lead">An agentic testbench engine for analog op-amps: it builds the HSPICE testbenches, runs them, checks the results and writes the report.</p>
+  <p class="cta"><a class="btn primary" href="#runs">See it run</a> <a class="btn" href="https://github.com/Hymnelaus1/tMAGE" rel="noopener noreferrer">GitHub</a></p>
+  <p class="dimt small">tMAGE: testbench Multi-Agent Generation Engine. Everything on this page is recorded work.</p>
+</section>
+
+<div id="story" class="story">
+<nav id="dots" aria-label="Story scenes"><span id="dotname" aria-hidden="true"></span><ol></ol></nav>
+
+<section class="scene" id="sc-chip" data-name="Netlist" data-steps="2" aria-labelledby="h-chip">
+ <div class="stage"><div class="copy"><h2 id="h-chip">A small mage for op-amps.</h2>
+  <ol class="steps"><li><b>One chip, one job.</b> Measure an analog op-amp properly.</li><li><b>You bring the netlist.</b> Devices and connections, as text. This one is our two-stage op-amp on SAED90 (90 nm).</li></ol></div>
+  <div class="visual"><div class="chipwrap"><svg class="mage big" viewBox="0 0 69 64" role="img" aria-label="tMAGE logo: an op-amp chip shaped like a T, with a wizard hat and a wand"><g class="chipg"><path class="t" fill-rule="evenodd" d="M21 26H25a4 4 0 0 0 8 0H37V59a3 3 0 0 1-3 3H24a3 3 0 0 1-3-3ZM25.5 37.2a2.2 2.2 0 1 0 .01 0Z"/><path class="t cross" d="M21.5 26H8a2 2 0 0 0-2 2V41h5.5V36H21.5ZM36.5 26H50a2 2 0 0 1 2 2V41h-5.5V36H36.5Z"/><path class="l leg lf" d="M15.5 42h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 49h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 56h5.5v4h-5.5z"/><path class="l leg rt" d="M37 42h5.5v4h-5.5z"/><path class="l leg rt" d="M37 56h5.5v4h-5.5z"/></g><g class="hatg"><path class="h" fill-rule="evenodd" d="M17 20Q24 14 24.5 7L13.5 10Q18 .5 30 2Q37 6 41 20ZM27 11.5L34 15L27 18.5Z"/><path class="h" d="M10 20h38a2 2 0 0 1 0 4H10a2 2 0 0 1 0-4Z"/></g><g class="wandg"><path class="arm" d="M37 51H49L55.5 45.5"/><path class="w" d="M54.5 48L61 24.5"/></g><path class="h star" d="M62 11L63.56 15.94L68.5 17.5L63.56 19.06L62 24L60.44 19.06L55.5 17.5L60.44 15.94Z"/></svg><pre class="nl" id="nl1"></pre></div></div></div>
+</section>
+
+<section class="scene" id="sc-sch" data-name="Schematic" data-steps="3" aria-labelledby="h-sch">
+ <div class="stage"><div class="copy"><h2 id="h-sch">It reads the circuit.</h2>
+  <ol class="steps"><li><b>Netlist.</b> Lines of transistors, a resistor and a capacitor.</li><li><b>Circuit.</b> <span id="topo"></span></li><li><b>Pin roles.</b> <span id="roles"></span></li></ol></div>
+  <div class="visual"><div class="swap"><pre class="nl" id="nl2"></pre><div id="schbox"></div></div></div></div>
+</section>
+
+<section class="scene" id="sc-agent" data-name="Agents" data-steps="7" aria-labelledby="h-agent">
+ <div class="stage"><div class="copy"><h2 id="h-agent">Agents decide. Scripts compute. HSPICE proves.</h2>
+  <p class="llmoff"><span class="tag llm">LLM</span> LLM decisions are optional and <strong>off by default</strong>. The recorded runs on this page were made with the LLM off.</p>
+  <ol class="steps">
+   <li><b>Understand.</b> The script reads devices, pins and topology. An agent may choose at decision points, from options the script offers.</li>
+   <li><b>Plan.</b> The script sets allowed ranges and defaults. An agent may choose test settings inside them; the script re-checks each one.</li>
+   <li><b>Build testbenches.</b> The script writes one HSPICE deck per measurement.</li>
+   <li><b>Simulate.</b> HSPICE produces every number.</li>
+   <li><b>Check.</b> The script tests ranges, transistor saturation and slew against current over capacitance. The checks are known to be incomplete.</li>
+   <li><b>Diagnose.</b> A failed check comes here. An agent may rank likely causes by calling skills; otherwise the script ranks them. Where a fallback exists, the test is tried again.</li>
+   <li><b>Report.</b> The script writes values, sources and warnings. An agent may add recommendations and comments, marked as its own.</li>
+  </ol></div>
+  <div class="visual" id="flow"></div></div>
+</section>
+
+<section class="scene" id="sc-result" data-name="Result" data-steps="4" aria-labelledby="h-result">
+ <div class="stage"><div class="copy"><h2 id="h-result">A real run, measured.</h2>
+  <p class="src" id="ressrc"></p>
+  <ol class="steps"><li><b>The AC sweep.</b> Open-loop gain and phase, from HSPICE.</li><li><b>Gain and speed.</b> Low-frequency gain and unity-gain frequency.</li><li><b>Stability.</b> Phase margin at the unity-gain point.</li><li><b>The rest.</b> Rejection, slew rate, offset and power from their own testbenches.</li></ol></div>
+  <div class="visual"><div class="plotbox"><div class="plot" id="p-res"></div><ul class="stats" id="resstats"></ul></div></div></div>
+</section>
+
+<section class="scene" id="sc-fail" data-name="Failure" data-steps="3" aria-labelledby="h-fail">
+ <div class="stage"><div class="copy"><h2 id="h-fail">It says no.</h2>
+  <p class="src" id="failsrc"></p>
+  <ol class="steps"><li><b>Break it.</b> Remove the Miller capacitor Cc.</li><li><b>The curve moves.</b> <span id="failpm"></span></li><li><b>Rejected, with the reason.</b> <span id="failwhy"></span></li></ol></div>
+  <div class="visual"><div class="plotbox"><div class="plot" id="p-fail"></div><ul class="rejects" id="rejects"></ul></div></div></div>
+</section>
+
+<section class="scene" id="sc-tech" data-name="Technologies" data-steps="4" aria-labelledby="h-tech">
+ <div class="stage"><div class="copy"><h2 id="h-tech">One engine. Four technologies.</h2>
+  <p class="src">The two-stage op-amp was ported to each technology, so the values differ by design. This is not a ranking. Each technology is described by a record file. <span class="dimt">IHP SG13G2 (130 nm): partial support.</span></p>
+  <ol class="steps" id="techsteps"></ol></div>
+  <div class="visual"><div class="plotbox"><div class="plot" id="p-tech"></div><dl class="techstats" id="techstats"></dl><span class="sparkle" aria-hidden="true"></span></div></div></div>
+</section>
+
+<section class="scene" id="sc-ach" data-name="Achievements" data-steps="5" aria-labelledby="h-ach">
+ <div class="stage center"><div class="copy"><h2 id="h-ach">What it has shown.</h2>
+  <ol class="steps nums">
+   <li><b class="huge">27/27</b><span>reference values in tolerance against hand-written testbenches, with the designer's VCM given.</span><small>19/27 when tMAGE chooses VCM itself.</small></li>
+   <li><b class="huge">77/80</b><span>measured values in tolerance on circuits it saw for the first time (held-out test, v5.8, 18 of 25 circuits measured).</span><small>77/103 counting the values it could not measure. A later test was weaker: 30/35, 30/66.</small></li>
+   <li><b class="huge">0</b><span>differences in 2162 regression metrics (v5.9 and v5.9.1).</span><small>A regression shows that nothing changed, not that every value is right.</small></li>
+   <li><b class="huge">4</b><span>technologies with one engine: SAED90, SKY130, PTM130, GF180.</span><small>IHP SG13G2: partial support.</small></li>
+   <li><b class="huge">100/101</b><span>topologies recognised on an external, third-party circuit set.</span><small>After rules were improved using part of that set. The first, untouched run scored 63/101.</small></li>
+  </ol>
+  <p><a href="#results">All test results</a></p></div></div>
+</section>
+</div>
+<section id="how" aria-labelledby="h-how">
+  <h2 id="h-how">Under the hood</h2>
+  <p><span class="tag script">Script</span> computes, builds, simulates, checks. <span class="tag llm">LLM (optional, off by default)</span> picks, diagnoses, writes.</p>
+  <div class="card llmcard"><h3>Measured, not assumed to help</h3>
+    <p>With the LLM switched on for 29 circuits, it changed no engineering decision, metrics were the same in 28, and the median run took 407 s longer. So it stays off. No measured number is claimed to improve because of it.</p></div>
+  <h3>Worked example: one recorded run, step by step</h3>
+  <div id="example"></div>
+</section>
+
+<section id="runs" aria-labelledby="h-runs">
+  <h2 id="h-runs">Example runs</h2>
+  <p>Our own two-stage Miller op-amp (hand-sized, textbook topology), changed in one way per scenario. Pick a technology and a scenario, then watch the run replayed. The changed-circuit scenarios were recorded on SAED90 (90 nm) only; the other technologies have the baseline circuit.</p>
+  <div class="notice"><p><strong>Recorded HSPICE run, replayed.</strong> <span id="runmeta"></span></p>
+    <p>Later versions gave identical metrics on the classic 27-circuit regression (v5.9 and v5.9.1: 2162 metrics, 0 differences). That result is about that regression only, not about the runs shown here.</p>
+    <p>PDK model files are not included.</p></div>
+  <fieldset class="seg" id="pdksw"><legend>Technology</legend></fieldset>
+  <fieldset class="seg" id="scsw"><legend>Scenario</legend></fieldset>
+  <div id="runview"></div>
+  <noscript><p class="notice">The replay needs JavaScript.</p></noscript>
+</section>
+
+<section id="reference" aria-labelledby="h-ref">
+  <h2 id="h-ref">Checked against reference circuits</h2>
+  <p>Three of our reference circuits have testbenches written by hand. The tables compare the value from the hand-written testbench with the value tMAGE measured.</p>
+  <div id="golden"></div>
+</section>
+
+<section id="gallery" aria-labelledby="h-gal">
+  <h2 id="h-gal">Gallery of recorded results</h2>
+  <p>More of our own circuits, on several technologies. Filter, then open a card to see its recorded result. Each card carries its own engine version and date.</p>
+  <fieldset class="seg" id="famsw"><legend>Circuit family</legend></fieldset>
+  <fieldset class="seg" id="techsw"><legend>Technology</legend></fieldset>
+  <p id="galcount" role="status" class="dimt"></p>
+  <ul id="cards" class="cards"></ul>
+  <div id="galview" tabindex="-1"></div>
+</section>
+
+<section id="scope" aria-labelledby="h-scope">
+  <h2 id="h-scope">Scope</h2>
+  <div class="grid2">
+    <div class="card"><h3>Circuit families</h3>
+      <ul><li>Differential amplifiers</li><li>Folded-cascode OTAs</li><li>Two-stage op-amps</li><li>Other op-amps not seen before (for example telescopic or current-mirror OTAs), when the topology can be worked out</li></ul>
+      <p>tMAGE does not size or optimise circuits.</p></div>
+    <div class="card"><h3>Measurements</h3>
+      <ul><li>Gain, bandwidth, unity-gain frequency, phase margin</li><li>CMRR, PSRR</li><li>Slew rate</li><li>Input offset</li><li>Power</li><li>On request: noise, output swing, rejection, closed-loop and settling analyses</li></ul></div>
+    <div class="card"><h3>Technologies</h3>
+      <ul><li><strong>SAED90 (90 nm)</strong>: the main development technology. The classic 27 circuits and the 27-value reference check are scored on it (see Results).</li><li>SKY130 (130 nm)</li><li>PTM130 (130 nm)</li><li>GF180 (180 nm)</li><li>IHP SG13G2 (130 nm): <strong>partial support only</strong></li></ul>
+      <p>Simulator: HSPICE. PDK model files are not included.</p></div>
+    <div class="card warnborder"><h3>Not supported yet</h3>
+      <ul><li><strong>Bandgap references (BGR)</strong>: in development. It did not pass its locked exam (second attempt: 37 of 73 values, 70 needed).</li><li>LNA: draft only</li><li>Comparators and oscillators</li><li>Offset of fully differential circuits</li></ul>
+      <p>When tMAGE does not recognise a structure, it is meant to stop with a reason.</p></div>
+  </div>
+</section>
+
+<section id="results" aria-labelledby="h-results">
+  <h2 id="h-results">Results</h2>
+  <p>"In tolerance" means agreement with the testbench a designer wrote by hand. It does not prove that a value is right.</p>
+
+  <div class="card headline">
+    <p class="kicker">Third held-out test, engine v5.8 (run once, nothing tuned afterwards)</p>
+    <p class="big"><b>77 of 80</b> measured values in tolerance</p>
+    <p class="big2"><b>77 of 103</b> when values that could not be measured count as misses</p>
+    <p class="dimt">18 of 25 circuits were measured. The fourth test, run later, was weaker: see below.</p>
+  </div>
+
+  <div class="allheld">
+  <h3>All held-out tests</h3>
+  <p>The first count covers only the values tMAGE measured; the second also counts every value it could not measure as a miss. <strong>The four sets contain different circuits, so these rows are not a trend.</strong></p>
+  <table class="stack" id="heldout">
+    <thead><tr><th>Test</th><th>Engine</th><th>Circuits measured</th><th>In tolerance / measured values</th><th>In tolerance / all values</th></tr></thead>
+    <tbody>
+      <tr><th data-l="Test">First</th><td data-l="Engine">v5.6</td><td data-l="Circuits measured">7/8</td><td data-l="Of measured values">39/44</td><td data-l="Of all values">39/47</td></tr>
+      <tr><th data-l="Test">Second</th><td data-l="Engine">v5.7</td><td data-l="Circuits measured">13/17</td><td data-l="Of measured values">49/57</td><td data-l="Of all values">49/71</td></tr>
+      <tr><th data-l="Test">Third</th><td data-l="Engine">v5.8</td><td data-l="Circuits measured">18/25</td><td data-l="Of measured values">77/80</td><td data-l="Of all values">77/103</td></tr>
+      <tr><th data-l="Test">Fourth (latest)</th><td data-l="Engine">v5.9</td><td data-l="Circuits measured">10/18</td><td data-l="Of measured values">30/35</td><td data-l="Of all values">30/66</td></tr>
+    </tbody>
+  </table>
+  <h4>Where it missed</h4>
+  <ul>
+    <li><strong>First:</strong> one circuit was not run, and 4 slew-rate values differ, likely because of a different definition (not verified).</li>
+    <li><strong>Second:</strong> fully differential circuits were weak, 2 of 11.</li>
+    <li><strong>Third:</strong> 3 values out of tolerance and 23 not measured (unknown devices, unrecognised topologies, unsupported bias pins, fully differential slew and PSRR).</li>
+    <li><strong>Fourth:</strong> 16 values not measured on four IHP circuits (no resistor and capacitor models, and a bias pin behind an enable switch); 5 on one circuit whose input pair was not found; 10 in three circuits that need the option accepting transistors outside saturation (with it, a separate row is 10/10, not part of the 30). 5 were out of tolerance, 2 of them because a given bias voltage was ignored (fixed afterwards, score unchanged).</li>
+  </ul>
+  </div>
+
+  <h3>Development circuits (also used for fixing, so not proof)</h3>
+  <div class="tiles">
+    <div class="tile"><b>0</b><span>differences to the reference on 2162 metrics of the classic 27 circuits (full tests of v5.9 and v5.9.1)</span></div>
+    <div class="tile"><b>27/27</b><span>SAED90 reference values in tolerance, with the designer's input common-mode voltage (VCM) given</span></div>
+    <div class="tile"><b>19/27</b><span>the same values when VCM is not given and tMAGE's script has to choose it</span></div>
+  </div>
+</section>
+
+<section id="versions" aria-labelledby="h-versions">
+  <h2 id="h-versions">Version timeline</h2>
+  <ol class="timeline">
+    <li><b>v4.1</b> <time>2026-12-22</time><p>The classic engine, with no LLM decisions.</p></li>
+    <li><b>v5.0</b> <time>2026-12-23</time><p>Added decision points and prepared skills for the model.</p></li>
+    <li><b>v5.1</b> <time>2026-12-23</time><p>Recommendations now come with reasons, and a missing bias no longer stops a run.</p></li>
+    <li><b>v5.2</b> <time>2026-12-23</time><p>Users can set negative supply and temperature, and single bad values are rejected one by one.</p></li>
+    <li><b>v5.3</b> <time>2026-12-23</time><p>Noise, output swing and a check against a specification were added.</p></li>
+    <li><b>v5.4</b> <time>2026-12-23</time><p>Better reading of netlists, including nested subcircuits.</p></li>
+    <li><b>v5.5</b> <time>2026-12-23</time><p>Fixes found on unseen circuits, such as stacked transistors and slew test pulses.</p></li>
+    <li><b>v5.6</b> <time>2026-12-23</time><p>Dual supplies, a user-given VCM and plausibility limits on results.</p></li>
+    <li><b>v5.7</b> <time>2026-12-24</time><p>New report fields, such as slew variants, PSRR per supply rail and loop gain.</p></li>
+    <li><b>v5.8</b> <time>2026-12-29</time><p>Fully differential circuits, a GF180 5 V record and separate power rows.</p></li>
+    <li><b>v5.9</b> <time>2026-12-30</time><p>The input pair is found from circuit evidence even when the topology has no name.</p></li>
+    <li><b>v5.9.1</b> <time>2026-12-30</time><p>IHP resistors and capacitors and a bias pin behind an enable switch were addressed.</p></li>
+    <li><b>v5.9a</b> <time>2026-12-31</time><p>Optional extra analyses; full-test scores are the same as v5.9.1.</p></li>
+  </ol>
+</section>
+</main>
+
+<footer>
+  <p><strong>Team:</strong> Orhan Haluk Tascioglu, Nisa Bekci. Advisor: Prof. Dr. Engin Afacan.</p>
+  <p><a href="https://github.com/Hymnelaus1/tMAGE" rel="noopener noreferrer">github.com/Hymnelaus1/tMAGE</a> &middot; MIT licence</p>
+  <p>Static page: no server, no tracking, no external requests. PDK model files are not included.</p>
+</footer>
+<script src="data/runs.js"></script>
+<script src="js/app.js"></script>
+<script src="js/story.js"></script>
+</body>
+</html>
