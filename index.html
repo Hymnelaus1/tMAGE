@@ -10,6 +10,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/style.css?v=e6c501a6">
 <link rel="stylesheet" href="css/visuals.css?v=4e84c4d0">
+<link rel="stylesheet" href="css/live.css?v=cb619b87">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -27,7 +28,7 @@
   <p class="claim">Netlist in. Checked measurements out.</p>
   <p class="lead">An agentic testbench engine for analog circuits: it builds the HSPICE testbenches, runs them, checks the results and writes the report.</p>
   <p class="coming">Op-amps and differential amplifiers today. Bandgap references, LDOs, LNAs and comparators are coming.</p>
-  <p class="cta"><a class="btn primary" href="#runs">See it run</a> <a class="btn" href="https://github.com/Hymnelaus1/tMAGE" rel="noopener noreferrer">GitHub</a></p>
+  <p class="cta"><a class="btn primary" href="#live">See it run</a> <a class="btn" href="https://github.com/Hymnelaus1/tMAGE" rel="noopener noreferrer">GitHub</a></p>
   <p class="dimt small">tMAGE: testbench Multi-Agent Generation Engine. Everything on this page is recorded work.</p>
 </section>
 
@@ -113,6 +114,15 @@
 </section>
 </div>
 <div class="dusk out-night" aria-hidden="true"></div>
+<section id="live" aria-labelledby="h-live">
+  <h2 id="h-live">Watch it work</h2>
+  <p>Draw a circuit, press run, read the results. Then remove one capacitor and see what tMAGE says.</p>
+  <ol id="liveacts"><li>Draw</li><li>Run</li><li>Read the results</li><li>Break it on purpose</li></ol>
+  <div id="livewin" role="img" aria-label="Animation: a mouse draws the two-stage op-amp, runs tMAGE and the measured values appear. Then the compensation capacitor is removed and tMAGE rejects the unstable result. The same values are in the tables of the next section."></div>
+  <p class="livectl"><button type="button" class="btn" id="livebtn">▶ Play</button> <span class="dimt small">An animation of the drawing page of our demo. The mouse and the timing are staged; the values are from two recorded SAED90 runs.</span></p>
+  <noscript><p class="notice">The animation needs JavaScript.</p></noscript>
+</section>
+
 <section id="runs" aria-labelledby="h-runs">
   <h2 id="h-runs">Example runs</h2>
   <p>Our own two-stage Miller op-amp (hand-sized, textbook topology), changed in one way per scenario. Pick a technology and a scenario, then watch the run replayed. The changed-circuit scenarios were recorded on SAED90 (90 nm) only; the other technologies have the baseline circuit.</p>
@@ -235,5 +245,6 @@
 <script src="js/app.js?v=f18d15b8"></script>
 <script src="js/story.js?v=226d320d"></script>
 <script src="js/visuals.js?v=f22cac06"></script>
+<script src="js/live.js?v=1167447c"></script>
 </body>
 </html>
