@@ -1,0 +1,69 @@
+/* Colour and charts on top of style.css. Violet stays the main colour; pink, blue and teal are the helpers. */
+:root{--c1:#6d3bd8;--c2:#d6418f;--c3:#2f6fe0;--c4:#0f8f86;--t1:#ece4ff;--t2:#ffe4f1;--t3:#e1ebff;--t4:#dcf5f1;--band1:#efe8ff;--band2:#f9ecf6;--band3:#e9effe}
+@media (prefers-color-scheme:dark){:root{--c1:#a07bff;--c2:#ff7dbb;--c3:#7ea8ff;--c4:#4fd1c5;--t1:#251a44;--t2:#3a1a30;--t3:#18264a;--t4:#11322f;--band1:#16102a;--band2:#1f1222;--band3:#111830}}
+
+/* sections get their own ground, across the full width */
+#runs,#reference,#scope,#results,#versions{position:relative;isolation:isolate}
+#runs::before,#reference::before,#scope::before,#results::before{content:"";position:absolute;inset:0 calc(50% - 50vw);z-index:-1}
+#runs::before{background:var(--band1)}#reference::before{background:var(--band3)}#scope::before{background:var(--band2)}#results::before{background:var(--band1)}
+main>section:not(.hero):not(.scene){border-top:0}
+#runs h2::after,#reference h2::after,#gallery h2::after,#scope h2::after,#results h2::after,#versions h2::after{content:"";display:block;width:84px;height:6px;border-radius:6px;margin-top:12px;background:linear-gradient(90deg,var(--c1) 0 50%,var(--c2) 50% 75%,var(--c3) 75%)}
+
+/* hero */
+.hero{position:relative;isolation:isolate}
+.herocurves{position:absolute;inset:0 calc(50% - 50vw);z-index:-1;overflow:hidden;opacity:.5;-webkit-mask-image:radial-gradient(ellipse 42% 62% at 50% 58%,transparent 72%,#000 100%);mask-image:radial-gradient(ellipse 42% 62% at 50% 58%,transparent 72%,#000 100%)}
+.herocurves svg{width:100%;height:100%;max-width:none}
+.herocurves path{fill:none;stroke-width:3}
+.herocurves .c1{stroke:var(--c1)}.herocurves .c2{stroke:var(--c2)}.herocurves .c3{stroke:var(--c3)}.herocurves .c4{stroke:var(--c4)}
+
+/* tinted cards */
+.tint1{background:var(--t1)!important;border-color:var(--c1)!important}.tint2{background:var(--t2)!important;border-color:var(--c2)!important}
+.tint3{background:var(--t3)!important;border-color:var(--c3)!important}.tint4{background:var(--t4)!important;border-color:var(--c4)!important}
+.card.pic{border-left-width:1px}
+.pic>svg,.next li>svg{width:86px;height:54px;margin-bottom:8px}
+.pic>svg path,.next svg path{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke:var(--c1)}
+.tint2>svg path{stroke:var(--c2)!important}.tint3>svg path{stroke:var(--c3)!important}.tint4>svg path{stroke:var(--c4)!important}
+.next li{border-style:solid}.next .state{background:var(--surface)}
+.tile.tint1 b{color:var(--c1)}.tile.tint2 b{color:var(--c2)}.tile.tint3 b{color:var(--c3)}
+.cards button{border-radius:12px;border-top:4px solid var(--c1)}.cards li:nth-child(4n+2) button{border-top-color:var(--c2)}.cards li:nth-child(4n+3) button{border-top-color:var(--c3)}.cards li:nth-child(4n) button{border-top-color:var(--c4)}
+.cards button{transition:transform .2s,box-shadow .2s}.cards button:hover{transform:translateY(-3px);box-shadow:0 10px 22px -14px var(--c1)}
+.timeline li{position:relative}.timeline li::before{content:"";position:absolute;left:-9px;top:13px;width:15px;height:15px;border-radius:50%;background:var(--c1);box-shadow:0 0 0 4px var(--bg)}
+.timeline li:nth-child(3n+2)::before{background:var(--c2)}.timeline li:nth-child(3n)::before{background:var(--c3)}
+
+/* charts */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:18px 0}.panel h3{margin:0 0 12px}.panel p{margin:10px 0 0}
+.rows{display:grid;gap:9px}.row{display:grid;grid-template-columns:minmax(76px,170px) minmax(0,1fr) 62px;gap:12px;align-items:center;font-size:15px}
+.row b{text-align:right;font-variant-numeric:tabular-nums}
+.lane{position:relative;height:20px;border-radius:6px;background:var(--soft);overflow:hidden}
+.lane i{position:absolute;top:0;bottom:0}.lane .fill{background:var(--c1);border-radius:4px;transform-origin:left}.lane .fill.low{background:var(--c3)}.lane .fill.bad{background:var(--bad);transform-origin:right}
+.lane .zero{width:2px;background:var(--ink2);z-index:1}
+.wide{overflow-x:auto}.dots{width:100%;min-width:560px}.dots text{font-size:14px;fill:var(--ink2)}
+.dots .zone{fill:var(--t1)}.dots .mid{stroke:var(--ink2);stroke-dasharray:3 5}
+.pt path{stroke-width:2;opacity:.6}.pt circle{stroke:var(--surface);stroke-width:2}
+.pt.g1 path{stroke:var(--c1)}.pt.g1 circle,.dots .gl.g1{fill:var(--c1)}.pt.g2 path{stroke:var(--c2)}.pt.g2 circle,.dots .gl.g2{fill:var(--c2)}.pt.g3 path{stroke:var(--c3)}.pt.g3 circle,.dots .gl.g3{fill:var(--c3)}
+.dots .gl{font-weight:700;font-size:16px}
+.ring{width:100%;max-width:170px;margin:auto}.ring circle{fill:none;stroke-width:15}.ring .track{stroke:var(--soft)}
+.ring .arc{transform:rotate(-90deg);transform-origin:60px 60px}
+.arc.a1{stroke:var(--c1)}.arc.a2{stroke:var(--c2)}.arc.bad{stroke:var(--bad)}.arc.none{stroke:var(--leg);opacity:.4}
+.ring .rb{font-size:25px;font-weight:800}.ring .rs{font-size:11.5px;fill:var(--ink2)}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;text-align:center}.four b,.four span{display:block}
+.heldrings{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 16px 8px;margin:14px 0}
+.legend{display:flex;flex-wrap:wrap;gap:4px 20px;justify-content:center;font-size:14px;max-width:none}
+.k{display:inline-block;width:13px;height:13px;border-radius:4px;margin-right:7px;vertical-align:-1px}.k.a1{background:var(--c1)}.k.bad{background:var(--bad)}.k.none{background:var(--leg);opacity:.4}
+.withrings{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);column-gap:24px;align-items:center}.withrings>p{grid-column:1}.withrings>.duo{grid-column:2;grid-row:1/5;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.meter{height:10px;border-radius:9px;background:var(--surface);overflow:hidden;margin-top:12px}.meter i{display:block;height:100%;background:var(--c2);border-radius:9px;transform-origin:left}.tint3 .meter i{background:var(--c3)}
+
+/* drawn once on scroll */
+.live .fill,.live.meter i{transition:transform 1s cubic-bezier(.2,.8,.2,1)}.live.pre .fill,.live.pre.meter i{transform:scaleX(0)}
+.live .ring .arc{transition:opacity .5s,transform 1.1s cubic-bezier(.2,.8,.2,1)}.live.pre .ring .arc{opacity:0;transform:rotate(-250deg)}
+.live .pt{transition:opacity .5s,transform .7s cubic-bezier(.2,1.4,.4,1)}.live.pre .pt{opacity:0;transform:translateY(-24px)}
+.live.herocurves path{stroke-dasharray:1;stroke-dashoffset:0;transition:stroke-dashoffset 2.6s ease-out}.live.herocurves .c2{transition-delay:.25s}.live.herocurves .c3{transition-delay:.5s}.live.herocurves .c4{transition-delay:.75s}
+.live.pre.herocurves path{stroke-dashoffset:1}
+@media (max-width:640px){.four{grid-template-columns:1fr 1fr}.withrings{display:block}.withrings>.duo{margin-top:14px}.row{grid-template-columns:84px minmax(0,1fr) 58px;gap:8px;font-size:14px}.panel{padding:14px}}
+
+/* the story keeps its dark stage; colour marks the numbers and the roles */
+#story{--c1:#a07bff;--c2:#ff7dbb;--c3:#7ea8ff;--c4:#4fd1c5}
+.nums>li:nth-child(4n+1) .huge{color:var(--c1)}.nums>li:nth-child(4n+2) .huge{color:var(--c2)}.nums>li:nth-child(4n+3) .huge{color:var(--c3)}.nums>li:nth-child(4n) .huge{color:var(--c4)}
+.team .role{border-top:5px solid var(--c1)}.team .role:nth-child(4n+2){border-top-color:var(--c2)}.team .role:nth-child(4n+3){border-top-color:var(--c3)}.team .role:nth-child(4n){border-top-color:var(--c4)}
+.stats li:nth-child(4n+2){border-color:var(--c2)}.stats li:nth-child(4n+3){border-color:var(--c3)}.stats li:nth-child(4n){border-color:var(--c4)}.stats li:nth-child(4n+1){border-color:var(--c1)}
+@media (max-width:640px){.dots{min-width:0}.dots text{font-size:24px}.dots .gl{font-size:28px}.herocurves{opacity:.3}}
