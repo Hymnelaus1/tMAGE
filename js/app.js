@@ -12,8 +12,8 @@ const total = k => ((S.scores || {})[k] || [])[1] ?? "n/a";
 document.querySelectorAll("[data-pct]").forEach(e => e.textContent = pct(e.dataset.pct));
 document.querySelectorAll("[data-total]").forEach(e => e.textContent = total(e.dataset.total));
 const tests = (ok, all) => ok === all ? `all ${all}` : `${ok} of ${all}`;       // tests of one run: a count, not a score
-const PDK = {saed90: "SAED90 (90 nm)", sky130: "SKY130 (130 nm)", ptm130: "PTM130 (130 nm)", gf180: "GF180 (180 nm)", ihp: "IHP SG13G2 (130 nm, partial)"};
-const PDKS = Object.keys(PDK);   // display order, partial support last
+const PDK = {saed90: "SAED90 (90 nm)", sky130: "SKY130 (130 nm)", ptm130: "PTM130 (130 nm)", gf180: "GF180 (180 nm)"};
+const PDKS = Object.keys(PDK);   // display order
 const pdkName = p => PDK[p] || p;
 const toSection = el => el.scrollIntoView({behavior: still.matches ? "auto" : "smooth"});
 
