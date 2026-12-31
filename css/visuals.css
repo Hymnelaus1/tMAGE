@@ -67,3 +67,12 @@ main>section:not(.hero):not(.scene){border-top:0}
 .team .role{border-top:5px solid var(--c1)}.team .role:nth-child(4n+2){border-top-color:var(--c2)}.team .role:nth-child(4n+3){border-top-color:var(--c3)}.team .role:nth-child(4n){border-top-color:var(--c4)}
 .stats li:nth-child(4n+2){border-color:var(--c2)}.stats li:nth-child(4n+3){border-color:var(--c3)}.stats li:nth-child(4n){border-color:var(--c4)}.stats li:nth-child(4n+1){border-color:var(--c1)}
 @media (max-width:640px){.dots{min-width:0}.dots text{font-size:24px}.dots .gl{font-size:28px}.herocurves{opacity:.3}}
+
+/* nicknames of the agents */
+.nick{display:flex;align-items:center;gap:16px;margin-bottom:10px}.nick>svg{flex:none;width:58px;height:58px;padding:9px;border-radius:16px;background:var(--soft)}
+.nick path{fill:none;stroke:var(--c1);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.role:nth-child(4n+2) .nick path{stroke:var(--c2)}.role:nth-child(4n+3) .nick path{stroke:var(--c3)}.role:nth-child(4n) .nick path{stroke:var(--c4)}
+.team .nick h3{margin:0;line-height:1.2}.nick h3>b{display:block;color:var(--c1)}.nick h3>span{display:block;font-size:16px;font-weight:600;color:var(--ink2);margin-top:4px}
+.role:nth-child(4n+2) .nick b{color:var(--c2)}.role:nth-child(4n+3) .nick b{color:var(--c3)}.role:nth-child(4n) .nick b{color:var(--c4)}
+.anim .team .nick h3{font-size:34px}.anim .team .nick>svg{width:92px;height:92px;padding:14px;border-radius:22px}
+@media (max-width:820px){.anim .team .nick{gap:10px;margin-bottom:4px}.anim .team .nick h3{font-size:22px}.anim .team .nick h3>span{font-size:13px;margin-top:1px}.anim .team .nick>svg{width:52px;height:52px;padding:8px;border-radius:14px}}

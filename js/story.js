@@ -66,11 +66,23 @@ const ROLES = [
   ["Debugger", "Classifies a failure and picks a fallback.", "Refuses a deviation without evidence.", r => decided(r, /^D4/, idle("not needed: no test asked for a fallback"))],
   ["Advisor", "Picks up to 3 fixes, with reasons.", "Builds the list of fixes and checks the numbers.", r => decided(r, /^R1/, idle("nothing to fix in this run"))],
   ["Report writer", "Writes comments and questions.", "Checks every sentence against the data.", r => r.comments ? on() : idle("no comments in this run")]];
+/* nicknames and drawings of the ten roles, in the order of ROLES; the role name stays next to them */
+const NICK = [
+  ["Elrohm", "M12 8H34L38 12V40H12ZM18 17H32M18 24H32M18 31H26"],                                                       // scroll of the netlist
+  ["SaruMOS", "M18 44V18M30 44V18M18 18L12 6M30 18L36 6M18 18L24 8L30 18M12 44H36M21 28H27"],                            // tower
+  ["Sambias", "M10 22H38L34 40H14ZM10 22Q24 2 38 22M7 22H41M20 29V34M28 29V34"],                                        // cooking pot
+  ["Faramid", "M24 6V42M10 14H38M10 14L4 30H16ZM38 14L32 30H44ZM16 42H32"],                                             // balance
+  ["Slewgolas", "M14 6Q42 24 14 42M14 6V42M6 24H42M35 18L42 24L35 30"],                                                 // bow and arrow
+  ["Galadiode", "M24 4A14 17 0 1 0 24.1 4M18 15L30 21L18 27ZM30 15V27M24 38V45M16 45H32"],                              // mirror with a diode
+  ["Arabench", "M24 4L28 10V30H20V10ZM12 30H36M24 30V42M21 44H27"],                                                     // sword
+  ["Radagate", "M24 44V24M24 34Q12 34 10 22Q22 22 24 34M24 28Q24 14 38 10Q40 26 24 28"],                                // healing leaf
+  ["Gaindalf", "M6 38H42M12 38Q20 24 21 12L12 15Q18 2 29 5Q34 18 37 38M15 31H35"],                                      // wizard hat
+  ["Bilbode", "M24 12Q14 6 5 10V38Q14 34 24 40Q34 34 43 38V10Q34 6 24 12V40M10 18H15L20 26"]];                          // open book with a Bode curve
 function teamScene() {
   if (!shown) { $("sc-team").remove(); document.querySelector('nav a[href="#sc-team"]')?.remove(); return; }
   $("teamsrc").textContent = `Marks are from the record ${file(shown)}. ${runLabel(shown)}`;
   const state = ROLES.map(x => x[3](shown));
-  $("team").innerHTML = ROLES.map(([name, agent, script], i) => `<li class="role ${state[i][0]}"><h3><span class="no">${i + 1}</span> ${name}</h3>` +
+  $("team").innerHTML = ROLES.map(([name, agent, script], i) => `<li class="role ${state[i][0]}"><div class="nick"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="${NICK[i][1]}"/></svg><h3><b>${NICK[i][0]}</b><span><span class="no">${i + 1}</span> ${name}</span></h3></div>` +
     `<div class="who"><div><span class="tag llm">The agent</span><p>${agent}</p></div><div><span class="tag script">The script</span><p>${script}</p></div></div>` +
     `<p class="state">${state[i][0] === "on" ? "● " : "○ "}${esc(state[i][1])}</p></li>`).join("");
   $("teamdots").innerHTML = state.map((s, i) => `<span class="${s[0]}">${i + 1}</span>`).join("");
