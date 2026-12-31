@@ -15,13 +15,13 @@
 <header class="top">
   <a class="brand" href="#main"><img src="logo.svg" alt="" width="34" height="32">tMAGE</a>
   <nav aria-label="Sections">
-    <a href="#story">How it works</a><a href="#runs">Example runs</a><a href="#reference">Reference check</a><a href="#gallery">Gallery</a><a href="#scope">Scope</a><a href="#results">Results</a><a href="#versions">Versions</a>
+    <a href="#story">How it works</a><a href="#sc-team">Agents</a><a href="#runs">Example runs</a><a href="#reference">Reference check</a><a href="#gallery">Gallery</a><a href="#scope">Scope</a><a href="#results">Results</a><a href="#versions">Versions</a>
   </nav>
 </header>
 
 <main id="main">
 <section class="hero" aria-labelledby="h-hero">
-  <svg class="mage hero-logo" viewBox="0 0 69 64" role="img" aria-label="tMAGE logo: an op-amp chip shaped like a T, with a wizard hat and a wand"><g class="chipg"><path class="t" fill-rule="evenodd" d="M21 26H25a4 4 0 0 0 8 0H37V59a3 3 0 0 1-3 3H24a3 3 0 0 1-3-3ZM25.5 37.2a2.2 2.2 0 1 0 .01 0Z"/><path class="t cross" d="M21.5 26H8a2 2 0 0 0-2 2V41h5.5V36H21.5ZM36.5 26H50a2 2 0 0 1 2 2V41h-5.5V36H36.5Z"/><path class="l leg lf" d="M15.5 42h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 49h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 56h5.5v4h-5.5z"/><path class="l leg rt" d="M37 42h5.5v4h-5.5z"/><path class="l leg rt" d="M37 56h5.5v4h-5.5z"/></g><g class="hatg"><path class="h" fill-rule="evenodd" d="M17 20Q24 14 24.5 7L13.5 10Q18 .5 30 2Q37 6 41 20ZM27 11.5L34 15L27 18.5Z"/><path class="h" d="M10 20h38a2 2 0 0 1 0 4H10a2 2 0 0 1 0-4Z"/></g><g class="wandg"><path class="arm" d="M37 51H49L55.5 45.5"/><path class="w" d="M54.5 48L61 24.5"/></g><path class="h star" d="M62 11L63.56 15.94L68.5 17.5L63.56 19.06L62 24L60.44 19.06L55.5 17.5L60.44 15.94Z"/></svg>
+  <div class="glow"><svg class="mage hero-logo" viewBox="0 0 69 64" role="img" aria-label="tMAGE logo: an op-amp chip shaped like a T, with a wizard hat and a wand"><g class="chipg"><path class="t" fill-rule="evenodd" d="M21 26H25a4 4 0 0 0 8 0H37V59a3 3 0 0 1-3 3H24a3 3 0 0 1-3-3ZM25.5 37.2a2.2 2.2 0 1 0 .01 0Z"/><path class="t cross" d="M21.5 26H8a2 2 0 0 0-2 2V41h5.5V36H21.5ZM36.5 26H50a2 2 0 0 1 2 2V41h-5.5V36H36.5Z"/><path class="l leg lf" d="M15.5 42h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 49h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 56h5.5v4h-5.5z"/><path class="l leg rt" d="M37 42h5.5v4h-5.5z"/><path class="l leg rt" d="M37 56h5.5v4h-5.5z"/></g><g class="hatg"><path class="h" fill-rule="evenodd" d="M17 20Q24 14 24.5 7L13.5 10Q18 .5 30 2Q37 6 41 20ZM27 11.5L34 15L27 18.5Z"/><path class="band" d="M17 20L19.6 17.2H39.9L41 20Z"/><path class="h" d="M10 20h38a2 2 0 0 1 0 4H10a2 2 0 0 1 0-4Z"/></g><g class="wandg"><path class="arm" d="M37 51H49L55.5 45.5"/><path class="w" d="M54.5 48L61 24.5"/></g><path class="h star" d="M62 11L63.56 15.94L68.5 17.5L63.56 19.06L62 24L60.44 19.06L55.5 17.5L60.44 15.94Z"/></svg></div>
   <h1 id="h-hero">tMAGE</h1>
   <p class="claim">Netlist in. Checked measurements out.</p>
   <p class="lead">An agentic testbench engine for analog op-amps: it builds the HSPICE testbenches, runs them, checks the results and writes the report.</p>
@@ -29,54 +29,76 @@
   <p class="dimt small">tMAGE: testbench Multi-Agent Generation Engine. Everything on this page is recorded work.</p>
 </section>
 
+<div class="dusk in-night" aria-hidden="true"></div>
 <div id="story" class="story">
 <nav id="dots" aria-label="Story scenes"><span id="dotname" aria-hidden="true"></span><ol></ol></nav>
 
 <section class="scene" id="sc-chip" data-name="Netlist" data-steps="2" aria-labelledby="h-chip">
  <div class="stage"><div class="copy"><h2 id="h-chip">A small mage for op-amps.</h2>
-  <ol class="steps"><li><b>One chip, one job.</b> Measure an analog op-amp properly.</li><li><b>You bring the netlist.</b> Devices and connections, as text. This one is our two-stage op-amp on SAED90 (90 nm).</li></ol></div>
-  <div class="visual"><div class="chipwrap"><svg class="mage big" viewBox="0 0 69 64" role="img" aria-label="tMAGE logo: an op-amp chip shaped like a T, with a wizard hat and a wand"><g class="chipg"><path class="t" fill-rule="evenodd" d="M21 26H25a4 4 0 0 0 8 0H37V59a3 3 0 0 1-3 3H24a3 3 0 0 1-3-3ZM25.5 37.2a2.2 2.2 0 1 0 .01 0Z"/><path class="t cross" d="M21.5 26H8a2 2 0 0 0-2 2V41h5.5V36H21.5ZM36.5 26H50a2 2 0 0 1 2 2V41h-5.5V36H36.5Z"/><path class="l leg lf" d="M15.5 42h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 49h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 56h5.5v4h-5.5z"/><path class="l leg rt" d="M37 42h5.5v4h-5.5z"/><path class="l leg rt" d="M37 56h5.5v4h-5.5z"/></g><g class="hatg"><path class="h" fill-rule="evenodd" d="M17 20Q24 14 24.5 7L13.5 10Q18 .5 30 2Q37 6 41 20ZM27 11.5L34 15L27 18.5Z"/><path class="h" d="M10 20h38a2 2 0 0 1 0 4H10a2 2 0 0 1 0-4Z"/></g><g class="wandg"><path class="arm" d="M37 51H49L55.5 45.5"/><path class="w" d="M54.5 48L61 24.5"/></g><path class="h star" d="M62 11L63.56 15.94L68.5 17.5L63.56 19.06L62 24L60.44 19.06L55.5 17.5L60.44 15.94Z"/></svg><pre class="nl" id="nl1"></pre></div></div></div>
+  <ol class="steps cross"><li><b>One chip, one job.</b> Measure an analog op-amp properly.</li><li><b>You bring the netlist.</b> Devices and connections, as text. This one is our two-stage op-amp on SAED90 (90 nm).</li></ol><div class="rail" aria-hidden="true"><i></i></div></div>
+  <div class="visual"><div class="chipwrap"><svg class="mage big" viewBox="0 0 69 64" role="img" aria-label="tMAGE logo: an op-amp chip shaped like a T, with a wizard hat and a wand"><g class="chipg"><path class="t" fill-rule="evenodd" d="M21 26H25a4 4 0 0 0 8 0H37V59a3 3 0 0 1-3 3H24a3 3 0 0 1-3-3ZM25.5 37.2a2.2 2.2 0 1 0 .01 0Z"/><path class="t cross" d="M21.5 26H8a2 2 0 0 0-2 2V41h5.5V36H21.5ZM36.5 26H50a2 2 0 0 1 2 2V41h-5.5V36H36.5Z"/><path class="l leg lf" d="M15.5 42h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 49h5.5v4h-5.5z"/><path class="l leg lf" d="M15.5 56h5.5v4h-5.5z"/><path class="l leg rt" d="M37 42h5.5v4h-5.5z"/><path class="l leg rt" d="M37 56h5.5v4h-5.5z"/></g><g class="hatg"><path class="h" fill-rule="evenodd" d="M17 20Q24 14 24.5 7L13.5 10Q18 .5 30 2Q37 6 41 20ZM27 11.5L34 15L27 18.5Z"/><path class="band" d="M17 20L19.6 17.2H39.9L41 20Z"/><path class="h" d="M10 20h38a2 2 0 0 1 0 4H10a2 2 0 0 1 0-4Z"/></g><g class="wandg"><path class="arm" d="M37 51H49L55.5 45.5"/><path class="w" d="M54.5 48L61 24.5"/></g><path class="h star" d="M62 11L63.56 15.94L68.5 17.5L63.56 19.06L62 24L60.44 19.06L55.5 17.5L60.44 15.94Z"/></svg><pre class="nl" id="nl1"></pre></div></div></div>
 </section>
 
 <section class="scene" id="sc-sch" data-name="Schematic" data-steps="3" aria-labelledby="h-sch">
  <div class="stage"><div class="copy"><h2 id="h-sch">It reads the circuit.</h2>
-  <ol class="steps"><li><b>Netlist.</b> Lines of transistors, a resistor and a capacitor.</li><li><b>Circuit.</b> <span id="topo"></span></li><li><b>Pin roles.</b> <span id="roles"></span></li></ol></div>
+  <ol class="steps cross"><li><b>Netlist.</b> Lines of transistors, a resistor and a capacitor.</li><li><b>Circuit.</b> <span id="topo"></span></li><li><b>Pin roles.</b> <span id="roles"></span></li></ol><div class="rail" aria-hidden="true"><i></i></div></div>
   <div class="visual"><div class="swap"><pre class="nl" id="nl2"></pre><div id="schbox"></div></div></div></div>
 </section>
 
-<section class="scene" id="sc-agent" data-name="Agents" data-steps="7" aria-labelledby="h-agent">
+<section class="scene" id="sc-team" data-name="Agents" data-steps="10" aria-labelledby="h-team">
+ <div class="stage"><div class="copy"><h2 id="h-team">Meet the agents.</h2>
+  <p class="teamlead">Ten roles of one local model, qwen3:8b. Not ten programs. In each role the agent chooses or writes, and the script computes and checks.</p>
+  <p class="src" id="teamsrc"></p>
+  <div id="teamdots" aria-hidden="true"></div><div class="rail" aria-hidden="true"><i></i></div></div>
+  <div class="visual"><ol class="team cross" id="team"></ol></div></div>
+</section>
+
+<section class="scene" id="sc-agent" data-name="Decision" data-steps="6" aria-labelledby="h-agent">
  <div class="stage"><div class="copy"><h2 id="h-agent">Agents decide. Scripts compute. HSPICE proves.</h2>
-  <p class="llmoff"><span class="tag llm">LLM</span> LLM decisions are optional and <strong>off by default</strong>. The recorded runs on this page were made with the LLM off.</p>
-  <ol class="steps">
-   <li><b>Understand.</b> The script reads devices, pins and topology. An agent may choose at decision points, from options the script offers.</li>
-   <li><b>Plan.</b> The script sets allowed ranges and defaults. An agent may choose test settings inside them; the script re-checks each one.</li>
-   <li><b>Build testbenches.</b> The script writes one HSPICE deck per measurement.</li>
-   <li><b>Simulate.</b> HSPICE produces every number.</li>
-   <li><b>Check.</b> The script tests ranges, transistor saturation and slew against current over capacitance. The checks are known to be incomplete.</li>
-   <li><b>Diagnose.</b> A failed check comes here. An agent may rank likely causes by calling skills; otherwise the script ranks them. Where a fallback exists, the test is tried again.</li>
-   <li><b>Report.</b> The script writes values, sources and warnings. An agent may add recommendations and comments, marked as its own.</li>
-  </ol></div>
-  <div class="visual" id="flow"></div></div>
+  <p class="llmoff"><span class="tag llm">LLM</span> One real decision from a recorded run. In the tool, LLM decisions are an option, <strong>off by default</strong>.</p>
+  <ol class="steps cross">
+   <li><b>Question.</b> At a decision point the script states what has to be chosen.</li>
+   <li><b>Evidence.</b> The agent gets the evidence the script gathered, and may call skills.</li>
+   <li><b>Options.</b> Only options the script built are offered.</li>
+   <li><b>Pick.</b> The agent picks and gives its reason.</li>
+   <li><b>Re-check.</b> The script checks the pick again. A failed pick falls back to the default.</li>
+   <li><b>Explain.</b> It diagnoses, recommends and writes comments. HSPICE produces every number.</li>
+  </ol><div class="rail" aria-hidden="true"><i></i></div></div>
+  <div class="visual"><div class="card" id="decision"></div></div></div>
+</section>
+
+<section class="caught" id="sc-caught" aria-labelledby="h-caught">
+ <h2 id="h-caught">What it understood. What it caught.</h2>
+ <p>Quoted word for word from the recorded runs. HSPICE measures and the script flags problems; the agent reads them, chooses and explains.</p>
+ <div class="grid2" id="caughtcards"></div>
+ <div class="grid2">
+  <div class="card"><h3>What the script stopped</h3><ul id="stopped"></ul><p>A language model can write a sentence that sounds right and is not, so the script checks its picks and its comments.</p><p>The script checks the pick, not every sentence of the reason: that is a known gap.</p></div>
+  <div class="card"><h3>What the tests say</h3><ul>
+   <li>Fault diagnosis on 12 faulty circuits (development set, one repetition): agent 10/12, script alone 9/12.</li>
+   <li>A later set of 23 cases: both 19/23.</li>
+   <li>LLM on or off, 29 circuits: same numbers in 28.</li></ul>
+   <p class="dimt">No accuracy claim beyond this.</p></div>
+ </div>
 </section>
 
 <section class="scene" id="sc-result" data-name="Result" data-steps="4" aria-labelledby="h-result">
  <div class="stage"><div class="copy"><h2 id="h-result">A real run, measured.</h2>
-  <p class="src" id="ressrc"></p>
-  <ol class="steps"><li><b>The AC sweep.</b> Open-loop gain and phase, from HSPICE.</li><li><b>Gain and speed.</b> Low-frequency gain and unity-gain frequency.</li><li><b>Stability.</b> Phase margin at the unity-gain point.</li><li><b>The rest.</b> Rejection, slew rate, offset and power from their own testbenches.</li></ol></div>
+  <p class="src" id="ressrc"></p><p class="src" id="ressame"></p>
+  <ol class="steps cross"><li><b>The AC sweep.</b> Open-loop gain and phase, from HSPICE.</li><li><b>Gain and speed.</b> Low-frequency gain and unity-gain frequency.</li><li><b>Stability.</b> Phase margin at the unity-gain point.</li><li><b>The rest.</b> Rejection, slew rate, offset and power from their own testbenches.</li></ol><div class="rail" aria-hidden="true"><i></i></div></div>
   <div class="visual"><div class="plotbox"><div class="plot" id="p-res"></div><ul class="stats" id="resstats"></ul></div></div></div>
 </section>
 
 <section class="scene" id="sc-fail" data-name="Failure" data-steps="3" aria-labelledby="h-fail">
  <div class="stage"><div class="copy"><h2 id="h-fail">It says no.</h2>
   <p class="src" id="failsrc"></p>
-  <ol class="steps"><li><b>Break it.</b> Remove the Miller capacitor Cc.</li><li><b>The curve moves.</b> <span id="failpm"></span></li><li><b>Rejected, with the reason.</b> <span id="failwhy"></span></li></ol></div>
+  <ol class="steps cross"><li><b>Break it.</b> Remove the Miller capacitor Cc.</li><li><b>The curve moves.</b> <span id="failpm"></span></li><li><b>Rejected, with the reason.</b> <span id="failwhy"></span></li></ol><p class="catchlink" id="catchlink"><a href="#catch-cc">What the agent did about it</a></p><div class="rail" aria-hidden="true"><i></i></div></div>
   <div class="visual"><div class="plotbox"><div class="plot" id="p-fail"></div><ul class="rejects" id="rejects"></ul></div></div></div>
 </section>
 
 <section class="scene" id="sc-tech" data-name="Technologies" data-steps="4" aria-labelledby="h-tech">
  <div class="stage"><div class="copy"><h2 id="h-tech">One engine. Four technologies.</h2>
   <p class="src">The two-stage op-amp was ported to each technology, so the values differ by design. This is not a ranking. Each technology is described by a record file. <span class="dimt">IHP SG13G2 (130 nm): partial support.</span></p>
-  <ol class="steps" id="techsteps"></ol></div>
+  <ol class="steps" id="techsteps"></ol><div class="rail" aria-hidden="true"><i></i></div></div>
   <div class="visual"><div class="plotbox"><div class="plot" id="p-tech"></div><dl class="techstats" id="techstats"></dl><span class="sparkle" aria-hidden="true"></span></div></div></div>
 </section>
 
@@ -92,11 +114,13 @@
   <p><a href="#results">All test results</a></p></div></div>
 </section>
 </div>
+<div class="dusk out-night" aria-hidden="true"></div>
 <section id="how" aria-labelledby="h-how">
   <h2 id="h-how">Under the hood</h2>
-  <p><span class="tag script">Script</span> computes, builds, simulates, checks. <span class="tag llm">LLM (optional, off by default)</span> picks, diagnoses, writes.</p>
-  <div class="card llmcard"><h3>Measured, not assumed to help</h3>
-    <p>With the LLM switched on for 29 circuits, it changed no engineering decision, metrics were the same in 28, and the median run took 407 s longer. So it stays off. No measured number is claimed to improve because of it.</p></div>
+  <p><span class="tag script">Script</span> computes, builds, simulates, checks. <span class="tag llm">LLM (an option in the tool)</span> picks, diagnoses, recommends, writes. Every number comes from HSPICE.</p>
+  <div class="card llmcard"><h3>What the LLM adds, and what it does not</h3>
+    <p>It explains its choices, diagnoses failures, recommends fixes and writes comments.</p>
+    <p class="dimt small">LLM decisions are off by default in the tool. In a 29-circuit on/off test the LLM changed no engineering decision, the metrics were the same in 28, and the median run took 407 s longer. No accuracy gain is claimed.</p></div>
   <h3>Worked example: one recorded run, step by step</h3>
   <div id="example"></div>
 </section>
@@ -104,7 +128,7 @@
 <section id="runs" aria-labelledby="h-runs">
   <h2 id="h-runs">Example runs</h2>
   <p>Our own two-stage Miller op-amp (hand-sized, textbook topology), changed in one way per scenario. Pick a technology and a scenario, then watch the run replayed. The changed-circuit scenarios were recorded on SAED90 (90 nm) only; the other technologies have the baseline circuit.</p>
-  <div class="notice"><p><strong>Recorded HSPICE run, replayed.</strong> <span id="runmeta"></span></p>
+  <div class="notice"><p><strong id="runkind">Recorded HSPICE run, replayed.</strong> <span id="runmeta"></span></p>
     <p>Later versions gave identical metrics on the classic 27-circuit regression (v5.9 and v5.9.1: 2162 metrics, 0 differences). That result is about that regression only, not about the runs shown here.</p>
     <p>PDK model files are not included.</p></div>
   <fieldset class="seg" id="pdksw"><legend>Technology</legend></fieldset>
